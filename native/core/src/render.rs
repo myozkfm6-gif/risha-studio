@@ -1,0 +1,241 @@
+//! تجهيز قائمة الرسم لإطار: يحسب وضع العظام، يشوّه الخطوط، ويحوّل الخطوط إلى مضلعات بعرض الضغط.
+//! الواجهة (Android Canvas بتسريع GPU من النظام) ترسم القائمة كما هي، فالمعاينة والتصدير متطابقان.
+use crate::anim::{evaluate, Pose};
+use crate::geom::*;
+use crate::model::*;
+use crate::rig;
+use crate::stroke;
+
+pub const ITEM_POLY: f32 = 0.0;
+pub const ITEM_IMAGE: f32 = 1.0;
+/// بداية طبقة: [2, layer_index, opacity, blend] — الواجهة تركّب الطبقة كوحدة (شفافية ودمج صحيحان).
+pub const ITEM_LAYER: f32 = 2.0;
+
+fn blend_code(b: Blend) -> f32 {
+    match b {
+        Blend::Normal => 0.0,
+        Blend::Multiply => 1.0,
+        Blend::Screen => 2.0,
+        Blend::Add => 3.0,
+    }
+}
+
+fn push_color(out: &mut Vec<f32>, c: u32) {
+    out.push((c >> 16) as f32);
+    out.push((c & 0xFFFF) as f32);
+}
+
+pub struct FrameCtx {
+    pub pose: Pose,
+    pub world: Vec<Affine>,
+    pub skin: Vec<Affine>,
+}
+
+/// إطار سالب = وضع الراحة (لتحرير الهيكل بدون تأثير المفاتيح).
+pub fn frame_ctx(doc: &Document, frame: f32) -> FrameCtx {
+    let pose = if frame < 0.0 {
+        Pose {
+            locals: crate::rig::rest_locals(doc),
+            layer_region: doc.layers.iter().map(|l| l.image.as_ref().map(|i| i.region)).collect(),
+            layer_opacity: doc.layers.iter().map(|l| l.opacity).collect(),
+        }
+    } else {
+        evaluate(doc, frame)
+    };
+    let world = rig::world(doc, &pose.locals);
+    let skin = rig::skin_matrices(doc, &world);
+    FrameCtx { pose, world, skin }
+}
+
+/// نقاط الخط بعد التشويه.
+pub fn posed_points(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -> Vec<(f32, f32, f32)> {
+    let bone_m = layer.bone.and_then(|b| doc.bone_index(b)).map(|i| ctx.skin[i]);
+    match &s.skin {
+        Some(w) if w.len() == s.points.len() => s
+            .points
+            .iter()
+            .zip(w)
+            .map(|(p, w)| {
+                let m0 = doc.bone_index(w.b0).map(|i| ctx.skin[i]).unwrap_or_default();
+                let m1 = doc.bone_index(w.b1).map(|i| ctx.skin[i]).unwrap_or_default();
+                let (x0, y0) = m0.apply(p.x, p.y);
+                let (x1, y1) = m1.apply(p.x, p.y);
+                (x0 * w.w0 + x1 * w.w1, y0 * w.w0 + y1 * w.w1, p.p)
+            })
+            .collect(),
+        _ => {
+            let m = bone_m.unwrap_or_default();
+            s.points.iter().map(|p| { let (x, y) = m.apply(p.x, p.y); (x, y, p.p) }).collect()
+        }
+    }
+}
+
+/// مصفوفة رسم جزء صورة: من مستطيل المصدر (0,0,w,h) إلى المشهد.
+pub fn image_matrix(doc: &Document, ctx: &FrameCtx, layer: &Layer, img: &ImagePart, region: [f32; 4]) -> Affine {
+    let base = layer.bone.and_then(|b| doc.bone_index(b)).map(|i| ctx.world[i]).unwrap_or_default();
+    base.mul(&Affine::trs(img.x, img.y, img.rot, img.sx, img.sy)).mul(&Affine::translate(-region[2] * 0.5, -region[3] * 0.5))
+}
+
+pub fn region_of(img: &ImagePart, idx: Option<u32>) -> Option<[f32; 4]> {
+    let i = idx.unwrap_or(img.region) as usize;
+    img.regions.get(i).or_else(|| img.regions.first()).copied()
+}
+
+/// قائمة الرسم المضغوطة. `only_layer`: لرسم طبقة واحدة (مثلاً للمعاينة).
+pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32> {
+    let ctx = frame_ctx(doc, frame);
+    let fi = frame.max(0.0).floor() as u32;
+    let mut out = vec![0.0f32];
+    let mut count = 0u32;
+    for (li, layer) in doc.layers.iter().enumerate() {
+        if !layer.visible || only_layer.map_or(false, |o| o != layer.id) {
+            continue;
+        }
+        let lop = ctx.pose.layer_opacity[li];
+        let blend = blend_code(layer.blend);
+        if lop <= 0.0 {
+            continue;
+        }
+        out.extend_from_slice(&[ITEM_LAYER, li as f32, lop, blend]);
+        count += 1;
+        match layer.kind {
+            LayerKind::Draw => {
+                let Some(ci) = Document::cell_index_at(layer, fi) else { continue };
+                for s in &layer.cells[ci].strokes {
+                    let pts = posed_points(doc, &ctx, layer, s);
+                    let alpha = s.opacity;
+                    if let Some(fill) = s.fill {
+                        if pts.len() >= 3 {
+                            out.extend_from_slice(&[ITEM_POLY, li as f32, s.id as f32]);
+                            push_color(&mut out, fill);
+                            out.extend_from_slice(&[alpha, blend, pts.len() as f32]);
+                            for (x, y, _) in &pts {
+                                out.push(*x);
+                                out.push(*y);
+                            }
+                            count += 1;
+                        }
+                    }
+                    if s.width > 0.05 && ((s.color >> 24) & 0xFF) > 0 {
+                        let mut pts = pts;
+                        if s.closed && pts.len() > 2 {
+                            pts.push(pts[0]);
+                        }
+                        let poly = stroke::outline(s.brush, s.width, &pts);
+                        out.extend_from_slice(&[ITEM_POLY, li as f32, s.id as f32]);
+                        push_color(&mut out, s.color);
+                        out.extend_from_slice(&[alpha, blend, poly.len() as f32]);
+                        for (x, y) in poly {
+                            out.push(x);
+                            out.push(y);
+                        }
+                        count += 1;
+                    }
+                }
+            }
+            LayerKind::Image => {
+                let Some(img) = &layer.image else { continue };
+                let Some(r) = region_of(img, ctx.pose.layer_region[li]) else { continue };
+                let m = image_matrix(doc, &ctx, layer, img, r);
+                out.extend_from_slice(&[ITEM_IMAGE, li as f32, img.asset as f32, 1.0, blend, r[0], r[1], r[2], r[3]]);
+                out.extend_from_slice(&m.to_array());
+                count += 1;
+            }
+        }
+    }
+    out[0] = count as f32;
+    out
+}
+
+/// تراكب العظام للواجهة: [n, لكل عظمة: id, x0,y0,x1,y1, لون(2), عمق].
+pub fn bones_overlay(doc: &Document, frame: f32) -> Vec<f32> {
+    let ctx = frame_ctx(doc, frame);
+    let mut out = vec![doc.bones.len() as f32];
+    for (i, b) in doc.bones.iter().enumerate() {
+        let ((x0, y0), (x1, y1)) = rig::bone_segment(doc, &ctx.world, i);
+        out.extend_from_slice(&[b.id as f32, x0, y0, x1, y1]);
+        push_color(&mut out, if b.color == 0 { 0xFF9B2C7A } else { b.color });
+        let mut depth = 0.0;
+        let mut cur = b.parent;
+        while let Some(p) = cur {
+            depth += 1.0;
+            if depth > 64.0 {
+                break;
+            }
+            cur = doc.bone(p).and_then(|x| x.parent);
+        }
+        out.push(depth);
+    }
+    out
+}
+
+/// أعلى عنصر تحت نقطة: (layer id, stroke id أو 0 لجزء صورة).
+pub fn pick(doc: &Document, frame: f32, x: f32, y: f32, tol: f32, only_unlocked: bool) -> Option<(Id, Id)> {
+    let ctx = frame_ctx(doc, frame);
+    let fi = frame.max(0.0).floor() as u32;
+    for (li, layer) in doc.layers.iter().enumerate().rev() {
+        if !layer.visible || (only_unlocked && layer.locked) {
+            continue;
+        }
+        match layer.kind {
+            LayerKind::Draw => {
+                let Some(ci) = Document::cell_index_at(layer, fi) else { continue };
+                for s in layer.cells[ci].strokes.iter().rev() {
+                    let pts: Vec<(f32, f32)> = posed_points(doc, &ctx, layer, s).into_iter().map(|(x, y, _)| (x, y)).collect();
+                    if stroke::hit(&pts, s.width * 0.5, s.fill.is_some(), x, y, tol) {
+                        return Some((layer.id, s.id));
+                    }
+                }
+            }
+            LayerKind::Image => {
+                let Some(img) = &layer.image else { continue };
+                let Some(r) = region_of(img, ctx.pose.layer_region[li]) else { continue };
+                let m = image_matrix(doc, &ctx, layer, img, r);
+                if let Some(inv) = m.invert() {
+                    let (u, v) = inv.apply(x, y);
+                    if u >= 0.0 && v >= 0.0 && u <= r[2] && v <= r[3] {
+                        return Some((layer.id, 0));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// معرّفات الخطوط داخل مضلع لاسو (أغلب النقاط داخله) لطبقة.
+pub fn lasso(doc: &Document, frame: f32, layer_id: Id, poly: &[(f32, f32)]) -> Vec<Id> {
+    let ctx = frame_ctx(doc, frame);
+    let fi = frame.max(0.0).floor() as u32;
+    let Some(layer) = doc.layer(layer_id) else { return vec![] };
+    let Some(ci) = Document::cell_index_at(layer, fi) else { return vec![] };
+    layer.cells[ci]
+        .strokes
+        .iter()
+        .filter(|s| {
+            let pts = posed_points(doc, &ctx, layer, s);
+            let inside = pts.iter().filter(|(x, y, _)| point_in_polygon(*x, *y, poly)).count();
+            inside * 2 > pts.len()
+        })
+        .map(|s| s.id)
+        .collect()
+}
+
+/// صندوق الخطوط المعروضة.
+pub fn strokes_bbox(doc: &Document, frame: f32, layer_id: Id, ids: &[Id]) -> Option<(f32, f32, f32, f32)> {
+    let ctx = frame_ctx(doc, frame);
+    let fi = frame.max(0.0).floor() as u32;
+    let layer = doc.layer(layer_id)?;
+    let ci = Document::cell_index_at(layer, fi)?;
+    let mut b: Option<(f32, f32, f32, f32)> = None;
+    for s in layer.cells[ci].strokes.iter().filter(|s| ids.is_empty() || ids.contains(&s.id)) {
+        let hw = s.width * 0.5;
+        for (x, y, _) in posed_points(doc, &ctx, layer, s) {
+            b = Some(match b {
+                None => (x - hw, y - hw, x + hw, y + hw),
+                Some(c) => (c.0.min(x - hw), c.1.min(y - hw), c.2.max(x + hw), c.3.max(y + hw)),
+            });
+        }
+    }
+    b
+}

@@ -1,0 +1,186 @@
+package com.risha.studio.engine
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+class EngineError(msg: String) : Exception(msg)
+
+data class CellInfo(val frame: Int, val strokes: Int)
+data class LayerInfo(
+    val id: Long, val name: String, val kind: String, val visible: Boolean, val locked: Boolean,
+    val opacity: Float, val blend: String, val bone: Long?, val cells: List<CellInfo>, val asset: Long?,
+)
+data class BoneInfo(val id: Long, val name: String, val parent: Long?, val length: Float, val color: Int)
+data class TrackInfo(val targetType: String, val targetId: Long, val channel: String, val keys: List<Float>)
+
+data class Summary(
+    val name: String = "", val width: Int = 1920, val height: Int = 1080, val fps: Int = 24, val frames: Int = 48,
+    val background: Int = -1, val dirty: Boolean = false, val canUndo: Boolean = false, val canRedo: Boolean = false,
+    val layers: List<LayerInfo> = emptyList(), val bones: List<BoneInfo> = emptyList(), val tracks: List<TrackInfo> = emptyList(),
+    val meta: Map<String, String> = emptyMap(),
+) {
+    /** إطارات فيها مفاتيح (لأي عظمة/طبقة) — لعرضها على الخط الزمني. */
+    val keyFrames: Set<Int> get() = tracks.flatMap { t -> t.keys.map { it.toInt() } }.toSet()
+    fun keyFramesOf(boneId: Long): Set<Int> = tracks.filter { it.targetType == "bone" && it.targetId == boneId }.flatMap { t -> t.keys.map { it.toInt() } }.toSet()
+}
+
+/**
+ * مشروع ريشة مفتوح. كل تعديل يمر بأوامر النواة (تراجع/إعادة)؛ هذا الصنف لا يخزن نسخة ثانية من البيانات.
+ * [revision] يتغير بعد كل تعديل حتى تعيد الواجهة الرسم.
+ */
+class Project private constructor(private var handle: Long, var file: File?) {
+    var revision by mutableIntStateOf(0)
+        private set
+    var summary by mutableStateOf(Summary())
+        private set
+    private val bitmaps = HashMap<Long, Bitmap>()
+
+    init { refresh() }
+
+    companion object {
+        fun create(name: String, w: Int, h: Int, fps: Int, frames: Int, file: File?): Project {
+            Native.load()
+            val h0 = Native.nCreate(name, w, h, fps, frames)
+            if (h0 == 0L) throw EngineError(Native.nLastError())
+            return Project(h0, file)
+        }
+
+        /** يفتح ملفاً؛ يرجع للنسخة الاحتياطية تلقائياً إن كان تالفاً. التحذيرات في [warnings]. */
+        fun open(file: File): Pair<Project, String> {
+            Native.load()
+            val h0 = Native.nOpenPath(file.absolutePath)
+            if (h0 == 0L) throw EngineError(Native.nLastError().ifBlank { "تعذّر فتح المشروع" })
+            return Project(h0, file) to Native.nLastError()
+        }
+
+        fun openBytes(bytes: ByteArray, file: File?): Pair<Project, String> {
+            Native.load()
+            val h0 = Native.nOpenBytes(bytes)
+            if (h0 == 0L) throw EngineError(Native.nLastError().ifBlank { "الملف ليس مشروع ريشة" })
+            return Project(h0, file) to Native.nLastError()
+        }
+    }
+
+    val isOpen get() = handle != 0L
+
+    fun close() {
+        if (handle != 0L) { Native.nFree(handle); handle = 0 }
+        bitmaps.values.forEach { it.recycle() }
+        bitmaps.clear()
+    }
+
+    /** نداء عام للنواة. يرمي [EngineError] عند الخطأ (المشروع لا يتغير). */
+    fun call(method: String, args: JSONObject? = null, touch: Boolean = true): Any? {
+        check(handle != 0L) { "closed" }
+        val r = Native.nCall(handle, method, args?.toString() ?: "")
+        if (r.startsWith("err:")) throw EngineError(r.substring(4))
+        val body = r.removePrefix("ok:")
+        if (touch) refresh()
+        return when {
+            body == "null" -> null
+            body.startsWith("{") -> JSONObject(body)
+            body.startsWith("[") -> JSONArray(body)
+            body == "true" -> true
+            body == "false" -> false
+            else -> body.toDoubleOrNull() ?: body
+        }
+    }
+
+    fun exec(cmd: JSONObject): Any? = call("exec", cmd)
+    fun undo() = call("undo")
+    fun redo() = call("redo")
+    fun begin() = call("begin", touch = false)
+    fun commit() = call("commit")
+    fun rollback() = call("rollback")
+
+    fun query(method: String, args: JSONObject): Any? = call(method, args, touch = false)
+
+    fun refresh() {
+        val s = Native.nCall(handle, "summary", "")
+        if (!s.startsWith("ok:")) return
+        summary = parseSummary(JSONObject(s.substring(3)))
+        revision++
+    }
+
+    fun drawList(frame: Float, onlyLayer: Long = 0): FloatArray = Native.nDrawList(handle, frame, onlyLayer)
+    fun bones(frame: Float): FloatArray = Native.nBones(handle, frame)
+
+    fun addImageAsset(name: String, bmp: Bitmap): Long {
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        val id = Native.nAddAsset(handle, name, "image/png", bmp.width, bmp.height, out.toByteArray())
+        bitmaps[id] = bmp
+        refresh()
+        return id
+    }
+
+    fun addPngAsset(name: String, png: ByteArray): Long {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(png, 0, png.size, o)
+        val id = Native.nAddAsset(handle, name, "image/png", o.outWidth.coerceAtLeast(1), o.outHeight.coerceAtLeast(1), png)
+        refresh()
+        return id
+    }
+
+    @Synchronized fun bitmap(id: Long): Bitmap? = bitmaps[id] ?: run {
+        val b = Native.nAsset(handle, id)
+        if (b.isEmpty()) null else BitmapFactory.decodeByteArray(b, 0, b.size)?.also { bitmaps[id] = it }
+    }
+
+    /** حفظ ذري. */
+    fun save(to: File? = file) {
+        val f = to ?: throw EngineError("لا يوجد مسار للحفظ")
+        f.parentFile?.mkdirs()
+        val err = Native.nSave(handle, f.absolutePath)
+        if (err.isNotEmpty()) throw EngineError(err)
+        file = f
+        refresh()
+    }
+
+    fun saveBytes(): ByteArray = Native.nSaveBytes(handle)
+
+    private fun parseSummary(o: JSONObject): Summary {
+        fun JSONObject.optLongOrNull(k: String): Long? = if (isNull(k) || !has(k)) null else getLong(k)
+        val layers = o.getJSONArray("layers").let { a ->
+            (0 until a.length()).map { i ->
+                val l = a.getJSONObject(i)
+                val cells = l.getJSONArray("cells").let { c -> (0 until c.length()).map { j -> c.getJSONArray(j).let { CellInfo(it.getInt(0), it.getInt(1)) } } }
+                LayerInfo(l.getLong("id"), l.getString("name"), l.getString("kind"), l.getBoolean("visible"), l.getBoolean("locked"),
+                    l.getDouble("opacity").toFloat(), l.getString("blend"), l.optLongOrNull("bone"), cells, l.optLongOrNull("asset"))
+            }
+        }
+        val bones = o.getJSONArray("bones").let { a ->
+            (0 until a.length()).map { i ->
+                val b = a.getJSONObject(i)
+                BoneInfo(b.getLong("id"), b.getString("name"), b.optLongOrNull("parent"), b.getDouble("length").toFloat(), b.optLong("color").toInt())
+            }
+        }
+        val tracks = o.getJSONArray("tracks").let { a ->
+            (0 until a.length()).map { i ->
+                val t = a.getJSONObject(i)
+                val tg = t.getJSONObject("target")
+                val keys = t.getJSONArray("keys").let { k -> (0 until k.length()).map { j -> k.getDouble(j).toFloat() } }
+                TrackInfo(tg.getString("type"), tg.getLong("id"), t.getString("channel"), keys)
+            }
+        }
+        val meta = o.optJSONObject("meta")?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } } ?: emptyMap()
+        return Summary(o.getString("name"), o.getInt("width"), o.getInt("height"), o.getInt("fps"), o.getInt("frames"),
+            o.getLong("background").toInt(), o.getBoolean("dirty"), o.getBoolean("can_undo"), o.getBoolean("can_redo"), layers, bones, tracks, meta)
+    }
+}
+
+/** بناء أوامر JSON بشكل مختصر. */
+fun cmd(op: String, vararg kv: Pair<String, Any?>): JSONObject = JSONObject().apply {
+    put("op", op)
+    for ((k, v) in kv) put(k, v ?: JSONObject.NULL)
+}
+
+fun obj(vararg kv: Pair<String, Any?>): JSONObject = JSONObject().apply { for ((k, v) in kv) put(k, v ?: JSONObject.NULL) }

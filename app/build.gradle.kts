@@ -1,0 +1,96 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "com.risha.studio"
+    compileSdk = 36
+    ndkVersion = "29.0.14206865"
+
+    defaultConfig {
+        applicationId = "com.risha.studio"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            // نسخ الاختبار تُوقَّع بمفتاح debug فقط؛ لا يوجد مفتاح نشر هنا.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { compose = true; buildConfig = true }
+    packaging { jniLibs { useLegacyPackaging = false } }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { t ->
+            System.getenv("ROBO_DIR")?.let { t.systemProperty("robolectric.offline", "true"); t.systemProperty("robolectric.dependency.dir", it) }
+            System.getenv("SHOT_DIR")?.let { t.systemProperty("shot.dir", it) }
+            // مكتبة النواة المبنية للحاسوب حتى تشتغل اختبارات الواجهة بنفس المحرك الحقيقي
+            t.systemProperty("risha.hostlib", rootProject.file("native/target/release/librisha.so").absolutePath)
+            t.dependsOn(":app:hostLib")
+        }
+    }
+}
+
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+composeCompiler { includeSourceInformation.set(false) }
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2026.05.01"))
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+}
+
+// ───── نواة ريشة (Rust) لكل معمارية، تُبنى بـ cargo وتُضاف كمكتبات أصلية ─────
+val abis = mapOf("arm64-v8a" to "aarch64-linux-android", "armeabi-v7a" to "armv7-linux-androideabi", "x86_64" to "x86_64-linux-android")
+val nativeDir = rootProject.file("native")
+val jniOut = layout.buildDirectory.dir("generated/risha-jni")
+val rustAndroid by tasks.registering(Exec::class) {
+    inputs.dir(nativeDir.resolve("core/src")); inputs.dir(nativeDir.resolve("ffi/src"))
+    inputs.files(nativeDir.resolve("Cargo.toml"), nativeDir.resolve("core/Cargo.toml"), nativeDir.resolve("ffi/Cargo.toml"))
+    outputs.dir(jniOut)
+    workingDir(nativeDir)
+    val bin = File(android.ndkDirectory, "toolchains/llvm/prebuilt/linux-x86_64/bin")
+    for ((_, triple) in abis) {
+        val clang = if (triple.startsWith("armv7")) "armv7a-linux-androideabi26-clang" else "${triple}26-clang"
+        environment("CARGO_TARGET_${triple.uppercase().replace('-', '_')}_LINKER", File(bin, clang).path)
+        environment("CC_${triple.replace('-', '_')}", File(bin, clang).path)
+        environment("AR_${triple.replace('-', '_')}", File(bin, "llvm-ar").path)
+        // صفحات 16KB (أندرويد 15+)
+        environment("CARGO_TARGET_${triple.uppercase().replace('-', '_')}_RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384")
+    }
+    commandLine(listOf("cargo", "build", "--release", "-p", "risha-ffi") + abis.values.flatMap { listOf("--target", it) })
+    doLast {
+        for ((abi, triple) in abis) {
+            val so = nativeDir.resolve("target/$triple/release/librisha.so")
+            check(so.isFile) { "missing $so" }
+            so.copyTo(jniOut.get().file("$abi/librisha.so").asFile, overwrite = true)
+        }
+    }
+}
+android.sourceSets["main"].jniLibs.srcDir(jniOut)
+tasks.named("preBuild") { dependsOn(rustAndroid) }
+
+val hostLib by tasks.registering(Exec::class) {
+    inputs.dir(nativeDir.resolve("core/src")); inputs.dir(nativeDir.resolve("ffi/src"))
+    outputs.file(nativeDir.resolve("target/release/librisha.so"))
+    workingDir(nativeDir)
+    commandLine("cargo", "build", "--release", "-p", "risha-ffi")
+}

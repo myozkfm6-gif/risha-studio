@@ -1,0 +1,209 @@
+//! جسر JNI ضيق بين Kotlin ونواة ريشة. كل دالة تلتقط الـpanic حتى لا ينهار التطبيق.
+use jni::objects::{JByteArray, JClass, JString};
+use jni::sys::{jbyteArray, jfloat, jfloatArray, jint, jlong, jstring};
+use jni::JNIEnv;
+use risha_core::{model::Document, Engine};
+use std::cell::RefCell;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Mutex;
+
+thread_local! {
+    static LAST_ERROR: RefCell<String> = RefCell::new(String::new());
+}
+
+fn set_err(e: impl Into<String>) {
+    LAST_ERROR.with(|c| *c.borrow_mut() = e.into());
+}
+
+type Handle = Mutex<Engine>;
+
+fn engine<'a>(h: jlong) -> Option<&'a Handle> {
+    if h == 0 {
+        None
+    } else {
+        Some(unsafe { &*(h as *const Handle) })
+    }
+}
+
+fn boxed(e: Engine) -> jlong {
+    Box::into_raw(Box::new(Mutex::new(e))) as jlong
+}
+
+fn jstr(env: &mut JNIEnv, s: &JString) -> String {
+    env.get_string(s).map(|s| s.into()).unwrap_or_default()
+}
+
+fn new_jstring(env: &mut JNIEnv, s: &str) -> jstring {
+    env.new_string(s).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+fn floats(env: &mut JNIEnv, v: &[f32]) -> jfloatArray {
+    match env.new_float_array(v.len() as i32) {
+        Ok(arr) => {
+            let _ = env.set_float_array_region(&arr, 0, v);
+            arr.into_raw()
+        }
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+fn bytes(env: &mut JNIEnv, v: &[u8]) -> jbyteArray {
+    env.byte_array_from_slice(v).map(|a| a.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+fn guard<T>(default: T, f: impl FnOnce() -> T) -> T {
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(v) => v,
+        Err(p) => {
+            let msg = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_default();
+            set_err(format!("خطأ داخلي بالنواة: {msg}"));
+            default
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nCreate(
+    mut env: JNIEnv, _c: JClass, name: JString, w: jint, h: jint, fps: jint, frames: jint,
+) -> jlong {
+    let name = jstr(&mut env, &name);
+    guard(0, || boxed(Engine::new(Document::new(&name, w.max(16) as u32, h.max(16) as u32, fps.max(1) as u32, frames.max(1) as u32))))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nOpenBytes(env: JNIEnv, _c: JClass, data: JByteArray) -> jlong {
+    let v = env.convert_byte_array(&data).unwrap_or_default();
+    guard(0, || match Engine::from_bytes(&v) {
+        Ok((e, warns)) => {
+            set_err(warns.join("\n"));
+            boxed(e)
+        }
+        Err(e) => {
+            set_err(e);
+            0
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nOpenPath(mut env: JNIEnv, _c: JClass, path: JString) -> jlong {
+    let p = jstr(&mut env, &path);
+    guard(0, || match risha_core::io::open_with_recovery(std::path::Path::new(&p)) {
+        Ok((l, _)) => {
+            set_err(l.warnings.join("\n"));
+            let mut e = Engine::new(l.doc);
+            e.assets = l.assets;
+            boxed(e)
+        }
+        Err(e) => {
+            set_err(e);
+            0
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nFree(_env: JNIEnv, _c: JClass, h: jlong) {
+    if h != 0 {
+        guard((), || unsafe { drop(Box::from_raw(h as *mut Handle)) });
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nLastError(mut env: JNIEnv, _c: JClass) -> jstring {
+    let s = LAST_ERROR.with(|c| c.borrow().clone());
+    new_jstring(&mut env, &s)
+}
+
+/// يعيد نصاً يبدأ بـ "ok:" ثم JSON، أو "err:" ثم رسالة.
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nCall(mut env: JNIEnv, _c: JClass, h: jlong, method: JString, args: JString) -> jstring {
+    let m = jstr(&mut env, &method);
+    let a = jstr(&mut env, &args);
+    let out = guard("err:خطأ داخلي".to_string(), || {
+        let Some(e) = engine(h) else { return "err:لا يوجد مشروع مفتوح".into() };
+        let Ok(mut e) = e.lock() else { return "err:المحرك مشغول".into() };
+        let v: serde_json::Value = if a.is_empty() { serde_json::Value::Null } else {
+            match serde_json::from_str(&a) {
+                Ok(v) => v,
+                Err(err) => return format!("err:JSON غير صالح: {err}"),
+            }
+        };
+        match e.call(&m, &v) {
+            Ok(r) => format!("ok:{r}"),
+            Err(err) => format!("err:{err}"),
+        }
+    });
+    new_jstring(&mut env, &out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nDrawList(mut env: JNIEnv, _c: JClass, h: jlong, frame: jfloat, only_layer: jlong) -> jfloatArray {
+    let v = guard(vec![0.0], || {
+        let Some(e) = engine(h) else { return vec![0.0] };
+        let Ok(e) = e.lock() else { return vec![0.0] };
+        risha_core::render::draw_list(&e.doc, frame, if only_layer > 0 { Some(only_layer as u64) } else { None })
+    });
+    floats(&mut env, &v)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nBones(mut env: JNIEnv, _c: JClass, h: jlong, frame: jfloat) -> jfloatArray {
+    let v = guard(vec![0.0], || {
+        let Some(e) = engine(h) else { return vec![0.0] };
+        let Ok(e) = e.lock() else { return vec![0.0] };
+        risha_core::render::bones_overlay(&e.doc, frame)
+    });
+    floats(&mut env, &v)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nAddAsset(
+    mut env: JNIEnv, _c: JClass, h: jlong, name: JString, mime: JString, w: jint, hh: jint, data: JByteArray,
+) -> jlong {
+    let n = jstr(&mut env, &name);
+    let m = jstr(&mut env, &mime);
+    let v = env.convert_byte_array(&data).unwrap_or_default();
+    guard(0, || {
+        let Some(e) = engine(h) else { return 0 };
+        let Ok(mut e) = e.lock() else { return 0 };
+        e.add_asset(&n, &m, w.max(1) as u32, hh.max(1) as u32, v) as jlong
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nAsset(mut env: JNIEnv, _c: JClass, h: jlong, id: jlong) -> jbyteArray {
+    let v = guard(vec![], || {
+        let Some(e) = engine(h) else { return vec![] };
+        let Ok(e) = e.lock() else { return vec![] };
+        e.assets.get(&(id as u64)).cloned().unwrap_or_default()
+    });
+    bytes(&mut env, &v)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nSave(mut env: JNIEnv, _c: JClass, h: jlong, path: JString) -> jstring {
+    let p = jstr(&mut env, &path);
+    let out = guard("خطأ داخلي".to_string(), || {
+        let Some(e) = engine(h) else { return "لا يوجد مشروع".into() };
+        let Ok(mut e) = e.lock() else { return "المحرك مشغول".into() };
+        match e.save_to(std::path::Path::new(&p)) {
+            Ok(()) => String::new(),
+            Err(err) => err,
+        }
+    });
+    new_jstring(&mut env, &out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nSaveBytes(mut env: JNIEnv, _c: JClass, h: jlong) -> jbyteArray {
+    let v = guard(vec![], || {
+        let Some(e) = engine(h) else { return vec![] };
+        let Ok(mut e) = e.lock() else { return vec![] };
+        e.save_bytes().unwrap_or_else(|err| {
+            set_err(err);
+            vec![]
+        })
+    });
+    bytes(&mut env, &v)
+}

@@ -1,0 +1,491 @@
+use risha_core::anim::*;
+use risha_core::command::*;
+use risha_core::geom::*;
+use risha_core::model::*;
+use risha_core::*;
+use serde_json::json;
+
+fn line(x0: f32, y0: f32, x1: f32, y1: f32, n: usize) -> Vec<Pt> {
+    (0..n).map(|i| {
+        let t = i as f32 / (n - 1) as f32;
+        Pt { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, p: 1.0 }
+    }).collect()
+}
+
+fn stroke(pts: Vec<Pt>) -> Stroke {
+    Stroke { id: 0, color: 0xFF000000, width: 6.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: None, closed: false, skin: None }
+}
+
+fn bone(id: Id, parent: Option<Id>, x: f32, y: f32, rot: f32, len: f32) -> Bone {
+    Bone { id, name: format!("b{id}"), parent, x, y, rot, sx: 1.0, sy: 1.0, length: len, color: 0, limit: None }
+}
+
+fn engine() -> Engine {
+    Engine::new(Document::new("اختبار", 800, 600, 24, 48))
+}
+
+fn first_layer(e: &Engine) -> Id {
+    e.doc.layers[0].id
+}
+
+#[test]
+fn affine_inverse_roundtrip() {
+    let m = Affine::trs(10.0, -4.0, 0.7, 2.0, 0.5);
+    let inv = m.invert().unwrap();
+    let (x, y) = m.apply(3.0, 9.0);
+    let (bx, by) = inv.apply(x, y);
+    assert!((bx - 3.0).abs() < 1e-4 && (by - 9.0).abs() < 1e-4);
+    assert!(Affine::scale(0.0, 1.0).invert().is_none());
+}
+
+#[test]
+fn add_stroke_undo_redo() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    let r = e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(line(0., 0., 100., 0., 10))] }).unwrap();
+    let id = r["ids"][0].as_u64().unwrap();
+    assert_eq!(e.doc.layers[0].cells[0].strokes.len(), 1);
+    assert!(e.history.undo(&mut e.doc).unwrap());
+    assert_eq!(e.doc.layers[0].cells[0].strokes.len(), 0);
+    assert!(e.history.redo(&mut e.doc).unwrap());
+    assert_eq!(e.doc.layers[0].cells[0].strokes[0].id, id);
+}
+
+#[test]
+fn invalid_points_rejected_without_change() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    let bad = stroke(vec![Pt { x: f32::NAN, y: 0.0, p: 1.0 }]);
+    assert!(e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![bad] }).is_err());
+    assert!(e.doc.layers[0].cells[0].strokes.is_empty());
+    assert!(e.history.undo.is_empty());
+}
+
+#[test]
+fn locked_layer_cannot_be_drawn() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    e.exec(Command::SetLayer { id: l, name: None, visible: None, locked: Some(true), opacity: None, blend: None, bone: None }).unwrap();
+    assert!(e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(line(0., 0., 10., 0., 3))] }).is_err());
+}
+
+#[test]
+fn batch_failure_rolls_back() {
+    let mut e = engine();
+    let before = e.doc.clone();
+    let r = e.exec(Command::Batch { cmds: vec![
+        Command::AddLayer { name: "x".into(), index: None },
+        Command::RemoveLayer { id: 9999 },
+    ] });
+    assert!(r.is_err());
+    // next_id قد يتقدم لكن المحتوى نفسه
+    assert_eq!(e.doc.layers, before.layers);
+}
+
+#[test]
+fn transaction_groups_into_one_undo() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    e.history.begin();
+    for i in 0..5 {
+        e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(line(0., i as f32, 10., i as f32, 3))] }).unwrap();
+    }
+    e.history.commit();
+    assert_eq!(e.history.undo.len(), 1);
+    e.history.undo(&mut e.doc).unwrap();
+    assert!(e.doc.layers[0].cells[0].strokes.is_empty());
+}
+
+#[test]
+fn remove_and_restore_strokes_keep_order() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    let mut ids = vec![];
+    for i in 0..4 {
+        let r = e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(line(0., i as f32, 10., i as f32, 3))] }).unwrap();
+        ids.push(r["ids"][0].as_u64().unwrap());
+    }
+    e.exec(Command::RemoveStrokes { layer: l, ids: vec![ids[0], ids[2]] }).unwrap();
+    e.history.undo(&mut e.doc).unwrap();
+    let now: Vec<Id> = e.doc.layers[0].cells[0].strokes.iter().map(|s| s.id).collect();
+    assert_eq!(now, ids);
+}
+
+#[test]
+fn frame_by_frame_cells_hold() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(line(0., 0., 10., 0., 3))] }).unwrap();
+    e.exec(Command::AddCell { layer: l, frame: 6, copy: false }).unwrap();
+    e.exec(Command::AddStrokes { layer: l, frame: 7, strokes: vec![stroke(line(0., 5., 10., 5., 3)), stroke(line(0., 9., 10., 9., 3))] }).unwrap();
+    let lay = &e.doc.layers[0];
+    assert_eq!(lay.cells[Document::cell_index_at(lay, 3).unwrap()].strokes.len(), 1);
+    assert_eq!(lay.cells[Document::cell_index_at(lay, 20).unwrap()].strokes.len(), 2);
+    // نسخ الخلية
+    e.exec(Command::AddCell { layer: l, frame: 12, copy: true }).unwrap();
+    let lay = &e.doc.layers[0];
+    let c12 = &lay.cells[Document::cell_index_at(lay, 12).unwrap()];
+    assert_eq!(c12.strokes.len(), 2);
+    let c6 = &lay.cells[Document::cell_index_at(lay, 6).unwrap()];
+    assert_ne!(c12.strokes[0].id, c6.strokes[0].id, "النسخ تأخذ معرّفات جديدة");
+}
+
+#[test]
+fn keyframe_interpolation_linear_ease_step() {
+    let keys = vec![
+        Key { frame: 0.0, value: 0.0, interp: Interp::Linear },
+        Key { frame: 10.0, value: 10.0, interp: Interp::Step },
+        Key { frame: 20.0, value: 30.0, interp: Interp::Ease },
+    ];
+    assert!((sample(&keys, 5.0, false).unwrap() - 5.0).abs() < 1e-5);
+    assert_eq!(sample(&keys, 15.0, false).unwrap(), 10.0);
+    assert_eq!(sample(&keys, -3.0, false).unwrap(), 0.0);
+    assert_eq!(sample(&keys, 99.0, false).unwrap(), 30.0);
+    let mid = Key { frame: 0.0, value: 0.0, interp: Interp::Ease };
+    let v = sample(&[mid, Key { frame: 10.0, value: 10.0, interp: Interp::Ease }], 5.0, false).unwrap();
+    assert!((v - 5.0).abs() < 1e-4);
+    // الدوران يأخذ أقصر طريق
+    let a = [Key { frame: 0.0, value: 3.0, interp: Interp::Linear }, Key { frame: 10.0, value: -3.0, interp: Interp::Linear }];
+    let mid = sample(&a, 5.0, true).unwrap();
+    assert!(mid.abs() > 3.0, "يلف عبر π وليس عبر الصفر: {mid}");
+}
+
+#[test]
+fn godot_ease_matches_reference_points() {
+    assert!((godot_ease(0.5, 1.0) - 0.5).abs() < 1e-6);
+    assert!((godot_ease(0.5, 2.0) - 0.25).abs() < 1e-6);
+    assert!((godot_ease(0.5, 0.5) - 0.75).abs() < 1e-6);
+    assert!((godot_ease(0.25, -2.0) - 0.125).abs() < 1e-6);
+}
+
+#[test]
+fn setkey_undo_restores_previous_value() {
+    let mut e = engine();
+    e.exec(Command::AddBone { bone: bone(0, None, 100., 100., 0., 50.) }).unwrap();
+    let b = e.doc.bones[0].id;
+    let t = Target::Bone(b);
+    e.exec(Command::SetKey { target: t, channel: Channel::Rot, frame: 4.0, value: 1.0, interp: Interp::Linear }).unwrap();
+    e.exec(Command::SetKey { target: t, channel: Channel::Rot, frame: 4.0, value: 2.0, interp: Interp::Linear }).unwrap();
+    assert_eq!(e.doc.tracks[0].keys.len(), 1);
+    e.history.undo(&mut e.doc).unwrap();
+    assert_eq!(e.doc.tracks[0].keys[0].value, 1.0);
+    e.history.undo(&mut e.doc).unwrap();
+    assert!(e.doc.tracks.is_empty());
+}
+
+#[test]
+fn cyclic_parent_rejected() {
+    let mut e = engine();
+    e.exec(Command::AddBone { bone: bone(0, None, 0., 0., 0., 10.) }).unwrap();
+    let a = e.doc.bones[0].id;
+    e.exec(Command::AddBone { bone: bone(0, Some(a), 10., 0., 0., 10.) }).unwrap();
+    let b = e.doc.bones[1].id;
+    let mut na = e.doc.bones[0].clone();
+    na.parent = Some(b);
+    assert!(e.exec(Command::ReplaceBone { bone: na }).is_err());
+    assert!(e.doc.validate().is_ok());
+}
+
+#[test]
+fn fk_world_and_rigid_layer_binding() {
+    let mut e = engine();
+    e.exec(Command::AddBone { bone: bone(0, None, 100., 100., 0., 50.) }).unwrap();
+    let a = e.doc.bones[0].id;
+    e.exec(Command::AddBone { bone: bone(0, Some(a), 50., 0., 0., 50.) }).unwrap();
+    let b = e.doc.bones[1].id;
+    let w = rig::world(&e.doc, &rig::rest_locals(&e.doc));
+    let (x, y) = w[1].apply(50.0, 0.0);
+    assert!((x - 200.0).abs() < 1e-3 && (y - 100.0).abs() < 1e-3);
+    // طبقة مربوطة بالعظمة الثانية تتبع دورانها
+    let l = first_layer(&e);
+    e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(vec![Pt { x: 200., y: 100., p: 1. }, Pt { x: 210., y: 100., p: 1. }])] }).unwrap();
+    e.exec(Command::SetLayer { id: l, name: None, visible: None, locked: None, opacity: None, blend: None, bone: Some(Some(b)) }).unwrap();
+    e.exec(Command::SetKey { target: Target::Bone(a), channel: Channel::Rot, frame: 0.0, value: std::f32::consts::FRAC_PI_2, interp: Interp::Linear }).unwrap();
+    let ctx = render::frame_ctx(&e.doc, 0.0);
+    let pts = render::posed_points(&e.doc, &ctx, &e.doc.layers[0], &e.doc.layers[0].cells[0].strokes[0]);
+    // طرف السلسلة ينتقل من (200,100) إلى (100,200)
+    assert!((pts[0].0 - 100.0).abs() < 1e-2 && (pts[0].1 - 200.0).abs() < 1e-2, "{:?}", pts[0]);
+}
+
+#[test]
+fn two_bone_ik_reaches_target_and_reports_unreachable() {
+    let mut e = engine();
+    e.exec(Command::AddBone { bone: bone(0, None, 0., 0., 0., 100.) }).unwrap();
+    let a = e.doc.bones[0].id;
+    e.exec(Command::AddBone { bone: bone(0, Some(a), 100., 0., 0., 100.) }).unwrap();
+    let mut locals = rig::rest_locals(&e.doc);
+    assert!(rig::solve_two_bone(&e.doc, &mut locals, 0, 1, 120.0, 80.0, 1.0));
+    let w = rig::world(&e.doc, &locals);
+    let tip = w[1].apply(100.0, 0.0);
+    assert!(dist2(tip.0, tip.1, 120.0, 80.0).sqrt() < 0.05, "{tip:?}");
+    let mut locals = rig::rest_locals(&e.doc);
+    assert!(!rig::solve_two_bone(&e.doc, &mut locals, 0, 1, 500.0, 0.0, 1.0));
+    let w = rig::world(&e.doc, &locals);
+    assert!(w.iter().all(|m| m.is_finite()), "لا NaN عند هدف بعيد");
+}
+
+#[test]
+fn ccd_chain_converges() {
+    let mut e = engine();
+    let mut parent = None;
+    for i in 0..4 {
+        e.exec(Command::AddBone { bone: bone(0, parent, if i == 0 { 0. } else { 40. }, 0., 0., 40.) }).unwrap();
+        parent = Some(e.doc.bones[i].id);
+    }
+    let mut locals = rig::rest_locals(&e.doc);
+    let err = rig::solve_ccd(&e.doc, &mut locals, &[0, 1, 2, 3], 60.0, 90.0, 30);
+    assert!(err < 1.0, "{err}");
+}
+
+#[test]
+fn auto_weights_normalized() {
+    let mut e = engine();
+    e.exec(Command::AddBone { bone: bone(0, None, 0., 0., 0., 100.) }).unwrap();
+    let a = e.doc.bones[0].id;
+    e.exec(Command::AddBone { bone: bone(0, Some(a), 100., 0., 0., 100.) }).unwrap();
+    let rest = rig::world(&e.doc, &rig::rest_locals(&e.doc));
+    let w = rig::auto_weights(&e.doc, &rest, &line(0., 5., 200., 5., 21)).unwrap();
+    for s in &w {
+        assert!((s.w0 + s.w1 - 1.0).abs() < 1e-5);
+    }
+    // قرب البداية ينتمي للأولى، قرب النهاية للثانية
+    assert_eq!(w[0].b0, a);
+    assert_eq!(w[20].b0, e.doc.bones[1].id);
+}
+
+#[test]
+fn skinned_stroke_bends_smoothly() {
+    let mut e = engine();
+    e.exec(Command::AddBone { bone: bone(0, None, 0., 0., 0., 100.) }).unwrap();
+    let a = e.doc.bones[0].id;
+    e.exec(Command::AddBone { bone: bone(0, Some(a), 100., 0., 0., 100.) }).unwrap();
+    let b = e.doc.bones[1].id;
+    let l = first_layer(&e);
+    let r = e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(line(0., 0., 200., 0., 41))] }).unwrap();
+    let id = r["ids"][0].as_u64().unwrap();
+    e.exec(Command::BindStrokes { layer: l, ids: vec![id], auto: true }).unwrap();
+    e.exec(Command::SetKey { target: Target::Bone(b), channel: Channel::Rot, frame: 0.0, value: 1.2, interp: Interp::Linear }).unwrap();
+    let ctx = render::frame_ctx(&e.doc, 0.0);
+    let pts = render::posed_points(&e.doc, &ctx, &e.doc.layers[0], &e.doc.layers[0].cells[0].strokes[0]);
+    assert!(pts[0].0.abs() < 1e-3, "الجذر ثابت");
+    assert!(pts[40].1 > 50.0, "الطرف يدور: {:?}", pts[40]);
+    // لا قفزات كبيرة بين نقاط متتالية
+    for w in pts.windows(2) {
+        assert!(dist2(w[0].0, w[0].1, w[1].0, w[1].1).sqrt() < 15.0);
+    }
+    // التراجع يفك الربط
+    e.history.undo(&mut e.doc).unwrap();
+    e.history.undo(&mut e.doc).unwrap();
+    assert!(e.doc.layers[0].cells[0].strokes[0].skin.is_none());
+}
+
+#[test]
+fn remove_bone_reparents_children_and_undo_restores() {
+    let mut e = engine();
+    e.exec(Command::AddBone { bone: bone(0, None, 10., 10., 0.3, 50.) }).unwrap();
+    let a = e.doc.bones[0].id;
+    e.exec(Command::AddBone { bone: bone(0, Some(a), 50., 0., 0.4, 50.) }).unwrap();
+    e.exec(Command::AddBone { bone: bone(0, Some(e.doc.bones[1].id), 50., 0., 0.2, 50.) }).unwrap();
+    let before = rig::world(&e.doc, &rig::rest_locals(&e.doc));
+    let mid = e.doc.bones[1].id;
+    e.exec(Command::RemoveBone { id: mid }).unwrap();
+    assert_eq!(e.doc.bones.len(), 2);
+    let after = rig::world(&e.doc, &rig::rest_locals(&e.doc));
+    let (x0, y0) = before[2].apply(0., 0.);
+    let (x1, y1) = after[1].apply(0., 0.);
+    assert!(dist2(x0, y0, x1, y1) < 1e-3, "الابن يبقى بمكانه");
+    e.history.undo(&mut e.doc).unwrap();
+    assert_eq!(e.doc.bones.len(), 3);
+}
+
+#[test]
+fn erase_splits_stroke_and_undo() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(line(0., 0., 100., 0., 51))] }).unwrap();
+    let n = e.call("erase", &json!({"layer": l, "frame": 0, "x": 50, "y": 0, "r": 6})).unwrap();
+    assert_eq!(n, json!(1));
+    assert_eq!(e.doc.layers[0].cells[0].strokes.len(), 2);
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layers[0].cells[0].strokes.len(), 1);
+    assert_eq!(e.doc.layers[0].cells[0].strokes[0].points.len(), 51);
+}
+
+#[test]
+fn pick_and_lasso() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(line(0., 0., 100., 0., 11)), stroke(line(0., 200., 100., 200., 11))] }).unwrap();
+    let p = e.call("pick", &json!({"frame": 0, "x": 50, "y": 2})).unwrap();
+    assert_eq!(p["stroke"].as_u64().unwrap(), e.doc.layers[0].cells[0].strokes[0].id);
+    assert!(e.call("pick", &json!({"frame": 0, "x": 50, "y": 100})).unwrap().is_null());
+    let ids = e.call("lasso", &json!({"frame": 0, "layer": l, "poly": [[-10,150],[200,150],[200,250],[-10,250]]})).unwrap();
+    assert_eq!(ids.as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn pose_ik_with_autokey_records_keys_in_one_transaction() {
+    let mut e = engine();
+    e.exec(Command::AddBone { bone: bone(0, None, 100., 100., 0., 80.) }).unwrap();
+    let a = e.doc.bones[0].id;
+    e.exec(Command::AddBone { bone: bone(0, Some(a), 80., 0., 0., 80.) }).unwrap();
+    let b = e.doc.bones[1].id;
+    let undo_before = e.history.undo.len();
+    e.call("begin", &json!({})).unwrap();
+    for t in 0..5 {
+        e.call("pose", &json!({"frame": 10, "bone": b, "x": 200.0, "y": 120.0 + t as f32 * 5.0, "mode": "ik"})).unwrap();
+    }
+    e.call("commit", &json!({})).unwrap();
+    assert_eq!(e.history.undo.len(), undo_before + 1);
+    let w = rig::world(&e.doc, &anim::evaluate(&e.doc, 10.0).locals);
+    let tip = w[1].apply(80.0, 0.0);
+    assert!(dist2(tip.0, tip.1, 200.0, 140.0).sqrt() < 0.5, "{tip:?}");
+    // الإطار 0 بدون مفتاح يأخذ أول مفتاح (ثابت)، والتراجع يمسح كل شيء
+    e.call("undo", &json!({})).unwrap();
+    assert!(e.doc.tracks.is_empty());
+}
+
+#[test]
+fn render_list_is_well_formed() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    let mut s = stroke(line(0., 0., 100., 50., 20));
+    s.fill = Some(0xFFFF8A1E);
+    s.closed = true;
+    e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![s] }).unwrap();
+    let id = e.add_asset("p.png", "image/png", 4, 4, vec![1, 2, 3]);
+    let mut img = Layer::new_draw(0, "صورة");
+    img.kind = LayerKind::Image;
+    img.cells.clear();
+    img.image = Some(ImagePart { asset: id, regions: vec![[0., 0., 4., 4.]], region: 0, x: 10., y: 10., rot: 0., sx: 1., sy: 1. });
+    e.exec(Command::InsertLayer { index: 1, layer: img }).unwrap();
+    let list = render::draw_list(&e.doc, 0.0, None);
+    let n = list[0] as usize;
+    assert_eq!(n, 5, "طبقة + تعبئة + حافة + طبقة + صورة");
+    // نمشي على القائمة للتأكد من الأطوال
+    let mut i = 1;
+    for _ in 0..n {
+        if list[i] == render::ITEM_LAYER {
+            i += 4;
+        } else if list[i] == render::ITEM_POLY {
+            let cnt = list[i + 7] as usize;
+            i += 8 + cnt * 2;
+        } else {
+            i += 9 + 6;
+        }
+    }
+    assert_eq!(i, list.len());
+    assert!(list.iter().all(|v| v.is_finite()));
+}
+
+#[test]
+fn save_load_roundtrip_and_corruption() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(line(0., 0., 100., 50., 20))] }).unwrap();
+    e.add_asset("p.png", "image/png", 2, 2, vec![9; 100]);
+    e.exec(Command::AddBone { bone: bone(0, None, 1., 2., 0.3, 10.) }).unwrap();
+    let bytes = e.save_bytes().unwrap();
+    let (e2, warn) = Engine::from_bytes(&bytes).unwrap();
+    assert!(warn.is_empty());
+    assert_eq!(e2.doc, e.doc);
+    assert_eq!(e2.assets, e.assets);
+    // ملف مقطوع لا يسبب انهياراً
+    assert!(Engine::from_bytes(&bytes[..bytes.len() / 2]).is_err());
+    assert!(Engine::from_bytes(b"not a zip").is_err());
+}
+
+#[test]
+fn atomic_save_keeps_backup_and_recovers() {
+    let dir = std::env::temp_dir().join(format!("risha-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("p.risha");
+    let mut e = engine();
+    e.save_to(&path).unwrap();
+    let l = first_layer(&e);
+    e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(line(0., 0., 1., 1., 2))] }).unwrap();
+    e.save_to(&path).unwrap();
+    assert!(path.with_extension("risha.bak").exists());
+    // نفسد الأساسي: يفتح من الاحتياطي
+    std::fs::write(&path, b"broken").unwrap();
+    let (loaded, from_backup) = io::open_with_recovery(&path).unwrap();
+    assert!(from_backup);
+    assert!(loaded.warnings.iter().any(|w| w.contains("احتياطية")));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn newer_schema_is_refused() {
+    let mut e = engine();
+    e.doc.schema = SCHEMA_VERSION + 1;
+    let bytes = io::encode(&e.doc, &e.assets, "x").unwrap();
+    assert!(Engine::from_bytes(&bytes).is_err());
+}
+
+#[test]
+fn auto_rig_suggests_and_binds() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    // جسم بسيط: رأس + جذع + أطراف
+    e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![
+        stroke(line(400., 100., 400., 300., 20)),
+        stroke(line(400., 300., 360., 450., 15)),
+        stroke(line(400., 300., 440., 450., 15)),
+        stroke(line(400., 180., 330., 260., 10)),
+        stroke(line(400., 180., 470., 260., 10)),
+    ] }).unwrap();
+    let r = e.call("auto_rig", &json!({"frame": 0})).unwrap();
+    assert!(r["confidence"].as_f64().unwrap() > 0.0);
+    assert_eq!(e.doc.bones.len(), 12);
+    assert!(e.doc.validate().is_ok());
+    assert!(e.doc.layers[0].cells[0].strokes.iter().all(|s| s.skin.is_some()));
+    e.call("undo", &json!({})).unwrap();
+    assert!(e.doc.bones.is_empty());
+}
+
+#[test]
+fn json_command_bus() {
+    let mut e = engine();
+    let r = e.call("exec", &json!({"op": "add_layer", "name": "حبر"})).unwrap();
+    let id = r["id"].as_u64().unwrap();
+    e.call("exec", &json!({"op": "set_layer", "id": id, "opacity": 0.5, "blend": "multiply"})).unwrap();
+    assert_eq!(e.doc.layer(id).unwrap().opacity, 0.5);
+    assert!(e.call("exec", &json!({"op": "nope"})).is_err());
+    let s = e.summary();
+    assert_eq!(s["layers"].as_array().unwrap().len(), 2);
+    assert_eq!(s["can_undo"], json!(true));
+}
+
+#[test]
+fn stroke_outline_and_stabilizer() {
+    let pts: Vec<(f32, f32, f32)> = (0..10).map(|i| (i as f32 * 10.0, 0.0, 1.0)).collect();
+    let poly = risha_core::stroke::outline(Brush::Marker, 10.0, &pts);
+    let max_y = poly.iter().map(|p| p.1.abs()).fold(0.0, f32::max);
+    assert!((max_y - 5.0).abs() < 0.01);
+    let noisy: Vec<Pt> = (0..50).map(|i| Pt { x: i as f32, y: if i % 2 == 0 { 3.0 } else { -3.0 }, p: 1.0 }).collect();
+    let st = risha_core::stroke::stabilize(&noisy, 0.7);
+    let amp = st[10..40].iter().map(|p| p.y.abs()).fold(0.0, f32::max);
+    assert!(amp < 3.0);
+    let simp = risha_core::stroke::simplify(&line(0., 0., 100., 0., 101), 0.5);
+    assert_eq!(simp.len(), 2);
+}
+
+#[test]
+fn add_bone_from_screen_points_and_ik_chain() {
+    let mut e = engine();
+    let r = e.call("add_bone_world", &json!({"x0": 100, "y0": 100, "x1": 100, "y1": 200})).unwrap();
+    let a = r["id"].as_u64().unwrap();
+    let r = e.call("add_bone_world", &json!({"parent": a, "x0": 100, "y0": 200, "x1": 180, "y1": 200})).unwrap();
+    let b = r["id"].as_u64().unwrap();
+    let w = rig::world(&e.doc, &rig::rest_locals(&e.doc));
+    let tip = w[1].apply(e.doc.bones[1].length, 0.0);
+    assert!(dist2(tip.0, tip.1, 180.0, 200.0) < 1e-3, "{tip:?}");
+    e.call("ik_chain", &json!({"bone": b})).unwrap();
+    assert_eq!(e.doc.ik_chains[0].bones, vec![a, b]);
+    assert!(e.call("add_bone_world", &json!({"x0": 0, "y0": 0, "x1": 1, "y1": 0})).is_err());
+    // وضع الراحة يتجاهل المفاتيح
+    e.exec(Command::SetKey { target: Target::Bone(a), channel: Channel::Rot, frame: 0.0, value: 0.0, interp: Interp::Linear }).unwrap();
+    let rest = render::bones_overlay(&e.doc, -1.0);
+    assert!((rest[4] - 100.0).abs() < 1e-3 && (rest[5] - 200.0).abs() < 1e-3);
+    assert_eq!(e.call("clear_keys_at", &json!({"frame": 0})).unwrap(), json!(1));
+}

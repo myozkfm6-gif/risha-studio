@@ -1,0 +1,150 @@
+//! الخط الزمني: تقييم المفاتيح والإطارات الوسيطة.
+use crate::model::*;
+
+/// منحنى easing Godot (للتوافق مع المشاريع المستوردة).
+pub fn godot_ease(x: f32, c: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    if c > 0.0 {
+        if c < 1.0 {
+            1.0 - (1.0 - x).powf(1.0 / c)
+        } else {
+            x.powf(c)
+        }
+    } else if c < 0.0 {
+        if x < 0.5 {
+            (x * 2.0).powf(-c) * 0.5
+        } else {
+            (1.0 - (1.0 - (x - 0.5) * 2.0).powf(-c)) * 0.5 + 0.5
+        }
+    } else {
+        0.0
+    }
+}
+
+pub fn shape(interp: Interp, t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    match interp {
+        Interp::Linear => t,
+        Interp::Step => 0.0,
+        Interp::Ease => t * t * (3.0 - 2.0 * t),
+        Interp::EaseIn => t * t * t,
+        Interp::EaseOut => 1.0 - (1.0 - t).powi(3),
+        Interp::Pow { c } => godot_ease(t, c),
+    }
+}
+
+/// قيمة المسار عند إطار (قد يكون كسرياً). `None` إذا لا توجد مفاتيح.
+pub fn sample(keys: &[Key], frame: f32, angular: bool) -> Option<f32> {
+    let first = keys.first()?;
+    if frame <= first.frame {
+        return Some(first.value);
+    }
+    let last = keys.last().unwrap();
+    if frame >= last.frame {
+        return Some(last.value);
+    }
+    // بحث ثنائي عن المقطع
+    let i = keys.partition_point(|k| k.frame <= frame).max(1) - 1;
+    let a = keys[i];
+    let b = keys[(i + 1).min(keys.len() - 1)];
+    let span = b.frame - a.frame;
+    if span <= 0.0 {
+        return Some(b.value);
+    }
+    let s = shape(a.interp, (frame - a.frame) / span);
+    let mut dv = b.value - a.value;
+    if angular {
+        // أقصر طريق للدوران
+        dv = crate::geom::wrap_angle(dv);
+    }
+    Some(a.value + dv * s)
+}
+
+/// التحويل المحلي لكل عظمة عند إطار: [x,y,rot,sx,sy].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Local {
+    pub x: f32,
+    pub y: f32,
+    pub rot: f32,
+    pub sx: f32,
+    pub sy: f32,
+}
+
+impl Local {
+    pub fn rest(b: &Bone) -> Local {
+        Local { x: b.x, y: b.y, rot: b.rot, sx: b.sx, sy: b.sy }
+    }
+}
+
+pub struct Pose {
+    pub locals: Vec<Local>,
+    /// رقم المنطقة لكل طبقة صورة (بنفس ترتيب الطبقات) والشفافية.
+    pub layer_region: Vec<Option<u32>>,
+    pub layer_opacity: Vec<f32>,
+}
+
+pub fn evaluate(doc: &Document, frame: f32) -> Pose {
+    let mut locals: Vec<Local> = doc.bones.iter().map(Local::rest).collect();
+    let mut layer_region: Vec<Option<u32>> = doc.layers.iter().map(|l| l.image.as_ref().map(|i| i.region)).collect();
+    let mut layer_opacity: Vec<f32> = doc.layers.iter().map(|l| l.opacity).collect();
+    for t in &doc.tracks {
+        match t.target {
+            Target::Bone(id) => {
+                let Some(bi) = doc.bone_index(id) else { continue };
+                let angular = t.channel == Channel::Rot;
+                let Some(v) = sample(&t.keys, frame, angular) else { continue };
+                let l = &mut locals[bi];
+                match t.channel {
+                    Channel::X => l.x = v,
+                    Channel::Y => l.y = v,
+                    Channel::Rot => l.rot = v,
+                    Channel::Sx => l.sx = v,
+                    Channel::Sy => l.sy = v,
+                    _ => {}
+                }
+            }
+            Target::Layer(id) => {
+                let Some(li) = doc.layer_index(id) else { continue };
+                match t.channel {
+                    Channel::Frame => {
+                        // تبديل المناطق دائماً بخطوة (بدون مزج)
+                        if let Some(v) = sample_step(&t.keys, frame) {
+                            let n = doc.layers[li].image.as_ref().map_or(0, |i| i.regions.len());
+                            if n > 0 {
+                                layer_region[li] = Some((v.round().max(0.0) as u32).min(n as u32 - 1));
+                            }
+                        }
+                    }
+                    Channel::Opacity => {
+                        if let Some(v) = sample(&t.keys, frame, false) {
+                            layer_opacity[li] = v.clamp(0.0, 1.0);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    Pose { locals, layer_region, layer_opacity }
+}
+
+fn sample_step(keys: &[Key], frame: f32) -> Option<f32> {
+    let first = keys.first()?;
+    if frame < first.frame {
+        return Some(first.value);
+    }
+    let i = keys.partition_point(|k| k.frame <= frame).max(1) - 1;
+    Some(keys[i].value)
+}
+
+/// يضع مفتاحاً (أو يستبدله إن وجد بنفس الإطار) ويحافظ على الترتيب.
+pub fn upsert_key(keys: &mut Vec<Key>, k: Key) -> Option<Key> {
+    if let Some(e) = keys.iter_mut().find(|e| (e.frame - k.frame).abs() < 1e-4) {
+        let old = *e;
+        *e = k;
+        return Some(old);
+    }
+    let i = keys.partition_point(|e| e.frame < k.frame);
+    keys.insert(i, k);
+    None
+}

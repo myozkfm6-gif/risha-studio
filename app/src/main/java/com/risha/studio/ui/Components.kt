@@ -1,0 +1,166 @@
+package com.risha.studio.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** زر الهوية البرتقالي العريض مع دائرة السهم (كما في شاشات التعريف). */
+@Composable
+fun GradientButton(title: String, subtitle: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .shadow(10.dp, RoundedCornerShape(50), ambientColor = Brand.SunnyOrange, spotColor = Brand.SunnyOrange)
+            .clip(RoundedCornerShape(50))
+            .background(Brand.buttonGradient)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = title }
+            .padding(start = 26.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, lineHeight = 22.sp)
+            if (subtitle != null) Text(subtitle, color = Color.White.copy(alpha = 0.92f), fontFamily = Poppins, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 14.sp)
+        }
+        Spacer(Modifier.width(18.dp))
+        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+            Icon(Ic.Arrow, Brand.SunnyOrange, 24.dp)
+        }
+    }
+}
+
+
+/** نقاط الصفحات: الحالية شريط برتقالي ممدود. */
+@Composable
+fun PageDots(count: Int, current: Int, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(count) { i ->
+            val w by animateDpAsState(if (i == current) 34.dp else 12.dp, label = "dot")
+            val c by animateColorAsState(if (i == current) Brand.SunnyOrange else Brand.VividPurple.copy(alpha = 0.18f), label = "dotc")
+            Box(Modifier.height(12.dp).width(w).clip(RoundedCornerShape(50)).background(c))
+        }
+    }
+}
+
+/** شارة صغيرة (مثل «خطوة 2 من 5»). */
+@Composable
+fun Pill(text: String, icon: Ic? = null, modifier: Modifier = Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.75f))
+            .border(1.dp, Brand.SunnyOrange.copy(alpha = 0.35f), RoundedCornerShape(50))
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { Icon(icon, Brand.VividPurple, 16.dp); Spacer(Modifier.width(6.dp)) }
+        Text(text, color = Brand.DeepPurple, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    }
+}
+
+/** بطاقة ميزة صغيرة: دائرة ملوّنة بأيقونة + عنوان + وصف. */
+@Composable
+fun FeatureCard(icon: Ic, title: String, sub: String, colors: List<Color>, modifier: Modifier = Modifier) {
+    Row(
+        modifier.shadow(4.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.9f)).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Brush.linearGradient(colors)), contentAlignment = Alignment.Center) { Icon(icon, Color.White, 20.dp) }
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(title, fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple, fontSize = 14.sp, maxLines = 1)
+            Text(sub, color = Brand.Muted, fontSize = 11.sp, maxLines = 2, lineHeight = 13.sp)
+        }
+    }
+}
+
+/** مربع أيقونة ملوّن (من شبكة أيقونات الهوية). */
+@Composable
+fun IconTile(icon: Ic, color: Color, size: Dp = 48.dp, selected: Boolean = false, label: String? = null, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(size).shadow(if (selected) 8.dp else 2.dp, RoundedCornerShape(size * 0.3f))
+                .clip(RoundedCornerShape(size * 0.3f)).background(color)
+                .then(if (selected) Modifier.border(3.dp, Color.White, RoundedCornerShape(size * 0.3f)) else Modifier)
+                .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label ?: icon.name },
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, Color.White, size * 0.5f) }
+        if (label != null) Text(label, fontSize = 11.sp, color = Brand.Charcoal, modifier = Modifier.padding(top = 3.dp), maxLines = 1)
+    }
+}
+
+/** زر أيقونة دائري خفيف لشريط الأدوات. */
+@Composable
+fun ToolButton(icon: Ic, label: String, selected: Boolean = false, enabled: Boolean = true, tint: Color = Brand.DeepPurple, onClick: () -> Unit) {
+    Box(
+        Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (selected) Brand.SunnyOrange else Color.Transparent)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, if (!enabled) tint.copy(alpha = 0.3f) else if (selected) Color.White else tint, 22.dp) }
+}
+
+/** شعار «Roosha» بالتدرّج + «ريشة». */
+@Composable
+fun BrandWordmark(size: Int = 26, withArabic: Boolean = true) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Roosha", style = TextStyle(brush = Brand.logoGradient, fontFamily = Poppins, fontWeight = FontWeight.Bold, fontSize = size.sp))
+        if (withArabic) {
+            Spacer(Modifier.width(6.dp))
+            Text("ريشة", style = TextStyle(brush = Brand.titleGradient, fontWeight = FontWeight.Black, fontSize = (size * 0.9f).sp))
+        }
+    }
+}
+
+@Composable
+fun Card(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(14.dp), content: @Composable () -> Unit) {
+    Surface(modifier, shape = RoundedCornerShape(22.dp), color = Brand.Card, shadowElevation = 3.dp, border = BorderStroke(1.dp, Brand.Line)) {
+        Box(Modifier.padding(padding)) { content() }
+    }
+}
+
+@Composable
+fun ConfirmDialog(title: String, text: String, confirm: String, danger: Boolean = true, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.ExtraBold) },
+        text = { Text(text, textAlign = TextAlign.Start) },
+        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm, color = if (danger) Brand.RoosterRed else Brand.SunnyOrange, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", color = Brand.Muted) } },
+        containerColor = Brand.Card,
+    )
+}

@@ -1,0 +1,401 @@
+//! نواة ريشة: نموذج المشروع، ناقل الأوامر والتراجع، الهيكل العظمي، الخط الزمني، الحفظ.
+//! الواجهة (Kotlin) تتعامل معها عبر واجهة ضيقة: `call(method, json)` + دوال قوائم الرسم.
+pub mod anim;
+pub mod command;
+pub mod geom;
+pub mod io;
+pub mod model;
+pub mod render;
+pub mod rig;
+pub mod stroke;
+
+use command::{Command, History};
+use model::*;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+pub struct Engine {
+    pub doc: Document,
+    pub assets: HashMap<Id, Vec<u8>>,
+    pub history: History,
+    pub revision: u64,
+    pub saved_revision: u64,
+}
+
+fn f(v: &Value, k: &str) -> Result<f32, String> {
+    v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32).ok_or(format!("حقل ناقص: {k}"))
+}
+fn u(v: &Value, k: &str) -> Result<u64, String> {
+    v.get(k).and_then(|x| x.as_u64()).ok_or(format!("حقل ناقص: {k}"))
+}
+
+impl Engine {
+    pub fn new(doc: Document) -> Engine {
+        Engine { doc, assets: HashMap::new(), history: History::default(), revision: 0, saved_revision: 0 }
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<(Engine, Vec<String>), String> {
+        let l = io::decode(bytes)?;
+        let mut e = Engine::new(l.doc);
+        e.assets = l.assets;
+        Ok((e, l.warnings))
+    }
+
+    pub fn exec(&mut self, cmd: Command) -> Result<Value, String> {
+        let r = self.history.exec(&mut self.doc, cmd)?;
+        self.revision += 1;
+        Ok(r)
+    }
+
+    pub fn add_asset(&mut self, name: &str, mime: &str, w: u32, h: u32, bytes: Vec<u8>) -> Id {
+        // نفس البيانات؟ نعيد استخدامها
+        if let Some((id, _)) = self.assets.iter().find(|(_, b)| **b == bytes) {
+            return *id;
+        }
+        let id = self.doc.alloc();
+        self.doc.assets.push(AssetRef { id, name: name.into(), mime: mime.into(), width: w, height: h });
+        self.assets.insert(id, bytes);
+        self.revision += 1;
+        id
+    }
+
+    pub fn summary(&self) -> Value {
+        let d = &self.doc;
+        json!({
+            "name": d.name, "width": d.width, "height": d.height, "fps": d.fps, "frames": d.frames,
+            "background": d.background, "revision": self.revision, "dirty": self.revision != self.saved_revision,
+            "can_undo": !self.history.undo.is_empty() || self.history.txn.as_ref().map_or(false, |t| !t.is_empty()),
+            "can_redo": !self.history.redo.is_empty(),
+            "layers": d.layers.iter().map(|l| json!({
+                "id": l.id, "name": l.name, "kind": l.kind, "visible": l.visible, "locked": l.locked,
+                "opacity": l.opacity, "blend": l.blend, "bone": l.bone,
+                "cells": l.cells.iter().map(|c| json!([c.frame, c.strokes.len()])).collect::<Vec<_>>(),
+                "asset": l.image.as_ref().map(|i| i.asset),
+            })).collect::<Vec<_>>(),
+            "bones": d.bones.iter().map(|b| json!({"id": b.id, "name": b.name, "parent": b.parent, "length": b.length, "color": b.color})).collect::<Vec<_>>(),
+            "tracks": d.tracks.iter().map(|t| json!({"target": t.target, "channel": t.channel,
+                "keys": t.keys.iter().map(|k| k.frame).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+            "ik": d.ik_chains,
+            "assets": d.assets,
+            "meta": d.meta,
+        })
+    }
+
+    /// واجهة JSON عامة.
+    pub fn call(&mut self, method: &str, a: &Value) -> Result<Value, String> {
+        match method {
+            "exec" => {
+                let cmd: Command = serde_json::from_value(a.clone()).map_err(|e| format!("أمر غير صالح: {e}"))?;
+                self.exec(cmd)
+            }
+            "undo" => {
+                let r = self.history.undo(&mut self.doc)?;
+                self.revision += 1;
+                Ok(json!(r))
+            }
+            "redo" => {
+                let r = self.history.redo(&mut self.doc)?;
+                self.revision += 1;
+                Ok(json!(r))
+            }
+            "begin" => {
+                self.history.begin();
+                Ok(Value::Null)
+            }
+            "commit" => {
+                self.history.commit();
+                Ok(Value::Null)
+            }
+            "rollback" => {
+                self.history.rollback(&mut self.doc);
+                self.revision += 1;
+                Ok(Value::Null)
+            }
+            "summary" => Ok(self.summary()),
+            "doc" => serde_json::to_value(&self.doc).map_err(|e| e.to_string()),
+            "strokes" => {
+                let layer = u(a, "layer")?;
+                let ids: Vec<Id> = serde_json::from_value(a.get("ids").cloned().unwrap_or(json!([]))).unwrap_or_default();
+                let l = self.doc.layer(layer).ok_or("الطبقة غير موجودة")?;
+                let all: Vec<&Stroke> = l.cells.iter().flat_map(|c| c.strokes.iter()).filter(|s| ids.contains(&s.id)).collect();
+                serde_json::to_value(all).map_err(|e| e.to_string())
+            }
+            "pick" => {
+                let r = render::pick(&self.doc, f(a, "frame")?, f(a, "x")?, f(a, "y")?, f(a, "tol").unwrap_or(8.0), true);
+                Ok(match r {
+                    Some((l, s)) => json!({"layer": l, "stroke": s}),
+                    None => Value::Null,
+                })
+            }
+            "lasso" => {
+                let poly: Vec<(f32, f32)> = serde_json::from_value(a.get("poly").cloned().unwrap_or(json!([]))).map_err(|e| e.to_string())?;
+                Ok(json!(render::lasso(&self.doc, f(a, "frame")?, u(a, "layer")?, &poly)))
+            }
+            "bbox" => {
+                let ids: Vec<Id> = serde_json::from_value(a.get("ids").cloned().unwrap_or(json!([]))).unwrap_or_default();
+                Ok(match render::strokes_bbox(&self.doc, f(a, "frame")?, u(a, "layer")?, &ids) {
+                    Some(b) => json!([b.0, b.1, b.2, b.3]),
+                    None => Value::Null,
+                })
+            }
+            "erase" => self.erase(u(a, "layer")?, f(a, "frame")?, f(a, "x")?, f(a, "y")?, f(a, "r")?),
+            "pose" => self.pose(a),
+            "auto_rig" => self.auto_rig(a),
+            "pick_bone" => {
+                let ctx = render::frame_ctx(&self.doc, f(a, "frame")?);
+                Ok(match rig::pick_bone(&self.doc, &ctx.world, f(a, "x")?, f(a, "y")?) {
+                    Some((i, d)) if d <= f(a, "tol").unwrap_or(30.0) => json!({"bone": self.doc.bones[i].id, "dist": d}),
+                    _ => Value::Null,
+                })
+            }
+            "add_bone_world" => {
+                // عظمة من نقطتين بإحداثيات المشهد (وضع الراحة)، تُحوَّل لإحداثيات الأب
+                let parent = a.get("parent").and_then(|v| v.as_u64());
+                let (x0, y0, x1, y1) = (f(a, "x0")?, f(a, "y0")?, f(a, "x1")?, f(a, "y1")?);
+                let len = ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt();
+                if len < 2.0 {
+                    return Err("العظمة قصيرة جداً".into());
+                }
+                let rest = rig::world(&self.doc, &rig::rest_locals(&self.doc));
+                let pw = match parent {
+                    Some(p) => rest[self.doc.bone_index(p).ok_or("العظمة الأب غير موجودة")?],
+                    None => geom::Affine::IDENTITY,
+                };
+                let wm = geom::Affine::trs(x0, y0, (y1 - y0).atan2(x1 - x0), 1.0, 1.0);
+                let l = pw.invert().unwrap_or_default().mul(&wm);
+                let n = self.doc.bones.len() + 1;
+                let name = a.get("name").and_then(|v| v.as_str()).map(String::from).unwrap_or_else(|| format!("عظمة {n}"));
+                let palette = [0xFFFF8A1E_u32, 0xFFF43D4E, 0xFF9B2C7A, 0xFF2EA8E6, 0xFF5B124F];
+                let bone = Bone { id: 0, name, parent, x: l.tx, y: l.ty, rot: l.angle(), sx: 1.0, sy: 1.0, length: len,
+                    color: palette[n % palette.len()], limit: None };
+                self.exec(Command::AddBone { bone })
+            }
+            "rename_bone" => {
+                let mut b = self.doc.bone(u(a, "bone")?).ok_or("العظمة غير موجودة")?.clone();
+                b.name = a.get("name").and_then(|v| v.as_str()).unwrap_or("").chars().take(60).collect();
+                self.exec(Command::ReplaceBone { bone: b })
+            }
+            "ik_chain" => {
+                // سلسلة IK من العظمة المختارة صعوداً بعدد عظام
+                let tip = u(a, "bone")?;
+                let n = a.get("length").and_then(|v| v.as_u64()).unwrap_or(2).clamp(2, 8) as usize;
+                let mut chain = vec![tip];
+                let mut cur = self.doc.bone(tip).ok_or("العظمة غير موجودة")?.parent;
+                while chain.len() < n {
+                    match cur {
+                        Some(p) => { chain.push(p); cur = self.doc.bone(p).and_then(|b| b.parent); }
+                        None => break,
+                    }
+                }
+                if chain.len() < 2 {
+                    return Err("العظمة تحتاج أباً حتى تصنع سلسلة IK".into());
+                }
+                chain.reverse();
+                let mut chains: Vec<IkChain> = self.doc.ik_chains.iter().filter(|c| c.bones.last() != Some(&tip)).cloned().collect();
+                let id = self.doc.next_id;
+                let name = format!("IK {}", self.doc.bone(tip).map(|b| b.name.clone()).unwrap_or_default());
+                chains.push(IkChain { id, name, bones: chain, bend: a.get("bend").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32 });
+                self.doc.next_id += 1;
+                self.exec(Command::ReplaceIk { chains })
+            }
+            "clear_keys_at" => {
+                let fr = f(a, "frame")?.round();
+                let only = a.get("bone").and_then(|v| v.as_u64());
+                let mut cmds = vec![];
+                for t in &self.doc.tracks {
+                    if let Some(b) = only { if t.target != Target::Bone(b) { continue; } }
+                    if t.keys.iter().any(|k| (k.frame - fr).abs() < 1e-4) {
+                        cmds.push(Command::RemoveKey { target: t.target, channel: t.channel, frame: fr });
+                    }
+                }
+                let n = cmds.len();
+                if n > 0 { self.exec(Command::Batch { cmds })?; }
+                Ok(json!(n))
+            }
+            "bone_world" => {
+                let ctx = render::frame_ctx(&self.doc, f(a, "frame")?);
+                let i = self.doc.bone_index(u(a, "bone")?).ok_or("العظمة غير موجودة")?;
+                Ok(json!(ctx.world[i].to_array()))
+            }
+            "set_meta" => {
+                let k = a.get("key").and_then(|v| v.as_str()).ok_or("key")?;
+                let v = a.get("value").and_then(|v| v.as_str()).unwrap_or("");
+                self.doc.meta.insert(k.into(), v.into());
+                self.revision += 1;
+                Ok(Value::Null)
+            }
+            "validate" => {
+                self.doc.validate()?;
+                Ok(json!(true))
+            }
+            _ => Err(format!("دالة غير معروفة: {method}")),
+        }
+    }
+
+    fn erase(&mut self, layer: Id, frame: f32, x: f32, y: f32, r: f32) -> Result<Value, String> {
+        let fi = frame.max(0.0) as u32;
+        let ctx = render::frame_ctx(&self.doc, frame);
+        let l = self.doc.layer(layer).ok_or("الطبقة غير موجودة")?;
+        if l.locked {
+            return Err("الطبقة مقفلة".into());
+        }
+        let Some(ci) = Document::cell_index_at(l, fi) else { return Ok(json!(0)) };
+        let cell_frame = l.cells[ci].frame;
+        let mut remove = vec![];
+        let mut add = vec![];
+        for s in &l.cells[ci].strokes {
+            // نختبر على الإحداثيات المعروضة
+            let posed = render::posed_points(&self.doc, &ctx, l, s);
+            let probe = Stroke { points: posed.iter().map(|(x, y, p)| Pt { x: *x, y: *y, p: *p }).collect(), ..s.clone() };
+            if s.fill.is_some() && geom::point_in_polygon(x, y, &posed.iter().map(|(a, b, _)| (*a, *b)).collect::<Vec<_>>()) {
+                remove.push(s.id);
+                continue;
+            }
+            if let Some(runs) = stroke::erase_split(&probe, x, y, r + s.width * 0.5) {
+                remove.push(s.id);
+                for run in runs {
+                    let pts: Vec<Pt> = run.iter().map(|&i| s.points[i]).collect();
+                    let skin = s.skin.as_ref().map(|w| run.iter().map(|&i| w[i]).collect());
+                    add.push(Stroke { id: 0, points: pts, skin, fill: None, closed: false, ..s.clone() });
+                }
+            }
+        }
+        if remove.is_empty() {
+            return Ok(json!(0));
+        }
+        let n = remove.len();
+        let mut cmds = vec![Command::RemoveStrokes { layer, ids: remove }];
+        if !add.is_empty() {
+            cmds.push(Command::AddStrokes { layer, frame: cell_frame, strokes: add });
+        }
+        self.exec(Command::Batch { cmds })?;
+        Ok(json!(n))
+    }
+
+    /// تحريك عظمة مباشرة: rotate (يدور نحو الإصبع)، move (يحرّك الجذر)، ik (سلسلة).
+    /// setup=true يعدّل وضع الراحة، وإلا يسجّل مفاتيح عند الإطار (Auto Key).
+    fn pose(&mut self, a: &Value) -> Result<Value, String> {
+        let frame = f(a, "frame")?;
+        let bone = u(a, "bone")?;
+        let (tx, ty) = (f(a, "x")?, f(a, "y")?);
+        let mode = a.get("mode").and_then(|v| v.as_str()).unwrap_or("rotate");
+        let setup = a.get("setup").and_then(|v| v.as_bool()).unwrap_or(false);
+        let bi = self.doc.bone_index(bone).ok_or("العظمة غير موجودة")?;
+        let before = anim::evaluate(&self.doc, frame).locals;
+        let mut locals = before.clone();
+        let mut reached = true;
+        match mode {
+            "move" => {
+                let w = rig::world(&self.doc, &locals);
+                let pw = self.doc.bones[bi].parent.and_then(|p| self.doc.bone_index(p)).map(|p| w[p]).unwrap_or_default();
+                let (lx, ly) = pw.invert().unwrap_or_default().apply(tx, ty);
+                locals[bi].x = lx;
+                locals[bi].y = ly;
+            }
+            "ik" => {
+                let chain: Vec<usize> = match self.doc.ik_chains.iter().find(|c| c.bones.last() == Some(&bone)) {
+                    Some(c) => c.bones.iter().filter_map(|b| self.doc.bone_index(*b)).collect(),
+                    None => match self.doc.bones[bi].parent.and_then(|p| self.doc.bone_index(p)) {
+                        Some(p) => vec![p, bi],
+                        None => vec![bi],
+                    },
+                };
+                let bend = self.doc.ik_chains.iter().find(|c| c.bones.last() == Some(&bone)).map_or(1.0, |c| c.bend);
+                if chain.len() == 2 {
+                    reached = rig::solve_two_bone(&self.doc, &mut locals, chain[0], chain[1], tx, ty, bend);
+                } else {
+                    reached = rig::solve_ccd(&self.doc, &mut locals, &chain, tx, ty, 12) < 2.0;
+                }
+            }
+            _ => {
+                let w = rig::world(&self.doc, &locals);
+                let o = w[bi].apply(0.0, 0.0);
+                let want = (ty - o.1).atan2(tx - o.0);
+                let cur = w[bi].angle();
+                locals[bi].rot += geom::wrap_angle(want - cur);
+                if let Some([lo, hi]) = self.doc.bones[bi].limit {
+                    locals[bi].rot = locals[bi].rot.clamp(lo, hi);
+                }
+            }
+        }
+        let fk = frame.max(0.0).round();
+        let mut cmds = vec![];
+        for (i, (b, n)) in before.iter().zip(locals.iter()).enumerate() {
+            let id = self.doc.bones[i].id;
+            let changed = |x: f32, y: f32| (x - y).abs() > 1e-6;
+            if !(changed(b.rot, n.rot) || changed(b.x, n.x) || changed(b.y, n.y)) {
+                continue;
+            }
+            if setup {
+                let mut nb = self.doc.bones[i].clone();
+                nb.rot = n.rot;
+                nb.x = n.x;
+                nb.y = n.y;
+                cmds.push(Command::ReplaceBone { bone: nb });
+            } else {
+                let interp_of = |ch: Channel| {
+                    self.doc
+                        .tracks
+                        .iter()
+                        .find(|t| t.target == Target::Bone(id) && t.channel == ch)
+                        .and_then(|t| t.keys.iter().find(|k| (k.frame - fk).abs() < 1e-4))
+                        .map_or(Interp::Ease, |k| k.interp)
+                };
+                if changed(b.rot, n.rot) {
+                    cmds.push(Command::SetKey { target: Target::Bone(id), channel: Channel::Rot, frame: fk, value: n.rot, interp: interp_of(Channel::Rot) });
+                }
+                if changed(b.x, n.x) || changed(b.y, n.y) {
+                    cmds.push(Command::SetKey { target: Target::Bone(id), channel: Channel::X, frame: fk, value: n.x, interp: interp_of(Channel::X) });
+                    cmds.push(Command::SetKey { target: Target::Bone(id), channel: Channel::Y, frame: fk, value: n.y, interp: interp_of(Channel::Y) });
+                }
+            }
+        }
+        let n = cmds.len();
+        if n > 0 {
+            self.exec(Command::Batch { cmds })?;
+        }
+        Ok(json!({"changed": n, "reached": reached}))
+    }
+
+    fn auto_rig(&mut self, a: &Value) -> Result<Value, String> {
+        let frame = f(a, "frame").unwrap_or(0.0);
+        let mut bb: Option<(f32, f32, f32, f32)> = None;
+        for l in self.doc.layers.iter().filter(|l| l.visible && l.kind == LayerKind::Draw) {
+            if let Some(b) = render::strokes_bbox(&self.doc, frame, l.id, &[]) {
+                bb = Some(match bb {
+                    None => b,
+                    Some(c) => (c.0.min(b.0), c.1.min(b.1), c.2.max(b.2), c.3.max(b.3)),
+                });
+            }
+        }
+        let (x0, y0, x1, y1) = bb.ok_or("ارسم الشخصية أولاً ثم اطلب الهيكل التلقائي")?;
+        let mut scratch = self.doc.clone();
+        let s = rig::suggest_humanoid(&mut scratch, x0, y0, x1, y1);
+        let mut cmds: Vec<Command> = s.bones.into_iter().map(|b| Command::AddBone { bone: b }).collect();
+        // ربط الخطوط تلقائياً إذا طُلب
+        if a.get("bind").and_then(|v| v.as_bool()).unwrap_or(true) {
+            for l in self.doc.layers.iter().filter(|l| l.visible && l.kind == LayerKind::Draw && !l.locked) {
+                let ids: Vec<Id> = l.cells.iter().flat_map(|c| c.strokes.iter().map(|s| s.id)).collect();
+                if !ids.is_empty() {
+                    cmds.push(Command::BindStrokes { layer: l.id, ids, auto: true });
+                }
+            }
+        }
+        self.exec(Command::Batch { cmds })?;
+        Ok(json!({"confidence": s.confidence, "note": s.note}))
+    }
+
+    pub fn save_bytes(&mut self) -> Result<Vec<u8>, String> {
+        self.history.commit();
+        io::encode(&self.doc, &self.assets, APP_VERSION)
+    }
+
+    pub fn save_to(&mut self, path: &std::path::Path) -> Result<(), String> {
+        let bytes = self.save_bytes()?;
+        io::save_atomic(path, &bytes)?;
+        self.saved_revision = self.revision;
+        Ok(())
+    }
+}
