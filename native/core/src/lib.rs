@@ -172,6 +172,22 @@ impl Engine {
                     color: palette[n % palette.len()], limit: None };
                 self.exec(Command::AddBone { bone })
             }
+            "bind_layer" => {
+                // ربط كل خطوط الطبقة: auto=true أوزان تلقائية بعظمتين، false فك الربط
+                let layer = u(a, "layer")?;
+                let l = self.doc.layer(layer).ok_or("الطبقة غير موجودة")?;
+                let ids: Vec<Id> = l.cells.iter().flat_map(|c| c.strokes.iter().map(|s| s.id)).collect();
+                if ids.is_empty() {
+                    return Err("الطبقة فارغة: ارسم عليها أولاً".into());
+                }
+                let auto = a.get("auto").and_then(|v| v.as_bool()).unwrap_or(true);
+                if auto && self.doc.bones.is_empty() {
+                    return Err("أضف عظاماً أولاً".into());
+                }
+                let n = ids.len();
+                self.exec(Command::BindStrokes { layer, ids, auto })?;
+                Ok(json!(n))
+            }
             "rename_bone" => {
                 let mut b = self.doc.bone(u(a, "bone")?).ok_or("العظمة غير موجودة")?.clone();
                 b.name = a.get("name").and_then(|v| v.as_str()).unwrap_or("").chars().take(60).collect();
@@ -343,8 +359,20 @@ impl Engine {
                         .and_then(|t| t.keys.iter().find(|k| (k.frame - fk).abs() < 1e-4))
                         .map_or(Interp::Ease, |k| k.interp)
                 };
+                // أول مفتاح في قناة جديدة بعد الإطار 0: نثبّت وضع الراحة عند 0 حتى تظهر الحركة بينهما
+                let anchor = |ch: Channel, v: f32, cmds: &mut Vec<Command>| {
+                    let has = self.doc.tracks.iter().any(|t| t.target == Target::Bone(id) && t.channel == ch && !t.keys.is_empty());
+                    if !has && fk > 0.0 {
+                        cmds.push(Command::SetKey { target: Target::Bone(id), channel: ch, frame: 0.0, value: v, interp: Interp::Ease });
+                    }
+                };
                 if changed(b.rot, n.rot) {
+                    anchor(Channel::Rot, b.rot, &mut cmds);
                     cmds.push(Command::SetKey { target: Target::Bone(id), channel: Channel::Rot, frame: fk, value: n.rot, interp: interp_of(Channel::Rot) });
+                }
+                if changed(b.x, n.x) || changed(b.y, n.y) {
+                    anchor(Channel::X, b.x, &mut cmds);
+                    anchor(Channel::Y, b.y, &mut cmds);
                 }
                 if changed(b.x, n.x) || changed(b.y, n.y) {
                     cmds.push(Command::SetKey { target: Target::Bone(id), channel: Channel::X, frame: fk, value: n.x, interp: interp_of(Channel::X) });

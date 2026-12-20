@@ -84,7 +84,7 @@ val steps = listOf(
 @Composable
 fun OnboardingScreen(onDone: () -> Unit) {
     var page by remember { mutableIntStateOf(0) }
-    val next = { if (page < steps.lastIndex) page++ else onDone() }
+    val next: () -> Unit = { if (page < steps.lastIndex) page++ else onDone() }
     Box(
         Modifier.fillMaxSize().background(Brand.bgGradient)
             .pointerInput(Unit) {

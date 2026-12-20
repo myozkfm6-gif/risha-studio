@@ -489,3 +489,51 @@ fn add_bone_from_screen_points_and_ik_chain() {
     assert!((rest[4] - 100.0).abs() < 1e-3 && (rest[5] - 200.0).abs() < 1e-3);
     assert_eq!(e.call("clear_keys_at", &json!({"frame": 0})).unwrap(), json!(1));
 }
+
+#[test]
+fn bind_layer_binds_all_strokes() {
+    let mut e = engine();
+    let l = e.doc.layers[0].id;
+    assert!(e.call("bind_layer", &json!({"layer": l})).is_err());
+    e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(line(100.0, 100.0, 100.0, 200.0, 8))] }).unwrap();
+    assert!(e.call("bind_layer", &json!({"layer": l})).is_err());
+    e.call("add_bone_world", &json!({"x0": 100, "y0": 100, "x1": 100, "y1": 200})).unwrap();
+    assert_eq!(e.call("bind_layer", &json!({"layer": l})).unwrap(), json!(1));
+    assert!(e.doc.layers[0].cells[0].strokes[0].skin.is_some());
+}
+
+/// كل أمثلة التطبيق تُفتح بلا تحذيرات، صالحة، وترسم عناصر في كل إطار.
+#[test]
+fn bundled_examples_are_valid() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/main/assets/examples");
+    let Ok(rd) = std::fs::read_dir(&dir) else { return };
+    let mut n = 0;
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.extension().and_then(|x| x.to_str()) != Some("risha") { continue; }
+        let bytes = std::fs::read(&p).unwrap();
+        let io::Loaded { doc, assets, warnings } = io::decode(&bytes).unwrap_or_else(|err| panic!("{}: {err}", p.display()));
+        assert!(warnings.is_empty(), "{}: {warnings:?}", p.display());
+        doc.validate().unwrap_or_else(|err| panic!("{}: {err}", p.display()));
+        assert_eq!(assets.len(), doc.assets.len());
+        for f in [0, doc.frames / 2, doc.frames - 1] {
+            let list = render::draw_list(&doc, f as f32, None);
+            assert!(list[0] as usize >= doc.layers.len(), "{} frame {f}", p.display());
+            assert!(list.iter().all(|v| v.is_finite()), "{} NaN at frame {f}", p.display());
+        }
+        n += 1;
+    }
+    eprintln!("examples checked: {n}");
+}
+
+/// الأطراف الدائرية تبرز للخارج: خط قصير عريض يغطي نصف قطره أمام نقطتي البداية والنهاية.
+#[test]
+fn round_caps_point_outward() {
+    let poly = stroke::outline(Brush::Marker, 30.0, &[(100.0, 100.0, 1.0), (120.0, 100.0, 1.0)]);
+    let pts: Vec<(f32, f32)> = poly.clone();
+    let max_x = pts.iter().map(|p| p.0).fold(f32::MIN, f32::max);
+    let min_x = pts.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+    assert!((max_x - 135.0).abs() < 0.5 && (min_x - 85.0).abs() < 0.5, "{min_x} {max_x}");
+    assert!(geom::point_in_polygon(132.0, 100.0, &poly));
+    assert!(geom::point_in_polygon(88.0, 100.0, &poly));
+}

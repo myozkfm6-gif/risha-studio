@@ -1,0 +1,151 @@
+package com.risha.studio
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import com.risha.studio.engine.Native
+import com.risha.studio.engine.Project
+import com.risha.studio.engine.Renderer
+import com.risha.studio.engine.cmd
+import com.risha.studio.engine.obj
+import com.risha.studio.export.Exporter
+import com.risha.studio.export.Format
+import com.risha.studio.home.Examples
+import com.risha.studio.home.HomeScreen
+import com.risha.studio.home.ProjectStore
+import com.risha.studio.onboarding.OnboardingScreen
+import com.risha.studio.splash.SplashScreen
+import com.risha.studio.ui.RishaTheme
+import com.risha.studio.workspace.WorkspaceScreen
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
+class RishaTests {
+    private val ctx get() = RuntimeEnvironment.getApplication()
+    private val shots = System.getProperty("shot.dir")?.let { File(it).apply { mkdirs() } }
+
+    @Before fun load() { Native.load() }
+
+    private fun stroke(pts: List<Pair<Float, Float>>, color: Long = 0xFF2B2333, width: Float = 10f, fill: Long? = null, closed: Boolean = false) =
+        JSONObject().put("id", 0).put("color", color).put("width", width.toDouble()).put("brush", "pen").put("opacity", 1.0)
+            .put("points", JSONArray(pts.map { JSONObject().put("x", it.first.toDouble()).put("y", it.second.toDouble()).put("p", 1.0) }))
+            .put("closed", closed).put("fill", fill ?: JSONObject.NULL)
+
+    private fun save(b: Bitmap, name: String) { shots?.let { d -> File(d, name).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
+
+    private fun shot(name: String, content: @Composable () -> Unit) {
+        val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        act.setContent { RishaTheme { content() } }
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(50)
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val v = act.window.decorView
+        val b = Bitmap.createBitmap(v.width.coerceAtLeast(1), v.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(b))
+        save(b, name)
+    }
+
+    @Test fun engineUndoRedoSaveRoundTrip() {
+        val f = File(ctx.filesDir, "t.risha")
+        val p = Project.create("اختبار", 800, 600, 24, 24, f)
+        val layer = p.summary.layers[0].id
+        p.exec(cmd("add_strokes", "layer" to layer, "frame" to 0, "strokes" to JSONArray(listOf(stroke(listOf(100f to 100f, 300f to 200f))))))
+        assertEquals(1, p.summary.layers[0].cells.sumOf { it.strokes })
+        assertTrue(p.summary.canUndo)
+        p.undo(); assertEquals(0, p.summary.layers[0].cells.sumOf { it.strokes })
+        p.redo(); assertEquals(1, p.summary.layers[0].cells.sumOf { it.strokes })
+        p.save(); assertFalse(p.summary.dirty)
+        val (q, warn) = Project.open(f)
+        assertEquals("", warn)
+        assertEquals(1, q.summary.layers[0].cells.sumOf { it.strokes })
+        // الرسم الفعلي يغيّر البكسلات
+        val b = Renderer().renderFrame(q, 0f)
+        assertNotEquals(b.getPixel(200, 150), 0xFFFFFFFF.toInt())
+        assertEquals(0xFFFFFFFF.toInt(), b.getPixel(700, 500))
+        // أمر خاطئ يرجع خطأ مفهوماً بدل الانهيار
+        val err = runCatching { q.exec(cmd("remove_layer", "id" to 99999)) }.exceptionOrNull()
+        assertNotNull(err)
+        p.close(); q.close()
+    }
+
+    @Test fun rigBindPoseAndKey() {
+        val p = Project.create("عظام", 800, 600, 24, 24, null)
+        val layer = p.summary.layers[0].id
+        p.exec(cmd("add_strokes", "layer" to layer, "frame" to 0, "strokes" to JSONArray(listOf(stroke(listOf(400f to 100f, 400f to 300f, 400f to 500f))))))
+        val a = (p.call("add_bone_world", obj("x0" to 400, "y0" to 100, "x1" to 400, "y1" to 300)) as JSONObject).getLong("id")
+        val b = (p.call("add_bone_world", obj("parent" to a, "x0" to 400, "y0" to 300, "x1" to 400, "y1" to 500)) as JSONObject).getLong("id")
+        assertEquals(1, (p.call("bind_layer", obj("layer" to layer)) as Number).toInt())
+        p.begin()
+        p.call("pose", obj("frame" to 10, "bone" to b, "x" to 600, "y" to 300, "mode" to "rotate", "setup" to false))
+        p.commit()
+        assertTrue(10 in p.summary.keyFramesOf(b))
+        val before = Renderer().renderFrame(p, 0f); val after = Renderer().renderFrame(p, 10f)
+        assertNotEquals("الطرف تحرّك", before.getPixel(400, 480), after.getPixel(400, 480))
+        save(after, "test_rig_pose.png")
+        p.undo(); assertFalse(10 in p.summary.keyFramesOf(b))
+        p.close()
+    }
+
+    @Test fun examplesOpenRenderAndExport() {
+        val ex = Examples.ensureIndex(ctx)
+        assertEquals(9, ex.size)
+        for (e in ex) {
+            val (p, warn) = Project.openBytes(Examples.bytes(ctx, e), null)
+            assertEquals(e.file, "", warn)
+            val s = p.summary
+            val frames = listOf(0, s.frames / 3, s.frames * 2 / 3)
+            val bms = frames.map { Renderer().renderFrame(p, it.toFloat(), 0.5f) }
+            // الحركة حقيقية: الإطارات مختلفة
+            assertFalse(e.file, bms[0].sameAs(bms[1]))
+            val sheet = Bitmap.createBitmap(bms.sumOf { it.width }, bms[0].height, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(sheet); var x = 0f
+            bms.forEach { c.drawBitmap(it, x, 0f, null); x += it.width }
+            save(sheet, "example_${e.file.removeSuffix(".risha")}.png")
+            p.close()
+        }
+        // تصدير GIF حقيقي لمثال
+        val e = ex.first { it.file == "fox.risha" }
+        val (p, _) = Project.openBytes(Examples.bytes(ctx, e), null)
+        val (f, _) = Exporter.exportTo(ctx, p, Format.Gif, 0, 0.25f, false) {}
+        assertTrue(f.length() > 1000)
+        assertEquals("GIF89a", String(f.readBytes().copyOf(6)))
+        shots?.let { f.copyTo(File(it, "fox.gif"), overwrite = true) }
+        val (z, _) = Exporter.exportTo(ctx, p, Format.PngSeq, 0, 0.25f, true) {}
+        assertEquals(p.summary.frames, java.util.zip.ZipFile(z).size())
+        p.close()
+    }
+
+    @Test fun screens() {
+        shot("01_splash.png") { SplashScreen(0.6f, null) }
+        shot("02_onboarding.png") { OnboardingScreen {} }
+        val store = ProjectStore(ctx)
+        Examples.ensureIndex(ctx)
+        val p = store.create("رسمتي الأولى", 1080, 1080, 24, 24)
+        val layer = p.summary.layers[0].id
+        p.exec(cmd("add_strokes", "layer" to layer, "frame" to 0, "strokes" to JSONArray(listOf(
+            stroke((0..40).map { val t = it / 40.0 * Math.PI * 2; (540 + 300 * Math.cos(t)).toFloat() to (540 + 300 * Math.sin(t)).toFloat() }, 0xFF5B124F, 14f, 0xFFFF8A1E, true),
+            stroke(listOf(420f to 470f, 440f to 470f), 0xFF2B2333, 30f), stroke(listOf(640f to 470f, 660f to 470f), 0xFF2B2333, 30f),
+            stroke(listOf(430f to 640f, 540f to 700f, 650f to 640f), 0xFF2B2333, 16f)))))
+        p.save(); store.writeThumb(p)
+        assertNotNull("صورة المشروع المصغّرة", store.thumb(store.list().first()))
+        shot("03_home.png") { HomeScreen(store, {}, {}) }
+        shot("04_workspace_draw.png") { WorkspaceScreen(p, store) {} }
+        val (fox, _) = store.import(Examples.bytes(ctx, Examples.items.first { it.file == "fox.risha" }), "الثعلب")
+        shot("05_workspace_fox.png") { WorkspaceScreen(fox, store) {} }
+    }
+}

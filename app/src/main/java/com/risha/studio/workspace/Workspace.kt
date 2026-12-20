@@ -1,0 +1,429 @@
+package com.risha.studio.workspace
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.risha.studio.engine.Project
+import com.risha.studio.export.Exporter
+import com.risha.studio.export.Format
+import com.risha.studio.home.MenuRow
+import com.risha.studio.home.ProjectStore
+import com.risha.studio.home.shareFile
+import com.risha.studio.ui.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun WorkspaceScreen(project: Project, store: ProjectStore, onClose: () -> Unit) {
+    val st = remember(project) { WorkState(project) }
+    val ctl = remember(st) { ToolController(st) }
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var panel by remember { mutableStateOf<String?>(null) }   // layers | color | settings
+    var exportOpen by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val s = project.summary
+
+    fun save(then: (() -> Unit)? = null) = scope.launch {
+        saving = true
+        val r = withContext(Dispatchers.IO) { runCatching { project.save(); store.writeThumb(project) } }
+        saving = false
+        r.onFailure { st.message = "فشل الحفظ: ${it.message}" }.onSuccess { then?.invoke() }
+    }
+
+    // حفظ تلقائي عند مغادرة التطبيق
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE && project.isOpen && project.summary.dirty) runCatching { project.save(); store.writeThumb(project) } }
+        owner.lifecycle.addObserver(o)
+        onDispose { owner.lifecycle.removeObserver(o) }
+    }
+    // التشغيل الحقيقي بمعدل إطارات المشروع
+    LaunchedEffect(st.playing) {
+        while (st.playing) {
+            delay((1000L / project.summary.fps.coerceAtLeast(1)))
+            st.frame = (st.frame + 1) % project.summary.frames.coerceAtLeast(1)
+        }
+    }
+    LaunchedEffect(st.mode) { if (st.mode != Mode.Draw) st.clearSelection() }
+    LaunchedEffect(st.tool) { if (st.tool != Tool.Select) st.clearSelection() }
+
+    Column(Modifier.fillMaxSize().background(Brand.Cream).systemBarsPadding()) {
+        // ───── الشريط العلوي ─────
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ToolButton(Ic.Back, "رجوع") { save { onClose() } }
+            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                Text(s.name, fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (saving) "جارٍ الحفظ…" else if (s.dirty) "تغييرات غير محفوظة" else "محفوظ ✓", fontSize = 11.sp, color = Brand.Muted)
+            }
+            ToolButton(Ic.Undo, "تراجع", enabled = s.canUndo) { st.run { project.undo() }; st.refreshBox() }
+            ToolButton(Ic.Redo, "إعادة", enabled = s.canRedo) { st.run { project.redo() }; st.refreshBox() }
+            ToolButton(Ic.Save, "حفظ") { save() }
+            ToolButton(Ic.Download, "تصدير") { exportOpen = true }
+        }
+        ModeBar(st)
+        // ───── اللوحة ─────
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Color(0xFFEDE3DA)).onSizeChanged {
+            if (!st.viewInit && it.width > 0) { st.fit(it.width.toFloat(), it.height.toFloat()); st.viewInit = true }
+        }) {
+            DocCanvas(st, ctl, { st.view = it })
+            // شريط الأدوات الجانبي
+            Column(Modifier.align(Alignment.CenterStart).padding(8.dp).shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
+                .background(Color.White).padding(4.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                when (st.mode) {
+                    Mode.Draw -> {
+                        ToolButton(Ic.Brush, "فرشاة", st.tool == Tool.Brush) { st.tool = Tool.Brush }
+                        ToolButton(Ic.Eraser, "ممحاة", st.tool == Tool.Eraser) { st.tool = Tool.Eraser }
+                        ToolButton(Ic.Fill, "تعبئة لاسو", st.tool == Tool.Fill) { st.tool = Tool.Fill }
+                        ToolButton(Ic.Line, "خط", st.tool == Tool.Line) { st.tool = Tool.Line }
+                        ToolButton(Ic.Rect, "مستطيل", st.tool == Tool.Rect) { st.tool = Tool.Rect }
+                        ToolButton(Ic.Ellipse, "بيضوي", st.tool == Tool.Ellipse) { st.tool = Tool.Ellipse }
+                        ToolButton(Ic.Lasso, "تحديد", st.tool == Tool.Select) { st.tool = Tool.Select }
+                        ToolButton(Ic.Eyedropper, "قطّارة", st.tool == Tool.Picker) { st.tool = Tool.Picker }
+                    }
+                    Mode.Rig -> {
+                        ToolButton(Ic.Plus, "إضافة عظمة", st.rigTool == RigTool.Add) { st.rigTool = RigTool.Add }
+                        ToolButton(Ic.Move, "تحريك العظمة", st.rigTool == RigTool.Pose) { st.rigTool = RigTool.Pose }
+                        ToolButton(Ic.Wand, "ربط تلقائي") { st.autoRig() }
+                    }
+                    Mode.Animate -> {
+                        PoseMode.entries.forEach { m ->
+                            ToolButton(when (m) { PoseMode.Rotate -> Ic.Rig; PoseMode.Ik -> Ic.Ik; PoseMode.Move -> Ic.Move }, m.label, st.poseMode == m) { st.poseMode = m }
+                        }
+                    }
+                }
+                HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
+                ToolButton(Ic.Layers, "الطبقات", panel == "layers") { panel = if (panel == "layers") null else "layers" }
+                ToolButton(Ic.Palette, "الألوان", panel == "color") { panel = if (panel == "color") null else "color" }
+                ToolButton(Ic.Settings, "إعدادات", panel == "settings") { panel = if (panel == "settings") null else "settings" }
+            }
+            // لون حالي + زر ملاءمة
+            Row(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Color(st.color)).border(3.dp, Color.White, CircleShape)
+                    .clickable { panel = if (panel == "color") null else "color" })
+                Spacer(Modifier.width(8.dp))
+                Text("${(st.view.scale * 100).toInt()}٪", fontSize = 12.sp, color = Brand.DeepPurple, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { st.viewInit = false; st.touch() }.padding(horizontal = 10.dp, vertical = 6.dp))
+            }
+            // شريط إجراءات التحديد
+            if (st.selIds.isNotEmpty()) Row(Modifier.align(Alignment.TopCenter).padding(top = 56.dp).shadow(6.dp, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp)).background(Color.White).padding(4.dp)) {
+                Text("${st.selIds.size} محدد", modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = 8.dp), fontSize = 12.sp, color = Brand.Muted)
+                ToolButton(Ic.Redo, "تدوير 15°") { st.rotateSelection(15f) }
+                ToolButton(Ic.Undo, "تدوير -15°") { st.rotateSelection(-15f) }
+                ToolButton(Ic.Plus, "تكبير") { st.scaleSelection(1.1f) }
+                ToolButton(Ic.Zoom, "تصغير") { st.scaleSelection(1 / 1.1f) }
+                ToolButton(Ic.Copy, "قلب أفقي") { st.flipSelection() }
+                ToolButton(Ic.Palette, "تلوين باللون الحالي") { st.recolorSelection() }
+                ToolButton(Ic.Trash, "حذف", tint = Brand.RoosterRed) { st.deleteSelection() }
+                ToolButton(Ic.Close, "إلغاء التحديد") { st.clearSelection() }
+            }
+            // اللوحات المنبثقة
+            Box(Modifier.align(Alignment.CenterEnd).padding(8.dp)) {
+                when (panel) {
+                    "layers" -> LayersPanel(st) { panel = null }
+                    "color" -> ColorPanel(st) { panel = null }
+                    "settings" -> SettingsPanel(st, onClose = { panel = null })
+                }
+            }
+            if (st.mode != Mode.Draw) RigHint(st, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+        }
+        // ───── خيارات الأداة ─────
+        if (st.mode == Mode.Draw && st.tool in setOf(Tool.Brush, Tool.Eraser, Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Fill)) BrushBar(st)
+        if (st.mode == Mode.Rig) RigBar(st)
+        Timeline(st)
+    }
+
+    if (exportOpen) ExportDialog(st, onDismiss = { exportOpen = false }) { fmt, scale, transparent, progress, done ->
+        scope.launch {
+            val r = withContext(Dispatchers.Default) { runCatching { Exporter.exportTo(ctx, project, fmt, st.frame, scale, transparent, progress) } }
+            done()
+            r.onSuccess { (f, uri) ->
+                st.message = if (uri != null) "تم الحفظ في ${if (fmt == Format.Mp4) "الأفلام" else if (fmt == Format.Png || fmt == Format.Gif) "الصور" else "التنزيلات"}/Risha:\n${f.name}" else "تم التصدير: ${f.name}"
+                shareFile(ctx, f, fmt.mime)
+            }.onFailure { st.message = "فشل التصدير: ${it.message}" }
+        }
+    }
+    st.message?.let { m -> AlertDialog(onDismissRequest = { st.message = null }, confirmButton = { TextButton({ st.message = null }) { Text("حسناً") } }, text = { Text(m) }) }
+}
+
+@Composable
+private fun ModeBar(st: WorkState) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(4.dp)) {
+        Mode.entries.forEach { m ->
+            val sel = st.mode == m
+            Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (sel) Brand.buttonGradient else androidx.compose.ui.graphics.SolidColor(Color.Transparent))
+                .clickable { st.mode = m }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Icon(when (m) { Mode.Draw -> Ic.Brush; Mode.Rig -> Ic.Bone; Mode.Animate -> Ic.Film }, if (sel) Color.White else Brand.DeepPurple, 18.dp)
+                Spacer(Modifier.width(6.dp))
+                Text(m.label, color = if (sel) Color.White else Brand.DeepPurple, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrushBar(st: WorkState) {
+    Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 4.dp)) {
+        if (st.tool == Tool.Brush) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            BrushKind.entries.forEach { b ->
+                FilterChip(st.brush == b, { st.brush = b }, { Text(b.label, fontSize = 12.sp) }, leadingIcon = {
+                    Icon(when (b) { BrushKind.Pen -> Ic.Pen; BrushKind.Ink -> Ic.Brush; BrushKind.Pencil -> Ic.Pencil; BrushKind.Marker -> Ic.Marker }, Brand.DeepPurple, 16.dp)
+                })
+            }
+        }
+        LabeledSlider("الحجم", st.size, 1f..120f, "${st.size.toInt()}") { st.size = it }
+        if (st.tool != Tool.Eraser) LabeledSlider("الشفافية", st.opacity, 0.05f..1f, "${(st.opacity * 100).toInt()}٪") { st.opacity = it }
+        if (st.tool == Tool.Brush) LabeledSlider("تثبيت الخط", st.stabilizer, 0f..1f, "${(st.stabilizer * 100).toInt()}٪") { st.stabilizer = it }
+    }
+}
+
+@Composable
+fun LabeledSlider(label: String, v: Float, range: ClosedFloatingPointRange<Float>, text: String, on: (Float) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 12.sp, color = Brand.Muted, modifier = Modifier.width(70.dp))
+        Slider(v, on, valueRange = range, modifier = Modifier.weight(1f).height(30.dp),
+            colors = SliderDefaults.colors(thumbColor = Brand.SunnyOrange, activeTrackColor = Brand.SunnyOrange, inactiveTrackColor = Brand.SoftPeach))
+        Text(text, fontSize = 12.sp, color = Brand.DeepPurple, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp))
+    }
+}
+
+@Composable
+private fun RigBar(st: WorkState) {
+    var rename by remember { mutableStateOf(false) }
+    val bone = st.project.summary.bones.firstOrNull { it.id == st.selBone }
+    Row(Modifier.fillMaxWidth().background(Color.White).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(bone?.name ?: "لا عظمة مختارة", fontWeight = FontWeight.Bold, color = Brand.DeepPurple, fontSize = 13.sp)
+        AssistChip({ st.bindLayerAuto() }, { Text("ربط مرن للطبقة") }, leadingIcon = { Icon(Ic.Link, Brand.VividPurple, 16.dp) })
+        AssistChip({ st.attachLayerRigid() }, { Text("تثبيت الطبقة بالعظمة") }, enabled = bone != null)
+        AssistChip({ st.makeIk() }, { Text("سلسلة IK") }, enabled = bone != null)
+        AssistChip({ rename = true }, { Text("تسمية") }, enabled = bone != null)
+        AssistChip({ st.unbindLayer() }, { Text("فك ربط الطبقة") })
+        AssistChip({ st.detachLayer() }, { Text("فك التثبيت") })
+        AssistChip({ st.deleteBone() }, { Text("حذف العظمة", color = Brand.RoosterRed) }, enabled = bone != null)
+    }
+    if (rename && bone != null) {
+        var n by remember { mutableStateOf(bone.name) }
+        AlertDialog(onDismissRequest = { rename = false }, title = { Text("اسم العظمة") }, text = { OutlinedTextField(n, { n = it }, singleLine = true) },
+            confirmButton = { TextButton({ st.renameBone(n); rename = false }) { Text("حفظ") } }, dismissButton = { TextButton({ rename = false }) { Text("إلغاء") } })
+    }
+}
+
+@Composable
+private fun RigHint(st: WorkState, modifier: Modifier) {
+    val t = when {
+        st.mode == Mode.Rig && st.rigTool == RigTool.Add -> "اسحب لرسم عظمة. ابدأ من طرف عظمة لتصبح ابنتها."
+        st.mode == Mode.Rig -> "اسحب عظمة لتعديل وضع الراحة (بدون مفاتيح)."
+        else -> "اسحب عظمة: يُسجَّل مفتاح تلقائياً عند الإطار ${st.frame + 1} (${st.poseMode.label})."
+    }
+    Text(t, fontSize = 12.sp, color = Color.White, modifier = modifier.clip(RoundedCornerShape(50)).background(Color(0xCC5B124F)).padding(horizontal = 12.dp, vertical = 6.dp))
+}
+
+@Composable
+private fun Timeline(st: WorkState) {
+    val s = st.project.summary
+    var timing by remember { mutableStateOf(false) }
+    val keys = remember(st.tick, st.selBone) { st.selBone?.let { s.keyFramesOf(it) } ?: s.keyFrames }
+    val cells = remember(st.tick, st.layerId) { st.layer?.cells?.map { it.frame }?.toSet() ?: emptySet() }
+    Column(Modifier.fillMaxWidth().background(Color.White).padding(bottom = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            ToolButton(if (st.playing) Ic.Pause else Ic.Play, if (st.playing) "إيقاف" else "تشغيل") { st.playing = !st.playing }
+            ToolButton(Ic.Onion, "قشر البصل", st.onion) { st.onion = !st.onion }
+            Text("${st.frame + 1} / ${s.frames}", fontWeight = FontWeight.Bold, color = Brand.DeepPurple, fontSize = 13.sp,
+                modifier = Modifier.clickable { timing = true }.padding(horizontal = 6.dp))
+            Text("${s.fps} إ/ث", fontSize = 11.sp, color = Brand.Muted, modifier = Modifier.clickable { timing = true })
+            Spacer(Modifier.weight(1f))
+            if (st.mode == Mode.Draw) {
+                ToolButton(Ic.Plus, "خلية رسم جديدة") { st.newCell(false) }
+                ToolButton(Ic.Copy, "نسخ الخلية") { st.newCell(true) }
+                ToolButton(Ic.Trash, "حذف الخلية", tint = Brand.RoosterRed) { st.removeCell() }
+            } else {
+                ToolButton(Ic.Key, "حذف مفاتيح الإطار", tint = Brand.RoosterRed) { st.clearKeys() }
+            }
+        }
+        val state = androidx.compose.foundation.lazy.rememberLazyListState()
+        LaunchedEffect(st.frame) { if (st.playing) state.scrollToItem((st.frame - 4).coerceAtLeast(0)) }
+        LazyRow(state = state, modifier = Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            itemsIndexed(List(s.frames) { it }) { _, i ->
+                val sel = i == st.frame
+                Box(Modifier.width(26.dp).fillMaxHeight().clip(RoundedCornerShape(6.dp))
+                    .background(if (sel) Brand.SunnyOrange else if (i in cells) Brand.SoftPeach else Color(0xFFF6F0EA))
+                    .clickable { st.playing = false; st.frame = i }, contentAlignment = Alignment.Center) {
+                    Text("${i + 1}", fontSize = 9.sp, color = if (sel) Color.White else Brand.Muted, modifier = Modifier.align(Alignment.TopCenter))
+                    if (i in keys) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(8.dp).clip(RoundedCornerShape(2.dp))
+                        .background(if (sel) Color.White else Brand.VividPurple))
+                    if (i in cells) Box(Modifier.align(Alignment.CenterStart).width(3.dp).fillMaxHeight(0.5f).background(Brand.RoosterRed))
+                }
+            }
+        }
+    }
+    if (timing) {
+        var fps by remember { mutableStateOf(s.fps.toString()) }
+        var frames by remember { mutableStateOf(s.frames.toString()) }
+        AlertDialog(onDismissRequest = { timing = false }, title = { Text("التوقيت") }, text = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(fps, { fps = it.filter(Char::isDigit).take(2) }, label = { Text("إطار/ثانية") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(frames, { frames = it.filter(Char::isDigit).take(4) }, label = { Text("الإطارات") }, singleLine = true, modifier = Modifier.weight(1f))
+            }
+        }, confirmButton = { TextButton({ st.setTiming((fps.toIntOrNull() ?: s.fps).coerceIn(1, 60), (frames.toIntOrNull() ?: s.frames).coerceIn(1, 3600)); timing = false }) { Text("حفظ") } },
+            dismissButton = { TextButton({ timing = false }) { Text("إلغاء") } })
+    }
+}
+
+@Composable
+private fun PanelBox(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.width(290.dp).heightIn(max = 460.dp).shadow(12.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(Brand.Card).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            ToolButton(Ic.Close, "إغلاق", onClick = onClose)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
+    val s = st.project.summary
+    var del by remember { mutableStateOf<Long?>(null) }
+    var rename by remember { mutableStateOf<Long?>(null) }
+    PanelBox("الطبقات", onClose) {
+        Row { AssistChip({ st.addLayer() }, { Text("طبقة جديدة") }, leadingIcon = { Icon(Ic.Plus, Brand.SunnyOrange, 16.dp) }) }
+        Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
+            s.layers.withIndex().reversed().forEach { (idx, l) ->
+                val sel = l.id == st.layerId
+                Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (sel) Color(0x22FF8A1E) else Color.White).border(1.dp, if (sel) Brand.SunnyOrange else Brand.Line, RoundedCornerShape(14.dp))
+                    .clickable { st.layerId = l.id; st.clearSelection() }.padding(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (l.kind == "image") Ic.Image else Ic.Brush, Brand.VividPurple, 16.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(l.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val bone = l.bone?.let { b -> s.bones.firstOrNull { it.id == b }?.name }
+                            Text(listOfNotNull("${l.cells.sumOf { it.strokes }} خط", bone?.let { "🦴 $it" }, l.blend.takeIf { it != "normal" }).joinToString(" · "), fontSize = 10.sp, color = Brand.Muted)
+                        }
+                        Box(Modifier.size(30.dp).clickable { st.setLayer(l.id, "visible" to !l.visible) }, contentAlignment = Alignment.Center) { Icon(if (l.visible) Ic.Eye else Ic.EyeOff, Brand.DeepPurple, 18.dp) }
+                        Box(Modifier.size(30.dp).clickable { st.setLayer(l.id, "locked" to !l.locked) }, contentAlignment = Alignment.Center) { Icon(if (l.locked) Ic.Lock else Ic.Unlock, Brand.DeepPurple, 18.dp) }
+                    }
+                    if (sel) {
+                        LabeledSlider("الشفافية", l.opacity, 0f..1f, "${(l.opacity * 100).toInt()}٪") { st.setLayer(l.id, "opacity" to it.toDouble()) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("normal" to "عادي", "multiply" to "ضرب", "screen" to "شاشة", "add" to "إضافة").forEach { (k, v) ->
+                                FilterChip(l.blend == k, { st.setLayer(l.id, "blend" to k) }, { Text(v, fontSize = 11.sp) })
+                            }
+                        }
+                        Row {
+                            ToolButton(Ic.Up, "للأعلى", enabled = idx < s.layers.size - 1) { st.moveLayer(l.id, idx + 1) }
+                            ToolButton(Ic.Down, "للأسفل", enabled = idx > 0) { st.moveLayer(l.id, idx - 1) }
+                            ToolButton(Ic.Copy, "تكرار") { st.duplicateLayer(l.id) }
+                            ToolButton(Ic.Pen, "تسمية") { rename = l.id }
+                            ToolButton(Ic.Trash, "حذف", tint = Brand.RoosterRed) { del = l.id }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    del?.let { id -> ConfirmDialog("حذف الطبقة؟", "يمكنك التراجع بعد الحذف.", "حذف", onDismiss = { del = null }) { st.removeLayer(id) } }
+    rename?.let { id ->
+        var n by remember { mutableStateOf(s.layers.firstOrNull { it.id == id }?.name ?: "") }
+        AlertDialog(onDismissRequest = { rename = null }, title = { Text("اسم الطبقة") }, text = { OutlinedTextField(n, { n = it }, singleLine = true) },
+            confirmButton = { TextButton({ st.setLayer(id, "name" to n.take(60)); rename = null }) { Text("حفظ") } }, dismissButton = { TextButton({ rename = null }) { Text("إلغاء") } })
+    }
+}
+
+@Composable
+private fun ColorPanel(st: WorkState, onClose: () -> Unit) {
+    val hsv = remember(st.color) { FloatArray(3).also { android.graphics.Color.colorToHSV(st.color, it) } }
+    var h by remember(st.color) { mutableFloatStateOf(hsv[0]) }
+    var sat by remember(st.color) { mutableFloatStateOf(hsv[1]) }
+    var v by remember(st.color) { mutableFloatStateOf(hsv[2]) }
+    fun apply() { st.color = android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v)) }
+    PanelBox("الألوان", onClose) {
+        Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(st.color)))
+        Spacer(Modifier.height(6.dp))
+        LabeledSlider("الصبغة", h, 0f..360f, "${h.toInt()}°") { h = it; apply() }
+        LabeledSlider("التشبع", sat, 0f..1f, "${(sat * 100).toInt()}") { sat = it; apply() }
+        LabeledSlider("السطوع", v, 0f..1f, "${(v * 100).toInt()}") { v = it; apply() }
+        Spacer(Modifier.height(6.dp))
+        Brand.paintPalette.chunked(6).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 3.dp)) {
+                row.forEach { c ->
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(Color(c)).border(if (c == st.color) 3.dp else 1.dp, if (c == st.color) Brand.SunnyOrange else Brand.Line, CircleShape)
+                        .clickable { st.color = c })
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        TextButton({ st.run { st.project.exec(com.risha.studio.engine.cmd("set_doc", "background" to (st.color.toLong() and 0xFFFFFFFFL))) } }) { Text("اجعله لون الخلفية") }
+    }
+}
+
+@Composable
+private fun SettingsPanel(st: WorkState, onClose: () -> Unit) {
+    PanelBox("إعدادات اللوحة", onClose) {
+        SwitchRow("رفض راحة اليد (الرسم بالقلم فقط، الإصبع يحرّك)", st.palmReject) { st.palmReject = it }
+        SwitchRow("السماح بتدوير اللوحة بإصبعين", st.allowRotate) { st.allowRotate = it; if (!it) st.view = st.view.copy(rot = 0f) }
+        SwitchRow("قشر البصل", st.onion) { st.onion = it }
+        TextButton({ st.viewInit = false; st.touch() }) { Text("ملاءمة اللوحة للشاشة") }
+    }
+}
+
+@Composable
+private fun SwitchRow(t: String, v: Boolean, on: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(t, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Switch(v, on, colors = SwitchDefaults.colors(checkedTrackColor = Brand.SunnyOrange))
+    }
+}
+
+@Composable
+private fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, Float, Boolean, (Float) -> Unit, () -> Unit) -> Unit) {
+    var fmt by remember { mutableStateOf(Format.Mp4) }
+    var scale by remember { mutableFloatStateOf(if (st.project.summary.width > 1920) 0.5f else 1f) }
+    var transparent by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf<Float?>(null) }
+    val s = st.project.summary
+    AlertDialog(onDismissRequest = { if (progress == null) onDismiss() }, title = { Text("تصدير") }, text = {
+        Column {
+            Format.entries.forEach { f ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = progress == null) { fmt = f }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(fmt == f, { fmt = f }, enabled = progress == null); Text(f.label, fontSize = 14.sp)
+                }
+            }
+            if (fmt != Format.Risha) {
+                LabeledSlider("الدقة", scale, 0.25f..1f, "${(s.width * scale).toInt()}×${(s.height * scale).toInt()}") { scale = (it * 4).toInt() / 4f }
+                if (fmt == Format.Png || fmt == Format.PngSeq) SwitchRow("خلفية شفافة", transparent) { transparent = it }
+            }
+            progress?.let { LinearProgressIndicator({ it }, Modifier.fillMaxWidth().padding(top = 8.dp), color = Brand.SunnyOrange) }
+        }
+    }, confirmButton = {
+        TextButton({ progress = 0f; start(fmt, scale, transparent, { progress = it }) { progress = null; onDismiss() } }, enabled = progress == null) { Text("تصدير") }
+    }, dismissButton = { TextButton(onDismiss, enabled = progress == null) { Text("إلغاء") } })
+}

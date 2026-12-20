@@ -69,7 +69,7 @@ pub fn outline(brush: Brush, width: f32, pts: &[(f32, f32, f32)]) -> Vec<(f32, f
     let cap = |cx: f32, cy: f32, r: f32, a0: f32, out: &mut Vec<(f32, f32)>| {
         let steps = 8;
         for k in 0..=steps {
-            let a = a0 + std::f32::consts::PI * k as f32 / steps as f32;
+            let a = a0 - std::f32::consts::PI * k as f32 / steps as f32;
             out.push((cx + r * a.cos(), cy + r * a.sin()));
         }
     };

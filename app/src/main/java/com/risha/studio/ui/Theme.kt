@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 package com.risha.studio.ui
 
 import androidx.compose.material3.MaterialTheme

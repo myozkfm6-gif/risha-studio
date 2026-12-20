@@ -1,0 +1,78 @@
+package com.risha.studio
+
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import com.risha.studio.engine.Native
+import com.risha.studio.engine.Project
+import com.risha.studio.home.HomeScreen
+import com.risha.studio.home.ProjectStore
+import com.risha.studio.onboarding.OnboardingScreen
+import com.risha.studio.splash.SplashScreen
+import com.risha.studio.ui.RishaTheme
+import com.risha.studio.workspace.WorkspaceScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+sealed interface Screen {
+    data object Splash : Screen
+    data object Onboarding : Screen
+    data object Home : Screen
+    data class Work(val project: Project) : Screen
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { RishaTheme { RishaApp() } }
+    }
+}
+
+@Composable
+fun RishaApp() {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("risha", Context.MODE_PRIVATE) }
+    val store = remember { ProjectStore(ctx) }
+    var screen by remember { mutableStateOf<Screen>(Screen.Splash) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        // تحميل حقيقي: المكتبة الأصلية، ثم الأمثلة المرفقة، ثم قائمة المشاريع
+        try {
+            withContext(Dispatchers.IO) { Native.load() }
+            progress = 0.4f
+            withContext(Dispatchers.IO) { com.risha.studio.home.Examples.ensureIndex(ctx) }
+            progress = 0.8f
+            withContext(Dispatchers.IO) { store.list() }
+            progress = 1f
+            kotlinx.coroutines.delay(250)
+            screen = if (prefs.getBoolean("onboarded", false)) Screen.Home else Screen.Onboarding
+        } catch (t: Throwable) {
+            loadError = "تعذّر تشغيل محرك ريشة: ${t.message}"
+        }
+    }
+
+    AnimatedContent(screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen",
+        contentKey = { it::class }) { s ->
+        when (s) {
+            Screen.Splash -> SplashScreen(progress, loadError)
+            Screen.Onboarding -> OnboardingScreen { prefs.edit().putBoolean("onboarded", true).apply(); screen = Screen.Home }
+            Screen.Home -> HomeScreen(store, onOpen = { screen = Screen.Work(it) }, onShowIntro = { screen = Screen.Onboarding })
+            is Screen.Work -> {
+                BackHandler { }
+                WorkspaceScreen(s.project, store, onClose = { s.project.close(); screen = Screen.Home })
+            }
+        }
+    }
+}

@@ -1,0 +1,77 @@
+package com.risha.studio.home
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.risha.studio.engine.Project
+import com.risha.studio.engine.Renderer
+import java.io.File
+
+data class ProjectEntry(val file: File, val name: String, val modified: Long, val thumb: File)
+
+/** مشاريع المستخدم داخل ذاكرة التطبيق: ملف .risha + صورة مصغّرة لكل مشروع. */
+class ProjectStore(ctx: Context) {
+    val dir = File(ctx.filesDir, "projects").apply { mkdirs() }
+    private val thumbs = File(ctx.filesDir, "thumbs").apply { mkdirs() }
+
+    fun list(): List<ProjectEntry> = dir.listFiles { f -> f.extension == "risha" }.orEmpty()
+        .map { ProjectEntry(it, it.nameWithoutExtension, it.lastModified(), File(thumbs, it.nameWithoutExtension + ".png")) }
+        .sortedByDescending { it.modified }
+
+    fun uniqueFile(base: String): File {
+        val clean = base.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "مشروع" }.take(60)
+        var f = File(dir, "$clean.risha")
+        var i = 2
+        while (f.exists()) { f = File(dir, "$clean ($i).risha"); i++ }
+        return f
+    }
+
+    fun create(name: String, w: Int, h: Int, fps: Int, frames: Int): Project {
+        val f = uniqueFile(name)
+        val p = Project.create(f.nameWithoutExtension, w, h, fps, frames, f)
+        p.save()
+        writeThumb(p)
+        return p
+    }
+
+    fun writeThumb(p: Project) {
+        val f = p.file ?: return
+        runCatching {
+            val s = p.summary
+            val scale = (360f / maxOf(s.width, s.height)).coerceAtMost(1f)
+            val b = Renderer().renderFrame(p, 0f, scale)
+            File(thumbs, f.nameWithoutExtension + ".png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) }
+            b.recycle()
+        }
+    }
+
+    fun thumb(e: ProjectEntry): Bitmap? = if (e.thumb.isFile) BitmapFactory.decodeFile(e.thumb.absolutePath) else null
+
+    fun rename(e: ProjectEntry, name: String): Boolean {
+        val to = uniqueFile(name)
+        val ok = e.file.renameTo(to)
+        if (ok) e.thumb.renameTo(File(thumbs, to.nameWithoutExtension + ".png"))
+        return ok
+    }
+
+    fun duplicate(e: ProjectEntry): File {
+        val to = uniqueFile(e.name + " نسخة")
+        e.file.copyTo(to)
+        if (e.thumb.isFile) e.thumb.copyTo(File(thumbs, to.nameWithoutExtension + ".png"), overwrite = true)
+        return to
+    }
+
+    fun delete(e: ProjectEntry) {
+        e.file.delete(); e.thumb.delete()
+        File(e.file.path + ".bak").delete()
+    }
+
+    /** يستورد ملف .risha (من مشاركة أو من الأمثلة) كمشروع جديد بعد التحقق من صلاحيته. */
+    fun import(bytes: ByteArray, name: String): Pair<Project, String> {
+        val f = uniqueFile(name)
+        val (p, warn) = Project.openBytes(bytes, f)
+        p.save()
+        writeThumb(p)
+        return p to warn
+    }
+}

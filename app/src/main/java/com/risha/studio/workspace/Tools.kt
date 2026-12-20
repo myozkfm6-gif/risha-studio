@@ -1,0 +1,177 @@
+package com.risha.studio.workspace
+
+import com.risha.studio.engine.cmd
+import com.risha.studio.engine.obj
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/** يحوّل لمسات اللوحة إلى أوامر حقيقية في النواة حسب الوضع والأداة. */
+class ToolController(private val st: WorkState) : CanvasInput {
+    private val pts = ArrayList<Float>()      // x, y, p
+    private var sx = 0f; private var sy = 0f   // نقطة البداية (مستند)
+    private var lx = 0f; private var ly = 0f
+    private var action = Action.None
+    private var txn = false
+
+    private enum class Action { None, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose }
+
+    private fun doc(x: Float, y: Float) = st.view.toDoc(x, y)
+    private fun tol(px: Float) = px / st.view.scale
+
+    private fun drawableLayer(): Boolean {
+        val l = st.layer ?: run { st.message = "اختر طبقة"; return false }
+        if (l.kind != "draw") { st.message = "هذه طبقة صورة؛ اختر طبقة رسم أو أضف طبقة جديدة"; return false }
+        if (l.locked) { st.message = "الطبقة مقفلة 🔒"; return false }
+        if (!l.visible) { st.message = "الطبقة مخفية"; return false }
+        return true
+    }
+
+    override fun down(x: Float, y: Float, p: Float, stylus: Boolean): Boolean {
+        if (st.playing) st.playing = false
+        val (dx, dy) = doc(x, y)
+        sx = dx; sy = dy; lx = dx; ly = dy
+        pts.clear()
+        action = Action.None
+        when (st.mode) {
+            Mode.Draw -> when (st.tool) {
+                Tool.Brush -> { if (!drawableLayer()) return false; action = Action.Stroke; pts += listOf(dx, dy, p); updateStrokePreview() }
+                Tool.Eraser -> { if (!drawableLayer()) return false; action = Action.Erase; begin(); erase(dx, dy) }
+                Tool.Fill -> { if (!drawableLayer()) return false; action = Action.Lasso; pts += listOf(dx, dy, 1f) }
+                Tool.Line, Tool.Rect, Tool.Ellipse -> { if (!drawableLayer()) return false; action = Action.Shape }
+                Tool.Picker -> { st.color = st.sample(dx, dy); return false }
+                Tool.Select -> {
+                    val b = st.selBox
+                    if (b != null && dx in b[0] - tol(20f)..b[2] + tol(20f) && dy in b[1] - tol(20f)..b[3] + tol(20f)) {
+                        action = Action.MoveSel
+                    } else {
+                        val hit = st.project.query("pick", obj("frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "tol" to tol(14f))) as? JSONObject
+                        if (hit != null && hit.optLong("stroke") > 0) {
+                            st.layerId = hit.getLong("layer")
+                            st.selIds = listOf(hit.getLong("stroke")); st.refreshBox()
+                            action = Action.MoveSel
+                        } else {
+                            st.clearSelection(); action = Action.SelectLasso; pts += listOf(dx, dy, 1f)
+                        }
+                    }
+                }
+            }
+            Mode.Rig, Mode.Animate -> {
+                if (st.mode == Mode.Rig && st.rigTool == RigTool.Add) { action = Action.BoneAdd; return true }
+                val hit = st.project.query("pick_bone", obj("frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "tol" to tol(36f))) as? JSONObject
+                if (hit == null) { st.selBone = null; return false }
+                st.selBone = hit.getLong("bone")
+                action = Action.BonePose; begin()
+            }
+        }
+        return true
+    }
+
+    override fun move(x: Float, y: Float, p: Float) {
+        val (dx, dy) = doc(x, y)
+        when (action) {
+            Action.Stroke -> {
+                // مثبّت الخط: متوسط متحرك أسي حسب القوة
+                val k = 1f - st.stabilizer * 0.85f
+                val px = pts[pts.size - 3]; val py = pts[pts.size - 2]
+                val nx = px + (dx - px) * k; val ny = py + (dy - py) * k
+                if (abs(nx - px) + abs(ny - py) < tol(0.8f)) return
+                pts += listOf(nx, ny, p); updateStrokePreview()
+            }
+            Action.Erase -> erase(dx, dy)
+            Action.Lasso, Action.SelectLasso -> {
+                if (abs(dx - lx) + abs(dy - ly) < tol(2f)) return
+                pts += listOf(dx, dy, 1f)
+                st.preview = PreviewStroke(flat(), if (action == Action.Lasso) st.color else 0xFF2EA8E6.toInt(), tol(2f), 1f, true,
+                    if (action == Action.Lasso) st.color else 0, action == Action.SelectLasso)
+            }
+            Action.Shape -> { lx = dx; ly = dy; st.preview = PreviewStroke(shapePts(dx, dy).let { flatOf(it) }, st.color, st.size, st.opacity, st.tool != Tool.Line) }
+            Action.MoveSel -> { st.dragDx = dx - sx; st.dragDy = dy - sy; st.touch() }
+            Action.BoneAdd -> st.preview = PreviewStroke(floatArrayOf(sx, sy, dx, dy), 0xFF9B2C7A.toInt(), tol(4f))
+            Action.BonePose -> st.run {
+                st.project.call("pose", obj("frame" to st.frame.toFloat(), "bone" to st.selBone, "x" to dx, "y" to dy,
+                    "mode" to st.poseMode.id, "setup" to (st.mode == Mode.Rig)))
+            }
+            Action.None -> {}
+        }
+        lx = dx; ly = dy
+    }
+
+    override fun up() {
+        val a = action; action = Action.None
+        when (a) {
+            Action.Stroke -> {
+                if (pts.size == 3) pts += listOf(pts[0] + 0.01f, pts[1], pts[2])
+                addStroke(pts.chunked(3), closed = false, fill = null)
+            }
+            Action.Erase -> commit()
+            Action.Lasso -> if (pts.size >= 9) addStroke(pts.chunked(3), closed = true, fill = st.color, width = 1f, brush = "marker")
+            Action.Shape -> if (abs(lx - sx) + abs(ly - sy) > tol(4f)) addStroke(shapePts(lx, ly).map { listOf(it.first, it.second, 1f) }, st.tool != Tool.Line, null)
+            Action.SelectLasso -> if (pts.size >= 9) st.run {
+                val poly = JSONArray(pts.chunked(3).map { JSONArray(listOf(it[0], it[1])) })
+                val r = st.project.query("lasso", obj("frame" to st.frame.toFloat(), "layer" to st.layerId, "poly" to poly)) as JSONArray
+                st.selIds = (0 until r.length()).map { r.getLong(it) }
+                if (st.selIds.isEmpty()) st.message = "لا توجد خطوط داخل اللاسو في الطبقة الحالية"
+                st.refreshBox()
+            }
+            Action.MoveSel -> {
+                val ddx = st.dragDx; val ddy = st.dragDy
+                st.dragDx = 0f; st.dragDy = 0f
+                if (abs(ddx) + abs(ddy) > tol(1f)) st.transformSelection(floatArrayOf(1f, 0f, 0f, 1f, ddx, ddy))
+            }
+            Action.BoneAdd -> if (st.dist(sx, sy, lx, ly) > tol(12f)) st.run {
+                // الأب: العظمة التي يبدأ السحب قرب طرفها، وإلا العظمة المختارة
+                val tip = st.boneTips().minByOrNull { st.dist(it.second, it.third, sx, sy) }?.takeIf { st.dist(it.second, it.third, sx, sy) < tol(30f) }
+                val parent = tip?.first ?: st.selBone
+                val r = st.project.call("add_bone_world", obj("parent" to parent, "x0" to sx, "y0" to sy, "x1" to lx, "y1" to ly)) as? JSONObject
+                r?.optLong("id")?.takeIf { it > 0 }?.let { st.selBone = it }
+            }
+            Action.BonePose -> commit()
+            Action.None -> {}
+        }
+        pts.clear(); st.preview = null
+    }
+
+    override fun cancel() {
+        if (txn) { st.run { st.project.rollback() }; txn = false }
+        action = Action.None; pts.clear(); st.preview = null; st.dragDx = 0f; st.dragDy = 0f
+    }
+
+    private fun begin() { st.run { st.project.begin() }; txn = true }
+    private fun commit() { if (txn) { st.run { st.project.commit() }; txn = false } }
+
+    private fun erase(x: Float, y: Float) = st.run {
+        st.project.call("erase", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to x, "y" to y, "r" to st.size * 1.5f))
+    }
+
+    private fun flat(): FloatArray = FloatArray(pts.size / 3 * 2).also { o -> for (i in 0 until pts.size / 3) { o[2 * i] = pts[3 * i]; o[2 * i + 1] = pts[3 * i + 1] } }
+    private fun flatOf(l: List<Pair<Float, Float>>) = FloatArray(l.size * 2).also { o -> l.forEachIndexed { i, p -> o[2 * i] = p.first; o[2 * i + 1] = p.second } }
+
+    private fun updateStrokePreview() { st.preview = PreviewStroke(flat(), st.color, st.size * 0.8f, st.opacity) }
+
+    private fun shapePts(ex: Float, ey: Float): List<Pair<Float, Float>> = when (st.tool) {
+        Tool.Line -> listOf(sx to sy, ex to ey)
+        Tool.Rect -> listOf(sx to sy, ex to sy, ex to ey, sx to ey)
+        else -> {
+            val cx = (sx + ex) / 2; val cy = (sy + ey) / 2; val rx = abs(ex - sx) / 2; val ry = abs(ey - sy) / 2
+            (0 until 64).map { i -> val t = 2 * PI * i / 64; (cx + rx * cos(t)).toFloat() to (cy + ry * sin(t)).toFloat() }
+        }
+    }
+
+    private fun addStroke(p: List<List<Float>>, closed: Boolean, fill: Int?, width: Float = st.size, brush: String = st.brush.id) = st.run {
+        if (p.size < 2) return@run
+        val arr = JSONArray(p.map { JSONObject().put("x", it[0].toDouble()).put("y", it[1].toDouble()).put("p", it[2].coerceIn(0.05f, 1f).toDouble()) })
+        val s = JSONObject().put("id", 0).put("color", st.color.toLong() and 0xFFFFFFFFL).put("width", width.toDouble()).put("brush", brush)
+            .put("opacity", st.opacity.toDouble()).put("points", arr).put("closed", closed)
+            .put("fill", fill?.let { it.toLong() and 0xFFFFFFFFL } ?: JSONObject.NULL)
+        st.project.exec(cmd("add_strokes", "layer" to st.layerId, "frame" to st.frame, "strokes" to JSONArray(listOf(s))))
+    }
+
+    @Suppress("unused") private fun bboxOf(l: List<Pair<Float, Float>>) =
+        floatArrayOf(l.minOf { it.first }, l.minOf { it.second }, l.maxOf { it.first }, l.maxOf { it.second }).let { floatArrayOf(min(it[0], it[2]), min(it[1], it[3]), max(it[0], it[2]), max(it[1], it[3])) }
+}

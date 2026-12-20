@@ -1,0 +1,212 @@
+package com.risha.studio.workspace
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.runtime.*
+import com.risha.studio.engine.EngineError
+import com.risha.studio.engine.Project
+import com.risha.studio.engine.Renderer
+import com.risha.studio.engine.cmd
+import com.risha.studio.engine.obj
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+
+enum class Mode(val label: String) { Draw("رسم"), Rig("عظام"), Animate("تحريك") }
+enum class Tool(val label: String) { Brush("فرشاة"), Eraser("ممحاة"), Fill("تعبئة لاسو"), Line("خط"), Rect("مستطيل"), Ellipse("بيضوي"), Select("تحديد"), Picker("قطّارة") }
+enum class BrushKind(val id: String, val label: String) { Pen("pen", "قلم"), Ink("ink", "حبر"), Pencil("pencil", "رصاص"), Marker("marker", "ماركر") }
+enum class RigTool(val label: String) { Add("إضافة عظمة"), Pose("تحريك العظمة") }
+enum class PoseMode(val id: String, val label: String) { Rotate("rotate", "دوران"), Ik("ik", "IK"), Move("move", "تحريك") }
+
+/** حالة مساحة العمل. كل التعديلات تمر بأوامر النواة (تراجع/إعادة). */
+class WorkState(val project: Project) {
+    var view by mutableStateOf(View())
+    var frame by mutableIntStateOf(0)
+    var mode by mutableStateOf(Mode.Draw)
+    var tool by mutableStateOf(Tool.Brush)
+    var brush by mutableStateOf(BrushKind.Pen)
+    var color by mutableIntStateOf(0xFF2B2333.toInt())
+    var size by mutableFloatStateOf(8f)
+    var opacity by mutableFloatStateOf(1f)
+    var stabilizer by mutableFloatStateOf(0.35f)
+    var layerId by mutableLongStateOf(project.summary.layers.lastOrNull()?.id ?: 0L)
+    var onion by mutableStateOf(false)
+    var playing by mutableStateOf(false)
+    var palmReject by mutableStateOf(false)
+    var allowRotate by mutableStateOf(true)
+    var rigTool by mutableStateOf(RigTool.Add)
+    var poseMode by mutableStateOf(PoseMode.Rotate)
+    var selBone by mutableStateOf<Long?>(null)
+    var selIds by mutableStateOf<List<Long>>(emptyList())
+    var selBox by mutableStateOf<FloatArray?>(null)
+    var dragDx by mutableFloatStateOf(0f)
+    var dragDy by mutableFloatStateOf(0f)
+    var preview by mutableStateOf<PreviewStroke?>(null)
+    var message by mutableStateOf<String?>(null)
+    var viewInit = false
+    private var localTick by mutableIntStateOf(0)
+    val tick get() = project.revision + localTick * 100003
+    fun touch() { localTick++ }
+
+    val layer get() = project.summary.layers.firstOrNull { it.id == layerId }
+
+    fun fit(w: Float, h: Float) {
+        val s = project.summary
+        val sc = minOf((w - 32f) / s.width, (h - 32f) / s.height).coerceAtLeast(0.02f)
+        view = View((w - s.width * sc) / 2f, (h - s.height * sc) / 2f, sc, 0f)
+    }
+
+    /** ينفّذ أمراً ويعرض الخطأ للمستخدم بدل الانهيار. */
+    fun run(block: () -> Unit): Boolean = try { block(); true } catch (e: EngineError) { message = e.message; false } catch (e: Exception) { message = e.message ?: e.toString(); false }
+
+    fun clearSelection() { selIds = emptyList(); selBox = null; dragDx = 0f; dragDy = 0f }
+
+    fun refreshBox() {
+        if (selIds.isEmpty()) { selBox = null; return }
+        val r = project.query("bbox", obj("frame" to frame.toFloat(), "layer" to layerId, "ids" to JSONArray(selIds)))
+        selBox = (r as? JSONArray)?.let { a -> FloatArray(4) { a.getDouble(it).toFloat() } }
+        if (selBox == null) selIds = emptyList()
+    }
+
+    fun transformSelection(m: FloatArray) = run {
+        if (selIds.isEmpty()) return@run
+        project.exec(cmd("transform_strokes", "layer" to layerId, "ids" to JSONArray(selIds), "m" to JSONArray(m.toList())))
+        refreshBox()
+    }
+
+    fun rotateSelection(deg: Float) {
+        val b = selBox ?: return
+        val cx = (b[0] + b[2]) / 2; val cy = (b[1] + b[3]) / 2
+        val t = (deg * PI / 180).toFloat(); val a = cos(t); val bb = sin(t)
+        transformSelection(floatArrayOf(a, bb, -bb, a, cx - a * cx + bb * cy, cy - bb * cx - a * cy))
+    }
+
+    fun scaleSelection(k: Float) {
+        val b = selBox ?: return
+        val cx = (b[0] + b[2]) / 2; val cy = (b[1] + b[3]) / 2
+        transformSelection(floatArrayOf(k, 0f, 0f, k, cx - k * cx, cy - k * cy))
+    }
+
+    fun flipSelection() {
+        val b = selBox ?: return
+        val cx = (b[0] + b[2]) / 2
+        transformSelection(floatArrayOf(-1f, 0f, 0f, 1f, 2 * cx, 0f))
+    }
+
+    fun deleteSelection() = run {
+        if (selIds.isEmpty()) return@run
+        project.exec(cmd("remove_strokes", "layer" to layerId, "ids" to JSONArray(selIds)))
+        clearSelection()
+    }
+
+    fun recolorSelection() = run {
+        if (selIds.isEmpty()) return@run
+        val arr = project.query("strokes", obj("layer" to layerId, "ids" to JSONArray(selIds))) as JSONArray
+        for (i in 0 until arr.length()) {
+            val s = arr.getJSONObject(i)
+            s.put("color", color.toLong() and 0xFFFFFFFFL)
+            if (!s.isNull("fill")) s.put("fill", color.toLong() and 0xFFFFFFFFL)
+        }
+        project.exec(cmd("set_strokes", "layer" to layerId, "strokes" to arr))
+    }
+
+    /** لون البكسل المعروض عند نقطة (القطّارة): نرسم نفس قائمة الرسم على بكسل واحد. */
+    fun sample(x: Float, y: Float): Int {
+        val b = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        c.drawColor(project.summary.background)
+        c.translate(-x, -y)
+        Renderer().draw(c, project.drawList(frame.toFloat()), project::bitmap)
+        val px = b.getPixel(0, 0); b.recycle()
+        return px or (0xFF shl 24)
+    }
+
+    // ───── الطبقات ─────
+    fun addLayer() = run {
+        val r = project.exec(cmd("add_layer", "name" to "طبقة ${project.summary.layers.size + 1}")) as? JSONObject
+        r?.optLong("id")?.takeIf { it > 0 }?.let { layerId = it }
+            ?: run { layerId = project.summary.layers.lastOrNull()?.id ?: layerId }
+    }
+
+    fun setLayer(id: Long, vararg kv: Pair<String, Any?>) = run { project.exec(cmd("set_layer", "id" to id, *kv)) }
+
+    fun removeLayer(id: Long) = run {
+        if (project.summary.layers.size <= 1) throw EngineError("يجب أن تبقى طبقة واحدة على الأقل")
+        project.exec(cmd("remove_layer", "id" to id))
+        if (layerId == id) layerId = project.summary.layers.last().id
+        clearSelection()
+    }
+
+    fun moveLayer(id: Long, to: Int) = run { project.exec(cmd("move_layer", "id" to id, "to" to to)) }
+
+    fun duplicateLayer(id: Long) = run {
+        val doc = project.query("doc", JSONObject()) as JSONObject
+        val layers = doc.getJSONArray("layers")
+        for (i in 0 until layers.length()) {
+            val l = layers.getJSONObject(i)
+            if (l.getLong("id") != id) continue
+            l.put("id", 0); l.put("name", l.getString("name") + " نسخة")
+            val cells = l.optJSONArray("cells")
+            if (cells != null) for (c in 0 until cells.length()) {
+                val ss = cells.getJSONObject(c).getJSONArray("strokes")
+                for (k in 0 until ss.length()) ss.getJSONObject(k).put("id", 0)
+            }
+            project.exec(cmd("insert_layer", "index" to i + 1, "layer" to l))
+            layerId = project.summary.layers.getOrNull(i + 1)?.id ?: layerId
+            return@run
+        }
+    }
+
+    // ───── الإطارات والمفاتيح ─────
+    fun newCell(copy: Boolean) = run { project.exec(cmd("add_cell", "layer" to layerId, "frame" to frame, "copy" to copy)) }
+    fun removeCell() = run {
+        val l = layer ?: return@run
+        if (l.cells.none { it.frame == frame }) throw EngineError("لا توجد خلية رسم تبدأ عند هذا الإطار")
+        project.exec(cmd("remove_cell", "layer" to layerId, "frame" to frame))
+    }
+    fun clearKeys() = run {
+        val n = project.call("clear_keys_at", obj("frame" to frame, "bone" to selBone))
+        if (n == 0) throw EngineError("لا توجد مفاتيح عند هذا الإطار")
+    }
+    fun setTiming(fps: Int, frames: Int) = run {
+        project.exec(cmd("set_doc", "fps" to fps, "frames" to frames))
+        frame = frame.coerceAtMost(frames - 1)
+    }
+
+    // ───── العظام ─────
+    fun autoRig() = run {
+        val r = project.call("auto_rig", obj("frame" to frame, "bind" to true)) as JSONObject
+        message = "تم إنشاء ${project.summary.bones.size} عظمة وربط الخطوط تلقائياً.\nالثقة: ${(r.optDouble("confidence") * 100).toInt()}٪\n${r.optString("note")}"
+    }
+    fun bindLayerAuto() = run {
+        val n = project.call("bind_layer", obj("layer" to layerId, "auto" to true))
+        message = "تم ربط $n خط بالعظام بأوزان تلقائية (عظمتان لكل نقطة)."
+    }
+    fun unbindLayer() = run { project.call("bind_layer", obj("layer" to layerId, "auto" to false)) }
+    fun attachLayerRigid() = run {
+        val b = selBone ?: throw EngineError("اختر عظمة أولاً")
+        setLayer(layerId, "bone" to b)
+    }
+    fun detachLayer() = setLayer(layerId, "bone" to null)
+    fun deleteBone() = run {
+        val b = selBone ?: throw EngineError("اختر عظمة أولاً")
+        project.exec(cmd("remove_bone", "id" to b)); selBone = null
+    }
+    fun renameBone(name: String) = run { project.call("rename_bone", obj("bone" to selBone, "name" to name)) }
+    fun makeIk() = run {
+        project.call("ik_chain", obj("bone" to (selBone ?: throw EngineError("اختر عظمة الطرف (مثل الساعد)")), "length" to 2))
+        poseMode = PoseMode.Ik
+        message = "تم إنشاء سلسلة IK بعظمتين. اسحب طرف العظمة لتحريك السلسلة."
+    }
+
+    fun boneTips(): List<Triple<Long, Float, Float>> {
+        val b = project.bones(frame.toFloat())
+        val n = if (b.isEmpty()) 0 else b[0].toInt()
+        return (0 until n).map { k -> val o = 1 + k * 8; Triple(b[o].toLong(), b[o + 3], b[o + 4]) }
+    }
+
+    fun dist(ax: Float, ay: Float, bx: Float, by: Float) = hypot(ax - bx, ay - by)
+}

@@ -1,0 +1,74 @@
+[
+ {
+  "file": "fox.risha",
+  "title": "الثعلب — شخصية بالعظام",
+  "kind": "rig",
+  "credit": "Pigdev Studio — cutout_characters",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "alpaca.risha",
+  "title": "الألبكة — شخصية بالعظام",
+  "kind": "rig",
+  "credit": "Pigdev Studio — cutout_characters",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "goat.risha",
+  "title": "الماعز — شخصية بالعظام",
+  "kind": "rig",
+  "credit": "Pigdev Studio — cutout_characters",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "ox.risha",
+  "title": "الثور — شخصية بالعظام",
+  "kind": "rig",
+  "credit": "Pigdev Studio — cutout_characters",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "pig.risha",
+  "title": "الخنزير — شخصية بالعظام",
+  "kind": "rig",
+  "credit": "Pigdev Studio — cutout_characters",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "mouse.risha",
+  "title": "الفأر — شخصية بالعظام",
+  "kind": "rig",
+  "credit": "Pigdev Studio — cutout_characters",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "kenney_grass.risha",
+  "title": "مغامرة في المروج",
+  "kind": "fbf",
+  "credit": "Kenney (kenney.nl)",
+  "license": "CC0 1.0",
+  "thumb": ""
+ },
+ {
+  "file": "kenney_desert.risha",
+  "title": "رحلة الصحراء",
+  "kind": "fbf",
+  "credit": "Kenney (kenney.nl)",
+  "license": "CC0 1.0",
+  "thumb": ""
+ },
+ {
+  "file": "kenney_shroom.risha",
+  "title": "غابة الفطر",
+  "kind": "fbf",
+  "credit": "Kenney (kenney.nl)",
+  "license": "CC0 1.0",
+  "thumb": ""
+ }
+]
