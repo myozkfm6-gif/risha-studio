@@ -1,0 +1,97 @@
+name: risha-bot
+# ينشر بوت ريشة على السيرفر. الأسرار يضيفها المالك من:
+# Settings > Secrets and variables > Actions
+#   RISHA_BOT_TOKEN, SERVER_HOST, SERVER_PORT, SERVER_USER, SERVER_PASS
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: check | deploy | status | logs | stop
+        required: true
+        default: deploy
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: secrets present
+        env:
+          T: ${{ secrets.RISHA_BOT_TOKEN }}
+          H: ${{ secrets.SERVER_HOST }}
+        run: |
+          [ -n "$T" ] || { echo "::error::RISHA_BOT_TOKEN secret is missing"; exit 1; }
+          if [ "${{ inputs.action }}" != check ]; then [ -n "$H" ] || { echo "::error::SERVER_HOST secret is missing"; exit 1; }; fi
+      - name: check token (runner only)
+        if: inputs.action == 'check'
+        env:
+          RISHA_BOT_TOKEN: ${{ secrets.RISHA_BOT_TOKEN }}
+        run: python3 bot/risha_bot.py --check
+      - name: build engine cli
+        if: inputs.action == 'deploy'
+        run: |
+          cd native && cargo build --release -p risha-cli
+          mkdir -p ../dist/examples && cp target/release/risha ../dist/ && cp ../bot/risha_bot.py ../dist/
+          cp ../app/src/main/assets/examples/*.risha ../app/src/main/assets/examples/index.json ../dist/examples/
+          ../dist/risha png ../dist/examples/fox.risha /tmp/smoke.png --frame 5 --scale 0.25
+      - name: ssh setup
+        if: inputs.action != 'check'
+        run: |
+          sudo apt-get install -y -qq sshpass >/dev/null 2>&1 || { sudo apt-get update -qq >/dev/null; sudo apt-get install -y -qq sshpass >/dev/null; }
+          echo "::add-mask::${{ secrets.SERVER_HOST }}"
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          for i in 1 2 3 4 5; do ssh-keyscan -T 30 -p "${{ secrets.SERVER_PORT }}" "${{ secrets.SERVER_HOST }}" > ~/.ssh/known_hosts 2>/dev/null; test -s ~/.ssh/known_hosts && break; sleep 15; done
+          test -s ~/.ssh/known_hosts || { echo "server not reachable"; exit 1; }
+      - name: run
+        if: inputs.action != 'check'
+        env:
+          SSHPASS: ${{ secrets.SERVER_PASS }}
+          H: ${{ secrets.SERVER_HOST }}
+          P: ${{ secrets.SERVER_PORT }}
+          U: ${{ secrets.SERVER_USER }}
+          TOK: ${{ secrets.RISHA_BOT_TOKEN }}
+        run: |
+          S="sshpass -e ssh -p $P $U@$H"
+          case "${{ inputs.action }}" in
+          deploy)
+            tar -C dist -czf /tmp/rb.tgz .
+            sshpass -e scp -P "$P" /tmp/rb.tgz "$U@$H:/tmp/risha-bot.tgz"
+            printf 'RISHA_BOT_TOKEN=%s\n' "$TOK" | $S 'umask 077; mkdir -p /opt/risha-bot && cat > /opt/risha-bot/env'
+            $S 'bash -s' <<'REMOTE'
+          set -e
+          D=/opt/risha-bot
+          tar -C $D -xzf /tmp/risha-bot.tgz && rm -f /tmp/risha-bot.tgz
+          chmod 755 $D/risha; chmod 600 $D/env
+          command -v ffmpeg >/dev/null || (apt-get install -y -qq ffmpeg >/dev/null 2>&1 || true)
+          id risha >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin risha
+          chown -R risha: $D
+          cat > /etc/systemd/system/risha-bot.service <<UNIT
+          [Unit]
+          Description=Risha Telegram bot
+          After=network-online.target
+          [Service]
+          User=risha
+          EnvironmentFile=$D/env
+          WorkingDirectory=$D
+          ExecStart=/usr/bin/python3 $D/risha_bot.py
+          Restart=always
+          RestartSec=5
+          MemoryMax=1G
+          CPUQuota=150%
+          NoNewPrivileges=true
+          PrivateTmp=true
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          sed -i 's/^          //' /etc/systemd/system/risha-bot.service
+          systemctl daemon-reload; systemctl enable -q risha-bot; systemctl restart risha-bot
+          sleep 4; systemctl is-active risha-bot
+          journalctl -u risha-bot -n 5 --no-pager -o cat
+          REMOTE
+            ;;
+          status) $S 'systemctl is-active risha-bot; journalctl -u risha-bot -n 15 --no-pager -o cat' ;;
+          logs) $S 'journalctl -u risha-bot -n 120 --no-pager -o cat' ;;
+          stop) $S 'systemctl disable --now risha-bot; systemctl is-active risha-bot || true' ;;
+          esac

@@ -5,6 +5,7 @@ pub mod command;
 pub mod geom;
 pub mod io;
 pub mod model;
+pub mod raster;
 pub mod render;
 pub mod rig;
 pub mod stroke;

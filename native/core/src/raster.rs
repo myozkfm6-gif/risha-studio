@@ -1,0 +1,323 @@
+//! راسم المعالج (CPU) لقائمة الرسم نفسها التي ترسمها الواجهة.
+//! يُستخدم: (1) احتياطاً عندما لا يتوفر مسار GPU، (2) في البوت والسيرفر، (3) في اختبارات تطابق التصدير.
+//! المضلعات تُملأ بقاعدة الالتفاف غير الصفري مع تنعيم حواف (4 خطوط فرعية لكل صف وتغطية أفقية كسرية).
+//! الطبقات تُركّب كوحدة: طبقة مؤقتة ثم دمج بالشفافية ووضع الدمج — مثل الواجهة تماماً.
+use crate::model::Document;
+use crate::render::{ITEM_IMAGE, ITEM_LAYER, ITEM_POLY};
+use std::collections::HashMap;
+
+/// صورة RGBA غير مضروبة مسبقاً بالشفافية.
+#[derive(Clone)]
+pub struct Rgba {
+    pub w: u32,
+    pub h: u32,
+    pub px: Vec<u8>,
+}
+
+/// لوحة عمل بقيم مضروبة مسبقاً (premultiplied) لتركيب صحيح.
+struct Buf {
+    w: usize,
+    h: usize,
+    c: Vec<[f32; 4]>,
+}
+
+impl Buf {
+    fn new(w: usize, h: usize) -> Buf {
+        Buf { w, h, c: vec![[0.0; 4]; w * h] }
+    }
+}
+
+const SUB: usize = 4;
+
+/// تعبئة مضلع بتغطية منعّمة. `m` تحويل إلى البكسلات.
+fn fill_poly(buf: &mut Buf, pts: &[(f32, f32)], col: [f32; 4]) {
+    if pts.len() < 3 {
+        return;
+    }
+    let (mut y0, mut y1) = (f32::MAX, f32::MIN);
+    let (mut x0, mut x1) = (f32::MAX, f32::MIN);
+    for &(x, y) in pts {
+        if !x.is_finite() || !y.is_finite() {
+            return;
+        }
+        y0 = y0.min(y);
+        y1 = y1.max(y);
+        x0 = x0.min(x);
+        x1 = x1.max(x);
+    }
+    let ys = (y0.floor().max(0.0)) as usize;
+    let ye = (y1.ceil().min(buf.h as f32)) as usize;
+    let xs = (x0.floor().max(0.0)) as usize;
+    let xe = (x1.ceil().min(buf.w as f32)) as usize;
+    if ys >= ye || xs >= xe {
+        return;
+    }
+    let mut cov = vec![0.0f32; xe - xs + 2];
+    let mut cross: Vec<(f32, i32)> = Vec::with_capacity(16);
+    for py in ys..ye {
+        for v in cov.iter_mut() {
+            *v = 0.0;
+        }
+        for s in 0..SUB {
+            let sy = py as f32 + (s as f32 + 0.5) / SUB as f32;
+            cross.clear();
+            let n = pts.len();
+            for i in 0..n {
+                let (ax, ay) = pts[i];
+                let (bx, by) = pts[(i + 1) % n];
+                if (ay <= sy && by > sy) || (by <= sy && ay > sy) {
+                    let t = (sy - ay) / (by - ay);
+                    cross.push((ax + t * (bx - ax), if by > ay { 1 } else { -1 }));
+                }
+            }
+            if cross.len() < 2 {
+                continue;
+            }
+            cross.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            let mut wind = 0;
+            for k in 0..cross.len() - 1 {
+                wind += cross[k].1;
+                if wind == 0 {
+                    continue;
+                }
+                let a = cross[k].0.max(xs as f32);
+                let b = cross[k + 1].0.min(xe as f32);
+                if b <= a {
+                    continue;
+                }
+                let w = 1.0 / SUB as f32;
+                let ia = a.floor() as usize;
+                let ib = b.floor() as usize;
+                if ia == ib {
+                    cov[ia - xs] += (b - a) * w;
+                } else {
+                    cov[ia - xs] += ((ia + 1) as f32 - a) * w;
+                    for x in ia + 1..ib {
+                        cov[x - xs] += w;
+                    }
+                    if ib < xe {
+                        cov[ib - xs] += (b - ib as f32) * w;
+                    }
+                }
+            }
+        }
+        let row = py * buf.w;
+        for x in xs..xe {
+            let c = cov[x - xs].min(1.0);
+            if c <= 0.0 {
+                continue;
+            }
+            let d = &mut buf.c[row + x];
+            let sa = col[3] * c;
+            let k = 1.0 - sa;
+            d[0] = col[0] * c + d[0] * k;
+            d[1] = col[1] * c + d[1] * k;
+            d[2] = col[2] * c + d[2] * k;
+            d[3] = sa + d[3] * k;
+        }
+    }
+}
+
+fn sample(img: &Rgba, r: [f32; 4], u: f32, v: f32) -> [f32; 4] {
+    // إحداثيات داخل المنطقة، مع تثبيت الحواف حتى لا يتسرّب جار المنطقة في الأطلس.
+    let x = (r[0] + u - 0.5).clamp(r[0], r[0] + r[2] - 1.0);
+    let y = (r[1] + v - 0.5).clamp(r[1], r[1] + r[3] - 1.0);
+    let x0 = x.floor().max(0.0) as u32;
+    let y0 = y.floor().max(0.0) as u32;
+    let x1 = (x0 + 1).min(img.w - 1).min((r[0] + r[2]) as u32 - 1);
+    let y1 = (y0 + 1).min(img.h - 1).min((r[1] + r[3]) as u32 - 1);
+    let fx = x - x0 as f32;
+    let fy = y - y0 as f32;
+    let px = |x: u32, y: u32| -> [f32; 4] {
+        let i = ((y.min(img.h - 1) * img.w + x.min(img.w - 1)) * 4) as usize;
+        let a = img.px[i + 3] as f32 / 255.0;
+        [img.px[i] as f32 / 255.0 * a, img.px[i + 1] as f32 / 255.0 * a, img.px[i + 2] as f32 / 255.0 * a, a]
+    };
+    let (p00, p10, p01, p11) = (px(x0, y0), px(x1, y0), px(x0, y1), px(x1, y1));
+    let mut o = [0.0; 4];
+    for k in 0..4 {
+        o[k] = (p00[k] * (1.0 - fx) + p10[k] * fx) * (1.0 - fy) + (p01[k] * (1.0 - fx) + p11[k] * fx) * fy;
+    }
+    o
+}
+
+fn draw_image(buf: &mut Buf, img: &Rgba, r: [f32; 4], m: [f32; 6]) {
+    let [a, b, c, d, tx, ty] = m;
+    let det = a * d - b * c;
+    if det.abs() < 1e-9 || r[2] < 1.0 || r[3] < 1.0 {
+        return;
+    }
+    let corners = [(0.0, 0.0), (r[2], 0.0), (0.0, r[3]), (r[2], r[3])];
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for (u, v) in corners {
+        let x = a * u + c * v + tx;
+        let y = b * u + d * v + ty;
+        x0 = x0.min(x);
+        y0 = y0.min(y);
+        x1 = x1.max(x);
+        y1 = y1.max(y);
+    }
+    let xs = x0.floor().max(0.0) as usize;
+    let ys = y0.floor().max(0.0) as usize;
+    let xe = (x1.ceil().min(buf.w as f32)).max(0.0) as usize;
+    let ye = (y1.ceil().min(buf.h as f32)).max(0.0) as usize;
+    let (ia, ib, ic, id) = (d / det, -b / det, -c / det, a / det);
+    for py in ys..ye {
+        for px in xs..xe {
+            let (sx, sy) = (px as f32 + 0.5 - tx, py as f32 + 0.5 - ty);
+            let u = ia * sx + ic * sy;
+            let v = ib * sx + id * sy;
+            if u < 0.0 || v < 0.0 || u >= r[2] || v >= r[3] {
+                continue;
+            }
+            let s = sample(img, r, u, v);
+            if s[3] <= 0.0 {
+                continue;
+            }
+            let dpx = &mut buf.c[py * buf.w + px];
+            let k = 1.0 - s[3];
+            for i in 0..4 {
+                dpx[i] = s[i] + dpx[i] * k;
+            }
+        }
+    }
+}
+
+fn composite(dst: &mut Buf, src: &Buf, opacity: f32, blend: u32) {
+    for (d, s) in dst.c.iter_mut().zip(&src.c) {
+        let sa = s[3] * opacity;
+        if sa <= 0.0 {
+            continue;
+        }
+        let sc = [s[0] * opacity, s[1] * opacity, s[2] * opacity];
+        let da = d[3];
+        for i in 0..3 {
+            // صيغ الدمج القياسية على قيم مضروبة مسبقاً (W3C compositing).
+            let mixed = match blend {
+                1 => sc[i] * d[i],                         // multiply
+                2 => sc[i] + d[i] - sc[i] * d[i],          // screen
+                3 => (sc[i] + d[i]).min(1.0),              // add
+                _ => sc[i],
+            };
+            d[i] = match blend {
+                1 => mixed + sc[i] * (1.0 - da) + d[i] * (1.0 - sa),
+                3 => mixed,
+                2 => mixed,
+                _ => sc[i] + d[i] * (1.0 - sa),
+            };
+        }
+        d[3] = match blend {
+            3 => (sa + da).min(1.0),
+            _ => sa + da * (1.0 - sa),
+        };
+    }
+}
+
+fn argb(hi: f32, lo: f32, alpha: f32) -> [f32; 4] {
+    let c = ((hi as u32) << 16) | (lo as u32 & 0xFFFF);
+    let a = ((c >> 24) & 0xFF) as f32 / 255.0 * alpha;
+    [((c >> 16) & 0xFF) as f32 / 255.0 * a, ((c >> 8) & 0xFF) as f32 / 255.0 * a, (c & 0xFF) as f32 / 255.0 * a, a]
+}
+
+/// يرسم قائمة رسم إلى صورة RGBA بحجم المشهد × `scale`. `assets`: صور مفكوكة حسب معرّف الأصل.
+pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scale: f32, background: bool) -> Rgba {
+    let w = ((doc.width as f32 * scale).round().max(1.0)) as usize;
+    let h = ((doc.height as f32 * scale).round().max(1.0)) as usize;
+    let mut canvas = Buf::new(w, h);
+    if background {
+        let bg = argb((doc.background >> 16) as f32, (doc.background & 0xFFFF) as f32, 1.0);
+        for p in canvas.c.iter_mut() {
+            *p = bg;
+        }
+    }
+    let mut layer: Option<(Buf, f32, u32)> = None;
+    let n = list.first().copied().unwrap_or(0.0) as usize;
+    let mut i = 1usize;
+    let flush = |canvas: &mut Buf, layer: &mut Option<(Buf, f32, u32)>| {
+        if let Some((b, op, bl)) = layer.take() {
+            composite(canvas, &b, op, bl);
+        }
+    };
+    for _ in 0..n {
+        if i >= list.len() {
+            break;
+        }
+        let kind = list[i];
+        if kind == ITEM_LAYER {
+            flush(&mut canvas, &mut layer);
+            layer = Some((Buf::new(w, h), list[i + 2], list[i + 3] as u32));
+            i += 4;
+        } else if kind == ITEM_POLY {
+            let col = argb(list[i + 3], list[i + 4], list[i + 5]);
+            let cnt = list[i + 7] as usize;
+            let pts: Vec<(f32, f32)> = (0..cnt).map(|k| (list[i + 8 + k * 2] * scale, list[i + 9 + k * 2] * scale)).collect();
+            if let Some((b, _, _)) = layer.as_mut() {
+                fill_poly(b, &pts, col);
+            }
+            i += 8 + cnt * 2;
+        } else if kind == ITEM_IMAGE {
+            let asset = list[i + 2] as u64;
+            let r = [list[i + 5], list[i + 6], list[i + 7], list[i + 8]];
+            let mut m = [0.0f32; 6];
+            m.copy_from_slice(&list[i + 9..i + 15]);
+            for v in m.iter_mut() {
+                *v *= scale;
+            }
+            if let (Some(img), Some((b, _, _))) = (assets.get(&asset), layer.as_mut()) {
+                draw_image(b, img, r, m);
+            }
+            i += 15;
+        } else {
+            break;
+        }
+    }
+    flush(&mut canvas, &mut layer);
+    let mut px = Vec::with_capacity(w * h * 4);
+    for p in &canvas.c {
+        let a = p[3].clamp(0.0, 1.0);
+        let un = |v: f32| if a > 0.0 { ((v / a).clamp(0.0, 1.0) * 255.0 + 0.5) as u8 } else { 0 };
+        px.extend_from_slice(&[un(p[0]), un(p[1]), un(p[2]), (a * 255.0 + 0.5) as u8]);
+    }
+    Rgba { w: w as u32, h: h as u32, px }
+}
+
+/// فك صور الأصول (PNG) من حاوية المشروع.
+pub fn decode_assets(raw: &HashMap<u64, Vec<u8>>) -> HashMap<u64, Rgba> {
+    let mut out = HashMap::new();
+    for (id, bytes) in raw {
+        if let Some(img) = decode_png(bytes) {
+            out.insert(*id, img);
+        }
+    }
+    out
+}
+
+pub fn decode_png(bytes: &[u8]) -> Option<Rgba> {
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut r = dec.read_info().ok()?;
+    let mut buf = vec![0; r.output_buffer_size()];
+    let info = r.next_frame(&mut buf).ok()?;
+    let (w, h) = (info.width, info.height);
+    let data = &buf[..info.buffer_size()];
+    let px = match info.color_type {
+        png::ColorType::Rgba => data.to_vec(),
+        png::ColorType::Rgb => data.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        png::ColorType::GrayscaleAlpha => data.chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        png::ColorType::Grayscale => data.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+        _ => return None,
+    };
+    Some(Rgba { w, h, px })
+}
+
+pub fn encode_png(img: &Rgba) -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut e = png::Encoder::new(&mut out, img.w, img.h);
+        e.set_color(png::ColorType::Rgba);
+        e.set_depth(png::BitDepth::Eight);
+        let mut wr = e.write_header().expect("png header");
+        wr.write_image_data(&img.px).expect("png data");
+    }
+    out
+}

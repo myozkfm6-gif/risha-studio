@@ -537,3 +537,33 @@ fn round_caps_point_outward() {
     assert!(geom::point_in_polygon(132.0, 100.0, &poly));
     assert!(geom::point_in_polygon(88.0, 100.0, &poly));
 }
+
+#[test]
+fn cpu_raster_fills_polygons_and_images() {
+    use risha_core::{raster, render};
+    use std::collections::HashMap;
+    // مربع أحمر مملوء 20..60 على لوحة 100×100 بيضاء.
+    let mut doc = risha_core::model::Document::new("r", 100, 100, 12, 1);
+    doc.background = 0xFFFFFFFF;
+    let list = vec![2.0, 2.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, (0xFFFF0000u32 >> 16) as f32, 0.0, 1.0, 0.0, 4.0, 20.0, 20.0, 60.0, 20.0, 60.0, 60.0, 20.0, 60.0];
+    let img = raster::rasterize(&doc, &list, &HashMap::new(), 1.0, true);
+    let px = |x: u32, y: u32| { let i = ((y * 100 + x) * 4) as usize; [img.px[i], img.px[i + 1], img.px[i + 2], img.px[i + 3]] };
+    assert_eq!(px(40, 40), [255, 0, 0, 255]);
+    assert_eq!(px(10, 10), [255, 255, 255, 255]);
+    let red: usize = (0..100).flat_map(|y| (0..100).map(move |x| (x, y))).filter(|&(x, y)| px(x, y) == [255, 0, 0, 255]).count();
+    assert_eq!(red, 1600);
+    // كل مثال مخزون يُرسم بالمعالج بدون انهيار، والإطارات تختلف (الحركة حقيقية).
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/main/assets/examples");
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().map_or(true, |x| x != "risha") { continue; }
+        let l = risha_core::io::decode(&std::fs::read(&p).unwrap()).unwrap();
+        let assets = raster::decode_assets(&l.assets);
+        assert_eq!(assets.len(), l.doc.assets.len(), "{p:?} assets decode");
+        let a = raster::rasterize(&l.doc, &render::draw_list(&l.doc, 0.0, None), &assets, 0.25, true);
+        let b = raster::rasterize(&l.doc, &render::draw_list(&l.doc, (l.doc.frames / 2) as f32, None), &assets, 0.25, true);
+        assert_ne!(a.px, b.px, "{p:?} frames identical");
+        let png = raster::encode_png(&a);
+        assert_eq!(raster::decode_png(&png).unwrap().px, a.px);
+    }
+}

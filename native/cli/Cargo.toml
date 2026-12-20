@@ -1,0 +1,15 @@
+[package]
+name = "risha-cli"
+version = "0.1.0"
+edition = "2021"
+license = "Proprietary"
+description = "Risha engine command line: render .risha projects to PNG/GIF/frames (server, bot, tests)"
+
+[[bin]]
+name = "risha"
+path = "src/main.rs"
+
+[dependencies]
+risha-core = { path = "../core" }
+serde_json = "1"
+gif = "0.13"
