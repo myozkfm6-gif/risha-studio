@@ -18,12 +18,12 @@ fn push(doc: &mut Document, name: &str, kind: &str, bindings: Vec<CtlBinding>, s
         return;
     }
     let id = doc.alloc();
-    // ترتيب الدوائر بعمودين على يمين مساحة العمل
+    // ترتيب الدوائر بأعمدة على يسار مساحة العمل (يمينها شريط الأدوات)
     let col = (*slot / 6) as f32;
     let row = (*slot % 6) as f32;
     *slot += 1;
     doc.controllers.push(Controller {
-        id, name: name.into(), kind: kind.into(), value: [0.0, 0.0], ui: [0.9 - col * 0.12, 0.12 + row * 0.15, 46.0],
+        id, name: name.into(), kind: kind.into(), value: [0.0, 0.0], ui: [0.1 + col * 0.19, 0.17 + row * 0.14, 30.0],
         visible: true, locked: false, bindings, actions: vec![],
     });
 }

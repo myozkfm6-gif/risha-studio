@@ -17,7 +17,7 @@ import com.risha.studio.home.ProjectStore
 import com.risha.studio.onboarding.OnboardingScreen
 import com.risha.studio.splash.SplashScreen
 import com.risha.studio.ui.RishaTheme
-import com.risha.studio.workspace.WorkspaceScreen
+import com.risha.studio.workspace.*
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -103,7 +103,7 @@ class RishaTests {
 
     @Test fun examplesOpenRenderAndExport() {
         val ex = Examples.ensureIndex(ctx)
-        assertEquals(9, ex.size)
+        assertEquals(12, ex.size)
         for (e in ex) {
             val (p, warn) = Project.openBytes(Examples.bytes(ctx, e), null)
             assertEquals(e.file, "", warn)
@@ -147,5 +147,64 @@ class RishaTests {
         shot("04_workspace_draw.png") { WorkspaceScreen(p, store) {} }
         val (fox, _) = store.import(Examples.bytes(ctx, Examples.items.first { it.file == "fox.risha" }), "الثعلب")
         shot("05_workspace_fox.png") { WorkspaceScreen(fox, store) {} }
+    }
+
+    /** استوديو العظام من Kotlin: البناء التلقائي بمعاينة، الشجرة، العصي، السحب والمفاتيح، الاتجاهات. */
+    @Test fun rigStudioFromKotlin() {
+        val store = ProjectStore(ctx)
+        Examples.ensureIndex(ctx)
+        val p = store.create("كلبي", 1280, 720, 24, 24)
+        val l0 = p.summary.layers[0].id
+        fun layer(name: String, pts: List<Pair<Float, Float>>) {
+            val id = (p.exec(cmd("add_layer", "name" to name)) as JSONObject).getLong("id")
+            p.exec(cmd("add_strokes", "layer" to id, "frame" to 0, "strokes" to JSONArray(listOf(stroke(pts, 0xFF5B124F, 6f, 0xFFFF8A1E, true)))))
+        }
+        fun ell(cx: Float, cy: Float, rx: Float, ry: Float) = (0..24).map { val t = it / 24.0 * Math.PI * 2; (cx + rx * Math.cos(t)).toFloat() to (cy + ry * Math.sin(t)).toFloat() }
+        layer("جسم", ell(640f, 380f, 170f, 70f)); layer("رأس", ell(840f, 300f, 60f, 50f))
+        layer("رجل أمامية يمين", ell(760f, 480f, 16f, 60f)); layer("رجل أمامية يسار", ell(720f, 480f, 16f, 60f))
+        layer("رجل خلفية يمين", ell(540f, 480f, 16f, 60f)); layer("رجل خلفية يسار", ell(500f, 480f, 16f, 60f))
+        layer("ذيل", ell(440f, 330f, 60f, 12f))
+        p.exec(cmd("remove_layer", "id" to l0))
+        val st = WorkState(p)
+        val an = st.analyzeCharacter()
+        assertTrue(an.kind, an.kind in setOf("dog", "quadruped"))
+        st.rigOp("set_character", obj("kind" to "dog")) { null }  // اختيار المستخدم للنوع
+        // معاينة ثم إلغاء: ماكو عظام
+        st.autoBuild(false) { fail("ما لازم يطلب تأكيد") }
+        assertNotNull(st.pendingBuild)
+        assertTrue(st.skeletonTree().bones.isNotEmpty())
+        st.cancelBuild()
+        assertTrue("الإلغاء يرجع بدون عظام", st.skeletonTree().bones.isEmpty())
+        // اعتماد
+        st.autoBuild(false) {}
+        st.approveBuild()
+        val tree = st.skeletonTree()
+        assertTrue(tree.bones.size >= 10)
+        assertTrue(tree.bones.any { it.name.startsWith("Dog_") })
+        // بناء ثاني يطلب تأكيد الاستبدال
+        var asked = false
+        st.autoBuild(false) { asked = true }
+        assertTrue(asked); assertNull(st.pendingBuild)
+        // العصي: سحب حي ثم إفلات بمفتاح بوضع التحريك
+        val ctls = st.controllerList()
+        val head = ctls.first { it.name == "الرأس" }
+        st.mode = Mode.Animate; st.frame = 12
+        val before = p.drawList(12f).copyOf()
+        st.dragController(head.id, androidx.compose.ui.geometry.Offset(0.8f, 0f))
+        st.releaseController(head.id, androidx.compose.ui.geometry.Offset(0.8f, 0f))
+        assertTrue(st.controllerList().first { it.id == head.id }.keyed)
+        assertFalse("الرأس تحرك", before.contentEquals(p.drawList(12f)))
+        p.undo()
+        assertFalse(st.controllerList().first { it.id == head.id }.keyed)
+        // ترتيب متحرك للطبقات
+        val tail = p.summary.layers.first { it.name == "ذيل" }.id
+        st.layerOrderKey(tail, 10f)
+        val order = (p.query("draw_order", obj("frame" to 12.0)) as JSONArray).let { a -> (0 until a.length()).map { a.getLong(it) } }
+        assertEquals(tail, order.last())
+        shot("06_rig_dog_joysticks.png") { WorkspaceScreen(p, store, Mode.Animate) {} }
+        shot("07_rig_tree.png") { WorkspaceScreen(p, store, Mode.Rig, "skeleton") {} }
+        shot("08_rig_character.png") { WorkspaceScreen(p, store, Mode.Rig, "character") {} }
+        val (ex, _) = store.import(Examples.bytes(ctx, Examples.items.first { it.file == "rig_human.risha" }), "إنسان")
+        shot("09_rig_human_views.png") { WorkspaceScreen(ex, store, Mode.Animate, "views") {} }
     }
 }

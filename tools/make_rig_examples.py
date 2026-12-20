@@ -164,14 +164,14 @@ FEATHER, FEATHER2 = 0xFFF43D4E, 0xFFC92A3A
 
 
 def bird(b):
-    b.layer("جناح يمين", stroke(ellipse(560, 300, 110, 38, -0.5), FEATHER2))
+    b.layer("جناح يمين", stroke(ellipse(595, 318, 105, 36, -0.5), FEATHER2))
     b.layer("ذيل", stroke(capsule(520, 395, 410, 440, 20), FEATHER2))
     b.layer("رجل يمين", stroke(capsule(620, 440, 615, 540, 7), 0xFFFF8A1E))
     b.layer("رجل يسار", stroke(capsule(660, 440, 665, 540, 7), 0xFFFF8A1E))
     b.layer("جسم", stroke(ellipse(640, 390, 120, 75), FEATHER))
     b.layer("رأس", stroke(ellipse(760, 290, 58, 52), FEATHER), stroke(ellipse(775, 280, 8, 8), DARK, DARK, 2))
     b.layer("منقار", stroke([{"x": 810, "y": 280, "p": 1}, {"x": 860, "y": 298, "p": 1}, {"x": 810, "y": 312, "p": 1}], 0xFFFFB31A))
-    b.layer("جناح يسار", stroke(ellipse(700, 300, 115, 40, -0.6), FEATHER2))
+    b.layer("جناح يسار", stroke(ellipse(675, 318, 110, 38, -0.6), FEATHER2))
 
 
 def bird_anim(path):

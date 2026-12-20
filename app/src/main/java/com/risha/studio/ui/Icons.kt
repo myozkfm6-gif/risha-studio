@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** أيقونات ريشة المرسومة يدوياً (خطوط دائرية الأطراف على شبكة 24×24) — بلا مكتبات أيقونات خارجية. */
-enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse }
+enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character }
 
 @Composable
 fun Icon(ic: Ic, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
@@ -67,6 +67,10 @@ fun DrawScope.drawIc(ic: Ic, c: Color) {
         Ic.Line -> line(5f, 19f, 19f, 5f)
         Ic.Rect -> rect(4f, 6f, 16f, 12f)
         Ic.Ellipse -> drawOval(c, o(3f, 6f), Size(18f * s, 12f * s), style = st)
+        Ic.Joystick -> { circle(12f, 12f, 9f); circle(15f, 9f, 3f, true) }
+        Ic.Tree -> { circle(12f, 4.5f, 2f); circle(5f, 19f, 2f); circle(12f, 19f, 2f); circle(19f, 19f, 2f); line(12f, 6.5f, 12f, 17f); line(12f, 11f, 5f, 17f); line(12f, 11f, 19f, 17f) }
+        Ic.Turn -> { drawOval(c, o(3f, 8f), Size(18f * s, 8f * s), style = st); path { moveTo(16f, 5f); lineTo(19f, 8f); lineTo(16f, 11f) }; line(12f, 3f, 12f, 21f) }
+        Ic.Character -> { circle(12f, 6f, 3f); path { moveTo(12f, 9f); lineTo(12f, 15f); moveTo(6f, 11f); lineTo(18f, 11f); moveTo(12f, 15f); lineTo(8f, 21f); moveTo(12f, 15f); lineTo(16f, 21f) } }
         Ic.Fill -> { path { moveTo(4f, 11f); lineTo(11f, 4f); lineTo(18f, 11f); lineTo(11f, 18f); close() }; path(true) { moveTo(20f, 14f); cubicTo(22f, 17f, 21f, 19f, 20f, 19f); cubicTo(19f, 19f, 18f, 17f, 20f, 14f) } }
         Ic.Close -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
         Ic.Check -> path { moveTo(5f, 12.5f); lineTo(10f, 17f); lineTo(19f, 7f) }

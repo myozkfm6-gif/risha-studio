@@ -46,6 +46,12 @@ class WorkState(val project: Project) {
     var dragDy by mutableFloatStateOf(0f)
     var preview by mutableStateOf<PreviewStroke?>(null)
     var message by mutableStateOf<String?>(null)
+    // استوديو العظام والعصي
+    var showControllers by mutableStateOf(true)
+    var ctlEdit by mutableStateOf(false)
+    var selController by mutableStateOf<Long?>(null)
+    /** تقرير بناء تلقائي ينتظر الاعتماد (المعاملة مفتوحة بالنواة). */
+    var pendingBuild by mutableStateOf<String?>(null)
     var viewInit = false
     private var localTick by mutableIntStateOf(0)
     val tick get() = project.revision + localTick * 100003

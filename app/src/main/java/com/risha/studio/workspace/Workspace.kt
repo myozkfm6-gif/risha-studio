@@ -39,13 +39,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun WorkspaceScreen(project: Project, store: ProjectStore, onClose: () -> Unit) {
-    val st = remember(project) { WorkState(project) }
+fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = Mode.Draw, initialPanel: String? = null, onClose: () -> Unit) {
+    val st = remember(project) { WorkState(project).also { it.mode = initialMode } }
     val ctl = remember(st) { ToolController(st) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    var panel by remember { mutableStateOf<String?>(null) }   // layers | color | settings
+    var panel by remember { mutableStateOf(initialPanel) }   // layers | color | settings
     var exportOpen by remember { mutableStateOf(false) }
+    var replaceAsk by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val s = project.summary
 
@@ -92,6 +93,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, onClose: () -> Unit) 
             if (!st.viewInit && it.width > 0) { st.fit(it.width.toFloat(), it.height.toFloat()); st.viewInit = true }
         }) {
             DocCanvas(st, ctl, { st.view = it })
+            if (st.mode != Mode.Draw) JoystickOverlay(st)
             // شريط الأدوات الجانبي
             Column(Modifier.align(Alignment.CenterStart).padding(8.dp).shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
                 .background(Color.White).padding(4.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -109,12 +111,18 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, onClose: () -> Unit) 
                     Mode.Rig -> {
                         ToolButton(Ic.Plus, "إضافة عظمة", st.rigTool == RigTool.Add) { st.rigTool = RigTool.Add }
                         ToolButton(Ic.Move, "تحريك العظمة", st.rigTool == RigTool.Pose) { st.rigTool = RigTool.Pose }
-                        ToolButton(Ic.Wand, "ربط تلقائي") { st.autoRig() }
+                        ToolButton(Ic.Wand, "بناء الهيكل تلقائياً") { st.autoBuild(false) { replaceAsk = true } }
+                        ToolButton(Ic.Tree, "شجرة الهيكل", panel == "skeleton") { panel = if (panel == "skeleton") null else "skeleton" }
+                        ToolButton(Ic.Character, "فهم الشخصية", panel == "character") { panel = if (panel == "character") null else "character" }
+                        ToolButton(Ic.Turn, "الاتجاهات 360°", panel == "views") { panel = if (panel == "views") null else "views" }
+                        ToolButton(Ic.Joystick, "ترتيب العصي", st.ctlEdit) { st.ctlEdit = !st.ctlEdit }
                     }
                     Mode.Animate -> {
                         PoseMode.entries.forEach { m ->
                             ToolButton(when (m) { PoseMode.Rotate -> Ic.Rig; PoseMode.Ik -> Ic.Ik; PoseMode.Move -> Ic.Move }, m.label, st.poseMode == m) { st.poseMode = m }
                         }
+                        ToolButton(Ic.Joystick, "إظهار العصي", st.showControllers) { st.showControllers = !st.showControllers }
+                        ToolButton(Ic.Turn, "الاتجاهات 360°", panel == "views") { panel = if (panel == "views") null else "views" }
                     }
                 }
                 HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
@@ -149,6 +157,9 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, onClose: () -> Unit) 
                     "layers" -> LayersPanel(st) { panel = null }
                     "color" -> ColorPanel(st) { panel = null }
                     "settings" -> SettingsPanel(st, onClose = { panel = null })
+                    "skeleton" -> SkeletonPanel(st) { panel = null }
+                    "character" -> CharacterPanel(st) { panel = null }
+                    "views" -> ViewsPanel(st) { panel = null }
                 }
             }
             if (st.mode != Mode.Draw) RigHint(st, Modifier.align(Alignment.BottomCenter).padding(8.dp))
@@ -156,6 +167,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, onClose: () -> Unit) 
         // ───── خيارات الأداة ─────
         if (st.mode == Mode.Draw && st.tool in setOf(Tool.Brush, Tool.Eraser, Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Fill)) BrushBar(st)
         if (st.mode == Mode.Rig) RigBar(st)
+        if (st.mode == Mode.Animate || (st.mode == Mode.Rig && st.ctlEdit)) ControllerBar(st)
         Timeline(st)
     }
 
@@ -168,6 +180,12 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, onClose: () -> Unit) 
                 shareFile(ctx, f, fmt.mime)
             }.onFailure { st.message = "فشل التصدير: ${it.message}" }
         }
+    }
+    if (replaceAsk) ConfirmDialog("استبدال الهيكل الحالي؟", "يوجد هيكل وربط يدوي. البناء التلقائي يستبدلهم (تقدر تتراجع بعدين).", "استبدال",
+        onDismiss = { replaceAsk = false }) { replaceAsk = false; st.autoBuild(true) {} }
+    st.pendingBuild?.let { rep ->
+        AlertDialog(onDismissRequest = {}, title = { Text("معاينة الهيكل التلقائي") }, text = { Text(rep + "\nشوف العظام على اللوحة، تعتمدها؟") },
+            confirmButton = { TextButton({ st.approveBuild() }) { Text("اعتماد") } }, dismissButton = { TextButton({ st.cancelBuild() }) { Text("إلغاء", color = Brand.RoosterRed) } })
     }
     st.message?.let { m -> AlertDialog(onDismissRequest = { st.message = null }, confirmButton = { TextButton({ st.message = null }) { Text("حسناً") } }, text = { Text(m) }) }
 }
@@ -344,6 +362,12 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                             ToolButton(Ic.Copy, "تكرار") { st.duplicateLayer(l.id) }
                             ToolButton(Ic.Pen, "تسمية") { rename = l.id }
                             ToolButton(Ic.Trash, "حذف", tint = Brand.RoosterRed) { del = l.id }
+                        }
+                        if (st.mode == Mode.Animate) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("ترتيب متحرك:", fontSize = 11.sp, color = Brand.Muted)
+                            TextButton({ st.layerOrderKey(l.id, 1.5f) }) { Text("قدّم من هذا الإطار", fontSize = 11.sp) }
+                            TextButton({ st.layerOrderKey(l.id, -1.5f) }) { Text("أخّر", fontSize = 11.sp) }
+                            TextButton({ st.layerOrderKey(l.id, 0f) }) { Text("عادي", fontSize = 11.sp) }
                         }
                     }
                 }
