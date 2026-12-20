@@ -190,7 +190,7 @@ pub fn auto_weights(doc: &Document, rest_world: &[Affine], pts: &[Pt]) -> Option
         } else {
             (1.0, b0, 0.0)
         };
-        out.push(SkinW { b0, w0, b1, w1 });
+        out.push(SkinW::two(b0, w0, b1, w1));
     }
     Some(out)
 }
@@ -262,7 +262,7 @@ pub fn suggest_humanoid(doc: &mut Document, min_x: f32, min_y: f32, max_x: f32, 
             sy: 1.0,
             length: len,
             color,
-            limit: None,
+            limit: None, locked: false, hidden: false, group: None, part: None,
         });
     }
     let aspect = h / w;

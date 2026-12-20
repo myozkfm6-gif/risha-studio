@@ -28,6 +28,110 @@ pub struct Document {
     pub ik_chains: Vec<IkChain>,
     #[serde(default)]
     pub meta: BTreeMap<String, String>,
+    /// نوع الشخصية المعتمد (human, dog, bird...) بعد التحليل أو اختيار المستخدم.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub character: Option<String>,
+    /// وحدات التحكم الدائرية.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controllers: Vec<Controller>,
+    /// مجموعات الاتجاهات (رسومات أمام/جانب/خلف لنفس الجزء).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub view_sets: Vec<ViewSet>,
+}
+
+/// محور قراءة عصا التحكم.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Axis {
+    X,
+    Y,
+    /// زاوية المقبض بالراديان (0 = يمين، باتجاه عقارب الساعة على الشاشة).
+    Angle,
+    /// بُعد المقبض عن المركز 0..1.
+    Dist,
+}
+
+/// ربط خطي: قيمة القناة += محور × scale + offset.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct CtlBinding {
+    pub target: Target,
+    pub channel: Channel,
+    pub axis: Axis,
+    pub scale: f32,
+    #[serde(default)]
+    pub offset: f32,
+}
+
+/// حالة مسجّلة (Smart Action): عند موضع المقبض `at` تكون الإزاحات هذه، وبين الحالات يمزج النظام.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct CtlAction {
+    pub at: [f32; 2],
+    pub deltas: Vec<ActionDelta>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ActionDelta {
+    pub target: Target,
+    pub channel: Channel,
+    pub value: f32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Controller {
+    pub id: Id,
+    pub name: String,
+    /// head, body, face, eye, mouth, eyebrow, arm_l, arm_r, leg_l, leg_r, hand, finger, tail, wing, hair, turn, custom
+    pub kind: String,
+    /// القيمة الافتراضية للمقبض [-1..1, -1..1].
+    #[serde(default)]
+    pub value: [f32; 2],
+    /// مكان الدائرة على الشاشة كنسبة من مساحة العمل + نصف القطر بالبكسل المستقل (dp).
+    #[serde(default = "default_ui")]
+    pub ui: [f32; 3],
+    #[serde(default = "yes")]
+    pub visible: bool,
+    #[serde(default)]
+    pub locked: bool,
+    #[serde(default)]
+    pub bindings: Vec<CtlBinding>,
+    #[serde(default)]
+    pub actions: Vec<CtlAction>,
+}
+
+fn default_ui() -> [f32; 3] { [0.85, 0.8, 56.0] }
+fn yes() -> bool { true }
+
+/// رسمة اتجاه واحد داخل مجموعة اتجاهات.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct View {
+    pub name: String,
+    /// زاوية الالتفاف بالدرجات: 0 أمام، 90 يمين، 180 خلف، -90 يسار.
+    pub yaw: f32,
+    /// الطبقات التي تظهر بهذا الاتجاه.
+    pub layers: Vec<Id>,
+    /// ترتيب رسم خاص بهذا الاتجاه: (طبقة، إزاحة z).
+    #[serde(default)]
+    pub z: Vec<(Id, f32)>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ViewSet {
+    pub id: Id,
+    pub name: String,
+    /// العصا التي تقود الالتفاف: محور X من -1..1 يقابل -180..180 درجة.
+    pub controller: Option<Id>,
+    pub views: Vec<View>,
+    /// عرض منطقة المزج بين اتجاهين متجاورين (درجات). 0 = تبديل حاد.
+    #[serde(default = "default_blend")]
+    pub blend: f32,
+}
+
+fn default_blend() -> f32 { 20.0 }
+
+impl Document {
+    pub fn controller(&self, id: Id) -> Option<&Controller> {
+        self.controllers.iter().find(|c| c.id == id)
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -73,6 +177,18 @@ pub struct Layer {
     /// جزء صورة (قطعة شخصية أو خلفية) لطبقات الصور.
     #[serde(default)]
     pub image: Option<ImagePart>,
+    /// جزء الجسم الذي تمثله الطبقة (head, torso, leg_front_l, tail...) — يحدده المستخدم أو التعرف التلقائي.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
+    /// اتجاه الرسمة (front, front_left, left, back_left, back, back_right, right, front_right أو اسم مخصص).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+    /// مركز دوران الجزء بإحداثيات المشهد (نقطة المفصل).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pivot: Option<[f32; 2]>,
+    /// مجموعة/مجلد الطبقة (مسار بأسماء مفصولة بـ /).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -118,6 +234,45 @@ pub struct SkinW {
     pub w0: f32,
     pub b1: Id,
     pub w1: f32,
+    /// تأثيرات إضافية (حتى 4 عظام لكل نقطة). صفر = لا تأثير.
+    #[serde(default, skip_serializing_if = "is_zero_id")]
+    pub b2: Id,
+    #[serde(default, skip_serializing_if = "is_zero_f")]
+    pub w2: f32,
+    #[serde(default, skip_serializing_if = "is_zero_id")]
+    pub b3: Id,
+    #[serde(default, skip_serializing_if = "is_zero_f")]
+    pub w3: f32,
+}
+
+fn is_zero_id(v: &Id) -> bool { *v == 0 }
+fn is_zero_f(v: &f32) -> bool { *v == 0.0 }
+
+impl SkinW {
+    pub fn two(b0: Id, w0: f32, b1: Id, w1: f32) -> SkinW {
+        SkinW { b0, w0, b1, w1, b2: 0, w2: 0.0, b3: 0, w3: 0.0 }
+    }
+    /// أزواج (عظمة، وزن) غير الصفرية.
+    pub fn pairs(&self) -> Vec<(Id, f32)> {
+        [(self.b0, self.w0), (self.b1, self.w1), (self.b2, self.w2), (self.b3, self.w3)]
+            .into_iter().filter(|(b, w)| *b != 0 && *w > 0.0).collect()
+    }
+    /// من قائمة أزواج: أكبر 4 أوزان ثم تطبيع المجموع إلى 1.
+    pub fn from_pairs(mut v: Vec<(Id, f32)>) -> SkinW {
+        let mut merged: Vec<(Id, f32)> = vec![];
+        for (b, w) in v.drain(..) {
+            if b == 0 || !(w > 0.0) { continue; }
+            match merged.iter_mut().find(|e| e.0 == b) { Some(e) => e.1 += w, None => merged.push((b, w)) }
+        }
+        merged.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        merged.truncate(4);
+        let sum: f32 = merged.iter().map(|e| e.1).sum();
+        let mut out = SkinW::two(0, 0.0, 0, 0.0);
+        if sum <= 0.0 { return out; }
+        let g = |i: usize| merged.get(i).map_or((0, 0.0), |e| (e.0, e.1 / sum));
+        (out.b0, out.w0) = g(0); (out.b1, out.w1) = g(1); (out.b2, out.w2) = g(2); (out.b3, out.w3) = g(3);
+        out
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -155,6 +310,15 @@ pub struct Bone {
     /// حدود دوران المفصل (راديان، محلياً) — اختيارية.
     #[serde(default)]
     pub limit: Option<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// جزء الجسم الذي تمثله العظمة (لنفس مفردات الطبقات).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -179,6 +343,8 @@ pub enum Channel {
     Frame,
     /// شفافية طبقة.
     Opacity,
+    /// إزاحة ترتيب رسم الطبقة (ترتيب طبقات متحرك).
+    Z,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
@@ -206,6 +372,8 @@ pub struct Key {
 pub enum Target {
     Bone(Id),
     Layer(Id),
+    /// قيمة عصا تحكم (Channel::X / Channel::Y في المدى -1..1).
+    Controller(Id),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -232,6 +400,9 @@ impl Document {
             assets: vec![],
             ik_chains: vec![],
             meta: BTreeMap::new(),
+            character: None,
+            controllers: vec![],
+            view_sets: vec![],
         };
         let id = d.alloc();
         d.layers.push(Layer::new_draw(id, "طبقة 1"));
@@ -322,6 +493,13 @@ impl Document {
     }
 }
 
+impl Bone {
+    pub fn new(id: Id, name: &str, parent: Option<Id>, x: f32, y: f32, rot: f32, length: f32) -> Bone {
+        Bone { id, name: name.into(), parent, x, y, rot, sx: 1.0, sy: 1.0, length, color: 0, limit: None,
+            locked: false, hidden: false, group: None, part: None }
+    }
+}
+
 impl Layer {
     pub fn new_draw(id: Id, name: &str) -> Layer {
         Layer {
@@ -335,6 +513,10 @@ impl Layer {
             bone: None,
             cells: vec![Cell { frame: 0, strokes: vec![] }],
             image: None,
+            part: None,
+            view: None,
+            pivot: None,
+            group: None,
         }
     }
 }

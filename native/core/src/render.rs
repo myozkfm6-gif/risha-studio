@@ -34,11 +34,9 @@ pub struct FrameCtx {
 /// إطار سالب = وضع الراحة (لتحرير الهيكل بدون تأثير المفاتيح).
 pub fn frame_ctx(doc: &Document, frame: f32) -> FrameCtx {
     let pose = if frame < 0.0 {
-        Pose {
-            locals: crate::rig::rest_locals(doc),
-            layer_region: doc.layers.iter().map(|l| l.image.as_ref().map(|i| i.region)).collect(),
-            layer_opacity: doc.layers.iter().map(|l| l.opacity).collect(),
-        }
+        let mut p = Pose::rest(doc);
+        crate::control::apply_views(doc, &mut p);
+        p
     } else {
         evaluate(doc, frame)
     };
@@ -56,11 +54,20 @@ pub fn posed_points(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -
             .iter()
             .zip(w)
             .map(|(p, w)| {
-                let m0 = doc.bone_index(w.b0).map(|i| ctx.skin[i]).unwrap_or_default();
-                let m1 = doc.bone_index(w.b1).map(|i| ctx.skin[i]).unwrap_or_default();
-                let (x0, y0) = m0.apply(p.x, p.y);
-                let (x1, y1) = m1.apply(p.x, p.y);
-                (x0 * w.w0 + x1 * w.w1, y0 * w.w0 + y1 * w.w1, p.p)
+                let (mut x, mut y, mut tw) = (0.0, 0.0, 0.0);
+                for (b, wt) in w.pairs() {
+                    if let Some(i) = doc.bone_index(b) {
+                        let (px, py) = ctx.skin[i].apply(p.x, p.y);
+                        x += px * wt;
+                        y += py * wt;
+                        tw += wt;
+                    }
+                }
+                if tw <= 0.0 {
+                    (p.x, p.y, p.p)
+                } else {
+                    (x / tw, y / tw, p.p)
+                }
             })
             .collect(),
         _ => {
@@ -81,13 +88,25 @@ pub fn region_of(img: &ImagePart, idx: Option<u32>) -> Option<[f32; 4]> {
     img.regions.get(i).or_else(|| img.regions.first()).copied()
 }
 
+/// ترتيب رسم الطبقات: الترتيب الأصلي + إزاحة z المتحركة (ترتيب ثابت عند التساوي).
+pub fn draw_order(pose: &Pose) -> Vec<usize> {
+    let mut idx: Vec<usize> = (0..pose.layer_z.len()).collect();
+    idx.sort_by(|a, b| {
+        let za = *a as f32 + pose.layer_z[*a];
+        let zb = *b as f32 + pose.layer_z[*b];
+        za.partial_cmp(&zb).unwrap_or(std::cmp::Ordering::Equal).then(a.cmp(b))
+    });
+    idx
+}
+
 /// قائمة الرسم المضغوطة. `only_layer`: لرسم طبقة واحدة (مثلاً للمعاينة).
 pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32> {
     let ctx = frame_ctx(doc, frame);
     let fi = frame.max(0.0).floor() as u32;
     let mut out = vec![0.0f32];
     let mut count = 0u32;
-    for (li, layer) in doc.layers.iter().enumerate() {
+    for li in draw_order(&ctx.pose) {
+        let layer = &doc.layers[li];
         if !layer.visible || only_layer.map_or(false, |o| o != layer.id) {
             continue;
         }

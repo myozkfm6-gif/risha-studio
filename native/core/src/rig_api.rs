@@ -1,0 +1,513 @@
+//! واجهة JSON لاستوديو العظام: التحليل، البناء التلقائي، الربط، الأوزان، الشجرة، العصي، الاتجاهات.
+//! كل تعديل يمر عبر أمر قابل للتراجع (Snapshot أو SetKey).
+use crate::anim;
+use crate::autorig;
+use crate::character;
+use crate::command::Command;
+use crate::control;
+use crate::model::*;
+use crate::rig;
+use crate::weights;
+use crate::Engine;
+use serde_json::{json, Value};
+
+fn f(v: &Value, k: &str) -> Result<f32, String> {
+    v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32).ok_or(format!("حقل ناقص: {k}"))
+}
+fn u(v: &Value, k: &str) -> Result<u64, String> {
+    v.get(k).and_then(|x| x.as_u64()).ok_or(format!("حقل ناقص: {k}"))
+}
+fn ids(v: &Value, k: &str) -> Option<Vec<Id>> {
+    v.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64()).collect())
+}
+fn s(v: &Value, k: &str) -> Option<String> {
+    v.get(k).and_then(|x| x.as_str()).map(String::from)
+}
+
+impl Engine {
+    /// يطبّق نسخة معدّلة من المشروع كأمر واحد قابل للتراجع.
+    fn commit_doc(&mut self, d: Document) -> Result<(), String> {
+        d.validate()?;
+        self.exec(Command::Snapshot { doc: Box::new(d) })?;
+        Ok(())
+    }
+
+    fn edit<T>(&mut self, op: impl FnOnce(&mut Document) -> Result<T, String>) -> Result<T, String> {
+        let mut d = self.doc.clone();
+        let r = op(&mut d)?;
+        self.commit_doc(d)?;
+        Ok(r)
+    }
+
+    pub(crate) fn rig_call(&mut self, method: &str, a: &Value) -> Option<Result<Value, String>> {
+        Some(match method {
+            "analyze_character" => {
+                let only = ids(a, "layers");
+                Ok(serde_json::to_value(character::analyze(&self.doc, only.as_deref())).unwrap())
+            }
+            "set_character" => {
+                let kind = s(a, "kind");
+                if let Some(k) = &kind {
+                    if !character::KINDS.contains(&k.as_str()) {
+                        return Some(Err(format!("نوع غير معروف: {k}")));
+                    }
+                }
+                self.edit(|d| { d.character = kind; Ok(()) }).map(|_| Value::Null)
+            }
+            "set_layer_meta" => (|| {
+                let layer = u(a, "layer")?;
+                self.edit(|d| {
+                    let l = d.layer_mut(layer).ok_or("الطبقة غير موجودة")?;
+                    if let Some(p) = a.get("part") { l.part = p.as_str().map(String::from); }
+                    if let Some(p) = a.get("view") { l.view = p.as_str().map(String::from); }
+                    if let Some(p) = a.get("group") { l.group = p.as_str().map(String::from); }
+                    if let Some(p) = a.get("pivot") {
+                        l.pivot = p.as_array().and_then(|v| Some([v.first()?.as_f64()? as f32, v.get(1)?.as_f64()? as f32]));
+                    }
+                    Ok(Value::Null)
+                })
+            })(),
+            "auto_build_skeleton" => (|| {
+                let replace = a.get("replace").and_then(|v| v.as_bool()).unwrap_or(false);
+                let mut src = self.doc.clone();
+                if let Some(k) = s(a, "kind") {
+                    src.character = Some(k);
+                }
+                let an = character::analyze(&src, ids(a, "layers").as_deref());
+                let (d, rep) = autorig::build(&src, &an, replace)?;
+                self.commit_doc(d)?;
+                Ok(json!({"report": rep, "analysis": an}))
+            })(),
+            "auto_bind_layers" => (|| {
+                // يربط الطبقات المحددة (أو غير المربوطة) بالعظمة المطابقة لجزئها، وإلا بأقرب عظمة
+                if self.doc.bones.is_empty() {
+                    return Err("ابنِ الهيكل أو أضف عظاماً أولاً".into());
+                }
+                let only = ids(a, "layers");
+                let force = a.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
+                let an = character::analyze(&self.doc, only.as_deref());
+                self.edit(|d| {
+                    let rest = rig::world(d, &rig::rest_locals(d));
+                    let mut bound = vec![];
+                    let mut skipped = vec![];
+                    for p in &an.parts {
+                        if p.part == "background" { continue; }
+                        let Some(l) = d.layer(p.layer) else { continue };
+                        let already = l.bone.is_some() || l.cells.iter().any(|c| c.strokes.iter().any(|s| s.skin.is_some()));
+                        if already && !force {
+                            skipped.push(p.layer);
+                            continue;
+                        }
+                        let by_part: Vec<Id> = d.bones.iter().filter(|b| b.part.as_deref() == Some(p.part.as_str())).map(|b| b.id).collect();
+                        let bones = if !by_part.is_empty() {
+                            by_part
+                        } else {
+                            let g = character::geometry(d, l).ok_or("طبقة فارغة")?;
+                            match rig::pick_bone(d, &rest, g.cx, g.cy) { Some((i, _)) => vec![d.bones[i].id], None => continue }
+                        };
+                        autorig::bind_layer(d, p.layer, &bones)?;
+                        bound.push(json!({"layer": p.layer, "bones": bones}));
+                    }
+                    Ok(json!({"bound": bound, "skipped_existing": skipped}))
+                })
+            })(),
+            "bind_layer_to" => (|| {
+                let layer = u(a, "layer")?;
+                let bones = ids(a, "bones").ok_or("حقل ناقص: bones")?;
+                self.edit(|d| autorig::bind_layer(d, layer, &bones)).map(|_| Value::Null)
+            })(),
+            "unbind_layer" => (|| {
+                let layer = u(a, "layer")?;
+                self.edit(|d| {
+                    // نحافظ على مكان الصورة بالمشهد عند فك الربط
+                    let ctx = crate::render::frame_ctx(d, -1.0);
+                    let li = d.layer_index(layer).ok_or("الطبقة غير موجودة")?;
+                    let bi = d.layers[li].bone.and_then(|b| d.bone_index(b));
+                    if let (Some(bi), Some(img)) = (bi, d.layers[li].image.as_mut()) {
+                        let m = ctx.world[bi].mul(&crate::geom::Affine::trs(img.x, img.y, img.rot, img.sx, img.sy));
+                        img.x = m.tx; img.y = m.ty; img.rot = m.angle();
+                        let (sx, sy) = m.scale_xy(); img.sx = sx; img.sy = sy;
+                    }
+                    let l = &mut d.layers[li];
+                    l.bone = None;
+                    for c in l.cells.iter_mut() { for s in c.strokes.iter_mut() { s.skin = None; } }
+                    Ok(Value::Null)
+                })
+            })(),
+            "auto_weight" => (|| {
+                let layer = u(a, "layer")?;
+                let bones = ids(a, "bones");
+                self.edit(|d| weights::auto(d, layer, bones.as_deref())).map(|n| json!({"points": n}))
+            })(),
+            "weight_paint" => (|| {
+                let (layer, bone) = (u(a, "layer")?, u(a, "bone")?);
+                let (x, y, r, st) = (f(a, "x")?, f(a, "y")?, f(a, "radius").unwrap_or(30.0), f(a, "strength").unwrap_or(0.2));
+                self.edit(|d| weights::paint(d, layer, bone, x, y, r, st)).map(|n| json!({"points": n}))
+            })(),
+            "weight_smooth" => (|| {
+                let layer = u(a, "layer")?;
+                let it = a.get("iterations").and_then(|v| v.as_u64()).unwrap_or(2) as usize;
+                self.edit(|d| weights::smooth(d, layer, it)).map(|n| json!({"points": n}))
+            })(),
+            "weight_normalize" => (|| {
+                let layer = u(a, "layer")?;
+                self.edit(|d| weights::normalize(d, layer)).map(|n| json!({"points": n}))
+            })(),
+            "weight_copy" => (|| {
+                let (from, to) = (u(a, "from")?, u(a, "to")?);
+                let mirror = if a.get("mirror").and_then(|v| v.as_bool()).unwrap_or(false) { Some(f(a, "cx").unwrap_or(self.doc.width as f32 / 2.0)) } else { None };
+                self.edit(|d| weights::transfer(d, from, to, mirror)).map(|n| json!({"points": n}))
+            })(),
+            "weight_influence" => (|| {
+                let (layer, bone) = (u(a, "layer")?, u(a, "bone")?);
+                Ok(json!(weights::influence(&self.doc, layer, bone)))
+            })(),
+            "joint_test" => Ok(serde_json::to_value(weights::joint_test(&self.doc, f(a, "angle").unwrap_or(1.0))).unwrap()),
+            "add_chain" => (|| {
+                let parent = a.get("parent").and_then(|v| v.as_u64());
+                let pts: Vec<(f32, f32)> = a.get("points").and_then(|v| v.as_array()).ok_or("حقل ناقص: points")?
+                    .iter().filter_map(|p| Some((p.get(0)?.as_f64()? as f32, p.get(1)?.as_f64()? as f32))).collect();
+                let names: Vec<String> = a.get("names").and_then(|v| v.as_array()).map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                let layers = ids(a, "bind");
+                self.edit(|d| {
+                    let ch = autorig::chain(d, parent, &pts, &names)?;
+                    if let Some(ls) = &layers {
+                        for l in ls { autorig::bind_layer(d, *l, &ch)?; }
+                    }
+                    Ok(json!({"bones": ch}))
+                })
+            })(),
+            "bone_set" => (|| {
+                let bone = u(a, "bone")?;
+                self.edit(|d| {
+                    if let Some(p) = a.get("parent") {
+                        let np = p.as_u64();
+                        if !rig::can_parent(d, bone, np) { return Err("هذا الأب يسبب حلقة".into()); }
+                        // نحافظ على مكان العظمة بالمشهد عند تغيير الأب
+                        let rest = rig::world(d, &rig::rest_locals(d));
+                        let bi = d.bone_index(bone).ok_or("العظمة غير موجودة")?;
+                        let w = rest[bi];
+                        let pw = match np { Some(p) => rest[d.bone_index(p).ok_or("الأب غير موجود")?], None => crate::geom::Affine::IDENTITY };
+                        let l = pw.invert().unwrap_or_default().mul(&w);
+                        let b = &mut d.bones[bi];
+                        b.parent = np; b.x = l.tx; b.y = l.ty; b.rot = l.angle();
+                    }
+                    let b = d.bone_mut(bone).ok_or("العظمة غير موجودة")?;
+                    if let Some(v) = a.get("locked").and_then(|v| v.as_bool()) { b.locked = v; }
+                    if let Some(v) = a.get("hidden").and_then(|v| v.as_bool()) { b.hidden = v; }
+                    if let Some(v) = a.get("group") { b.group = v.as_str().map(String::from); }
+                    if let Some(v) = a.get("color").and_then(|v| v.as_u64()) { b.color = v as u32; }
+                    if let Some(v) = a.get("name").and_then(|v| v.as_str()) { if !v.trim().is_empty() { b.name = v.trim().into(); } }
+                    if let Some(v) = a.get("length").and_then(|v| v.as_f64()) { b.length = (v as f32).max(2.0); }
+                    if let Some(v) = a.get("part") { b.part = v.as_str().map(String::from); }
+                    if let Some(v) = a.get("limit") {
+                        b.limit = v.as_array().and_then(|x| Some([x.first()?.as_f64()? as f32, x.get(1)?.as_f64()? as f32]));
+                    }
+                    Ok(Value::Null)
+                })
+            })(),
+            "duplicate_bone" => (|| {
+                let bone = u(a, "bone")?;
+                self.edit(|d| {
+                    let src = d.bone(bone).ok_or("العظمة غير موجودة")?.clone();
+                    let id = d.alloc();
+                    let mut b = src.clone();
+                    b.id = id;
+                    b.name = format!("{} نسخة", src.name);
+                    b.y += 12.0;
+                    d.bones.push(b);
+                    Ok(json!({"id": id}))
+                })
+            })(),
+            "mirror_bone" => (|| {
+                let bone = u(a, "bone")?;
+                let cx = f(a, "cx").unwrap_or(self.doc.width as f32 / 2.0);
+                self.edit(|d| autorig::mirror_bone(d, bone, cx)).map(|v| json!({"bones": v}))
+            })(),
+            "auto_name_bones" => self.edit(|d| Ok(autorig::auto_name(d))).map(|n| json!({"renamed": n})),
+            "skeleton_tree" => Ok(self.skeleton_tree()),
+            "controllers" => (|| {
+                let frame = f(a, "frame").unwrap_or(0.0);
+                let pose = anim::evaluate(&self.doc, frame);
+                Ok(json!(self.doc.controllers.iter().enumerate().map(|(i, c)| json!({
+                    "id": c.id, "name": c.name, "kind": c.kind, "value": pose.controllers[i], "rest": c.value, "ui": c.ui,
+                    "visible": c.visible, "locked": c.locked, "bindings": c.bindings.len(), "actions": c.actions.len(),
+                    "keyed": self.doc.tracks.iter().any(|t| t.target == Target::Controller(c.id)),
+                })).collect::<Vec<_>>()))
+            })(),
+            "controller_detail" => (|| {
+                let id = u(a, "id")?;
+                Ok(serde_json::to_value(self.doc.controller(id).ok_or("وحدة التحكم غير موجودة")?).unwrap())
+            })(),
+            "add_controller" => (|| {
+                let name = s(a, "name").unwrap_or_else(|| "عصا".into());
+                let kind = s(a, "kind").unwrap_or_else(|| "custom".into());
+                let bones = ids(a, "bones").unwrap_or_default();
+                self.edit(|d| {
+                    let id = d.alloc();
+                    let n = d.controllers.len() as f32;
+                    // قالب افتراضي: X يلف العظمة الأولى، Y يلف الثانية (أو يكبّر الأولى)
+                    let mut bindings = vec![];
+                    if let Some(b0) = bones.first() {
+                        bindings.push(CtlBinding { target: Target::Bone(*b0), channel: Channel::Rot, axis: Axis::X, scale: 0.6, offset: 0.0 });
+                        match bones.get(1) {
+                            Some(b1) => bindings.push(CtlBinding { target: Target::Bone(*b1), channel: Channel::Rot, axis: Axis::Y, scale: 0.8, offset: 0.0 }),
+                            None => bindings.push(CtlBinding { target: Target::Bone(*b0), channel: Channel::Sy, axis: Axis::Y, scale: -0.15, offset: 0.0 }),
+                        }
+                    }
+                    d.controllers.push(Controller { id, name, kind, value: [0.0, 0.0], ui: [0.85, 0.15 + (n % 6.0) * 0.14, 46.0],
+                        visible: true, locked: false, bindings, actions: vec![] });
+                    Ok(json!({"id": id}))
+                })
+            })(),
+            "generate_controllers" => self.edit(|d| Ok(crate::control_gen::generate(d))).map(|n| json!({"added": n})),
+            "controller_set" => (|| {
+                let id = u(a, "id")?;
+                self.edit(|d| {
+                    let c = d.controllers.iter_mut().find(|c| c.id == id).ok_or("وحدة التحكم غير موجودة")?;
+                    if let Some(v) = s(a, "name") { c.name = v; }
+                    if let Some(v) = s(a, "kind") { c.kind = v; }
+                    if let Some(v) = a.get("visible").and_then(|v| v.as_bool()) { c.visible = v; }
+                    if let Some(v) = a.get("locked").and_then(|v| v.as_bool()) { c.locked = v; }
+                    if let Some(v) = a.get("ui").and_then(|v| v.as_array()) {
+                        for (i, x) in v.iter().take(3).enumerate() { if let Some(x) = x.as_f64() { c.ui[i] = x as f32; } }
+                        c.ui[2] = c.ui[2].clamp(28.0, 140.0);
+                    }
+                    if let Some(v) = a.get("rest").and_then(|v| v.as_array()) {
+                        c.value = control::clamp_knob(v.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32, v.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32);
+                    }
+                    if let Some(v) = a.get("bindings") {
+                        c.bindings = serde_json::from_value(v.clone()).map_err(|e| format!("روابط غير صالحة: {e}"))?;
+                    }
+                    Ok(Value::Null)
+                })
+            })(),
+            "controller_remove" => (|| {
+                let id = u(a, "id")?;
+                self.edit(|d| {
+                    let n = d.controllers.len();
+                    d.controllers.retain(|c| c.id != id);
+                    if n == d.controllers.len() { return Err("وحدة التحكم غير موجودة".into()); }
+                    d.tracks.retain(|t| t.target != Target::Controller(id));
+                    for vs in d.view_sets.iter_mut() { if vs.controller == Some(id) { vs.controller = None; } }
+                    Ok(Value::Null)
+                })
+            })(),
+            "controller_drag" => (|| {
+                // معاينة حية أثناء السحب (بدون سجل)؛ الإفلات يسجّل الأمر الحقيقي.
+                let id = u(a, "id")?;
+                let v = control::clamp_knob(f(a, "x")?, f(a, "y")?);
+                let c = self.doc.controllers.iter_mut().find(|c| c.id == id).ok_or("وحدة التحكم غير موجودة")?;
+                if c.locked { return Err("العصا مقفولة".into()); }
+                if self.drag_origin.as_ref().map_or(true, |o| o.0 != id) {
+                    self.drag_origin = Some((id, c.value, self.doc.tracks.iter().filter(|t| t.target == Target::Controller(id)).cloned().collect()));
+                }
+                // أثناء السحب نعطّل مسارات العصا حتى تظهر القيمة المسحوبة
+                self.doc.tracks.retain(|t| t.target != Target::Controller(id));
+                self.doc.controllers.iter_mut().find(|c| c.id == id).unwrap().value = v;
+                self.revision += 1;
+                Ok(json!(v))
+            })(),
+            "controller_release" => (|| {
+                let id = u(a, "id")?;
+                let v = control::clamp_knob(f(a, "x")?, f(a, "y")?);
+                let key = a.get("key").and_then(|v| v.as_bool()).unwrap_or(false);
+                let frame = f(a, "frame").unwrap_or(0.0).max(0.0).round();
+                // نرجع الحالة الأصلية ثم ننفذ الأمر الحقيقي حتى يكون قابلاً للتراجع
+                if let Some((oid, val, tracks)) = self.drag_origin.take() {
+                    if oid == id {
+                        if let Some(c) = self.doc.controllers.iter_mut().find(|c| c.id == id) { c.value = val; }
+                        self.doc.tracks.extend(tracks);
+                    }
+                }
+                if key {
+                    let mut cmds = vec![];
+                    // أول مفتاح بعد الإطار صفر: نثبّت القيمة السابقة بالإطار صفر حتى تكون حركة لا تغييراً ثابتاً
+                    if frame > 0.0 && !self.doc.tracks.iter().any(|t| t.target == Target::Controller(id)) {
+                        let ci = self.doc.controllers.iter().position(|c| c.id == id).ok_or("وحدة التحكم غير موجودة")?;
+                        let prev = anim::evaluate(&self.doc, 0.0).controllers[ci];
+                        cmds.push(Command::SetKey { target: Target::Controller(id), channel: Channel::X, frame: 0.0, value: prev[0], interp: Interp::Ease });
+                        cmds.push(Command::SetKey { target: Target::Controller(id), channel: Channel::Y, frame: 0.0, value: prev[1], interp: Interp::Ease });
+                    }
+                    cmds.push(Command::SetKey { target: Target::Controller(id), channel: Channel::X, frame, value: v[0], interp: Interp::Ease });
+                    cmds.push(Command::SetKey { target: Target::Controller(id), channel: Channel::Y, frame, value: v[1], interp: Interp::Ease });
+                    self.exec(Command::Batch { cmds })?;
+                } else {
+                    self.edit(|d| {
+                        let c = d.controllers.iter_mut().find(|c| c.id == id).ok_or("وحدة التحكم غير موجودة")?;
+                        c.value = v;
+                        Ok(())
+                    })?;
+                }
+                Ok(json!(v))
+            })(),
+            "record_action" => (|| {
+                // يحوّل الوضعية المضبوطة بهذا الإطار (مفاتيح العظام) إلى حالة مسجلة للعصا عند موضع المقبض.
+                let id = u(a, "id")?;
+                let frame = f(a, "frame").unwrap_or(0.0).max(0.0).round();
+                let at = match a.get("at").and_then(|v| v.as_array()) {
+                    Some(v) => control::clamp_knob(v.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32, v.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32),
+                    None => {
+                        let ci = self.doc.controllers.iter().position(|c| c.id == id).ok_or("وحدة التحكم غير موجودة")?;
+                        anim::evaluate(&self.doc, frame).controllers[ci]
+                    }
+                };
+                self.edit(|d| {
+                    let with = anim::evaluate(d, frame);
+                    let mut without_doc = d.clone();
+                    for t in without_doc.tracks.iter_mut() {
+                        if matches!(t.target, Target::Bone(_)) { t.keys.retain(|k| (k.frame - frame).abs() > 1e-3); }
+                    }
+                    without_doc.tracks.retain(|t| !t.keys.is_empty());
+                    let without = anim::evaluate(&without_doc, frame);
+                    let mut deltas = vec![];
+                    for (i, b) in d.bones.iter().enumerate() {
+                        let (p, q) = (with.locals[i], without.locals[i]);
+                        for (ch, dv) in [(Channel::X, p.x - q.x), (Channel::Y, p.y - q.y), (Channel::Rot, crate::geom::wrap_angle(p.rot - q.rot)), (Channel::Sx, p.sx - q.sx), (Channel::Sy, p.sy - q.sy)] {
+                            if dv.abs() > 1e-4 { deltas.push(ActionDelta { target: Target::Bone(b.id), channel: ch, value: dv }); }
+                        }
+                    }
+                    if deltas.is_empty() {
+                        return Err("ما في وضعية جديدة بهذا الإطار: حرّك العظام أولاً ثم سجّل الحالة".into());
+                    }
+                    let n = deltas.len();
+                    *d = without_doc;
+                    let c = d.controllers.iter_mut().find(|c| c.id == id).ok_or("وحدة التحكم غير موجودة")?;
+                    c.actions.retain(|x| (x.at[0] - at[0]).abs() > 1e-3 || (x.at[1] - at[1]).abs() > 1e-3);
+                    c.actions.push(CtlAction { at, deltas });
+                    Ok(json!({"at": at, "channels": n}))
+                })
+            })(),
+            "remove_action" => (|| {
+                let id = u(a, "id")?;
+                let idx = u(a, "index")? as usize;
+                self.edit(|d| {
+                    let c = d.controllers.iter_mut().find(|c| c.id == id).ok_or("وحدة التحكم غير موجودة")?;
+                    if idx >= c.actions.len() { return Err("حالة غير موجودة".into()); }
+                    c.actions.remove(idx);
+                    Ok(Value::Null)
+                })
+            })(),
+            "viewset_auto" => (|| {
+                // ينشئ مجموعة اتجاهات من وسوم «view» على الطبقات + عصا الالتفاف
+                let name = s(a, "name").unwrap_or_else(|| "الالتفاف".into());
+                self.edit(|d| {
+                    let mut views: Vec<View> = vec![];
+                    for l in d.layers.iter() {
+                        let Some(v) = &l.view else { continue };
+                        let yaw = control::STANDARD_VIEWS.iter().find(|(n, _)| n == v).map(|x| x.1)
+                            .or_else(|| v.trim_end_matches("deg").parse::<f32>().ok()).unwrap_or(0.0);
+                        match views.iter_mut().find(|x| &x.name == v) {
+                            Some(x) => x.layers.push(l.id),
+                            None => views.push(View { name: v.clone(), yaw, layers: vec![l.id], z: vec![] }),
+                        }
+                    }
+                    if views.len() < 2 {
+                        return Err("حدد اتجاه رسمتين على الأقل (أمام/جانب/خلف) من خصائص الطبقة".into());
+                    }
+                    let cid = d.alloc();
+                    let n = d.controllers.len() as f32;
+                    d.controllers.push(Controller { id: cid, name: format!("{name} 360°"), kind: "turn".into(), value: [0.0, 0.0],
+                        ui: [0.12, 0.15 + (n % 5.0) * 0.15, 52.0], visible: true, locked: false, bindings: vec![], actions: vec![] });
+                    let id = d.alloc();
+                    d.view_sets.push(ViewSet { id, name, controller: Some(cid), views, blend: f(a, "blend").unwrap_or(20.0) });
+                    Ok(json!({"id": id, "controller": cid}))
+                })
+            })(),
+            "viewset_set_view" => (|| {
+                let set = u(a, "set")?;
+                let name = s(a, "name").ok_or("حقل ناقص: name")?;
+                let yaw = f(a, "yaw")?;
+                let layers = ids(a, "layers").unwrap_or_default();
+                let z: Vec<(Id, f32)> = a.get("z").and_then(|v| v.as_array()).map(|v| v.iter().filter_map(|p| Some((p.get(0)?.as_u64()?, p.get(1)?.as_f64()? as f32))).collect()).unwrap_or_default();
+                self.edit(|d| {
+                    let vs = d.view_sets.iter_mut().find(|v| v.id == set).ok_or("مجموعة الاتجاهات غير موجودة")?;
+                    match vs.views.iter_mut().find(|v| v.name == name) {
+                        Some(v) => { v.yaw = yaw; v.layers = layers; v.z = z; }
+                        None => vs.views.push(View { name, yaw, layers, z }),
+                    }
+                    Ok(Value::Null)
+                })
+            })(),
+            "viewset_remove_view" => (|| {
+                let set = u(a, "set")?;
+                let name = s(a, "name").ok_or("حقل ناقص: name")?;
+                self.edit(|d| {
+                    let vs = d.view_sets.iter_mut().find(|v| v.id == set).ok_or("مجموعة الاتجاهات غير موجودة")?;
+                    vs.views.retain(|v| v.name != name);
+                    Ok(Value::Null)
+                })
+            })(),
+            "view_sets" => (|| {
+                let frame = f(a, "frame").unwrap_or(0.0);
+                let pose = anim::evaluate(&self.doc, frame);
+                Ok(json!(self.doc.view_sets.iter().map(|vs| {
+                    let yaw = control::view_yaw(&self.doc, &pose, vs);
+                    json!({"id": vs.id, "name": vs.name, "controller": vs.controller, "blend": vs.blend, "yaw": yaw,
+                        "weights": control::view_weights(vs, yaw),
+                        "views": vs.views,
+                        "coverage": control::view_coverage(vs).into_iter().map(|(n, v, d)| json!({"direction": n, "nearest": v, "off": d, "missing": d > 30.0})).collect::<Vec<_>>()})
+                }).collect::<Vec<_>>()))
+            })(),
+            "layer_order_key" => (|| {
+                let layer = u(a, "layer")?;
+                let frame = f(a, "frame").unwrap_or(0.0).max(0.0).round();
+                let z = f(a, "z")?;
+                self.exec(Command::SetKey { target: Target::Layer(layer), channel: Channel::Z, frame, value: z, interp: Interp::Step })
+            })(),
+            "draw_order" => (|| {
+                let frame = f(a, "frame").unwrap_or(0.0);
+                let pose = anim::evaluate(&self.doc, frame);
+                Ok(json!(crate::render::draw_order(&pose).into_iter().map(|i| self.doc.layers[i].id).collect::<Vec<_>>()))
+            })(),
+            _ => return None,
+        })
+    }
+
+    /// شجرة الهيكل: العظام بتسلسلها + الطبقات المرتبطة بكل عظمة، وتأثير العظام على كل طبقة.
+    pub fn skeleton_tree(&self) -> Value {
+        let d = &self.doc;
+        let mut influence: std::collections::BTreeMap<Id, std::collections::BTreeSet<Id>> = Default::default();
+        for l in &d.layers {
+            if let Some(b) = l.bone {
+                influence.entry(l.id).or_default().insert(b);
+            }
+            for s in l.cells.iter().flat_map(|c| c.strokes.iter()) {
+                if let Some(k) = &s.skin {
+                    for w in k {
+                        for (b, _) in w.pairs() {
+                            influence.entry(l.id).or_default().insert(b);
+                        }
+                    }
+                }
+            }
+        }
+        let depth = |id: Id| -> usize {
+            let mut n = 0;
+            let mut cur = d.bone(id).and_then(|b| b.parent);
+            while let Some(p) = cur { n += 1; if n > 64 { break; } cur = d.bone(p).and_then(|b| b.parent); }
+            n
+        };
+        // ترتيب شجري (عمق أولاً)
+        let mut order: Vec<Id> = vec![];
+        fn walk(d: &Document, parent: Option<Id>, out: &mut Vec<Id>) {
+            for b in d.bones.iter().filter(|b| b.parent == parent) {
+                out.push(b.id);
+                walk(d, Some(b.id), out);
+            }
+        }
+        walk(d, None, &mut order);
+        json!({
+            "character": d.character,
+            "bones": order.iter().filter_map(|id| d.bone(*id)).map(|b| json!({
+                "id": b.id, "name": b.name, "parent": b.parent, "depth": depth(b.id), "color": b.color, "locked": b.locked,
+                "hidden": b.hidden, "group": b.group, "part": b.part, "length": b.length, "limit": b.limit,
+                "children": d.bones.iter().filter(|c| c.parent == Some(b.id)).count(),
+                "layers": influence.iter().filter(|(_, bs)| bs.contains(&b.id)).map(|(l, _)| *l).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+            "layers": d.layers.iter().map(|l| json!({"id": l.id, "name": l.name, "part": l.part, "view": l.view,
+                "bones": influence.get(&l.id).map(|s| s.iter().copied().collect::<Vec<_>>()).unwrap_or_default(),
+                "rigid": l.bone.is_some()})).collect::<Vec<_>>(),
+        })
+    }
+}

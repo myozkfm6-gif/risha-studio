@@ -1,13 +1,19 @@
 //! نواة ريشة: نموذج المشروع، ناقل الأوامر والتراجع، الهيكل العظمي، الخط الزمني، الحفظ.
 //! الواجهة (Kotlin) تتعامل معها عبر واجهة ضيقة: `call(method, json)` + دوال قوائم الرسم.
 pub mod anim;
+pub mod autorig;
+pub mod character;
 pub mod command;
+pub mod control;
+pub mod control_gen;
 pub mod geom;
 pub mod io;
 pub mod model;
 pub mod raster;
 pub mod render;
 pub mod rig;
+mod rig_api;
+pub mod weights;
 pub mod stroke;
 
 use command::{Command, History};
@@ -23,6 +29,8 @@ pub struct Engine {
     pub history: History,
     pub revision: u64,
     pub saved_revision: u64,
+    /// حالة العصا قبل السحب الحي (القيمة + مساراتها) حتى يُسجَّل الإفلات كأمر واحد قابل للتراجع.
+    pub(crate) drag_origin: Option<(Id, [f32; 2], Vec<Track>)>,
 }
 
 fn f(v: &Value, k: &str) -> Result<f32, String> {
@@ -34,7 +42,7 @@ fn u(v: &Value, k: &str) -> Result<u64, String> {
 
 impl Engine {
     pub fn new(doc: Document) -> Engine {
-        Engine { doc, assets: HashMap::new(), history: History::default(), revision: 0, saved_revision: 0 }
+        Engine { doc, assets: HashMap::new(), history: History::default(), revision: 0, saved_revision: 0, drag_origin: None }
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<(Engine, Vec<String>), String> {
@@ -170,7 +178,7 @@ impl Engine {
                 let name = a.get("name").and_then(|v| v.as_str()).map(String::from).unwrap_or_else(|| format!("عظمة {n}"));
                 let palette = [0xFFFF8A1E_u32, 0xFFF43D4E, 0xFF9B2C7A, 0xFF2EA8E6, 0xFF5B124F];
                 let bone = Bone { id: 0, name, parent, x: l.tx, y: l.ty, rot: l.angle(), sx: 1.0, sy: 1.0, length: len,
-                    color: palette[n % palette.len()], limit: None };
+                    color: palette[n % palette.len()], limit: None, locked: false, hidden: false, group: None, part: None };
                 self.exec(Command::AddBone { bone })
             }
             "bind_layer" => {
@@ -247,7 +255,10 @@ impl Engine {
                 self.doc.validate()?;
                 Ok(json!(true))
             }
-            _ => Err(format!("دالة غير معروفة: {method}")),
+            _ => match self.rig_call(method, a) {
+                Some(r) => r,
+                None => Err(format!("دالة غير معروفة: {method}")),
+            },
         }
     }
 

@@ -1,0 +1,453 @@
+//! اختبارات القبول لنظام العظام المتقدم (TEST 01..15 من المواصفات) على شخصيات تجريبية مختلفة.
+use risha_core::model::*;
+use risha_core::{anim, raster, render, Engine};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+
+fn rect_stroke(id: Id, x0: f32, y0: f32, x1: f32, y1: f32) -> Stroke {
+    // مستطيل مقسّم لنقاط كثيرة حتى تتشوه الأطراف بنعومة
+    let mut pts = vec![];
+    let n = 12;
+    for i in 0..n { pts.push(Pt { x: x0 + (x1 - x0) * i as f32 / n as f32, y: y0, p: 1.0 }); }
+    for i in 0..n { pts.push(Pt { x: x1, y: y0 + (y1 - y0) * i as f32 / n as f32, p: 1.0 }); }
+    for i in 0..n { pts.push(Pt { x: x1 - (x1 - x0) * i as f32 / n as f32, y: y1, p: 1.0 }); }
+    for i in 0..n { pts.push(Pt { x: x0, y: y1 - (y1 - y0) * i as f32 / n as f32, p: 1.0 }); }
+    Stroke { id, color: 0xFF222222, width: 2.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: Some(0xFFE0A060), closed: true, skin: None }
+}
+
+fn add(doc: &mut Document, name: &str, r: [f32; 4]) -> Id {
+    let id = doc.alloc();
+    let sid = doc.alloc();
+    let mut l = Layer::new_draw(id, name);
+    l.cells[0].strokes.push(rect_stroke(sid, r[0], r[1], r[2], r[3]));
+    doc.layers.push(l);
+    id
+}
+
+fn human(named: bool) -> (Document, HashMap<&'static str, Id>) {
+    let mut d = Document::new("character", 600, 600, 24, 48);
+    d.layers.clear();
+    let n = |a: &'static str, b: &'static str| if named { a } else { b };
+    let mut m = HashMap::new();
+    m.insert("arm_r", add(&mut d, n("RightArm", "طبقة 1"), [140.0, 160.0, 165.0, 290.0]));
+    m.insert("leg_r", add(&mut d, n("RightLeg", "طبقة 2"), [172.0, 300.0, 195.0, 450.0]));
+    m.insert("torso", add(&mut d, n("Body", "طبقة 3"), [168.0, 150.0, 232.0, 305.0]));
+    m.insert("leg_l", add(&mut d, n("LeftLeg", "طبقة 4"), [205.0, 300.0, 228.0, 450.0]));
+    m.insert("arm_l", add(&mut d, n("LeftArm", "طبقة 5"), [235.0, 160.0, 260.0, 290.0]));
+    m.insert("head", add(&mut d, n("Head", "طبقة 6"), [165.0, 60.0, 235.0, 145.0]));
+    (d, m)
+}
+
+/// كلب بدون أسماء طبقات (الشكل فقط) — الرأس يمين والذيل يسار.
+fn dog() -> (Document, HashMap<&'static str, Id>) {
+    let mut d = Document::new("كلب", 600, 500, 24, 48);
+    d.layers.clear();
+    let mut m = HashMap::new();
+    m.insert("leg_back_far", add(&mut d, "a", [165.0, 250.0, 182.0, 340.0]));
+    m.insert("leg_front_far", add(&mut d, "b", [318.0, 250.0, 335.0, 340.0]));
+    m.insert("tail", add(&mut d, "c", [70.0, 190.0, 150.0, 204.0]));
+    m.insert("body", add(&mut d, "d", [150.0, 190.0, 350.0, 262.0]));
+    m.insert("leg_back_near", add(&mut d, "e", [190.0, 250.0, 207.0, 340.0]));
+    m.insert("leg_front_near", add(&mut d, "f", [290.0, 250.0, 307.0, 340.0]));
+    m.insert("head", add(&mut d, "g", [340.0, 120.0, 420.0, 195.0]));
+    (d, m)
+}
+
+fn bird() -> (Document, HashMap<&'static str, Id>) {
+    let mut d = Document::new("طير", 600, 500, 24, 48);
+    d.layers.clear();
+    let mut m = HashMap::new();
+    m.insert("wing_r", add(&mut d, "Wing R", [150.0, 150.0, 240.0, 200.0]));
+    m.insert("tail", add(&mut d, "Tail", [130.0, 215.0, 200.0, 235.0]));
+    m.insert("body", add(&mut d, "Body", [190.0, 190.0, 310.0, 260.0]));
+    m.insert("leg_l", add(&mut d, "Leg L", [240.0, 255.0, 250.0, 320.0]));
+    m.insert("leg_r", add(&mut d, "Leg R", [260.0, 255.0, 270.0, 320.0]));
+    m.insert("head", add(&mut d, "Head", [300.0, 140.0, 360.0, 200.0]));
+    m.insert("beak", add(&mut d, "Beak", [355.0, 165.0, 385.0, 178.0]));
+    m.insert("wing_l", add(&mut d, "Wing L", [250.0, 150.0, 340.0, 200.0]));
+    (d, m)
+}
+
+fn call(e: &mut Engine, m: &str, a: Value) -> Value {
+    e.call(m, &a).unwrap_or_else(|err| panic!("{m}: {err}"))
+}
+
+fn part(an: &Value, layer: Id) -> String {
+    an["parts"].as_array().unwrap().iter().find(|p| p["layer"] == json!(layer)).map(|p| p["part"].as_str().unwrap().to_string()).unwrap_or_default()
+}
+
+fn bone_world_end(e: &Engine, name_part: &str, frame: f32) -> (f32, f32) {
+    let ctx = render::frame_ctx(&e.doc, frame);
+    let i = e.doc.bones.iter().position(|b| b.part.as_deref() == Some(name_part)).unwrap_or_else(|| panic!("no bone {name_part}"));
+    let ((_, _), end) = risha_core::rig::bone_segment(&e.doc, &ctx.world, i);
+    end
+}
+
+#[test]
+fn test01_human_layers_recognized() {
+    for named in [true, false] {
+        let (d, m) = human(named);
+        let mut e = Engine::new(d);
+        let an = call(&mut e, "analyze_character", json!({}));
+        assert_eq!(an["kind"], "human", "named={named} {an}");
+        assert_eq!(part(&an, m["head"]), "head");
+        assert_eq!(part(&an, m["torso"]), "torso");
+        assert_eq!(part(&an, m["arm_l"]), "arm_l", "named={named}");
+        assert_eq!(part(&an, m["arm_r"]), "arm_r");
+        assert!(part(&an, m["leg_l"]).starts_with("leg"));
+        assert!(part(&an, m["leg_r"]).starts_with("leg"));
+    }
+}
+
+#[test]
+fn test02_dog_four_legs_tail_head_body() {
+    let (d, m) = dog();
+    let mut e = Engine::new(d);
+    let an = call(&mut e, "analyze_character", json!({}));
+    assert_eq!(an["kind"], "dog", "{an}");
+    assert_eq!(part(&an, m["head"]), "head");
+    assert_eq!(part(&an, m["tail"]), "tail");
+    assert_eq!(part(&an, m["body"]), "torso");
+    let legs: Vec<String> = ["leg_back_far", "leg_back_near", "leg_front_far", "leg_front_near"].iter().map(|k| part(&an, m[k])).collect();
+    assert!(legs[0].starts_with("leg_back") && legs[1].starts_with("leg_back"), "{legs:?}");
+    assert!(legs[2].starts_with("leg_front") && legs[3].starts_with("leg_front"), "{legs:?}");
+    assert_ne!(legs[0], legs[1]);
+    assert_ne!(legs[2], legs[3]);
+}
+
+#[test]
+fn test03_bird_wings_tail_beak() {
+    let (d, m) = bird();
+    let mut e = Engine::new(d);
+    let an = call(&mut e, "analyze_character", json!({}));
+    assert_eq!(an["kind"], "bird", "{an}");
+    assert_eq!(part(&an, m["wing_l"]), "wing_l");
+    assert_eq!(part(&an, m["wing_r"]), "wing_r");
+    assert_eq!(part(&an, m["tail"]), "tail");
+    assert_eq!(part(&an, m["beak"]), "beak");
+}
+
+#[test]
+fn test04_05_auto_build_binds_every_layer_and_undo() {
+    for (d, m, kind) in [{ let (d, m) = human(true); (d, m, "Human") }, { let (d, m) = dog(); (d, m, "Dog") }, { let (d, m) = bird(); (d, m, "Bird") }] {
+        let mut e = Engine::new(d);
+        let r = call(&mut e, "auto_build_skeleton", json!({}));
+        let names: Vec<String> = e.doc.bones.iter().map(|b| b.name.clone()).collect();
+        assert!(names.iter().all(|n| n.starts_with(kind)), "{names:?}");
+        assert!(e.doc.bones.len() >= 8, "{kind} {names:?}");
+        e.doc.validate().unwrap();
+        let tree = call(&mut e, "skeleton_tree", json!({}));
+        for (_, l) in &m {
+            let row = tree["layers"].as_array().unwrap().iter().find(|x| x["id"] == json!(l)).unwrap();
+            assert!(!row["bones"].as_array().unwrap().is_empty(), "{kind}: layer {l} unbound {r}");
+        }
+        // الطبقة تظهر تحت عظمتها بالشجرة
+        let head_bone = e.doc.bones.iter().find(|b| b.part.as_deref() == Some("head")).unwrap().id;
+        let hb = tree["bones"].as_array().unwrap().iter().find(|b| b["id"] == json!(head_bone)).unwrap();
+        assert!(hb["layers"].as_array().unwrap().contains(&json!(m["head"])));
+        assert!(!e.doc.controllers.is_empty());
+        if kind == "Dog" {
+            assert!(names.iter().any(|n| n == "Dog_FrontLeg_L") && names.iter().any(|n| n.starts_with("Dog_Tail_0")), "{names:?}");
+            assert!(e.doc.controllers.iter().any(|c| c.kind == "tail"));
+            assert!(!e.doc.controllers.iter().any(|c| c.kind == "wing" || c.kind.starts_with("arm")));
+        }
+        if kind == "Bird" {
+            assert!(e.doc.controllers.iter().any(|c| c.kind == "wing"));
+        }
+        // بناء ثاني يحتاج تأكيد
+        let err = e.call("auto_build_skeleton", &json!({})).unwrap_err();
+        assert!(err.starts_with("REPLACE_CONFIRM"));
+        call(&mut e, "undo", json!({}));
+        assert!(e.doc.bones.is_empty());
+    }
+}
+
+#[test]
+fn flat_image_is_not_faked() {
+    let mut d = Document::new("x", 400, 400, 24, 10);
+    d.layers.clear();
+    add(&mut d, "drawing", [100.0, 50.0, 300.0, 380.0]);
+    let mut e = Engine::new(d);
+    let err = e.call("auto_build_skeleton", &json!({})).unwrap_err();
+    assert!(err.contains("طبقة وحدة"), "{err}");
+}
+
+#[test]
+fn test06_07_manual_bone_and_chain() {
+    let (d, m) = human(true);
+    let mut e = Engine::new(d);
+    let r = call(&mut e, "add_bone_world", json!({"x0": 247.0, "y0": 165.0, "x1": 247.0, "y1": 285.0, "name": "ذراع"}));
+    let b = r["id"].as_u64().unwrap();
+    call(&mut e, "bind_layer_to", json!({"layer": m["arm_l"], "bones": [b]}));
+    let tree = call(&mut e, "skeleton_tree", json!({}));
+    let row = tree["layers"].as_array().unwrap().iter().find(|x| x["id"] == json!(m["arm_l"])).unwrap();
+    assert_eq!(row["bones"], json!([b]));
+    // سلسلة: كتف → كوع → رسغ → كف
+    let r = call(&mut e, "add_chain", json!({"points": [[150, 165], [152, 225], [154, 280], [156, 300]], "names": ["Shoulder", "Elbow", "Wrist"], "bind": [m["arm_r"]]}));
+    let ch: Vec<u64> = r["bones"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect();
+    assert_eq!(ch.len(), 3);
+    assert_eq!(e.doc.bone(ch[1]).unwrap().parent, Some(ch[0]));
+    assert_eq!(e.doc.bone(ch[2]).unwrap().parent, Some(ch[1]));
+    let w = risha_core::rig::world(&e.doc, &risha_core::rig::rest_locals(&e.doc));
+    let ((x0, y0), _) = risha_core::rig::bone_segment(&e.doc, &w, e.doc.bone_index(ch[2]).unwrap());
+    assert!((x0 - 154.0).abs() < 0.1 && (y0 - 280.0).abs() < 0.1);
+    // مرآة الذراع
+    let r = call(&mut e, "mirror_bone", json!({"bone": ch[0], "cx": 200.0}));
+    assert_eq!(r["bones"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn test08_joystick_moves_bones_and_is_keyable() {
+    let (d, _) = dog();
+    let mut e = Engine::new(d);
+    call(&mut e, "auto_build_skeleton", json!({}));
+    let head = e.doc.controllers.iter().find(|c| c.kind == "head").unwrap().id;
+    let before = bone_world_end(&e, "head", 0.0);
+    let list0 = render::draw_list(&e.doc, 0.0, None);
+    call(&mut e, "controller_drag", json!({"id": head, "x": 0.9, "y": 0.0}));
+    let live = bone_world_end(&e, "head", 0.0);
+    assert!((live.0 - before.0).abs() + (live.1 - before.1).abs() > 5.0, "{before:?} {live:?}");
+    call(&mut e, "controller_release", json!({"id": head, "x": 0.9, "y": 0.0, "key": true, "frame": 12}));
+    // مفتاح بالإطار 12 فقط: الإطار 12 متغيّر، والمسار مخزون
+    assert!(e.doc.tracks.iter().any(|t| t.target == Target::Controller(head)));
+    let at12 = bone_world_end(&e, "head", 12.0);
+    assert!((at12.0 - before.0).abs() + (at12.1 - before.1).abs() > 5.0);
+    assert_ne!(render::draw_list(&e.doc, 12.0, None), list0);
+    // المقبض محدود بالدائرة
+    let v = call(&mut e, "controller_drag", json!({"id": head, "x": 3.0, "y": 4.0}));
+    let (x, y) = (v[0].as_f64().unwrap(), v[1].as_f64().unwrap());
+    assert!(((x * x + y * y).sqrt() - 1.0).abs() < 1e-4);
+    call(&mut e, "controller_release", json!({"id": head, "x": 0.0, "y": 0.0}));
+    // التراجع يرجع قيمة الراحة
+    call(&mut e, "undo", json!({}));
+    // حالة ذكية: نضبط وضعية بمفتاح ثم نسجلها للعصا عند (0,-1)
+    let tail = e.doc.controllers.iter().find(|c| c.kind == "tail").unwrap().id;
+    let t1 = e.doc.bones.iter().find(|b| b.part.as_deref() == Some("tail")).unwrap().id;
+    let target_rot = e.doc.bone(t1).unwrap().rot + 0.7;
+    call(&mut e, "exec", json!({"op": "set_key", "target": {"type": "bone", "id": t1}, "channel": "rot", "frame": 30.0, "value": target_rot, "interp": {"kind": "linear"}}));
+    let r = call(&mut e, "record_action", json!({"id": tail, "at": [0.0, -1.0], "frame": 30}));
+    assert!(r["channels"].as_u64().unwrap() >= 1);
+    let pose_mid = anim::evaluate(&e.doc, 30.0);
+    let bi = e.doc.bone_index(t1).unwrap();
+    let rest_rot = e.doc.bones[bi].rot;
+    assert!((pose_mid.locals[bi].rot - rest_rot).abs() < 1e-3, "keys were converted into the action");
+    call(&mut e, "controller_drag", json!({"id": tail, "x": 0.0, "y": -1.0}));
+    let p = anim::evaluate(&e.doc, 30.0);
+    // الحالة المسجلة (0.7) + ربط محور Y للذيل (‎-0.5 × ‎-1)
+    assert!((p.locals[bi].rot - rest_rot - 1.2).abs() < 0.02, "{} vs {}", p.locals[bi].rot, rest_rot);
+    call(&mut e, "controller_drag", json!({"id": tail, "x": 0.0, "y": -0.5}));
+    let p = anim::evaluate(&e.doc, 30.0);
+    let half = p.locals[bi].rot - rest_rot - 0.25;
+    assert!(half > 0.05 && half < 0.69, "blend {half}");
+}
+
+fn turnaround() -> (Engine, [Id; 3], Id, Id) {
+    let mut d = Document::new("character", 400, 400, 24, 48);
+    d.layers.clear();
+    let body = add(&mut d, "Body", [150.0, 180.0, 250.0, 330.0]);
+    let arm = add(&mut d, "RightArm", [130.0, 190.0, 150.0, 300.0]);
+    let hf = add(&mut d, "Head front", [160.0, 90.0, 240.0, 175.0]);
+    let hs = add(&mut d, "Head side", [165.0, 90.0, 235.0, 175.0]);
+    let hb = add(&mut d, "Head back", [160.0, 90.0, 240.0, 175.0]);
+    let mut e = Engine::new(d);
+    for (l, v) in [(hf, "front"), (hs, "right"), (hb, "back")] {
+        call(&mut e, "set_layer_meta", json!({"layer": l, "view": v}));
+    }
+    let r = call(&mut e, "viewset_auto", json!({"name": "الرأس"}));
+    let set = r["id"].as_u64().unwrap();
+    let ctl = r["controller"].as_u64().unwrap();
+    (e, [hf, hs, hb], set, ctl)
+    .into_with(arm, body)
+}
+
+trait With { fn into_with(self, arm: Id, body: Id) -> (Engine, [Id; 3], Id, Id); }
+impl With for (Engine, [Id; 3], Id, Id) {
+    fn into_with(mut self, arm: Id, body: Id) -> (Engine, [Id; 3], Id, Id) {
+        self.0.doc.meta.insert("arm".into(), arm.to_string());
+        self.0.doc.meta.insert("body".into(), body.to_string());
+        self
+    }
+}
+
+fn opacity(e: &Engine, l: Id, frame: f32) -> f32 {
+    anim::evaluate(&e.doc, frame).layer_opacity[e.doc.layer_index(l).unwrap()]
+}
+
+#[test]
+fn test09_10_11_turnaround_views() {
+    let (mut e, [hf, hs, hb], set, ctl) = turnaround();
+    // الأمام
+    assert_eq!((opacity(&e, hf, 0.0), opacity(&e, hs, 0.0), opacity(&e, hb, 0.0)), (1.0, 0.0, 0.0));
+    // 90° = جانب
+    call(&mut e, "controller_drag", json!({"id": ctl, "x": 0.5, "y": 0.0}));
+    assert_eq!((opacity(&e, hf, 0.0), opacity(&e, hs, 0.0), opacity(&e, hb, 0.0)), (0.0, 1.0, 0.0));
+    // 180° = خلف، و -180 نفس الشي (دوران كامل)
+    call(&mut e, "controller_drag", json!({"id": ctl, "x": 1.0, "y": 0.0}));
+    assert_eq!(opacity(&e, hb, 0.0), 1.0);
+    call(&mut e, "controller_drag", json!({"id": ctl, "x": -1.0, "y": 0.0}));
+    assert_eq!(opacity(&e, hb, 0.0), 1.0);
+    // 45°: منتصف أمام/جانب → مزج ناعم
+    call(&mut e, "controller_drag", json!({"id": ctl, "x": 0.25, "y": 0.0}));
+    let (a, b) = (opacity(&e, hf, 0.0), opacity(&e, hs, 0.0));
+    assert!((a - 0.5).abs() < 0.05 && (b - 0.5).abs() < 0.05, "{a} {b}");
+    // انتقال مستمر بدون قفزات أمام → جانب → خلف
+    let mut prev = 1.0;
+    for i in 0..=20 {
+        call(&mut e, "controller_drag", json!({"id": ctl, "x": i as f32 * 0.025, "y": 0.0}));
+        let f = opacity(&e, hf, 0.0);
+        assert!(f <= prev + 1e-4);
+        prev = f;
+    }
+    call(&mut e, "controller_release", json!({"id": ctl, "x": 0.0, "y": 0.0}));
+    // تغطية الاتجاهات: اليسار ناقص (أقرب رسمة على بعد 90°)
+    let vs = call(&mut e, "view_sets", json!({}));
+    let cov = vs[0]["coverage"].as_array().unwrap();
+    let left = cov.iter().find(|c| c["direction"] == "left").unwrap();
+    assert_eq!(left["missing"], true);
+    assert_eq!(vs[0]["id"], json!(set));
+    // الجسم أيضاً (TEST 10): مجموعة ثانية بعصا ثانية
+    let body: Id = e.doc.meta["body"].parse().unwrap();
+    let d2 = e.doc.alloc();
+    let mut back_body = Layer::new_draw(d2, "Body back");
+    let sid = e.doc.alloc();
+    back_body.cells[0].strokes.push(rect_stroke(sid, 150.0, 180.0, 250.0, 330.0));
+    let mut doc = e.doc.clone();
+    doc.layers.insert(0, back_body);
+    e.call("exec", &json!({"op": "snapshot", "doc": doc})).unwrap();
+    call(&mut e, "set_layer_meta", json!({"layer": body, "view": "front"}));
+    call(&mut e, "set_layer_meta", json!({"layer": d2, "view": "back"}));
+    for l in [hf, hs, hb] { call(&mut e, "set_layer_meta", json!({"layer": l, "view": null})); }
+    let r = call(&mut e, "viewset_auto", json!({"name": "الجسم"}));
+    let c2 = r["controller"].as_u64().unwrap();
+    call(&mut e, "controller_drag", json!({"id": c2, "x": 1.0, "y": 0.0}));
+    assert_eq!(opacity(&e, d2, 0.0), 1.0);
+    assert_eq!(opacity(&e, body, 0.0), 0.0);
+}
+
+#[test]
+fn test12_layer_order_changes_with_view_and_keys() {
+    let (mut e, _, set, ctl) = turnaround();
+    let arm: Id = e.doc.meta["arm"].parse().unwrap();
+    let body: Id = e.doc.meta["body"].parse().unwrap();
+    let pos = |e: &mut Engine, frame: f32| {
+        let o: Vec<u64> = call(e, "draw_order", json!({"frame": frame})).as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect();
+        (o.iter().position(|x| *x == arm).unwrap(), o.iter().position(|x| *x == body).unwrap())
+    };
+    let (a, b) = pos(&mut e, 0.0);
+    assert!(a > b, "arm drawn in front of body in the front view");
+    // بالخلف: الذراع خلف الجسم
+    let back = e.doc.view_sets[0].views.iter().find(|v| v.name == "back").unwrap().clone();
+    call(&mut e, "viewset_set_view", json!({"set": set, "name": "back", "yaw": 180.0, "layers": back.layers, "z": [[arm, -10.0]]}));
+    call(&mut e, "controller_drag", json!({"id": ctl, "x": 1.0, "y": 0.0}));
+    let (a, b) = pos(&mut e, 0.0);
+    assert!(a < b, "arm behind body in back view");
+    call(&mut e, "controller_release", json!({"id": ctl, "x": 0.0, "y": 0.0}));
+    // ترتيب متحرك بالخط الزمني
+    call(&mut e, "layer_order_key", json!({"layer": arm, "frame": 10, "z": -10.0}));
+    call(&mut e, "layer_order_key", json!({"layer": arm, "frame": 0, "z": 0.0}));
+    let (a0, b0) = pos(&mut e, 5.0);
+    let (a1, b1) = pos(&mut e, 12.0);
+    assert!(a0 > b0 && a1 < b1);
+}
+
+#[test]
+fn test13_weights_and_joint_deformation() {
+    let (d, m) = human(true);
+    let mut e = Engine::new(d);
+    call(&mut e, "auto_build_skeleton", json!({}));
+    // الرجل المرسومة بطبقة وحدة أخذت عظمتين بأوزان ناعمة
+    let leg = e.doc.layer(m["leg_l"]).unwrap();
+    let skin = leg.cells[0].strokes[0].skin.as_ref().unwrap();
+    let multi = skin.iter().filter(|w| w.pairs().len() >= 2).count();
+    assert!(multi > 0, "knee blend");
+    for w in skin { assert!((w.pairs().iter().map(|x| x.1).sum::<f32>() - 1.0).abs() < 1e-3); }
+    let issues = call(&mut e, "joint_test", json!({"angle": 1.0}));
+    let stretch: Vec<&Value> = issues.as_array().unwrap().iter().filter(|i| i["kind"] == "stretch").collect();
+    assert!(stretch.is_empty(), "{stretch:?}");
+    // رسم وزن يغيّر التأثير ويبقي المجموع 1
+    let thigh = e.doc.bones.iter().find(|b| b.part.as_deref() == Some("leg_upper_l")).unwrap().id;
+    let before = call(&mut e, "weight_influence", json!({"layer": m["leg_l"], "bone": thigh}));
+    call(&mut e, "weight_paint", json!({"layer": m["leg_l"], "bone": thigh, "x": 216.0, "y": 440.0, "radius": 40.0, "strength": 0.8}));
+    let after = call(&mut e, "weight_influence", json!({"layer": m["leg_l"], "bone": thigh}));
+    let sum = |v: &Value| v.as_array().unwrap().iter().map(|p| p[2].as_f64().unwrap()).sum::<f64>();
+    assert!(sum(&after) > sum(&before));
+    call(&mut e, "weight_smooth", json!({"layer": m["leg_l"]}));
+    call(&mut e, "weight_normalize", json!({"layer": m["leg_l"]}));
+    for w in e.doc.layer(m["leg_l"]).unwrap().cells[0].strokes[0].skin.as_ref().unwrap() {
+        assert!((w.pairs().iter().map(|x| x.1).sum::<f32>() - 1.0).abs() < 1e-3);
+    }
+    // مرآة الأوزان: الرجل اليمنى من اليسرى
+    call(&mut e, "weight_copy", json!({"from": m["leg_l"], "to": m["leg_r"], "mirror": true, "cx": 200.0}));
+    let right_thigh = e.doc.bones.iter().find(|b| b.part.as_deref() == Some("leg_upper_r")).unwrap().id;
+    let inf = call(&mut e, "weight_influence", json!({"layer": m["leg_r"], "bone": right_thigh}));
+    assert!(sum(&inf) > 1.0);
+    // الأوزان السيئة تنكشف: نربط كل الرجل بعظمة الساق فقط ثم نلوي الفخذ
+    let shin = e.doc.bones.iter().find(|b| b.part.as_deref() == Some("leg_lower_l")).unwrap().id;
+    let mut d = e.doc.clone();
+    let ly = d.layer_mut(m["leg_l"]).unwrap();
+    let n = ly.cells[0].strokes[0].points.len();
+    let mut skin: Vec<SkinW> = (0..n).map(|_| SkinW::two(shin, 1.0, 0, 0.0)).collect();
+    for w in skin.iter_mut().take(n / 4) { *w = SkinW::two(thigh, 1.0, 0, 0.0); }
+    ly.cells[0].strokes[0].skin = Some(skin);
+    e.call("exec", &json!({"op": "snapshot", "doc": d})).unwrap();
+    let issues = call(&mut e, "joint_test", json!({"angle": 1.2}));
+    assert!(issues.as_array().unwrap().iter().any(|i| i["kind"] == "stretch"), "{issues}");
+}
+
+#[test]
+fn test14_15_save_reload_and_export_matches_preview() {
+    let (d, _) = dog();
+    let mut e = Engine::new(d);
+    call(&mut e, "auto_build_skeleton", json!({}));
+    let head = e.doc.controllers.iter().find(|c| c.kind == "head").unwrap().id;
+    call(&mut e, "controller_release", json!({"id": head, "x": 0.6, "y": -0.3, "key": true, "frame": 20}));
+    let tree = call(&mut e, "skeleton_tree", json!({}));
+    let ctls = call(&mut e, "controllers", json!({"frame": 20}));
+    let bytes = e.save_bytes().unwrap();
+    let (mut e2, warn) = Engine::from_bytes(&bytes).unwrap();
+    assert!(warn.is_empty());
+    assert_eq!(call(&mut e2, "skeleton_tree", json!({})), tree);
+    assert_eq!(call(&mut e2, "controllers", json!({"frame": 20})), ctls);
+    assert_eq!(e2.doc, e.doc);
+    // التصدير (الراسم) يطابق قائمة المعاينة نفسها قبل وبعد الحفظ
+    for f in [0.0, 10.0, 20.0, 30.0] {
+        let a = render::draw_list(&e.doc, f, None);
+        let b = render::draw_list(&e2.doc, f, None);
+        assert_eq!(a, b);
+        let ra = raster::rasterize(&e.doc, &a, &HashMap::new(), 0.5, true);
+        let rb = raster::rasterize(&e2.doc, &b, &HashMap::new(), 0.5, true);
+        assert!(ra.px == rb.px);
+    }
+    let f0 = raster::rasterize(&e2.doc, &render::draw_list(&e2.doc, 0.0, None), &HashMap::new(), 0.5, true);
+    let f20 = raster::rasterize(&e2.doc, &render::draw_list(&e2.doc, 20.0, None), &HashMap::new(), 0.5, true);
+    assert!(f0.px != f20.px, "controller key animates the export");
+}
+
+#[test]
+fn old_projects_still_open() {
+    // مشروع بصيغة 0.1.0 بدون الحقول الجديدة
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/main/assets/examples/fox.risha");
+    let (mut e, w) = Engine::from_bytes(&std::fs::read(dir).unwrap()).unwrap();
+    assert!(w.is_empty());
+    assert!(e.doc.controllers.is_empty());
+    let an = call(&mut e, "analyze_character", json!({}));
+    assert!(an["parts"].as_array().unwrap().len() >= 5, "{an}");
+    // البناء على شخصية مربوطة يحتاج تأكيد، وبعد التأكيد يبقى الشكل بمكانه
+    assert!(e.call("auto_build_skeleton", &json!({})).unwrap_err().starts_with("REPLACE_CONFIRM"));
+}
+
+#[test]
+fn arabic_and_english_part_names() {
+    use risha_core::character::part_from_name;
+    let p = |n: &str| part_from_name(n).map(|x| x.0).unwrap_or_default();
+    assert_eq!(p("رجل خلفية يسار"), "leg_back_l");
+    assert_eq!(p("رجل أمامية يمين"), "leg_front_r");
+    assert_eq!(p("LeftForearm"), "arm_lower_l");
+    assert_eq!(p("R_UpperArm"), "arm_upper_r");
+    assert_eq!(p("Dog_Tail_02"), "tail");
+    assert_eq!(p("الخلفية"), "background");
+    assert_eq!(p("Background sky"), "background");
+    assert_eq!(p("رأس"), "head");
+    assert_eq!(p("عين يمين"), "eye_r");
+    assert_eq!(p("Wing L"), "wing_l");
+}

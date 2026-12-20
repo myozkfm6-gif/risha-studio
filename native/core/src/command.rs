@@ -490,6 +490,7 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
             match target {
                 Target::Bone(b) if doc.bone(b).is_none() => return err("العظمة غير موجودة"),
                 Target::Layer(l) if doc.layer(l).is_none() => return err("الطبقة غير موجودة"),
+                Target::Controller(c) if doc.controller(c).is_none() => return err("وحدة التحكم غير موجودة"),
                 _ => {}
             }
             let ti = match doc.tracks.iter().position(|t| t.target == target && t.channel == channel) {

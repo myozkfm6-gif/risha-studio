@@ -17,6 +17,16 @@ fn main() {
     if args.len() < 3 {
         die("usage: risha info|png|gif|frames FILE [OUT] [--frame N] [--scale S] [--from A] [--to B]");
     }
+    if args[1] == "new" {
+        // new OUT NAME W H FPS FRAMES — مشروع فارغ
+        let g = |i: usize, d: u32| args.get(i).and_then(|v| v.parse().ok()).unwrap_or(d);
+        let mut doc = risha_core::model::Document::new(args.get(3).map_or("مشروع", |s| s.as_str()), g(4, 1280), g(5, 720), g(6, 24), g(7, 48));
+        doc.background = 0xFFFDF3EA;
+        let b = io::encode(&doc, &Default::default(), "cli").unwrap_or_else(|e| die(&e));
+        std::fs::write(&args[2], b).unwrap_or_else(|e| die(&e.to_string()));
+        println!("created {}", args[2]);
+        return;
+    }
     let (loaded, recovered) = io::open_with_recovery(Path::new(&args[2])).unwrap_or_else(|e| die(&e));
     let doc = &loaded.doc;
     let assets = raster::decode_assets(&loaded.assets);
@@ -62,6 +72,24 @@ fn main() {
                 enc.write_frame(&fr).unwrap_or_else(|e| die(&e.to_string()));
             }
             println!("{out} {} frames", b - a);
+        }
+        "run" => {
+            // run FILE SCRIPT.json OUT — ينفذ أوامر المحرك بالتسلسل ثم يحفظ (للوكلاء والبوت والأمثلة)
+            let script = args.get(3).unwrap_or_else(|| die("missing SCRIPT"));
+            let out = args.get(4).unwrap_or_else(|| die("missing OUT"));
+            let bytes = std::fs::read(&args[2]).unwrap_or_else(|e| die(&e.to_string()));
+            let (mut eng, _) = risha_core::Engine::from_bytes(&bytes).unwrap_or_else(|e| die(&e));
+            let steps: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(script).unwrap_or_else(|e| die(&e.to_string()))).unwrap_or_else(|e| die(&e.to_string()));
+            for st in steps {
+                let m = st["m"].as_str().unwrap_or_else(|| die("step without m"));
+                match eng.call(m, &st["a"]) {
+                    Ok(v) => println!("{m}: {}", v.to_string().chars().take(300).collect::<String>()),
+                    Err(e) => die(&format!("{m}: {e}")),
+                }
+            }
+            let b = eng.save_bytes().unwrap_or_else(|e| die(&e));
+            std::fs::write(out, b).unwrap_or_else(|e| die(&e.to_string()));
+            println!("saved {out}");
         }
         _ => die("unknown command"),
     }

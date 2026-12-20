@@ -81,19 +81,33 @@ pub struct Pose {
     /// رقم المنطقة لكل طبقة صورة (بنفس ترتيب الطبقات) والشفافية.
     pub layer_region: Vec<Option<u32>>,
     pub layer_opacity: Vec<f32>,
+    /// إزاحة ترتيب الرسم لكل طبقة (ترتيب متحرك/حسب الاتجاه).
+    pub layer_z: Vec<f32>,
+    /// قيمة كل عصا تحكم [x, y] بنفس ترتيب doc.controllers.
+    pub controllers: Vec<[f32; 2]>,
+}
+
+impl Pose {
+    pub fn rest(doc: &Document) -> Pose {
+        Pose {
+            locals: doc.bones.iter().map(Local::rest).collect(),
+            layer_region: doc.layers.iter().map(|l| l.image.as_ref().map(|i| i.region)).collect(),
+            layer_opacity: doc.layers.iter().map(|l| l.opacity).collect(),
+            layer_z: vec![0.0; doc.layers.len()],
+            controllers: doc.controllers.iter().map(|c| c.value).collect(),
+        }
+    }
 }
 
 pub fn evaluate(doc: &Document, frame: f32) -> Pose {
-    let mut locals: Vec<Local> = doc.bones.iter().map(Local::rest).collect();
-    let mut layer_region: Vec<Option<u32>> = doc.layers.iter().map(|l| l.image.as_ref().map(|i| i.region)).collect();
-    let mut layer_opacity: Vec<f32> = doc.layers.iter().map(|l| l.opacity).collect();
+    let mut pose = Pose::rest(doc);
     for t in &doc.tracks {
         match t.target {
             Target::Bone(id) => {
                 let Some(bi) = doc.bone_index(id) else { continue };
                 let angular = t.channel == Channel::Rot;
                 let Some(v) = sample(&t.keys, frame, angular) else { continue };
-                let l = &mut locals[bi];
+                let l = &mut pose.locals[bi];
                 match t.channel {
                     Channel::X => l.x = v,
                     Channel::Y => l.y = v,
@@ -111,21 +125,36 @@ pub fn evaluate(doc: &Document, frame: f32) -> Pose {
                         if let Some(v) = sample_step(&t.keys, frame) {
                             let n = doc.layers[li].image.as_ref().map_or(0, |i| i.regions.len());
                             if n > 0 {
-                                layer_region[li] = Some((v.round().max(0.0) as u32).min(n as u32 - 1));
+                                pose.layer_region[li] = Some((v.round().max(0.0) as u32).min(n as u32 - 1));
                             }
                         }
                     }
                     Channel::Opacity => {
                         if let Some(v) = sample(&t.keys, frame, false) {
-                            layer_opacity[li] = v.clamp(0.0, 1.0);
+                            pose.layer_opacity[li] = v.clamp(0.0, 1.0);
+                        }
+                    }
+                    Channel::Z => {
+                        if let Some(v) = sample_step(&t.keys, frame) {
+                            pose.layer_z[li] = v;
                         }
                     }
                     _ => {}
                 }
             }
+            Target::Controller(id) => {
+                let Some(ci) = doc.controllers.iter().position(|c| c.id == id) else { continue };
+                let Some(v) = sample(&t.keys, frame, false) else { continue };
+                match t.channel {
+                    Channel::X => pose.controllers[ci][0] = v.clamp(-1.0, 1.0),
+                    Channel::Y => pose.controllers[ci][1] = v.clamp(-1.0, 1.0),
+                    _ => {}
+                }
+            }
         }
     }
-    Pose { locals, layer_region, layer_opacity }
+    crate::control::apply(doc, &mut pose);
+    pose
 }
 
 fn sample_step(keys: &[Key], frame: f32) -> Option<f32> {

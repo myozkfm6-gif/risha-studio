@@ -77,6 +77,13 @@ impl Affine {
         self.b.atan2(self.a)
     }
 
+    /// مقياس المحورين (الإشارة على sy عند الانعكاس).
+    pub fn scale_xy(&self) -> (f32, f32) {
+        let sx = (self.a * self.a + self.b * self.b).sqrt();
+        let sy = if sx > 0.0 { self.det() / sx } else { (self.c * self.c + self.d * self.d).sqrt() };
+        (sx, sy)
+    }
+
     pub fn to_array(&self) -> [f32; 6] {
         [self.a, self.b, self.c, self.d, self.tx, self.ty]
     }

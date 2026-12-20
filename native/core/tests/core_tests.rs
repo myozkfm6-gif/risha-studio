@@ -17,7 +17,7 @@ fn stroke(pts: Vec<Pt>) -> Stroke {
 }
 
 fn bone(id: Id, parent: Option<Id>, x: f32, y: f32, rot: f32, len: f32) -> Bone {
-    Bone { id, name: format!("b{id}"), parent, x, y, rot, sx: 1.0, sy: 1.0, length: len, color: 0, limit: None }
+    Bone::new(id, &format!("b{id}"), parent, x, y, rot, len)
 }
 
 fn engine() -> Engine {
