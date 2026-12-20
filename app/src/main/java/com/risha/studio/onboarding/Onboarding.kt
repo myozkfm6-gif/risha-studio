@@ -129,10 +129,10 @@ private fun StepPage(step: Step, index: Int, count: Int, onNext: () -> Unit, onS
             Column(m, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Pill(step.pill, step.pillIcon)
                 Title(step, if (wide) 34 else 32)
-                Text(step.body, color = Brand.DeepPurple.copy(alpha = 0.9f), fontSize = 16.sp, lineHeight = 26.sp)
+                Text(step.body, color = Brand.DeepPurple.copy(alpha = 0.9f), fontSize = 16.sp, lineHeight = 23.sp)
                 if (step.features.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        step.features.forEach { FeatureCard(it.icon, it.title, it.sub, it.colors, Modifier.weight(1f)) }
+                    Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        step.features.forEach { FeatureCard(it.icon, it.title, it.sub, it.colors, Modifier.weight(1f).fillMaxHeight()) }
                     }
                 }
             }

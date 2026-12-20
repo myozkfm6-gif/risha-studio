@@ -94,16 +94,15 @@ fun Pill(text: String, icon: Ic? = null, modifier: Modifier = Modifier) {
 /** بطاقة ميزة صغيرة: دائرة ملوّنة بأيقونة + عنوان + وصف. */
 @Composable
 fun FeatureCard(icon: Ic, title: String, sub: String, colors: List<Color>, modifier: Modifier = Modifier) {
-    Row(
+    // عمودياً حتى يتسع النص كاملاً على الشاشات الضيقة
+    Column(
         modifier.shadow(4.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.9f)).padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Brush.linearGradient(colors)), contentAlignment = Alignment.Center) { Icon(icon, Color.White, 20.dp) }
-        Spacer(Modifier.width(8.dp))
-        Column {
-            Text(title, fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple, fontSize = 14.sp, maxLines = 1)
-            Text(sub, color = Brand.Muted, fontSize = 11.sp, maxLines = 2, lineHeight = 13.sp)
-        }
+        Box(Modifier.size(32.dp).clip(CircleShape).background(Brush.linearGradient(colors)), contentAlignment = Alignment.Center) { Icon(icon, Color.White, 17.dp) }
+        Spacer(Modifier.height(6.dp))
+        Text(title, fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple, fontSize = 14.sp, maxLines = 1, textAlign = TextAlign.Center)
+        Text(sub, color = Brand.Muted, fontSize = 11.sp, maxLines = 3, lineHeight = 16.sp, textAlign = TextAlign.Center)
     }
 }
 
