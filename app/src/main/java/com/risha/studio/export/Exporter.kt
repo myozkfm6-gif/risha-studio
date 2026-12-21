@@ -27,27 +27,27 @@ object Exporter {
      * حقوق ريشة: شارة صغيرة مرتبة بأسفل كل صورة وفيديو يطلع من التطبيق (أيقونة الديك + «صُنع بريشة»).
      * مرسومة على نسخة من الإطار، والمشروع نفسه ما يتغير.
      */
+    /** علامة ريشة: حرف R (شخصية ريشة) صغير بالزاوية السفلى مع اسم ريشة بخط صغير. بلا شريط ولا خلفية. */
     fun watermark(ctx: Context, src: Bitmap): Bitmap {
         val b = if (src.isMutable) src else src.copy(Bitmap.Config.ARGB_8888, true).also { src.recycle() }
         val c = android.graphics.Canvas(b)
-        val unit = (minOf(b.width, b.height) / 26f).coerceIn(9f, 40f)
-        val text = "صُنع بريشة · Risha"
+        val unit = minOf(b.width, b.height).toFloat()
+        val h = (unit * 0.085f).coerceIn(22f, 120f)
+        val margin = h * 0.28f
         val tp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE; textSize = unit; typeface = android.graphics.Typeface.DEFAULT_BOLD
+            color = 0xE6FFFFFF.toInt(); textSize = h * 0.24f; typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            textAlign = android.graphics.Paint.Align.CENTER; setShadowLayer(h * 0.05f, 0f, h * 0.02f, 0x80000000.toInt())
         }
-        val tw = tp.measureText(text)
-        val icon = unit * 1.35f
-        val padX = unit * 0.7f; val h = icon + unit * 0.5f
-        val w = padX * 2 + icon + unit * 0.45f + tw
-        val x0 = (b.width - w) / 2f; val y0 = b.height - h - unit * 0.6f
-        val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x995B124F.toInt() }
-        c.drawRoundRect(x0, y0, x0 + w, y0 + h, h / 2, h / 2, bg)
         runCatching {
-            val d = androidx.core.content.ContextCompat.getDrawable(ctx, com.risha.studio.R.drawable.brand_icon)!!
-            val ix = (x0 + padX).toInt(); val iy = (y0 + (h - icon) / 2).toInt()
-            d.setBounds(ix, iy, ix + icon.toInt(), iy + icon.toInt()); d.draw(c)
+            val d = androidx.core.content.ContextCompat.getDrawable(ctx, com.risha.studio.R.drawable.r_open)!!
+            val w = h * d.intrinsicWidth / d.intrinsicHeight.coerceAtLeast(1)
+            val x1 = b.width - margin; val x0 = x1 - w
+            val ty = b.height - margin
+            val iy1 = ty - tp.textSize * 1.05f
+            d.alpha = 235
+            d.setBounds(x0.toInt(), (iy1 - h).toInt(), x1.toInt(), iy1.toInt()); d.draw(c)
+            c.drawText("Risha", (x0 + x1) / 2f, ty - tp.descent() * 0.3f, tp)
         }
-        c.drawText(text, x0 + padX + icon + unit * 0.45f, y0 + h / 2 - (tp.descent() + tp.ascent()) / 2, tp)
         return b
     }
 

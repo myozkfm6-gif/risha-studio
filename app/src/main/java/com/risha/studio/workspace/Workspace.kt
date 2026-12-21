@@ -178,14 +178,14 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             if (st.mode != Mode.Draw && !wide) RigHint(st, Modifier.align(Alignment.BottomCenter).padding(8.dp))
         }
         // بالعرضي: خيارات الأداة لوحة جانبية ثابتة
-        if (wide && st.sidePanel) Column(Modifier.width(230.dp).fillMaxHeight().background(Color.White).verticalScroll(rememberScrollState())) {
-            Text(when (st.mode) { Mode.Draw -> "خصائص الأداة"; Mode.Rig -> "العظمة"; Mode.Animate -> "التحريك" }, fontWeight = FontWeight.ExtraBold,
-                color = Brand.DeepPurple, fontSize = 14.sp, modifier = Modifier.padding(10.dp))
+        if (wide && st.sidePanel) DarkPanel { Column(Modifier.width(230.dp).fillMaxHeight().background(Pro.Bar).border(width = 1.dp, color = Pro.Line).verticalScroll(rememberScrollState())) {
+            Text(when (st.mode) { Mode.Draw -> "خصائص الأداة"; Mode.Rig -> "العظمة"; Mode.Animate -> "التحريك" }, fontWeight = FontWeight.Bold,
+                color = Pro.Text, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Pro.Bar2).padding(horizontal = 10.dp, vertical = 7.dp))
             if (st.mode == Mode.Draw) BrushBar(st)
             if (st.mode == Mode.Rig) RigBar(st)
             if (st.mode != Mode.Draw) ControllerBar(st)
             if (st.mode != Mode.Draw) RigHint(st, Modifier.padding(8.dp))
-        }
+        } }
         }
         // ───── خيارات الأداة ─────
         if (!wide) {
@@ -236,11 +236,11 @@ private fun ModeBar(st: WorkState) {
 
 @Composable
 private fun BrushBar(st: WorkState) {
-    Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().background(panelBg()).padding(horizontal = 12.dp, vertical = 4.dp)) {
         if (st.tool == Tool.Brush) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             BrushKind.entries.forEach { b ->
                 FilterChip(st.brush == b, { st.brush = b }, { Text(b.label, fontSize = 12.sp) }, leadingIcon = {
-                    Icon(when (b) { BrushKind.Pen -> Ic.Pen; BrushKind.Ink -> Ic.Brush; BrushKind.Pencil -> Ic.Pencil; BrushKind.Marker -> Ic.Marker }, Brand.DeepPurple, 16.dp)
+                    Icon(when (b) { BrushKind.Pen -> Ic.Pen; BrushKind.Ink -> Ic.Brush; BrushKind.Pencil -> Ic.Pencil; BrushKind.Marker -> Ic.Marker }, panelTitle(), 16.dp)
                 })
             }
         }
@@ -253,10 +253,10 @@ private fun BrushBar(st: WorkState) {
 @Composable
 fun LabeledSlider(label: String, v: Float, range: ClosedFloatingPointRange<Float>, text: String, on: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 12.sp, color = Brand.Muted, modifier = Modifier.width(70.dp))
+        Text(label, fontSize = 12.sp, color = panelMuted(), modifier = Modifier.width(70.dp))
         Slider(v, on, valueRange = range, modifier = Modifier.weight(1f).height(30.dp),
-            colors = SliderDefaults.colors(thumbColor = Brand.SunnyOrange, activeTrackColor = Brand.SunnyOrange, inactiveTrackColor = Brand.SoftPeach))
-        Text(text, fontSize = 12.sp, color = Brand.DeepPurple, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp))
+            colors = SliderDefaults.colors(thumbColor = Pro.Accent, activeTrackColor = Pro.Accent, inactiveTrackColor = if (LocalPanelDark.current) Pro.Line else Brand.SoftPeach))
+        Text(text, fontSize = 12.sp, color = panelTitle(), fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp))
     }
 }
 
@@ -264,10 +264,10 @@ fun LabeledSlider(label: String, v: Float, range: ClosedFloatingPointRange<Float
 private fun RigBar(st: WorkState) {
     var rename by remember { mutableStateOf(false) }
     val bone = st.project.summary.bones.firstOrNull { it.id == st.selBone }
-    Row(Modifier.fillMaxWidth().background(Color.White).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+    Row(Modifier.fillMaxWidth().background(panelBg()).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(bone?.name ?: "لا عظمة مختارة", fontWeight = FontWeight.Bold, color = Brand.DeepPurple, fontSize = 13.sp)
-        AssistChip({ st.bindLayerAuto() }, { Text("ربط مرن للطبقة") }, leadingIcon = { Icon(Ic.Link, Brand.VividPurple, 16.dp) })
+        Text(bone?.name ?: "لا عظمة مختارة", fontWeight = FontWeight.Bold, color = panelTitle(), fontSize = 13.sp)
+        AssistChip({ st.bindLayerAuto() }, { Text("ربط مرن للطبقة") }, leadingIcon = { Icon(Ic.Link, panelTitle(), 16.dp) })
         AssistChip({ st.attachLayerRigid() }, { Text("تثبيت الطبقة بالعظمة") }, enabled = bone != null)
         AssistChip({ st.makeIk() }, { Text("سلسلة IK") }, enabled = bone != null)
         AssistChip({ rename = true }, { Text("تسمية") }, enabled = bone != null)
@@ -289,7 +289,7 @@ private fun RigHint(st: WorkState, modifier: Modifier) {
         st.mode == Mode.Rig -> "اسحب عظمة لتعديل وضع الراحة (بدون مفاتيح)."
         else -> "اسحب عظمة: يُسجَّل مفتاح تلقائياً عند الإطار ${st.frame + 1} (${st.poseMode.label})."
     }
-    Text(t, fontSize = 12.sp, color = Color.White, modifier = modifier.clip(RoundedCornerShape(50)).background(Color(0xCC5B124F)).padding(horizontal = 12.dp, vertical = 6.dp))
+    Text(t, fontSize = 12.sp, color = Color.White, modifier = modifier.clip(RoundedCornerShape(3.dp)).background(if (LocalPanelDark.current) Pro.Bg else Color(0xCC5B124F)).padding(horizontal = 10.dp, vertical = 6.dp))
 }
 
 @Composable
@@ -479,4 +479,20 @@ private fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, F
     }, confirmButton = {
         TextButton({ progress = 0f; start(fmt, scale, transparent, { progress = it }) { progress = null; onDismiss() } }, enabled = progress == null) { Text("تصدير") }
     }, dismissButton = { TextButton(onDismiss, enabled = progress == null) { Text("إلغاء") } })
+}
+
+
+/** اللوحات الجانبية الداكنة بالعرضي: نفس عناصر الخصائص بألوان فحمية (ثيم داكن لعناصر Material). */
+val LocalPanelDark = androidx.compose.runtime.staticCompositionLocalOf { false }
+@Composable fun panelBg() = if (LocalPanelDark.current) Pro.Bar else Color.White
+@Composable fun panelTitle() = if (LocalPanelDark.current) Pro.Text else Brand.DeepPurple
+@Composable fun panelMuted() = if (LocalPanelDark.current) Pro.Dim else Brand.Muted
+
+@Composable
+fun DarkPanel(content: @Composable () -> Unit) {
+    val scheme = darkColorScheme(primary = Pro.Accent, onPrimary = Color.White, secondary = Pro.Accent, surface = Pro.Bar2, onSurface = Pro.Text,
+        surfaceVariant = Pro.Selected, onSurfaceVariant = Pro.Text, outline = Pro.Line, secondaryContainer = Pro.Selected, onSecondaryContainer = Color.White, background = Pro.Bar)
+    MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = Shapes(small = RoundedCornerShape(3.dp), extraSmall = RoundedCornerShape(3.dp), medium = RoundedCornerShape(4.dp))) {
+        CompositionLocalProvider(LocalPanelDark provides true) { content() }
+    }
 }

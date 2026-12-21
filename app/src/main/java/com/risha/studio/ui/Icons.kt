@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** أيقونات ريشة المرسومة يدوياً (خطوط دائرية الأطراف على شبكة 24×24) — بلا مكتبات أيقونات خارجية. */
-enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character }
+enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export }
 
 @Composable
 fun Icon(ic: Ic, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
@@ -85,6 +85,11 @@ fun DrawScope.drawIc(ic: Ic, c: Color) {
         Ic.Folder -> path { moveTo(3f, 6f); lineTo(9f, 6f); lineTo(11f, 8f); lineTo(21f, 8f); lineTo(21f, 19f); lineTo(3f, 19f); close() }
         Ic.Copy -> { rect(8f, 8f, 12f, 12f); path { moveTo(16f, 8f); lineTo(16f, 4f); lineTo(4f, 4f); lineTo(4f, 16f); lineTo(8f, 16f) } }
         Ic.Settings -> { circle(12f, 12f, 3f); circle(12f, 12f, 8f) ; for (k in 0 until 8) { val a = Math.PI * k / 4; line(12f + 8f * Math.cos(a).toFloat(), 12f + 8f * Math.sin(a).toFloat(), 12f + 10.5f * Math.cos(a).toFloat(), 12f + 10.5f * Math.sin(a).toFloat()) } }
+        Ic.Grid -> { rect(4f, 4f, 16f, 16f, 1f); line(9.3f, 4f, 9.3f, 20f); line(14.7f, 4f, 14.7f, 20f); line(4f, 9.3f, 20f, 9.3f); line(4f, 14.7f, 20f, 14.7f) }
+        Ic.MotionPath -> { path { moveTo(4f, 18f); cubicTo(8f, 4f, 14f, 22f, 20f, 7f) }; circle(4f, 18f, 1.6f, true); circle(12f, 13f, 1.6f, true); circle(20f, 7f, 1.6f, true) }
+        Ic.Weights -> { circle(7f, 7f, 2.2f); circle(17f, 17f, 2.2f); line(8.6f, 8.6f, 15.4f, 15.4f); path(true) { moveTo(14f, 4f); lineTo(20f, 4f); lineTo(20f, 10f); close() }; path(true) { moveTo(4f, 14f); lineTo(4f, 20f); lineTo(10f, 20f); close() } }
+        Ic.Panel -> { rect(3f, 4f, 18f, 16f, 1.5f); line(14f, 4f, 14f, 20f); line(16.5f, 8f, 18.5f, 8f); line(16.5f, 11f, 18.5f, 11f) }
+        Ic.Export -> { line(12f, 15f, 12f, 4f); path { moveTo(7f, 9f); lineTo(12f, 4f); lineTo(17f, 9f) }; path { moveTo(4f, 14f); lineTo(4f, 20f); lineTo(20f, 20f); lineTo(20f, 14f) } }
         Ic.Key -> path(true) { moveTo(12f, 3f); lineTo(20f, 12f); lineTo(12f, 21f); lineTo(4f, 12f); close() }
     }
 }

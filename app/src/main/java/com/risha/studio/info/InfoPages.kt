@@ -99,6 +99,15 @@ private fun SettingsPage() {
         Switch(auto, { auto = it; Prefs.setAutosave(ctx, it) })
     }
     HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Brand.Line)
+    var bub by remember { mutableStateOf(com.risha.studio.bubble.Bubble.enabled(ctx)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("فقاعة ريشة العائمة", fontWeight = FontWeight.Bold)
+            Text("حرف R يرمش فوق كل التطبيقات ويبقى شغال طول الوقت. لمسة تفتح ريشة، سحب يحركها، ضغطة مطولة توقفها. تحتاج إذن «الظهور فوق التطبيقات».", fontSize = 12.sp, color = Brand.Muted)
+        }
+        Switch(bub, { bub = com.risha.studio.bubble.Bubble.set(ctx, it) && it })
+    }
+    HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Brand.Line)
     val ver = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
     Text("الإصدار $ver", color = Brand.Muted, fontSize = 13.sp)
     Text("مكان المشاريع: ذاكرة التطبيق الداخلية (projects).", color = Brand.Muted, fontSize = 13.sp)

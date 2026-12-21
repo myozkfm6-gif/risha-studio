@@ -1,5 +1,8 @@
 package com.risha.studio.ui
 
+import androidx.compose.runtime.*
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
@@ -121,16 +124,24 @@ fun IconTile(icon: Ic, color: Color, size: Dp = 48.dp, selected: Boolean = false
     }
 }
 
-/** زر أيقونة دائري خفيف لشريط الأدوات. */
+/** زر أداة للشاشات الفاتحة: نفس نظام الأزرار الموحد (مستطيل ناعم 3dp، خط برتقالي تحت المحدد، تلميح بالضغط المطول). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ToolButton(icon: Ic, label: String, selected: Boolean = false, enabled: Boolean = true, tint: Color = Brand.DeepPurple, onClick: () -> Unit) {
-    Box(
-        Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
-            .background(if (selected) Brand.SunnyOrange else Color.Transparent)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, if (!enabled) tint.copy(alpha = 0.3f) else if (selected) Color.White else tint, 22.dp) }
+    var tip by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier.size(42.dp).clip(RoundedCornerShape(3.dp))
+                .background(if (selected) Color(0x14000000) else Color.Transparent)
+                .drawBehind { if (selected) drawLine(Pro.Accent, androidx.compose.ui.geometry.Offset(size.width * 0.2f, size.height - 1.5.dp.toPx()), androidx.compose.ui.geometry.Offset(size.width * 0.8f, size.height - 1.5.dp.toPx()), 2.dp.toPx()) }
+                .combinedClickable(enabled = enabled, role = Role.Button, onLongClick = { tip = true }, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, if (!enabled) tint.copy(alpha = 0.38f) else tint, 21.dp) }
+        if (tip) androidx.compose.ui.window.Popup(alignment = Alignment.BottomCenter, offset = androidx.compose.ui.unit.IntOffset(0, 110), onDismissRequest = { tip = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+            Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFF111214)).padding(horizontal = 10.dp, vertical = 6.dp))
+        }
+    }
 }
 
 /** شعار «Roosha» بالتدرّج + «ريشة». */

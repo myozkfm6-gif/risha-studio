@@ -23,28 +23,21 @@ import kotlin.math.roundToInt
 
 /** ألوان مساحة العمل الداكنة بالعرضي (هوية ريشة على خلفية داكنة). */
 object Ws {
-    val Bg = Color(0xFF1C1722)
-    val Bar = Color(0xFF26202E)
-    val Bar2 = Color(0xFF2E2738)
-    val Stage = Color(0xFF15111A)
-    val Btn = Color(0xFF3A3245)
-    val Text = Color(0xFFF3ECF5)
-    val Dim = Color(0xFFA696AE)
+    val Bg = Pro.Bg
+    val Bar = Pro.Bar
+    val Bar2 = Pro.Bar2
+    val Stage = Pro.Stage
+    val Btn = Pro.Selected
+    val Text = Pro.Text
+    val Dim = Pro.Dim
 }
 
 @Composable
-private fun WBtn(icon: Ic?, label: String, selected: Boolean = false, enabled: Boolean = true, text: Boolean = false, accent: Color = Brand.SunnyOrange, onClick: () -> Unit) {
-    Row(Modifier.padding(horizontal = 2.dp).height(32.dp).clip(RoundedCornerShape(9.dp))
-        .background(if (selected) accent else Ws.Btn).clickable(enabled = enabled, onClick = onClick).padding(horizontal = if (text) 10.dp else 6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        val tint = if (!enabled) Ws.Dim.copy(alpha = 0.4f) else if (selected) Color.White else Ws.Text
-        if (icon != null) Icon(icon, tint, 18.dp)
-        if (text) { if (icon != null) Spacer(Modifier.width(5.dp)); Text(label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-    }
-}
+private fun WBtn(icon: Ic?, label: String, selected: Boolean = false, enabled: Boolean = true, text: Boolean = false, accent: Color = Pro.Accent, hint: String? = null, onClick: () -> Unit) =
+    ProTool(icon ?: Ic.Panel, label, selected, enabled, hint, onClick = onClick)
 
 @Composable
-private fun Sep() = Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(22.dp).background(Ws.Dim.copy(alpha = 0.3f)))
+private fun Sep() = ProSep()
 
 /**
  * ثلاث أشرطة علوية بالوضع العرضي:
@@ -62,9 +55,9 @@ fun WideBars(
     var menu by remember { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
     // ── الشريط 1 ──
-    Row(Modifier.fillMaxWidth().height(42.dp).background(Ws.Bar).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         WBtn(Ic.Back, "رجوع", onClick = onBack)
-        Image(androidx.compose.ui.res.painterResource(com.risha.studio.R.drawable.brand_icon), null, Modifier.padding(horizontal = 6.dp).size(26.dp).clip(RoundedCornerShape(7.dp)))
+        Image(androidx.compose.ui.res.painterResource(com.risha.studio.R.drawable.r_open), null, Modifier.padding(horizontal = 6.dp).size(30.dp))
         Column(Modifier.widthIn(max = 220.dp)) {
             Text(s.name, color = Ws.Text, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("مشروع رقم $number · " + if (saving) "جارٍ الحفظ…" else if (s.dirty) "غير محفوظ" else "محفوظ ✓", color = Ws.Dim, fontSize = 10.sp, maxLines = 1)
@@ -75,7 +68,7 @@ fun WideBars(
         WBtn(Ic.Undo, "تراجع", enabled = s.canUndo) { st.run { st.project.undo() }; st.refreshBox() }
         WBtn(Ic.Redo, "إعادة", enabled = s.canRedo) { st.run { st.project.redo() }; st.refreshBox() }
         WBtn(Ic.Save, "حفظ", onClick = onSave)
-        WBtn(Ic.Download, "تصدير", text = true, onClick = onExport)
+        WBtn(Ic.Export, "تصدير", text = true, onClick = onExport)
         Box {
             WBtn(Ic.More, "القائمة", text = true) { menu = true }
             DropdownMenu(menu, { menu = false }) {
@@ -85,7 +78,7 @@ fun WideBars(
         }
     }
     // ── الشريط 2: الأوضاع والأدوات ──
-    Row(Modifier.fillMaxWidth().height(42.dp).background(Ws.Bar2).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar2).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Mode.entries.forEach { m ->
             WBtn(when (m) { Mode.Draw -> Ic.Brush; Mode.Rig -> Ic.Bone; Mode.Animate -> Ic.Film }, m.label, st.mode == m, text = true, accent = Color(0xFF4F7CFF)) { st.mode = m }
         }
@@ -99,17 +92,17 @@ fun WideBars(
             }
             Mode.Rig -> {
                 WBtn(Ic.Plus, "إضافة عظمة", st.rigTool == RigTool.Add, text = true) { st.rigTool = RigTool.Add }
-                WBtn(Ic.Move, "تحريك العظمة", st.rigTool == RigTool.Pose, text = true) { st.rigTool = RigTool.Pose }
+                WBtn(Ic.Move, "تحريك عظمة", st.rigTool == RigTool.Pose, text = true) { st.rigTool = RigTool.Pose }
                 WBtn(Ic.Wand, "بناء تلقائي", text = true, onClick = onBuild)
                 WBtn(Ic.Link, "ربط تلقائي", text = true) { st.autoBind() }
-                WBtn(null, "أوزان تلقائية", text = true) { st.autoWeight() }
+                WBtn(Ic.Weights, "أوزان تلقائية", text = true) { st.autoWeight() }
                 WBtn(Ic.Joystick, "ترتيب العصي", st.ctlEdit, text = true) { st.ctlEdit = !st.ctlEdit }
             }
             Mode.Animate -> {
                 PoseMode.entries.forEach { m ->
                     WBtn(when (m) { PoseMode.Rotate -> Ic.Rig; PoseMode.Ik -> Ic.Ik; PoseMode.Move -> Ic.Move }, m.label, st.poseMode == m, text = true) { st.poseMode = m }
                 }
-                WBtn(Ic.Key, "حذف مفاتيح الإطار", text = true) { st.clearKeys() }
+                WBtn(Ic.Key, "حذف المفاتيح", text = true) { st.clearKeys() }
             }
         }
         Sep()
@@ -120,7 +113,7 @@ fun WideBars(
         WBtn(Ic.Palette, "الألوان", panel == "color", text = true) { toggle("color") }
     }
     // ── الشريط 3: العرض ──
-    Row(Modifier.fillMaxWidth().height(40.dp).background(Ws.Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         WBtn(Ic.Spark, "حركات جاهزة", text = true, selected = true, onClick = onPresets)
         Box {
             WBtn(Ic.Plus, "إضافة", text = true) { addMenu = true }
@@ -132,15 +125,15 @@ fun WideBars(
             }
         }
         Sep()
-        WBtn(null, "الشبكة", st.showGrid, text = true) { st.showGrid = !st.showGrid }
+        WBtn(Ic.Grid, "الشبكة", st.showGrid, text = true) { st.showGrid = !st.showGrid }
         WBtn(Ic.Bone, "العظام", st.showBones, text = true) { st.showBones = !st.showBones }
-        WBtn(null, "المسارات", st.showPaths, text = true) { st.showPaths = !st.showPaths }
+        WBtn(Ic.MotionPath, "المسارات", st.showPaths, text = true) { st.showPaths = !st.showPaths }
         WBtn(Ic.Onion, "بصل", st.onion, text = true) { st.onion = !st.onion }
         WBtn(Ic.Joystick, "العصي", st.showControllers, text = true) { st.showControllers = !st.showControllers }
-        WBtn(null, "لوحة الخصائص", st.sidePanel, text = true) { st.sidePanel = !st.sidePanel }
+        WBtn(Ic.Panel, "الخصائص", st.sidePanel, text = true) { st.sidePanel = !st.sidePanel }
         Sep()
-        WBtn(Ic.Zoom, "${(st.view.scale * 100).roundToInt()}٪ ملاءمة", text = true) { st.viewInit = false; st.touch() }
-        Box(Modifier.padding(horizontal = 4.dp).size(26.dp).clip(RoundedCornerShape(50)).background(Color(st.color)).border(2.dp, Color.White, RoundedCornerShape(50))
+        WBtn(Ic.Zoom, "${(st.view.scale * 100).roundToInt()}٪", text = true) { st.viewInit = false; st.touch() }
+        Box(Modifier.padding(horizontal = 6.dp).size(24.dp).clip(RoundedCornerShape(3.dp)).background(Color(st.color)).border(1.dp, Pro.Line, RoundedCornerShape(3.dp))
             .clickable { toggle("color") })
     }
 }

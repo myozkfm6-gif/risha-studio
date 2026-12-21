@@ -363,13 +363,13 @@ fun ControllerBar(st: WorkState) {
     val ctls = remember(st.tick, st.frame) { runCatching { st.controllerList() }.getOrDefault(emptyList()) }
     val sel = ctls.firstOrNull { it.id == st.selController }
     var del by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 8.dp, vertical = 2.dp)) {
+    Column(Modifier.fillMaxWidth().background(panelBg()).padding(horizontal = 8.dp, vertical = 2.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(st.showControllers, { st.showControllers = !st.showControllers }, { Text("إظهار العصي") }, leadingIcon = { Icon(Ic.Joystick, Brand.VividPurple, 16.dp) })
+            FilterChip(st.showControllers, { st.showControllers = !st.showControllers }, { Text("إظهار العصي") }, leadingIcon = { Icon(Ic.Joystick, panelTitle(), 16.dp) })
             FilterChip(st.ctlEdit, { st.ctlEdit = !st.ctlEdit }, { Text("ترتيب العصي") })
             AssistChip({ st.rigOp("generate_controllers", JSONObject()) { "انضافت ${(it as JSONObject).getInt("added")} عصا" } }, { Text("توليد العصي") })
             if (sel != null) {
-                Text(sel.name, fontWeight = FontWeight.Bold, color = Brand.DeepPurple, fontSize = 13.sp)
+                Text(sel.name, fontWeight = FontWeight.Bold, color = panelTitle(), fontSize = 13.sp)
                 AssistChip({ st.rigOp("controller_set", obj("id" to sel.id, "locked" to !sel.locked)) { null } }, { Text(if (sel.locked) "فتح القفل" else "قفل") })
                 AssistChip({ st.rigOp("controller_set", obj("id" to sel.id, "visible" to false)) { null } }, { Text("إخفاء") })
                 AssistChip({ st.recordAction(sel.id, sel.x, sel.y) }, { Text("سجّل الوضعية كحالة") })
@@ -379,7 +379,7 @@ fun ControllerBar(st: WorkState) {
         }
         if (sel != null && st.ctlEdit) LabeledSlider("الحجم", sel.radius, 28f..140f, "${sel.radius.roundToInt()}") { st.rigOp("controller_set", obj("id" to sel.id, "ui" to JSONArray(listOf(sel.ux, sel.uy, it)))) { null } }
         Text(if (st.mode == Mode.Animate) "اسحب مقبض العصا: يُسجَّل مفتاح عند الإطار ${st.frame + 1}. نقرتين = رجوع للوسط." else "بوضع العظام: العصا تغيّر وضعية الراحة (بدون مفاتيح).",
-            fontSize = 10.sp, color = Brand.Muted)
+            fontSize = 10.sp, color = panelMuted())
     }
     if (del && sel != null) ConfirmDialog("حذف العصا؟", "تنحذف مفاتيحها وروابطها. تقدر تتراجع.", "حذف", onDismiss = { del = false }) {
         st.rigOp("controller_remove", obj("id" to sel.id)) { null }; st.selController = null
