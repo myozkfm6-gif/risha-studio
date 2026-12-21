@@ -600,15 +600,6 @@
 "thumb": "thumbs/noto_1f41f.png"
 },
 {
-"file": "noto_1f42c.risha",
-"title": "الدلفين",
-"kind": "anim",
-"group": "حيوانات",
-"credit": "Noto Animated Emoji © Google",
-"license": "CC BY 4.0",
-"thumb": "thumbs/noto_1f42c.png"
-},
-{
 "file": "noto_1f980.risha",
 "title": "السلطعون",
 "kind": "anim",
@@ -978,15 +969,6 @@
 "thumb": "thumbs/noto_1f917.png"
 },
 {
-"file": "noto_1fae0.risha",
-"title": "يذوب",
-"kind": "anim",
-"group": "وجوه وتعابير",
-"credit": "Noto Animated Emoji © Google",
-"license": "CC BY 4.0",
-"thumb": "thumbs/noto_1fae0.png"
-},
-{
 "file": "noto_1fae1.risha",
 "title": "يأدي التحية",
 "kind": "anim",
@@ -1066,15 +1048,6 @@
 "credit": "Noto Animated Emoji © Google",
 "license": "CC BY 4.0",
 "thumb": "thumbs/noto_1f31e.png"
-},
-{
-"file": "noto_1f31d.risha",
-"title": "القمر المكتمل",
-"kind": "anim",
-"group": "طبيعة وطقس",
-"credit": "Noto Animated Emoji © Google",
-"license": "CC BY 4.0",
-"thumb": "thumbs/noto_1f31d.png"
 },
 {
 "file": "noto_1f31c.risha",
@@ -1176,15 +1149,6 @@
 "thumb": "thumbs/noto_1f30b.png"
 },
 {
-"file": "noto_1f307.risha",
-"title": "غروب على المدينة",
-"kind": "anim",
-"group": "طبيعة وطقس",
-"credit": "Noto Animated Emoji © Google",
-"license": "CC BY 4.0",
-"thumb": "thumbs/noto_1f307.png"
-},
-{
 "file": "noto_1f331.risha",
 "title": "نبتة صغيرة",
 "kind": "anim",
@@ -1219,15 +1183,6 @@
 "credit": "Noto Animated Emoji © Google",
 "license": "CC BY 4.0",
 "thumb": "thumbs/noto_1f33c.png"
-},
-{
-"file": "noto_1f341.risha",
-"title": "ورقة القيقب",
-"kind": "anim",
-"group": "طبيعة وطقس",
-"credit": "Noto Animated Emoji © Google",
-"license": "CC BY 4.0",
-"thumb": "thumbs/noto_1f341.png"
 },
 {
 "file": "noto_1f343.risha",
@@ -1455,24 +1410,6 @@
 "thumb": "thumbs/noto_1f388.png"
 },
 {
-"file": "noto_1f389.risha",
-"title": "الحفلة",
-"kind": "anim",
-"group": "احتفالات وألعاب",
-"credit": "Noto Animated Emoji © Google",
-"license": "CC BY 4.0",
-"thumb": "thumbs/noto_1f389.png"
-},
-{
-"file": "noto_1f386.risha",
-"title": "الألعاب النارية",
-"kind": "anim",
-"group": "احتفالات وألعاب",
-"credit": "Noto Animated Emoji © Google",
-"license": "CC BY 4.0",
-"thumb": "thumbs/noto_1f386.png"
-},
-{
 "file": "noto_1f381.risha",
 "title": "الهدية",
 "kind": "anim",
@@ -1498,15 +1435,6 @@
 "credit": "Noto Animated Emoji © Google",
 "license": "CC BY 4.0",
 "thumb": "thumbs/noto_1f3a1.png"
-},
-{
-"file": "noto_1f3a2.risha",
-"title": "القطار السريع",
-"kind": "anim",
-"group": "احتفالات وألعاب",
-"credit": "Noto Animated Emoji © Google",
-"license": "CC BY 4.0",
-"thumb": "thumbs/noto_1f3a2.png"
 },
 {
 "file": "noto_1f3af.risha",
