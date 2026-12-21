@@ -17,6 +17,20 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: which secrets exist (names only, never values)
+        env:
+          A: ${{ secrets.RISHA_BOT_TOKEN }}
+          B: ${{ secrets.SERVER_HOST }}
+          C: ${{ secrets.SERVER_PORT }}
+          D: ${{ secrets.SERVER_USER }}
+          E: ${{ secrets.SERVER_PASS }}
+          F: ${{ secrets.RISHA_LLM_KEY }}
+          G: ${{ vars.RISHA_LLM_BASE }}
+          K: ${{ vars.RISHA_LLM_MODEL }}
+        run: |
+          for n in A:RISHA_BOT_TOKEN B:SERVER_HOST C:SERVER_PORT D:SERVER_USER E:SERVER_PASS F:RISHA_LLM_KEY G:RISHA_LLM_BASE K:RISHA_LLM_MODEL; do
+            v=${n%%:*}; if [ -n "${!v}" ]; then echo "PRESENT ${n#*:}"; else echo "MISSING ${n#*:}"; fi
+          done
       - name: secrets present
         env:
           T: ${{ secrets.RISHA_BOT_TOKEN }}
