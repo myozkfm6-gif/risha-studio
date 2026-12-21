@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: check | deploy | status | logs | stop
+        description: check | deploy | status | logs | stop | send
         required: true
         default: deploy
 permissions:
@@ -105,7 +105,13 @@ jobs:
           journalctl -u risha-bot -n 5 --no-pager -o cat
           REMOTE
             ;;
-          status) $S 'systemctl is-active risha-bot; journalctl -u risha-bot -n 15 --no-pager -o cat' ;;
+          send)
+            # يرسل ملفات media/outbox لصاحب البوت عبر مجلد outbox بالسيرفر
+            tar -C media/outbox -czf /tmp/ob.tgz .
+            sshpass -e scp -P "$P" /tmp/ob.tgz "$U@$H:/tmp/risha-outbox.tgz"
+            $S 'mkdir -p /opt/risha-bot/outbox && tar -C /opt/risha-bot/outbox -xzf /tmp/risha-outbox.tgz && rm -f /tmp/risha-outbox.tgz && chown -R risha: /opt/risha-bot/outbox && ls /opt/risha-bot/outbox | wc -l; test -s /opt/risha-bot/owner && echo owner-set || echo no-owner-yet'
+            ;;
+          status) $S 'systemctl is-active risha-bot; test -s /opt/risha-bot/owner && echo owner-set || echo no-owner-yet; journalctl -u risha-bot -n 15 --no-pager -o cat' ;;
           logs) $S 'journalctl -u risha-bot -n 120 --no-pager -o cat' ;;
           stop) $S 'systemctl disable --now risha-bot; systemctl is-active risha-bot || true' ;;
           esac

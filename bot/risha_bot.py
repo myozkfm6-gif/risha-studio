@@ -21,6 +21,61 @@ FILE_API = f"https://api.telegram.org/file/bot{TOKEN}"
 MAX_FILE = 20 * 1024 * 1024
 RATE_SECONDS = 6
 STARTED = time.time()
+OWNER_FILE = os.path.join(ROOT, "owner")
+OUTBOX = os.path.join(ROOT, "outbox")
+
+
+def owner():
+    try:
+        return int(open(OWNER_FILE).read().strip())
+    except Exception:
+        return None
+
+
+def set_owner(chat):
+    if owner() is None:
+        with open(OWNER_FILE, "w") as f:
+            f.write(str(chat))
+        return True
+    return False
+
+
+def outbox_loop():
+    """يرسل لصاحب البوت كل ملف ينحط بمجلد outbox (نتائج الاستوديو: صور، فيديو، مشاريع)، والتعليق من ملف ‎.txt‎ بنفس الاسم."""
+    import threading
+    def run():
+        while True:
+            try:
+                o = owner()
+                if o and os.path.isdir(OUTBOX):
+                    for name in sorted(os.listdir(OUTBOX)):
+                        p = os.path.join(OUTBOX, name)
+                        if name.endswith(".txt") or not os.path.isfile(p):
+                            continue
+                        if time.time() - os.path.getmtime(p) < 3:
+                            continue
+                        cap_p = os.path.splitext(p)[0] + ".txt"
+                        cap = open(cap_p, encoding="utf-8").read().strip()[:1000] if os.path.exists(cap_p) else ""
+                        ext = name.lower().rsplit(".", 1)[-1]
+                        kind = "photo" if ext in ("png", "jpg", "jpeg") else "video" if ext in ("mp4", "webm") else "animation" if ext == "gif" else "document"
+                        try:
+                            send_file(o, kind, p, cap)
+                        except Exception as e:
+                            log("outbox send failed", name, type(e).__name__)
+                            if kind == "photo":
+                                send_file(o, "document", p, cap)
+                        os.remove(p)
+                        if os.path.exists(cap_p):
+                            os.remove(cap_p)
+                    for name in os.listdir(OUTBOX):
+                        if name.endswith(".txt") and not any(f != name and f.startswith(name[:-4] + ".") for f in os.listdir(OUTBOX)):
+                            p = os.path.join(OUTBOX, name)
+                            if time.time() - os.path.getmtime(p) > 3:
+                                send(o, open(p, encoding="utf-8").read().strip()[:4000]); os.remove(p)
+            except Exception as e:
+                log("outbox error", type(e).__name__)
+            time.sleep(8)
+    threading.Thread(target=run, daemon=True).start()
 _last = {}
 
 
@@ -142,6 +197,8 @@ def handle(msg):
         send(chat, "لحظة، دا أرسم الطلب اللي قبله.")
         return
     if text.startswith("/start") or text.startswith("/help"):
+        if set_owner(chat):
+            send(chat, "تم ✅ صرت صاحب بوت ريشة. كل نتيجة يسويها الاستوديو (صور، فيديو، مشاريع) توصلك هنا.")
         send(chat, HELP)
     elif text.startswith("/examples"):
         ex = examples()
@@ -223,6 +280,8 @@ def main():
         {"command": "anims", "description": "حركات مثال"},
         {"command": "status", "description": "حالة البوت"},
         {"command": "help", "description": "المساعدة"}], ensure_ascii=False)})
+    os.makedirs(OUTBOX, exist_ok=True)
+    outbox_loop()
     offset = 0
     log("risha bot started")
     while True:
