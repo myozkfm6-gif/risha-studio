@@ -94,7 +94,26 @@ fn shapes(items: &[Value], t: f32, m: Affine, inherited: &[Style], out: &mut Vec
                 styles.push(Style { fill: Some(argb(c[0], c[1], c[2], o * c.get(3).copied().unwrap_or(1.0))), stroke: None }); }
             "st" => { let c = pad4(prop(&it["c"], t)); let o = prop(&it["o"], t).first().copied().unwrap_or(100.0) / 100.0; let w = prop(&it["w"], t).first().copied().unwrap_or(1.0);
                 styles.push(Style { fill: None, stroke: Some((argb(c[0], c[1], c[2], o), w)) }); }
-            "gf" | "gs" => { notes.push("تدرج لوني بـLottie تحول للون رمادي متوسط".into()); styles.push(Style { fill: Some(0xFF888888), stroke: None }); }
+            "gf" | "gs" => {
+                // التدرج يتحول للون المتوسط الموزون لنقاط ألوانه (أقرب لون حقيقي).
+                let n = it["g"]["p"].as_u64().unwrap_or(0) as usize;
+                let v = prop(&it["g"]["k"], t);
+                let o = prop(&it["o"], t).first().copied().unwrap_or(100.0) / 100.0;
+                let c = if n > 0 && v.len() >= n * 4 {
+                    let (mut r, mut g, mut b, mut wsum) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                    for i in 0..n {
+                        let lo = if i == 0 { 0.0 } else { (v[i * 4] + v[(i - 1) * 4]) / 2.0 };
+                        let hi = if i + 1 == n { 1.0 } else { (v[i * 4] + v[(i + 1) * 4]) / 2.0 };
+                        let w = (hi - lo).max(0.02);
+                        r += v[i * 4 + 1] * w; g += v[i * 4 + 2] * w; b += v[i * 4 + 3] * w; wsum += w;
+                    }
+                    argb(r / wsum, g / wsum, b / wsum, o)
+                } else { 0xFF888888 };
+                let s2 = "تدرج لوني تحول للونه المتوسط".to_string();
+                if !notes.contains(&s2) { notes.push(s2); }
+                if it["ty"] == "gf" { styles.push(Style { fill: Some(c), stroke: None }); }
+                else { let w = prop(&it["w"], t).first().copied().unwrap_or(1.0); styles.push(Style { fill: None, stroke: Some((c, w)) }); }
+            }
             "tm" | "rp" | "rd" | "mm" | "pb" | "zz" | "op" | "tw" => { let s = format!("مؤثر شكل «{}» بـLottie ما مدعوم وانهمل", it["ty"].as_str().unwrap_or("")); if !notes.contains(&s) { notes.push(s); } }
             _ => {}
         }
@@ -180,12 +199,17 @@ pub fn import(title: &str, v: &Value) -> Result<Imported, String> {
     let w = num(&v["w"]).max(16.0) as u32; let h = num(&v["h"]).max(16.0) as u32;
     let fr = num(&v["fr"]).max(1.0);
     let (ip, op) = (num(&v["ip"]), num(&v["op"]));
-    let frames = ((op - ip).max(1.0)) as u32;
-    let mut im = Imported::new("Lottie", if let Some(n) = v["nm"].as_str() { if n.is_empty() { title } else { n } } else { title }, w, h, fr.round() as u32, frames);
+    // فوق 30 إطار/ثانية نعيد أخذ العينات على 30 (نفس المدة، ملف أخف بكثير).
+    let step = if fr > 30.5 { fr / 30.0 } else { 1.0 };
+    let frames = (((op - ip).max(1.0)) / step).ceil() as u32;
+    let mut im = Imported::new("Lottie", if let Some(n) = v["nm"].as_str() { if n.is_empty() { title } else { n } } else { title }, w, h, (fr / step).round() as u32, frames);
+    im.step = step;
+    if step > 1.0 { im.notes.push(format!("السرعة الأصلية {} إطار/ثانية انحفظت على 30 بنفس المدة", fr.round())); }
     let assets: HashMap<String, Value> = v["assets"].as_array().map(|a| a.iter().filter_map(|x| x["id"].as_str().map(|id| (id.to_string(), x.clone()))).collect()).unwrap_or_default();
     let layers = v["layers"].as_array().ok_or("Lottie بدون طبقات")?.clone();
     let mut count = 0usize;
-    add_layers(&mut im, &layers, &assets, None, 0.0, ip, op, frames, &mut count, 0)?;
+    let (tm0, g0): (TimeMap, Gate) = (std::rc::Rc::new(|t| t), std::rc::Rc::new(|_| true));
+    add_layers(&mut im, &layers, &assets, None, &tm0, &g0, ip, op, frames, &mut count, 0)?;
     // الخطوط محفوظة بإحداثيات الطبقة: نحولها لإحداثيات المشهد بوضع الراحة (هيج ريشة تحرّكها بالعظمة)
     let rest = crate::rig::world(&im.doc, &crate::rig::rest_locals(&im.doc));
     let idx: HashMap<Id, usize> = im.doc.bones.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
@@ -203,7 +227,12 @@ pub fn import(title: &str, v: &Value) -> Result<Imported, String> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Value>, parent_bone: Option<Id>, offset: f32, ip: f32, op: f32, frames: u32, count: &mut usize, depth: u32) -> Result<(), String> {
+/// زمن الجذر ← زمن التركيبة الحالية (يدعم st وsr وإعادة التوقيت tm).
+type TimeMap = std::rc::Rc<dyn Fn(f32) -> f32>;
+/// هل التركيبة الحالية ظاهرة بهذا الزمن (طبقة التركيب الأب ضمن مدتها).
+type Gate = std::rc::Rc<dyn Fn(f32) -> bool>;
+
+fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Value>, parent_bone: Option<Id>, tmap: &TimeMap, gate: &Gate, ip: f32, op: f32, frames: u32, count: &mut usize, depth: u32) -> Result<(), String> {
     if depth > 8 { return Ok(()); }
     let mut bone_of: HashMap<i64, Id> = HashMap::new();
     let mut made: Vec<(Value, Id)> = vec![];
@@ -216,13 +245,13 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
     let rest_t = ip;
     let anchor_of: HashMap<i64, Value> = made.iter().filter_map(|(l, _)| l["ind"].as_i64().map(|i| (i, l.clone()))).collect();
     for (l, bid) in &made {
-        let st = num(&l["st"]) + offset;
-        let lt = |f: f32| f - st; // زمن الطبقة
+        // مفاتيح Lottie مقاسة بزمن التركيبة نفسها، و«st» يزيح محتوى التركيبة الفرعية فقط
+        let lt = |f: f32| tmap(f);
         let parent = l["parent"].as_i64().and_then(|p| bone_of.get(&p).copied()).or(parent_bone);
         let ks = &l["ks"];
         // مرساة الأب: الابن يعيش داخل إطار الأب بعد طرح مرساته
         let pl = l["parent"].as_i64().and_then(|p| anchor_of.get(&p)).cloned();
-        let pa = |f: f32| -> (f32, f32) { match &pl { Some(p) => { let t = transform(&p["ks"], f - num(&p["st"]) - offset); (t.5, t.6) } None => (0.0, 0.0) } };
+        let pa = |f: f32| -> (f32, f32) { match &pl { Some(p) => { let t = transform(&p["ks"], tmap(f)); (t.5, t.6) } None => (0.0, 0.0) } };
         let (px, py, r, sx, sy, ax, ay, _) = transform(ks, lt(rest_t));
         let (pax, pay) = pa(rest_t);
         let (px, py) = (px - pax, py - pay);
@@ -234,8 +263,8 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
             let mut ch: [Vec<Key>; 5] = Default::default();
             let mut prev: [Option<f32>; 5] = [None; 5];
             for f in 0..frames {
-                let (px, py, r, sx, sy, _, _, _) = transform(ks, lt(ip + f as f32));
-                let (pax, pay) = pa(ip + f as f32);
+                let (px, py, r, sx, sy, _, _, _) = transform(ks, lt(ip + f as f32 * im.step));
+                let (pax, pay) = pa(ip + f as f32 * im.step);
                 let (px, py) = (px - pax, py - pay);
                 for (i, v) in [px, py, r, sx, sy].into_iter().enumerate() {
                     if prev[i].map(|p| (p - v).abs() > 1e-4).unwrap_or(true) || f + 1 == frames {
@@ -252,8 +281,8 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
     }
     // الطبقات المرسومة من الأسفل للأعلى
     for (l, bid) in made.iter().rev() {
-        let st = num(&l["st"]) + offset;
-        let lip = num(&l["ip"]) + offset; let lop = num(&l["op"]) + offset;
+        let st = num(&l["st"]);
+        let lip = num(&l["ip"]); let lop = num(&l["op"]);
         let ty = l["ty"].as_i64().unwrap_or(-1);
         let name = l["nm"].as_str().unwrap_or("طبقة").to_string();
         if l["hd"].as_bool() == Some(true) { continue; }
@@ -266,11 +295,11 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
                 layer.bone = Some(*bid);
                 layer.cells.clear();
                 let ks = &l["ks"];
-                let (_, _, _, _, _, ax, ay, _) = transform(ks, ip - st);
+                let (_, _, _, _, _, ax, ay, _) = transform(ks, tmap(ip));
                 let times: Vec<u32> = if anim { (0..frames.min(600)).collect() } else { vec![0] };
                 for f in times {
                     let mut out = vec![];
-                    shapes(&items, ip + f as f32 - st, Affine::translate(-ax, -ay), &[], &mut out, &mut im.notes);
+                    shapes(&items, tmap(ip + f as f32 * im.step), Affine::translate(-ax, -ay), &[], &mut out, &mut im.notes);
                     let mut strokes = vec![];
                     for (pts, closed, fill, stc) in out {
                         if pts.len() < 2 { continue; }
@@ -287,7 +316,7 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
                 let c = l["sc"].as_str().unwrap_or("#000000").trim_start_matches('#');
                 let col = 0xFF000000 | u32::from_str_radix(&c[..6.min(c.len())], 16).unwrap_or(0);
                 let (sw, sh) = (num(&l["sw"]), num(&l["sh"]));
-                let (_, _, _, _, _, ax, ay, _) = transform(&l["ks"], ip - st);
+                let (_, _, _, _, _, ax, ay, _) = transform(&l["ks"], tmap(ip));
                 let id = im.doc.alloc();
                 let mut layer = Layer::new_draw(id, &name);
                 layer.bone = Some(*bid);
@@ -301,7 +330,7 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
                 let data = a.and_then(|a| a["p"].as_str()).filter(|p| p.starts_with("data:image/png;base64,")).map(|p| b64(&p[22..]));
                 match data.and_then(|d| crate::raster::decode_png(&d).map(|img| (d, img))) {
                     Some((d, img)) => {
-                        let (_, _, _, _, _, ax, ay, _) = transform(&l["ks"], ip - st);
+                        let (_, _, _, _, _, ax, ay, _) = transform(&l["ks"], tmap(ip));
                         let asset = im.add_png(&name, img.w, img.h, d);
                         let id = im.doc.alloc();
                         let mut layer = Layer::new_draw(id, &name);
@@ -315,11 +344,22 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
             }
             0 => {
                 if let Some(sub) = l["refId"].as_str().and_then(|r| assets.get(r)).and_then(|a| a["layers"].as_array()) {
-                    let (_, _, _, _, _, ax, ay, _) = transform(&l["ks"], ip - st);
+                    let (_, _, _, _, _, ax, ay, _) = transform(&l["ks"], tmap(ip));
                     // مرساة التركيب الداخلي: عظمة وسيطة
                     let mid = im.doc.alloc();
                     im.doc.bones.push(Bone::new(mid, &format!("{name}·داخل"), Some(*bid), -ax, -ay, 0.0, 10.0));
-                    add_layers(im, sub, assets, Some(mid), st, ip, op, frames, count, depth + 1)?;
+                    // زمن التركيب الداخلي: إعادة توقيت (ثواني) أو إزاحة st مع تمطيط sr
+                    let fr = im.doc.fps as f32 * im.step;
+                    let sr = { let v = num(&l["sr"]); if v.abs() > 1e-4 { v } else { 1.0 } };
+                    let outer = tmap.clone();
+                    let inner: TimeMap = if l["tm"].is_object() {
+                        let tmv = l["tm"].clone();
+                        if !im.notes.iter().any(|n| n.contains("إعادة توقيت")) { im.notes.push("إعادة توقيت التراكيب (tm) انحسبت إطاراً إطاراً".into()); }
+                        std::rc::Rc::new(move |t| prop(&tmv, outer(t)).first().copied().unwrap_or(0.0) * fr)
+                    } else { std::rc::Rc::new(move |t| (outer(t) - st) / sr) };
+                    let (og, om) = (gate.clone(), tmap.clone());
+                    let g: Gate = std::rc::Rc::new(move |t| { let c = om(t); og(t) && c >= lip && c < lop });
+                    add_layers(im, sub, assets, Some(mid), &inner, &g, ip, op, frames, count, depth + 1)?;
                 }
                 None
             }
@@ -331,8 +371,9 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
             let mut keys = vec![];
             let mut prev: Option<f32> = None;
             for f in 0..frames {
-                let t = ip + f as f32;
-                let o = if t < lip || t >= lop { 0.0 } else { transform(&l["ks"], t - st).7 };
+                let t = ip + f as f32 * im.step;
+                let ct = tmap(t);
+                let o = if !gate(t) || ct < lip || ct >= lop { 0.0 } else { transform(&l["ks"], ct).7 };
                 if prev.map(|p| (p - o).abs() > 1e-3).unwrap_or(true) { keys.push(key(f as f32, o, Interp::Linear)); }
                 prev = Some(o);
             }

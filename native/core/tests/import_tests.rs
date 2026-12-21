@@ -65,3 +65,31 @@ fn closed_formats_get_honest_message() {
     assert!(e.contains("Moho"));
     assert!(import_any("x.bin", b"\x00\x01garbage").is_err());
 }
+
+/// مفاتيح Lottie بزمن التركيبة: طبقة تبدأ متأخرة (st=20) تتحرك بوقتها الصحيح،
+/// وطبقة تركيب فرعي بتمطيط sr=2 تبطّئ محتواها للنص.
+#[test]
+fn lottie_layer_start_and_stretch_follow_comp_time() {
+    let box_ = |ind: i64, st: f32, from: f32, to: f32, t0: f32, t1: f32| format!(r#"{{"ty":4,"ind":{ind},"nm":"b{ind}","ip":0,"op":60,"st":{st},
+       "ks":{{"p":{{"a":1,"k":[{{"t":{t0},"s":[{from},50,0]}},{{"t":{t1},"s":[{to},50,0]}}]}},"a":{{"k":[0,0,0]}},"s":{{"k":[100,100,100]}},"r":{{"k":0}},"o":{{"k":100}}}},
+       "shapes":[{{"ty":"rc","p":{{"k":[0,0]}},"s":{{"k":[4,4]}},"r":{{"k":0}}}},{{"ty":"fl","c":{{"k":[1,0,0,1]}},"o":{{"k":100}}}}]}}"#);
+    let j = format!(r#"{{"v":"5.7","fr":30,"ip":0,"op":60,"w":100,"h":100,
+      "assets":[{{"id":"c","layers":[{}]}}],
+      "layers":[{},{{"ty":0,"ind":9,"nm":"pre","refId":"c","ip":0,"op":60,"st":0,"sr":2,"w":100,"h":100,
+        "ks":{{"p":{{"k":[0,0,0]}},"a":{{"k":[0,0,0]}},"s":{{"k":[100,100,100]}},"r":{{"k":0}},"o":{{"k":100}}}}}}]}}"#,
+        box_(1, 0.0, 0.0, 100.0, 0.0, 20.0), box_(2, 20.0, 0.0, 100.0, 20.0, 40.0));
+    let (b, _, _) = import_any("t.json", j.as_bytes()).unwrap();
+    let d = open(&b);
+    let xs = |name: &str| -> Vec<(f32, f32)> {
+        let bone = d.bones.iter().find(|x| x.name == name).unwrap().id;
+        d.tracks.iter().find(|t| t.target == risha_core::model::Target::Bone(bone) && t.channel == risha_core::model::Channel::X)
+            .unwrap().keys.iter().map(|k| (k.frame, k.value)).collect()
+    };
+    // st=20 والمفاتيح عند 20..40 بزمن التركيبة: تبدأ الحركة عند الإطار 20 وتخلص عند 40
+    let b2 = xs("b2");
+    let at = |v: &[(f32, f32)], f: f32| v.iter().rev().find(|k| k.0 <= f).unwrap().1;
+    assert!(at(&b2, 19.0) < 1.0 && (at(&b2, 40.0) - 100.0).abs() < 0.5, "{b2:?}");
+    // داخل تركيب sr=2: الحركة 0..20 تاخذ 40 إطار
+    let b1 = xs("b1");
+    assert!((at(&b1, 20.0) - 50.0).abs() < 3.0 && (at(&b1, 40.0) - 100.0).abs() < 0.5, "{b1:?}");
+}

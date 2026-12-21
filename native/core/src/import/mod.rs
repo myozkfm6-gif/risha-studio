@@ -16,13 +16,15 @@ pub struct Imported {
     pub assets: HashMap<Id, Vec<u8>>,
     pub format: &'static str,
     pub notes: Vec<String>,
+    /// خطوة الزمن: كم إطار من المصدر لكل إطار بريشة (لتخفيف الملفات عالية الإطارات).
+    pub step: f32,
 }
 
 impl Imported {
     pub fn new(format: &'static str, name: &str, w: u32, h: u32, fps: u32, frames: u32) -> Imported {
         let mut doc = Document::new(name, w, h, fps, frames);
         doc.layers.clear();
-        Imported { doc, assets: HashMap::new(), format, notes: vec![] }
+        Imported { doc, assets: HashMap::new(), format, notes: vec![], step: 1.0 }
     }
 
     pub fn add_png(&mut self, name: &str, w: u32, h: u32, png: Vec<u8>) -> Id {
@@ -36,6 +38,19 @@ impl Imported {
         if self.doc.layers.is_empty() {
             return Err("الملف ما بيه أي رسم أو طبقة نكدر نستوردها".into());
         }
+        // دقة عُشر بكسل تكفي للرسم وتصغّر الملف كثير.
+        let r = |v: f32| (v * 10.0).round() / 10.0;
+        for l in self.doc.layers.iter_mut() {
+            for c in l.cells.iter_mut() {
+                for s in c.strokes.iter_mut() {
+                    for p in s.points.iter_mut() { p.x = r(p.x); p.y = r(p.y); }
+                    s.width = (s.width * 100.0).round() / 100.0;
+                }
+                // نحذف النقاط المكررة المتتالية بعد التقريب
+                for s in c.strokes.iter_mut() { s.points.dedup_by(|a, b| a.x == b.x && a.y == b.y); }
+            }
+        }
+        for t in self.doc.tracks.iter_mut() { for k in t.keys.iter_mut() { k.value = (k.value * 1000.0).round() / 1000.0; } }
         self.doc.meta.insert("imported_format".into(), self.format.into());
         if !self.notes.is_empty() {
             self.doc.meta.insert("import_notes".into(), self.notes.join("\n"));

@@ -24,12 +24,17 @@ class ToolController(private val st: WorkState) : CanvasInput {
     private fun doc(x: Float, y: Float) = st.view.toDoc(x, y)
     private fun tol(px: Float) = px / st.view.scale
 
+    /** إذا الطبقة الحالية صورة أو مقفلة أو مخفية: ننتقل لأعلى طبقة رسم صالحة، وإذا ماكو نسوي وحدة جديدة فوق كلشي. */
     private fun drawableLayer(): Boolean {
-        val l = st.layer ?: run { st.message = "اختر طبقة"; return false }
-        if (l.kind != "draw") { st.message = "هذه طبقة صورة؛ اختر طبقة رسم أو أضف طبقة جديدة"; return false }
-        if (l.locked) { st.message = "الطبقة مقفلة 🔒"; return false }
-        if (!l.visible) { st.message = "الطبقة مخفية"; return false }
-        return true
+        val l = st.layer
+        if (l != null && l.kind == "draw" && !l.locked && l.visible) return true
+        val ok = st.project.summary.layers.lastOrNull { it.kind == "draw" && !it.locked && it.visible }
+        if (ok != null) { st.layerId = ok.id; return true }
+        st.run {
+            val r = st.project.exec(cmd("add_layer", "name" to "رسم")) as? JSONObject
+            r?.optLong("id")?.takeIf { it > 0 }?.let { st.layerId = it } ?: run { st.layerId = st.project.summary.layers.last().id }
+        }
+        return st.layer?.kind == "draw"
     }
 
     override fun down(x: Float, y: Float, p: Float, stylus: Boolean): Boolean {
@@ -107,7 +112,13 @@ class ToolController(private val st: WorkState) : CanvasInput {
         when (a) {
             Action.Stroke -> {
                 if (pts.size == 3) pts += listOf(pts[0] + 0.01f, pts[1], pts[2])
-                addStroke(pts.chunked(3), closed = false, fill = null)
+                val b = st.brushPreset
+                if (b == null) addStroke(pts.chunked(3), closed = false, fill = null)
+                else st.run {
+                    val list = Brushes.strokes(b, pts.chunked(3), st.color, st.size / b.size, st.opacity / b.opacity, (pts.size * 7919 + st.frame))
+                    if (list.isNotEmpty()) st.project.exec(cmd("add_strokes", "layer" to st.layerId, "frame" to st.frame, "strokes" to JSONArray(list)))
+                }
+                st.rememberColor()
             }
             Action.Erase -> commit()
             Action.Lasso -> if (pts.size >= 9) addStroke(pts.chunked(3), closed = true, fill = st.color, width = 1f, brush = "marker")

@@ -168,7 +168,7 @@ class Project private constructor(private var handle: Long, var file: File?) {
                 val t = a.getJSONObject(i)
                 val tg = t.getJSONObject("target")
                 val keys = t.getJSONArray("keys").let { k -> (0 until k.length()).map { j -> k.getDouble(j).toFloat() } }
-                TrackInfo(tg.getString("type"), tg.getLong("id"), t.getString("channel"), keys)
+                TrackInfo(tg.getString("type"), tg.optLong("id", 0L), t.getString("channel"), keys)
             }
         }
         val meta = o.optJSONObject("meta")?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } } ?: emptyMap()

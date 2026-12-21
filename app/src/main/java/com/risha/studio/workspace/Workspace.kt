@@ -177,6 +177,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                     "views" -> ViewsPanel(st) { panel = null }
                     "fx" -> FxPanel(st) { panel = null }
                 }
+                if (st.brushLibrary) BrushLibrary(st) { st.brushLibrary = false }
             }
             if (st.mode != Mode.Draw && !wide) RigHint(st, Modifier.align(Alignment.BottomCenter).padding(8.dp))
         }
@@ -240,9 +241,11 @@ private fun ModeBar(st: WorkState) {
 @Composable
 private fun BrushBar(st: WorkState) {
     Column(Modifier.fillMaxWidth().background(panelBg()).padding(horizontal = 12.dp, vertical = 4.dp)) {
-        if (st.tool == Tool.Brush) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (st.tool == Tool.Brush) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(st.brushPreset != null, { st.brushLibrary = !st.brushLibrary }, { Text(st.brushPreset?.name ?: "مكتبة الفرش (${Brushes.all.size})", fontSize = 12.sp) },
+                leadingIcon = { Icon(Ic.Brush, Brand.SunnyOrange, 16.dp) })
             BrushKind.entries.forEach { b ->
-                FilterChip(st.brush == b, { st.brush = b }, { Text(b.label, fontSize = 12.sp) }, leadingIcon = {
+                FilterChip(st.brushPreset == null && st.brush == b, { st.usePreset(null); st.brush = b }, { Text(b.label, fontSize = 12.sp) }, leadingIcon = {
                     Icon(when (b) { BrushKind.Pen -> Ic.Pen; BrushKind.Ink -> Ic.Brush; BrushKind.Pencil -> Ic.Pencil; BrushKind.Marker -> Ic.Marker }, panelTitle(), 16.dp)
                 })
             }
@@ -420,24 +423,36 @@ private fun ColorPanel(st: WorkState, onClose: () -> Unit) {
     var h by remember(st.color) { mutableFloatStateOf(hsv[0]) }
     var sat by remember(st.color) { mutableFloatStateOf(hsv[1]) }
     var v by remember(st.color) { mutableFloatStateOf(hsv[2]) }
+    var fam by remember { mutableIntStateOf(0) }
     fun apply() { st.color = android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v)) }
-    PanelBox("الألوان", onClose) {
-        Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(st.color)))
-        Spacer(Modifier.height(6.dp))
-        LabeledSlider("الصبغة", h, 0f..360f, "${h.toInt()}°") { h = it; apply() }
-        LabeledSlider("التشبع", sat, 0f..1f, "${(sat * 100).toInt()}") { sat = it; apply() }
-        LabeledSlider("السطوع", v, 0f..1f, "${(v * 100).toInt()}") { v = it; apply() }
-        Spacer(Modifier.height(6.dp))
-        Brand.paintPalette.chunked(6).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 3.dp)) {
-                row.forEach { c ->
-                    Box(Modifier.size(34.dp).clip(CircleShape).background(Color(c)).border(if (c == st.color) 3.dp else 1.dp, if (c == st.color) Brand.SunnyOrange else Brand.Line, CircleShape)
-                        .clickable { st.color = c })
-                }
+    @Composable fun swatch(c: Int, size: androidx.compose.ui.unit.Dp = 30.dp) =
+        Box(Modifier.size(size).clip(CircleShape).background(Color(c)).border(if (c == st.color) 3.dp else 1.dp, if (c == st.color) Brand.SunnyOrange else Brand.Line, CircleShape)
+            .clickable { st.color = c; st.rememberColor() })
+    PanelBox("استوديو الألوان (${ColorStudio.count} لون)", onClose) {
+        Column(Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(Color(st.color)))
+            Text("#%06X".format(st.color and 0xFFFFFF), fontSize = 11.sp, color = Brand.Muted)
+            LabeledSlider("الصبغة", h, 0f..360f, "${h.toInt()}°") { h = it; apply() }
+            LabeledSlider("التشبع", sat, 0f..1f, "${(sat * 100).toInt()}") { sat = it; apply() }
+            LabeledSlider("السطوع", v, 0f..1f, "${(v * 100).toInt()}") { v = it; apply() }
+            if (st.recentColors.isNotEmpty()) {
+                Text("الأخيرة", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) { st.recentColors.toList().forEach { swatch(it, 28.dp) } }
             }
+            Text("ألوان متناسقة", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                ColorStudio.harmony(st.color).forEach { (n, c) -> Column(horizontalAlignment = Alignment.CenterHorizontally) { swatch(c, 28.dp); Text(n, fontSize = 9.sp, color = Brand.Muted) } }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterChip(fam == -1, { fam = -1 }, { Text("الأساسية", fontSize = 11.sp) })
+                ColorStudio.families.forEachIndexed { i, (n, _) -> FilterChip(fam == i, { fam = i }, { Text(n, fontSize = 11.sp) }) }
+            }
+            val list = if (fam < 0) Brand.paintPalette else ColorStudio.families[fam].second
+            list.chunked(7).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(vertical = 2.dp)) { row.forEach { swatch(it) } }
+            }
+            TextButton({ st.run { st.project.exec(com.risha.studio.engine.cmd("set_doc", "background" to (st.color.toLong() and 0xFFFFFFFFL))) } }) { Text("اجعله لون الخلفية") }
         }
-        Spacer(Modifier.height(4.dp))
-        TextButton({ st.run { st.project.exec(com.risha.studio.engine.cmd("set_doc", "background" to (st.color.toLong() and 0xFFFFFFFFL))) } }) { Text("اجعله لون الخلفية") }
     }
 }
 

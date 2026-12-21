@@ -28,11 +28,23 @@ class WorkState(val project: Project) {
     var mode by mutableStateOf(Mode.Draw)
     var tool by mutableStateOf(Tool.Brush)
     var brush by mutableStateOf(BrushKind.Pen)
+    /** فرشاة من المكتبة (null = الفرش الأساسية). */
+    var brushPreset by mutableStateOf<BrushPreset?>(null)
+    val recentColors = mutableStateListOf<Int>()
+    var brushLibrary by mutableStateOf(false)
+    fun rememberColor() {
+        recentColors.remove(color); recentColors.add(0, color)
+        while (recentColors.size > 16) recentColors.removeAt(recentColors.size - 1)
+    }
+    fun usePreset(b: BrushPreset?) {
+        brushPreset = b
+        if (b != null) { brush = b.base; size = b.size; opacity = b.opacity; stabilizer = b.stabilizer }
+    }
     var color by mutableIntStateOf(0xFF2B2333.toInt())
     var size by mutableFloatStateOf(8f)
     var opacity by mutableFloatStateOf(1f)
     var stabilizer by mutableFloatStateOf(0.35f)
-    var layerId by mutableLongStateOf(project.summary.layers.lastOrNull()?.id ?: 0L)
+    var layerId by mutableLongStateOf(project.summary.layers.lastOrNull { it.kind == "draw" }?.id ?: project.summary.layers.lastOrNull()?.id ?: 0L)
     var onion by mutableStateOf(false)
     var playing by mutableStateOf(false)
     var palmReject by mutableStateOf(false)

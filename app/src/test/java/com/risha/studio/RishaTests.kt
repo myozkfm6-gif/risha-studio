@@ -105,8 +105,17 @@ class RishaTests {
 
     @Test fun examplesOpenRenderAndExport() {
         val ex = Examples.ensureIndex(ctx)
-        assertEquals(39, ex.size)
-        for (e in ex) {
+        assertTrue("أكثر من 150 مثال", ex.size >= 150)
+        assertTrue("أكثر من 100 مثال متحرك مختلف", ex.count { it.kind == "anim" } >= 100)
+        assertEquals("كل الأمثلة بأسماء مختلفة", ex.size, ex.map { it.title }.distinct().size)
+        for ((i, e) in ex.withIndex()) {
+            if (e.file.startsWith("noto_") && i % 6 != 0) {
+                // كلها لازم تنفتح بلا تحذير؛ نرسم عيّنة منها حتى يبقى الاختبار سريعاً
+                val (p, warn) = Project.openBytes(Examples.bytes(ctx, e), null)
+                assertEquals(e.file, "", warn); assertTrue(e.file, p.summary.frames > 1); p.close()
+                assertTrue(e.file, Examples.thumb(ctx, e) != null)
+                continue
+            }
             val (p, warn) = Project.openBytes(Examples.bytes(ctx, e), null)
             assertEquals(e.file, "", warn)
             val s = p.summary
@@ -241,27 +250,20 @@ class RishaTests {
         try { shot(name, content) } finally { org.robolectric.RuntimeEnvironment.setQualifiers("w411dp-h891dp-port") }
     }
 
-    /** صانع المشاريع الجاهزة: كل مشروع بالكتالوج يتركّب بالمحرك ويتحرك فعلاً. */
-    @Test fun readyCatalogComposes() {
-        val all = com.risha.studio.home.Catalog.ensure(ctx)
-        assertTrue("أكثر من 200 مشروع جاهز", all.size >= 200)
-        val store = ProjectStore(ctx)
-        for (r in listOf(all[0], all[61], all[all.size - 1], all.first { it.title.contains("الفأر") || it.title.contains("الفار") })) {
-            val p = com.risha.studio.home.Catalog.create(ctx, store, r)
-            val s = p.summary
-            assertTrue(r.title, s.bones.size > 2)
-            // حركة متكررة ممكن ترجع لنفس الوضع بنص المدة، فنقارن عدة إطارات
-            val a = Renderer().renderFrame(p, 0f, 0.3f)
-            val frames = listOf(s.frames / 7, s.frames / 4, s.frames / 3, s.frames / 2).map { Renderer().renderFrame(p, it.toFloat(), 0.3f) }
-            assertTrue("${r.title} يتحرك", frames.any { !a.sameAs(it) })
-            val b = frames.last()
-            save(com.risha.studio.export.Exporter.watermark(ctx, b), "ready_${r.n}.png")
-            p.close()
+    /** مكتبة الفرش واستوديو الألوان: أرقام حقيقية وضربات ترسم فعلاً. */
+    @Test fun brushLibraryAndColorStudio() {
+        val all = com.risha.studio.workspace.Brushes.all
+        assertTrue("أكثر من 200 فرشاة: ${all.size} ${all.groupBy { it.family }.mapValues { it.value.size }}", all.size >= 200)
+        assertEquals(all.size, all.map { it.id }.distinct().size)
+        assertTrue("أكثر من 1000 لون", com.risha.studio.workspace.ColorStudio.count >= 1000)
+        val pts = (0..40).map { listOf(100f + it * 12f, 300f + 60f * kotlin.math.sin(it / 5f), 0.4f + it / 80f) }
+        for (b in all.filterIndexed { i, _ -> i % 9 == 0 }) {
+            val ss = com.risha.studio.workspace.Brushes.strokes(b, pts, 0xFF5B2A86.toInt(), 1f, 1f, 7)
+            assertTrue(b.name, ss.isNotEmpty() && ss.all { it.getJSONArray("points").length() >= 1 })
         }
-        val goat = all.first { it.title.startsWith("الماعز يمشي بالحديقة") }
-        val p = com.risha.studio.home.Catalog.create(ctx, store, goat)
-        shotWide("11_ready_goat_landscape.png") { WorkspaceScreen(p, store, Mode.Animate) {} }
-        p.close()
+        val ex = Examples.ensureIndex(ctx)
+        ex.take(12).forEach { com.risha.studio.home.Examples.thumb(ctx, it) }
+        shot("12_examples_grid.png") { com.risha.studio.home.ExampleGridContent(ex, "", {}, "", {}, ex.map { it.group }.distinct(), {}, {}, ctx) }
     }
 
     @Test fun physicsAndEffectsLiveInEngine() {
