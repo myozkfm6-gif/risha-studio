@@ -110,6 +110,7 @@ fun WideBars(
         WBtn(Ic.Tree, "الهيكل", panel == "skeleton", text = true) { toggle("skeleton") }
         WBtn(Ic.Character, "الشخصية", panel == "character", text = true) { toggle("character") }
         WBtn(Ic.Turn, "الاتجاهات", panel == "views", text = true) { toggle("views") }
+        WBtn(Ic.Wind, "الفيزياء", panel == "fx", text = true) { toggle("fx") }
         WBtn(Ic.Palette, "الألوان", panel == "color", text = true) { toggle("color") }
     }
     // ── الشريط 3: العرض ──

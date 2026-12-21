@@ -129,6 +129,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         ToolButton(Ic.Character, "فهم الشخصية", panel == "character") { panel = if (panel == "character") null else "character" }
                         ToolButton(Ic.Turn, "الاتجاهات 360°", panel == "views") { panel = if (panel == "views") null else "views" }
                         ToolButton(Ic.Joystick, "ترتيب العصي", st.ctlEdit) { st.ctlEdit = !st.ctlEdit }
+                        ToolButton(Ic.Wind, "الفيزياء والمؤثرات", panel == "fx") { panel = if (panel == "fx") null else "fx" }
                     }
                     Mode.Animate -> {
                         PoseMode.entries.forEach { m ->
@@ -136,6 +137,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         }
                         ToolButton(Ic.Joystick, "إظهار العصي", st.showControllers) { st.showControllers = !st.showControllers }
                         ToolButton(Ic.Turn, "الاتجاهات 360°", panel == "views") { panel = if (panel == "views") null else "views" }
+                        ToolButton(Ic.Wind, "الفيزياء والمؤثرات", panel == "fx") { panel = if (panel == "fx") null else "fx" }
                     }
                 }
                 HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
@@ -173,6 +175,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                     "skeleton" -> SkeletonPanel(st) { panel = null }
                     "character" -> CharacterPanel(st) { panel = null }
                     "views" -> ViewsPanel(st) { panel = null }
+                    "fx" -> FxPanel(st) { panel = null }
                 }
             }
             if (st.mode != Mode.Draw && !wide) RigHint(st, Modifier.align(Alignment.BottomCenter).padding(8.dp))

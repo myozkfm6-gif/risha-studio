@@ -85,6 +85,8 @@ pub struct Pose {
     pub layer_z: Vec<f32>,
     /// قيمة كل عصا تحكم [x, y] بنفس ترتيب doc.controllers.
     pub controllers: Vec<[f32; 2]>,
+    /// الكاميرا [x, y, zoom, rot].
+    pub camera: [f32; 4],
 }
 
 impl Pose {
@@ -95,11 +97,20 @@ impl Pose {
             layer_opacity: doc.layers.iter().map(|l| l.opacity).collect(),
             layer_z: vec![0.0; doc.layers.len()],
             controllers: doc.controllers.iter().map(|c| c.value).collect(),
+            camera: doc.camera.as_ref().map_or([0.0, 0.0, 1.0, 0.0], |c| [c.x, c.y, c.zoom, c.rot]),
         }
     }
 }
 
+/// وضع الإطار كامل: المفاتيح والتحكم ثم الفيزياء والمؤثرات.
 pub fn evaluate(doc: &Document, frame: f32) -> Pose {
+    let mut pose = evaluate_keys(doc, frame);
+    crate::fx::apply(doc, frame, &mut pose);
+    pose
+}
+
+/// وضع الإطار من المفاتيح ووحدات التحكم فقط (بدون الفيزياء).
+pub fn evaluate_keys(doc: &Document, frame: f32) -> Pose {
     let mut pose = Pose::rest(doc);
     for t in &doc.tracks {
         match t.target {
@@ -148,6 +159,16 @@ pub fn evaluate(doc: &Document, frame: f32) -> Pose {
                 match t.channel {
                     Channel::X => pose.controllers[ci][0] = v.clamp(-1.0, 1.0),
                     Channel::Y => pose.controllers[ci][1] = v.clamp(-1.0, 1.0),
+                    _ => {}
+                }
+            }
+            Target::Camera => {
+                let Some(v) = sample(&t.keys, frame, t.channel == Channel::Rot) else { continue };
+                match t.channel {
+                    Channel::X => pose.camera[0] = v,
+                    Channel::Y => pose.camera[1] = v,
+                    Channel::Sx => pose.camera[2] = v.clamp(0.05, 50.0),
+                    Channel::Rot => pose.camera[3] = v,
                     _ => {}
                 }
             }

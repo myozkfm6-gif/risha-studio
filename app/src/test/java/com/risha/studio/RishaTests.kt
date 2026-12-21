@@ -263,4 +263,29 @@ class RishaTests {
         shotWide("11_ready_goat_landscape.png") { WorkspaceScreen(p, store, Mode.Animate) {} }
         p.close()
     }
+
+    @Test fun physicsAndEffectsLiveInEngine() {
+        val ex = Examples.ensureIndex(ctx)
+        val (p, _) = Project.openBytes(Examples.bytes(ctx, ex.first { it.file == "fox.risha" }), null)
+        val st = com.risha.studio.workspace.WorkState(p)
+        val plain = Renderer().renderFrame(p, 30f, 0.4f)
+        // نابض للذيل + مطر + تقريب كاميرا: كلها أوامر حقيقية بالنواة.
+        val tail = st.skeletonTree().bones.first { it.name == "tail" }.id
+        st.addFx(com.risha.studio.engine.obj("type" to "spring", "bone" to tail, "stiffness" to 0.1f, "damping" to 0.12f, "gravity" to 0.5f), "ok")
+        st.addFx(com.risha.studio.engine.obj("type" to "particles", "preset" to "rain", "seed" to 3), "ok")
+        assertEquals(2, st.fxState().first.length())
+        val fx = Renderer().renderFrame(p, 30f, 0.4f)
+        assertFalse("المؤثرات لازم تغيّر الصورة", plain.sameAs(fx))
+        assertFalse("المطر يتحرك", fx.sameAs(Renderer().renderFrame(p, 31f, 0.4f)))
+        save(fx, "fx_fox_rain.png")
+        // التراجع يشيل آخر مؤثر.
+        p.undo()
+        assertEquals(1, st.fxState().first.length())
+        // مؤثر غلط يُرفض بدون ما يخرب المشروع.
+        st.addFx(com.risha.studio.engine.obj("type" to "spring", "bone" to 999999), "x")
+        assertEquals(1, st.fxState().first.length())
+        st.selBone = tail
+        shot("14_physics_panel.png") { FxPanel(st) {} }
+        p.close()
+    }
 }

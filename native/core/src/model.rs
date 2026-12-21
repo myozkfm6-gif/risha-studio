@@ -37,6 +37,12 @@ pub struct Document {
     /// مجموعات الاتجاهات (رسومات أمام/جانب/خلف لنفس الجزء).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub view_sets: Vec<ViewSet>,
+    /// الفيزياء والمؤثرات الحية (نوابض، نظر، اهتزاز، جسيمات، اهتزاز كاميرا، عمق طبقات...).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fx: Vec<crate::fx::Fx>,
+    /// الكاميرا الأساسية (تتحرك بمسارات Target::Camera).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<crate::fx::Camera>,
 }
 
 /// محور قراءة عصا التحكم.
@@ -374,6 +380,8 @@ pub enum Target {
     Layer(Id),
     /// قيمة عصا تحكم (Channel::X / Channel::Y في المدى -1..1).
     Controller(Id),
+    /// كاميرا المشهد: X/Y إزاحة، Rot دوران، Sx تقريب.
+    Camera,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -403,6 +411,8 @@ impl Document {
             character: None,
             controllers: vec![],
             view_sets: vec![],
+            fx: vec![],
+            camera: None,
         };
         let id = d.alloc();
         d.layers.push(Layer::new_draw(id, "طبقة 1"));

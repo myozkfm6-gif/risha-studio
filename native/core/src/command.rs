@@ -78,6 +78,12 @@ pub enum Command {
     RemoveKey { target: Target, channel: Channel, frame: f32 },
     ReplaceTracks { tracks: Vec<Track> },
     ReplaceIk { chains: Vec<IkChain> },
+    /// يستبدل قائمة الفيزياء والمؤثرات والكاميرا (معرّف 0 يُخصص تلقائياً).
+    ReplaceFx {
+        fx: Vec<crate::fx::Fx>,
+        #[serde(default)]
+        camera: Option<crate::fx::Camera>,
+    },
     /// ربط الخطوط: "auto" أوزان تلقائية، أو null لفكّ الربط.
     BindStrokes {
         layer: Id,
@@ -180,6 +186,15 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
             let mut inv = vec![InsertLayer { index: idx, layer }];
             if old_tracks.len() != doc.tracks.len() {
                 inv.push(ReplaceTracks { tracks: old_tracks });
+            }
+            let old_fx = doc.fx.clone();
+            doc.fx.retain(|f| match f {
+                crate::fx::Fx::Parallax { layer, .. } => *layer != id,
+                crate::fx::Fx::Particles(p) => p.layer != Some(id),
+                _ => true,
+            });
+            if old_fx.len() != doc.fx.len() {
+                inv.push(ReplaceFx { fx: old_fx, camera: doc.camera.clone() });
             }
             Ok(Outcome { inverse: Batch { cmds: inv }, result: Value::Null })
         }
@@ -439,6 +454,9 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
                 c.bones.retain(|b| *b != id);
             }
             doc.ik_chains.retain(|c| c.bones.len() >= 2);
+            // المؤثرات المربوطة بالعظمة المحذوفة أو بسلسلة انحذفت تنشال (التراجع يرجعها من النسخة).
+            let chains: Vec<Id> = doc.ik_chains.iter().map(|c| c.id).collect();
+            doc.fx.retain(|f| !f.bones().contains(&id) && !matches!(f, crate::fx::Fx::IkPin { chain, .. } if !chains.contains(chain)));
             for l in doc.layers.iter_mut() {
                 if l.bone == Some(id) {
                     l.bone = gp;
@@ -528,6 +546,23 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
             }
             let old = std::mem::replace(&mut doc.ik_chains, chains);
             Ok(Outcome { inverse: ReplaceIk { chains: old }, result: Value::Null })
+        }
+        ReplaceFx { mut fx, camera } => {
+            for f in fx.iter_mut() {
+                f.validate(doc)?;
+                if f.id() == 0 {
+                    let id = doc.alloc();
+                    f.set_id(id);
+                }
+            }
+            if let Some(c) = &camera {
+                if !(c.x.is_finite() && c.y.is_finite() && c.zoom.is_finite() && c.zoom > 0.0 && c.rot.is_finite()) {
+                    return err("كاميرا غير صالحة");
+                }
+            }
+            let old = std::mem::replace(&mut doc.fx, fx);
+            let old_cam = std::mem::replace(&mut doc.camera, camera);
+            Ok(Outcome { inverse: ReplaceFx { fx: old, camera: old_cam }, result: Value::Null })
         }
         BindStrokes { layer, ids, auto } => {
             let rest = crate::rig::world(doc, &crate::rig::rest_locals(doc));

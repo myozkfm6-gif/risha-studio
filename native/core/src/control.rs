@@ -42,7 +42,7 @@ fn add_delta(doc: &Document, pose: &mut Pose, target: Target, channel: Channel, 
                 _ => {}
             }
         }
-        Target::Controller(_) => {}
+        Target::Controller(_) | Target::Camera => {}
     }
 }
 

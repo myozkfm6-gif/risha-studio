@@ -105,11 +105,32 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
     let fi = frame.max(0.0).floor() as u32;
     let mut out = vec![0.0f32];
     let mut count = 0u32;
+    // الكاميرا: إطار سالب (تحرير الهيكل) يعرض بدون كاميرا.
+    let cam = if frame >= 0.0 { crate::fx::camera_at(doc, &ctx.pose, frame) } else { [0.0, 0.0, 1.0, 0.0] };
+    let particles: Vec<&crate::fx::Particles> = if frame >= 0.0 && only_layer.is_none() {
+        doc.fx.iter().filter_map(|f| if let crate::fx::Fx::Particles(p) = f { Some(p) } else { None }).collect()
+    } else {
+        vec![]
+    };
+    let emit = |out: &mut Vec<f32>, count: &mut u32, li: f32, p: &crate::fx::Particles, view: Option<Affine>| {
+        for (col, a, pts) in crate::fx::particle_polys(doc, &ctx.world, p, frame) {
+            out.extend_from_slice(&[ITEM_POLY, li, 0.0]);
+            push_color(out, col);
+            out.extend_from_slice(&[a, 0.0, pts.len() as f32]);
+            for (x, y) in pts {
+                let (x, y) = view.map_or((x, y), |v| v.apply(x, y));
+                out.push(x);
+                out.push(y);
+            }
+            *count += 1;
+        }
+    };
     for li in draw_order(&ctx.pose) {
         let layer = &doc.layers[li];
         if !layer.visible || only_layer.map_or(false, |o| o != layer.id) {
             continue;
         }
+        let view = crate::fx::view_matrix(doc, cam, crate::fx::depth_of(doc, layer.id));
         let lop = ctx.pose.layer_opacity[li];
         let blend = blend_code(layer.blend);
         if lop <= 0.0 {
@@ -129,8 +150,9 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                             push_color(&mut out, fill);
                             out.extend_from_slice(&[alpha, blend, pts.len() as f32]);
                             for (x, y, _) in &pts {
-                                out.push(*x);
-                                out.push(*y);
+                                let (x, y) = view.map_or((*x, *y), |v| v.apply(*x, *y));
+                                out.push(x);
+                                out.push(y);
                             }
                             count += 1;
                         }
@@ -145,21 +167,39 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                         push_color(&mut out, s.color);
                         out.extend_from_slice(&[alpha, blend, poly.len() as f32]);
                         for (x, y) in poly {
+                            let (x, y) = view.map_or((x, y), |v| v.apply(x, y));
                             out.push(x);
                             out.push(y);
                         }
                         count += 1;
                     }
                 }
+                for p in particles.iter().filter(|p| p.layer == Some(layer.id)) {
+                    emit(&mut out, &mut count, li as f32, p, view);
+                }
             }
             LayerKind::Image => {
                 let Some(img) = &layer.image else { continue };
                 let Some(r) = region_of(img, ctx.pose.layer_region[li]) else { continue };
                 let m = image_matrix(doc, &ctx, layer, img, r);
+                let m = view.map_or(m, |v| v.mul(&m));
                 out.extend_from_slice(&[ITEM_IMAGE, li as f32, img.asset as f32, 1.0, blend, r[0], r[1], r[2], r[3]]);
                 out.extend_from_slice(&m.to_array());
                 count += 1;
+                for p in particles.iter().filter(|p| p.layer == Some(layer.id)) {
+                    emit(&mut out, &mut count, li as f32, p, view);
+                }
             }
+        }
+    }
+    // جسيمات بدون طبقة (أو طبقتها مخفية/محذوفة) فوق كل شيء.
+    let top: Vec<_> = particles.iter().filter(|p| p.layer.map_or(true, |l| doc.layer(l).map_or(true, |x| !x.visible))).collect();
+    if !top.is_empty() {
+        out.extend_from_slice(&[ITEM_LAYER, doc.layers.len() as f32, 1.0, 0.0]);
+        count += 1;
+        let view = crate::fx::view_matrix(doc, cam, 1.0);
+        for p in top {
+            emit(&mut out, &mut count, doc.layers.len() as f32, p, view);
         }
     }
     out[0] = count as f32;

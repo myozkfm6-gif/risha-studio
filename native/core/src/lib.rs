@@ -9,6 +9,7 @@ pub mod control_gen;
 pub mod geom;
 pub mod io;
 pub mod import;
+pub mod fx;
 pub mod model;
 pub mod raster;
 pub mod presets;
@@ -90,6 +91,8 @@ impl Engine {
             "tracks": d.tracks.iter().map(|t| json!({"target": t.target, "channel": t.channel,
                 "keys": t.keys.iter().map(|k| k.frame).collect::<Vec<_>>()})).collect::<Vec<_>>(),
             "ik": d.ik_chains,
+            "fx": d.fx,
+            "camera": d.camera,
             "assets": d.assets,
             "meta": d.meta,
         })
@@ -126,6 +129,29 @@ impl Engine {
                 Ok(Value::Null)
             }
             "summary" => Ok(self.summary()),
+            "fx_presets" => Ok(json!({"particles": fx::PRESETS})),
+            // يضيف نوابض تلقائية للذيل والأذن والشعر والملابس حسب أسماء العظام وأجزائها.
+            "auto_physics" => {
+                let mut list = self.doc.fx.clone();
+                let mut added = 0;
+                for b in &self.doc.bones {
+                    let key = format!("{} {}", b.part.clone().unwrap_or_default(), b.name).to_lowercase();
+                    let hit = ["tail", "ذيل", "ear", "اذن", "أذن", "hair", "شعر", "cloth", "cape", "ملابس", "عباية", "antenna", "قرن", "mane", "عرف"]
+                        .iter()
+                        .any(|k| key.contains(k));
+                    if !hit || list.iter().any(|f| matches!(f, fx::Fx::Spring { bone, .. } if *bone == b.id)) {
+                        continue;
+                    }
+                    let (stiffness, damping, gravity) = fx::spring_preset(&key);
+                    list.push(fx::Fx::Spring { id: 0, bone: b.id, stiffness, damping, gravity, wind: 0.0, influence: 1.0 });
+                    added += 1;
+                }
+                if added > 0 {
+                    let camera = self.doc.camera.clone();
+                    self.exec(Command::ReplaceFx { fx: list, camera })?;
+                }
+                Ok(json!({"added": added}))
+            }
             "doc" => serde_json::to_value(&self.doc).map_err(|e| e.to_string()),
             "strokes" => {
                 let layer = u(a, "layer")?;

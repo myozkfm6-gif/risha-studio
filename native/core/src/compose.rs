@@ -153,7 +153,7 @@ pub fn compose(bg_bytes: &[u8], ch_bytes: &[u8], r: &Recipe) -> Result<Vec<u8>, 
             Target::Bone(id) => Target::Bone(m(id)),
             Target::Layer(id) if ch_removed.contains(&id) => continue,
             Target::Layer(id) => Target::Layer(m(id)),
-            Target::Controller(_) => continue,
+            Target::Controller(_) | Target::Camera => continue,
         };
         let is_root = matches!(t.target, Target::Bone(id) if roots.contains(&id));
         let shift = if is_root { match t.channel { Channel::X => r.anchor[0], Channel::Y => r.anchor[1], _ => 0.0 } } else { 0.0 };

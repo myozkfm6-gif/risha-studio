@@ -1,0 +1,615 @@
+//! الفيزياء والمؤثرات الحية في نواة ريشة. كلها تُحسب من بيانات المشروع بشكل حتمي
+//! (نفس الإطار = نفس النتيجة) فالمعاينة والتصدير متطابقان.
+//!
+//! - نابض (Spring): حركة ثانوية للذيل والشعر والأذن والملابس، تتأخر وترتد وتتأثر بالجاذبية والريح.
+//! - نظر (LookAt): عظمة تتجه دائماً نحو عظمة هدف (عين، رأس، سلاح).
+//! - نسخ دوران (CopyRot): عظمة تتبع دوران عظمة ثانية بنسبة.
+//! - اهتزاز ناعم (Wiggle): حركة عشوائية ناعمة متكررة لأي قناة (تنفس، ارتجاف، طفو).
+//! - تمطيط وانضغاط (Squash): تمدد كرتوني حسب سرعة العظمة مع حفظ الحجم.
+//! - تثبيت IK (IkPin): سلسلة IK تلحق عظمة هدف كل إطار (تثبيت القدم على الأرض).
+//! - جسيمات (Particles): مطر، ثلج، شرار، دخان، فقاعات، أوراق، قصاصات، نجوم، غبار، نار.
+//! - اهتزاز الكاميرا (Shake) وعمق الطبقات (Parallax) مع الكاميرا المتحركة.
+use crate::anim::{Local, Pose};
+use crate::geom::{wrap_angle, Affine};
+use crate::model::*;
+use crate::rig;
+use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+
+fn one() -> f32 { 1.0 }
+fn d_stiff() -> f32 { 0.18 }
+fn d_damp() -> f32 { 0.22 }
+fn d_freq() -> f32 { 0.6 }
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Fx {
+    Spring {
+        #[serde(default)] id: Id,
+        bone: Id,
+        /// شدة الرجوع لوضع الحركة (0.01 رخو جداً .. 1 صلب).
+        #[serde(default = "d_stiff")] stiffness: f32,
+        /// التخميد (0 يرتد كثير .. 1 بدون ارتداد).
+        #[serde(default = "d_damp")] damping: f32,
+        /// الجاذبية (بكسل لكل إطار²، موجب = للأسفل).
+        #[serde(default)] gravity: f32,
+        /// قوة الريح الأفقية (تهب وتهدأ).
+        #[serde(default)] wind: f32,
+        #[serde(default = "one")] influence: f32,
+    },
+    LookAt {
+        #[serde(default)] id: Id,
+        bone: Id,
+        target: Id,
+        /// زاوية إضافية بالراديان.
+        #[serde(default)] offset: f32,
+        #[serde(default = "one")] influence: f32,
+    },
+    CopyRot {
+        #[serde(default)] id: Id,
+        bone: Id,
+        source: Id,
+        #[serde(default = "one")] factor: f32,
+        #[serde(default)] offset: f32,
+    },
+    Wiggle {
+        #[serde(default)] id: Id,
+        bone: Id,
+        #[serde(default = "rot_channel")] channel: Channel,
+        /// السعة (راديان للدوران، بكسل للموقع، نسبة للحجم).
+        amp: f32,
+        /// عدد الدورات بالثانية.
+        #[serde(default = "d_freq")] freq: f32,
+        #[serde(default)] seed: u32,
+    },
+    Squash {
+        #[serde(default)] id: Id,
+        bone: Id,
+        /// مقدار التمطيط لكل 10 بكسل/إطار سرعة.
+        #[serde(default = "d_squash")] amount: f32,
+    },
+    IkPin {
+        #[serde(default)] id: Id,
+        chain: Id,
+        target: Id,
+    },
+    Shake {
+        #[serde(default)] id: Id,
+        from: f32,
+        to: f32,
+        /// بكسل.
+        amp: f32,
+        #[serde(default = "d_shake_freq")] freq: f32,
+    },
+    Parallax {
+        #[serde(default)] id: Id,
+        layer: Id,
+        /// 0 = ثابت مع الشاشة (سماء بعيدة)، 1 = يتحرك مع الكاميرا تماماً، >1 قريب (مقدمة).
+        depth: f32,
+    },
+    Particles(Particles),
+}
+
+fn rot_channel() -> Channel { Channel::Rot }
+fn d_squash() -> f32 { 0.12 }
+fn d_shake_freq() -> f32 { 12.0 }
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Particles {
+    #[serde(default)]
+    pub id: Id,
+    /// rain, snow, sparks, smoke, bubbles, leaves, confetti, stars, dust, fire
+    pub preset: String,
+    /// تُرسم مباشرة فوق هذه الطبقة (بدونها: فوق كل شيء).
+    #[serde(default)]
+    pub layer: Option<Id>,
+    /// تخرج من رأس هذه العظمة بدل المستطيل.
+    #[serde(default)]
+    pub bone: Option<Id>,
+    /// منطقة الانبعاث بإحداثيات المشهد.
+    #[serde(default)]
+    pub area: [f32; 4],
+    /// عدد بالثانية (0 = حسب النوع).
+    #[serde(default)]
+    pub rate: f32,
+    /// حجم مضروب (1 = الافتراضي).
+    #[serde(default = "one")]
+    pub size: f32,
+    /// سرعة مضروبة.
+    #[serde(default = "one")]
+    pub speed: f32,
+    /// لون بديل ARGB (0 = لون النوع).
+    #[serde(default)]
+    pub color: u32,
+    #[serde(default)]
+    pub seed: u32,
+    /// من/إلى إطار (0,0 = طول المشهد).
+    #[serde(default)]
+    pub range: [f32; 2],
+}
+
+/// الكاميرا الأساسية للمشهد (تتحرك بمسارات Target::Camera: X، Y، Rot، Sx للتقريب).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Camera {
+    #[serde(default)]
+    pub x: f32,
+    #[serde(default)]
+    pub y: f32,
+    #[serde(default = "one")]
+    pub zoom: f32,
+    #[serde(default)]
+    pub rot: f32,
+}
+
+impl Default for Camera {
+    fn default() -> Self { Camera { x: 0.0, y: 0.0, zoom: 1.0, rot: 0.0 } }
+}
+
+impl Fx {
+    pub fn id(&self) -> Id {
+        match self {
+            Fx::Spring { id, .. } | Fx::LookAt { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
+            | Fx::IkPin { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } => *id,
+            Fx::Particles(p) => p.id,
+        }
+    }
+    pub fn set_id(&mut self, v: Id) {
+        match self {
+            Fx::Spring { id, .. } | Fx::LookAt { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
+            | Fx::IkPin { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } => *id = v,
+            Fx::Particles(p) => p.id = v,
+        }
+    }
+    /// العظام التي يعتمد عليها المؤثر (للتحقق عند الحذف).
+    pub fn bones(&self) -> Vec<Id> {
+        match self {
+            Fx::Spring { bone, .. } | Fx::Wiggle { bone, .. } | Fx::Squash { bone, .. } => vec![*bone],
+            Fx::LookAt { bone, target, .. } => vec![*bone, *target],
+            Fx::CopyRot { bone, source, .. } => vec![*bone, *source],
+            Fx::IkPin { target, .. } => vec![*target],
+            Fx::Particles(p) => p.bone.into_iter().collect(),
+            _ => vec![],
+        }
+    }
+    pub fn validate(&self, doc: &Document) -> Result<(), String> {
+        for b in self.bones() {
+            if doc.bone(b).is_none() {
+                return Err("المؤثر مربوط بعظمة غير موجودة".into());
+            }
+        }
+        match self {
+            Fx::IkPin { chain, target, .. } => {
+                let c = doc.ik_chains.iter().find(|c| c.id == *chain).ok_or("سلسلة IK غير موجودة")?;
+                if c.bones.contains(target) {
+                    return Err("الهدف لازم يكون خارج السلسلة".into());
+                }
+            }
+            Fx::Parallax { layer, .. } if doc.layer(*layer).is_none() => return Err("الطبقة غير موجودة".into()),
+            Fx::Particles(p) => {
+                if !PRESETS.contains(&p.preset.as_str()) {
+                    return Err(format!("نوع جسيمات غير معروف: {}", p.preset));
+                }
+                if let Some(l) = p.layer {
+                    if doc.layer(l).is_none() {
+                        return Err("الطبقة غير موجودة".into());
+                    }
+                }
+            }
+            Fx::LookAt { bone, target, .. } | Fx::CopyRot { bone, source: target, .. } if bone == target => {
+                return Err("العظمة ما تكدر تتبع نفسها".into())
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+pub const PRESETS: [&str; 10] = ["rain", "snow", "sparks", "smoke", "bubbles", "leaves", "confetti", "stars", "dust", "fire"];
+
+// ---------------------------------------------------------------- ضجيج ناعم حتمي
+fn hash01(a: u32, b: u32) -> f32 {
+    let mut x = a.wrapping_mul(0x9E37_79B9) ^ b.wrapping_mul(0x85EB_CA6B).rotate_left(13);
+    x ^= x >> 16;
+    x = x.wrapping_mul(0x7FEB_352D);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x846C_A68B);
+    x ^= x >> 16;
+    (x as f32) / (u32::MAX as f32)
+}
+
+/// ضجيج ناعم في المدى تقريباً -1..1.
+pub fn smooth_noise(t: f32, seed: u32) -> f32 {
+    let p = |k: u32| hash01(seed, k) * std::f32::consts::TAU;
+    let tau = std::f32::consts::TAU;
+    0.6 * (t * tau + p(1)).sin() + 0.3 * (t * tau * 2.13 + p(2)).sin() + 0.1 * (t * tau * 3.71 + p(3)).sin()
+}
+
+// ---------------------------------------------------------------- المؤثرات اللحظية (بدون ذاكرة)
+fn set_channel(l: &mut Local, ch: Channel, d: f32) {
+    match ch {
+        Channel::X => l.x += d,
+        Channel::Y => l.y += d,
+        Channel::Rot => l.rot += d,
+        Channel::Sx => l.sx *= 1.0 + d,
+        Channel::Sy => l.sy *= 1.0 + d,
+        _ => {}
+    }
+}
+
+/// يطبّق المؤثرات التي لا تحتاج تاريخ الحركة. `prev` وضع الإطار السابق (للتمطيط حسب السرعة).
+fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose>) {
+    let fps = doc.fps.max(1) as f32;
+    for fx in &doc.fx {
+        match fx {
+            Fx::Wiggle { bone, channel, amp, freq, seed, .. } => {
+                if let Some(i) = doc.bone_index(*bone) {
+                    let v = amp * smooth_noise(frame / fps * freq, *seed ^ (*bone as u32));
+                    set_channel(&mut pose.locals[i], *channel, v);
+                }
+            }
+            Fx::CopyRot { bone, source, factor, offset, .. } => {
+                if let (Some(i), Some(s)) = (doc.bone_index(*bone), doc.bone_index(*source)) {
+                    let d = wrap_angle(pose.locals[s].rot - doc.bones[s].rot);
+                    pose.locals[i].rot += d * factor + offset;
+                }
+            }
+            _ => {}
+        }
+    }
+    // المؤثرات المعتمدة على مواضع العالم بالترتيب المكتوب.
+    for fx in &doc.fx {
+        match fx {
+            Fx::LookAt { bone, target, offset, influence, .. } => {
+                let (Some(i), Some(t)) = (doc.bone_index(*bone), doc.bone_index(*target)) else { continue };
+                let w = rig::world(doc, &pose.locals);
+                let (ox, oy) = w[i].apply(0.0, 0.0);
+                let (tx, ty) = w[t].apply(0.0, 0.0);
+                if (tx - ox).hypot(ty - oy) < 1e-3 {
+                    continue;
+                }
+                let want = (ty - oy).atan2(tx - ox) + offset;
+                pose.locals[i].rot += wrap_angle(want - w[i].angle()) * influence.clamp(0.0, 1.0);
+            }
+            Fx::IkPin { chain, target, .. } => {
+                let Some(c) = doc.ik_chains.iter().find(|c| c.id == *chain) else { continue };
+                let Some(t) = doc.bone_index(*target) else { continue };
+                let idx: Vec<usize> = c.bones.iter().filter_map(|b| doc.bone_index(*b)).collect();
+                if idx.len() < 2 {
+                    continue;
+                }
+                let w = rig::world(doc, &pose.locals);
+                let (tx, ty) = w[t].apply(0.0, 0.0);
+                if idx.len() == 2 {
+                    rig::solve_two_bone(doc, &mut pose.locals, idx[0], idx[1], tx, ty, c.bend);
+                } else {
+                    rig::solve_ccd(doc, &mut pose.locals, &idx, tx, ty, 12);
+                }
+            }
+            Fx::Squash { bone, amount, .. } => {
+                let (Some(i), Some(p)) = (doc.bone_index(*bone), prev) else { continue };
+                let w0 = rig::world(doc, &p.locals);
+                let w1 = rig::world(doc, &pose.locals);
+                let (ax, ay) = w0[i].apply(0.0, 0.0);
+                let (bx, by) = w1[i].apply(0.0, 0.0);
+                let speed = (bx - ax).hypot(by - ay);
+                let s = (1.0 + amount * speed / 10.0).clamp(0.6, 1.8);
+                // التمدد على اتجاه الحركة تقريباً: نمدّ محور العظمة ونضغط العرضي بنفس النسبة (حفظ الحجم).
+                let l = &mut pose.locals[i];
+                l.sx *= s;
+                l.sy /= s;
+            }
+            _ => {}
+        }
+    }
+}
+
+// ---------------------------------------------------------------- النوابض (محاكاة مخزنة)
+#[derive(Clone, Copy, Default)]
+struct SpringState {
+    p: (f32, f32),
+    v: (f32, f32),
+}
+
+struct SimCache {
+    key: u64,
+    /// حالة كل نابض بعد كل إطار صحيح محسوب.
+    states: Vec<Vec<SpringState>>,
+}
+
+thread_local! {
+    static CACHE: RefCell<Option<SimCache>> = const { RefCell::new(None) };
+}
+
+fn sim_key(doc: &Document) -> u64 {
+    let mut h = DefaultHasher::new();
+    // كل ما يؤثر على حركة العظام (بدون الرسوم نفسها).
+    if let Ok(s) = serde_json::to_string(&(&doc.bones, &doc.tracks, &doc.fx, &doc.ik_chains, &doc.controllers, doc.fps)) {
+        s.hash(&mut h);
+    }
+    h.finish()
+}
+
+fn springs(doc: &Document) -> Vec<(usize, f32, f32, f32, f32, f32)> {
+    let mut v: Vec<(usize, f32, f32, f32, f32, f32)> = doc
+        .fx
+        .iter()
+        .filter_map(|f| match f {
+            Fx::Spring { bone, stiffness, damping, gravity, wind, influence, .. } => doc
+                .bone_index(*bone)
+                .map(|i| (i, stiffness.clamp(0.005, 1.0), damping.clamp(0.0, 1.0), *gravity, *wind, influence.clamp(0.0, 1.0))),
+            _ => None,
+        })
+        .collect();
+    // الآباء قبل الأبناء حتى تنتقل الحركة على طول السلسلة.
+    let depth = |mut i: usize| {
+        let mut d = 0;
+        while let Some(p) = doc.bones[i].parent.and_then(|p| doc.bone_index(p)) {
+            i = p;
+            d += 1;
+            if d > 512 {
+                break;
+            }
+        }
+        d
+    };
+    v.sort_by_key(|s| depth(s.0));
+    v
+}
+
+/// خطوة نابض واحدة: تعدّل دوران العظام في `pose` وتحدّث الحالات.
+fn step_springs(doc: &Document, sp: &[(usize, f32, f32, f32, f32, f32)], frame: u32, pose: &mut Pose, st: &mut [SpringState], first: bool) {
+    for (k, &(i, stiff, damp, grav, wind, infl)) in sp.iter().enumerate() {
+        let w = rig::world(doc, &pose.locals);
+        let len = doc.bones[i].length.max(1.0);
+        let o = w[i].apply(0.0, 0.0);
+        let t = w[i].apply(len, 0.0);
+        let s = &mut st[k];
+        if first {
+            *s = SpringState { p: t, v: (0.0, 0.0) };
+            continue;
+        }
+        let gust = wind * (0.6 + 0.4 * smooth_noise(frame as f32 / 40.0, i as u32 + 7));
+        let ax = (t.0 - s.p.0) * stiff + gust;
+        let ay = (t.1 - s.p.1) * stiff + grav;
+        s.v = ((s.v.0 + ax) * (1.0 - damp), (s.v.1 + ay) * (1.0 - damp));
+        let mut p = (s.p.0 + s.v.0, s.p.1 + s.v.1);
+        let (dx, dy) = (p.0 - o.0, p.1 - o.1);
+        let d = dx.hypot(dy);
+        if d > 1e-4 {
+            p = (o.0 + dx / d * len, o.1 + dy / d * len);
+        } else {
+            p = t;
+        }
+        s.p = p;
+        let want = (p.1 - o.1).atan2(p.0 - o.0);
+        let cur = (t.1 - o.1).atan2(t.0 - o.0);
+        pose.locals[i].rot += wrap_angle(want - cur) * infl;
+    }
+}
+
+/// وضع "أساسي" للإطار (مفاتيح + تحكم + مؤثرات لحظية) بدون النوابض.
+fn base(doc: &Document, frame: f32, with_prev: bool) -> Pose {
+    let mut p = crate::anim::evaluate_keys(doc, frame);
+    let prev = if with_prev && frame >= 1.0 && has_squash(doc) { Some(base(doc, frame - 1.0, false)) } else { None };
+    apply_instant(doc, frame, &mut p, prev.as_ref());
+    p
+}
+
+fn has_squash(doc: &Document) -> bool {
+    doc.fx.iter().any(|f| matches!(f, Fx::Squash { .. }))
+}
+
+/// يطبّق كل المؤثرات على وضع الإطار. يُستدعى من `anim::evaluate`.
+pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
+    if doc.fx.is_empty() {
+        return;
+    }
+    let prev = if frame >= 1.0 && has_squash(doc) { Some(base(doc, frame - 1.0, false)) } else { None };
+    apply_instant(doc, frame, pose, prev.as_ref());
+    let sp = springs(doc);
+    if sp.is_empty() {
+        return;
+    }
+    let target = frame.max(0.0).floor() as u32;
+    let key = sim_key(doc);
+    let states = CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.as_ref().map_or(true, |s| s.key != key) {
+            *c = Some(SimCache { key, states: vec![] });
+        }
+        let cache = c.as_mut().unwrap();
+        while cache.states.len() as u32 <= target {
+            let f = cache.states.len() as u32;
+            let mut st = cache.states.last().cloned().unwrap_or_else(|| vec![SpringState::default(); sp.len()]);
+            let mut p = base(doc, f as f32, true);
+            step_springs(doc, &sp, f, &mut p, &mut st, f == 0);
+            cache.states.push(st);
+            if cache.states.len() > 20_000 {
+                break;
+            }
+        }
+        let i = (target as usize).min(cache.states.len() - 1);
+        (cache.states[i].clone(), if i > 0 { Some(cache.states[i - 1].clone()) } else { None })
+    });
+    // نعيد تطبيق آخر خطوة على الوضع الحالي (قد يكون كسرياً) من الحالة السابقة.
+    let (_, prev_st) = states;
+    let mut st = prev_st.clone().unwrap_or_else(|| vec![SpringState::default(); sp.len()]);
+    step_springs(doc, &sp, target, pose, &mut st, prev_st.is_none());
+}
+
+// ---------------------------------------------------------------- الكاميرا والعمق
+/// وضع الكاميرا عند الإطار مع الاهتزاز: (x, y, zoom, rot).
+pub fn camera_at(doc: &Document, pose: &Pose, frame: f32) -> [f32; 4] {
+    let mut c = pose.camera;
+    for fx in &doc.fx {
+        if let Fx::Shake { from, to, amp, freq, id } = fx {
+            if frame >= *from && frame <= *to && to > from {
+                let k = 1.0 - (frame - from) / (to - from);
+                let t = frame / doc.fps.max(1) as f32 * freq;
+                c[0] += amp * k * smooth_noise(t, *id as u32 * 3 + 1);
+                c[1] += amp * k * smooth_noise(t, *id as u32 * 3 + 2);
+                c[3] += amp * k * 0.002 * smooth_noise(t, *id as u32 * 3 + 3);
+            }
+        }
+    }
+    c
+}
+
+pub fn depth_of(doc: &Document, layer: Id) -> f32 {
+    doc.fx
+        .iter()
+        .find_map(|f| match f {
+            Fx::Parallax { layer: l, depth, .. } if *l == layer => Some(*depth),
+            _ => None,
+        })
+        .unwrap_or(1.0)
+}
+
+/// مصفوفة العرض لطبقة بعمق معين، أو None إذا الكاميرا ثابتة.
+pub fn view_matrix(doc: &Document, cam: [f32; 4], depth: f32) -> Option<Affine> {
+    let [x, y, zoom, rot] = cam;
+    if x == 0.0 && y == 0.0 && (zoom - 1.0).abs() < 1e-6 && rot == 0.0 {
+        return None;
+    }
+    let (cx, cy) = (doc.width as f32 / 2.0, doc.height as f32 / 2.0);
+    let z = (1.0 + (zoom - 1.0) * depth).max(0.05);
+    Some(
+        Affine::translate(cx, cy)
+            .mul(&Affine::rotate(-rot * depth.min(1.0)))
+            .mul(&Affine::scale(z, z))
+            .mul(&Affine::translate(-cx - x * depth, -cy - y * depth)),
+    )
+}
+
+// ---------------------------------------------------------------- الجسيمات (تحليلية، بدون حالة)
+struct Look {
+    rate: f32,
+    life: f32,
+    vx: (f32, f32),
+    vy: (f32, f32),
+    grav: f32,
+    size: (f32, f32),
+    colors: &'static [u32],
+    shape: u8, // 0 دائرة، 1 خط مطر، 2 ورقة، 3 قصاصة، 4 نجمة
+    fade: bool,
+    grow: f32,
+    sway: f32,
+}
+
+fn look(p: &str) -> Look {
+    match p {
+        "rain" => Look { rate: 90.0, life: 1.4, vx: (-1.5, -0.5), vy: (18.0, 24.0), grav: 0.0, size: (1.6, 2.4), colors: &[0xCC9EC9E8, 0xB0B8D8F0], shape: 1, fade: false, grow: 0.0, sway: 0.0 },
+        "snow" => Look { rate: 30.0, life: 6.0, vx: (-0.4, 0.4), vy: (1.0, 2.2), grav: 0.0, size: (2.5, 6.0), colors: &[0xF0FFFFFF, 0xE0EEF4FF], shape: 0, fade: false, grow: 0.0, sway: 1.2 },
+        "sparks" => Look { rate: 60.0, life: 0.9, vx: (-6.0, 6.0), vy: (-9.0, -3.0), grav: 0.5, size: (1.5, 3.0), colors: &[0xFFFFE066, 0xFFFFA020, 0xFFFF6020], shape: 0, fade: true, grow: -0.6, sway: 0.0 },
+        "smoke" => Look { rate: 12.0, life: 3.5, vx: (-0.4, 0.4), vy: (-1.6, -0.8), grav: 0.0, size: (10.0, 18.0), colors: &[0x70909090, 0x60B0B0B0], shape: 0, fade: true, grow: 2.2, sway: 0.6 },
+        "bubbles" => Look { rate: 8.0, life: 4.0, vx: (-0.3, 0.3), vy: (-2.2, -1.2), grav: 0.0, size: (4.0, 10.0), colors: &[0x80BFE8FF, 0x70D8F2FF], shape: 0, fade: false, grow: 0.3, sway: 0.9 },
+        "leaves" => Look { rate: 5.0, life: 7.0, vx: (0.6, 2.0), vy: (1.0, 2.0), grav: 0.0, size: (7.0, 11.0), colors: &[0xFFD98A2B, 0xFFC0562A, 0xFF8FA83A, 0xFFE0B040], shape: 2, fade: false, grow: 0.0, sway: 2.5 },
+        "confetti" => Look { rate: 40.0, life: 4.0, vx: (-2.5, 2.5), vy: (1.5, 3.5), grav: 0.0, size: (4.0, 7.0), colors: &[0xFFFF4D6D, 0xFFFFC93C, 0xFF4CC9F0, 0xFF7BD389, 0xFFB388EB], shape: 3, fade: false, grow: 0.0, sway: 1.5 },
+        "stars" => Look { rate: 6.0, life: 2.5, vx: (-0.2, 0.2), vy: (-0.2, 0.2), grav: 0.0, size: (3.0, 7.0), colors: &[0xFFFFF6C0, 0xFFFFFFFF], shape: 4, fade: true, grow: 0.0, sway: 0.0 },
+        "dust" => Look { rate: 14.0, life: 1.6, vx: (-2.0, 2.0), vy: (-1.4, -0.2), grav: 0.05, size: (4.0, 9.0), colors: &[0x90C8B090, 0x80B09878], shape: 0, fade: true, grow: 1.5, sway: 0.0 },
+        _ /* fire */ => Look { rate: 40.0, life: 0.9, vx: (-0.6, 0.6), vy: (-4.5, -2.5), grav: -0.05, size: (6.0, 12.0), colors: &[0xE0FFD23F, 0xD0FF8A1F, 0xB0F0401A], shape: 0, fade: true, grow: -0.7, sway: 0.8 },
+    }
+}
+
+fn lerp(r: (f32, f32), t: f32) -> f32 { r.0 + (r.1 - r.0) * t }
+
+/// مضلعات الجسيمات لإطار: (لون، شفافية، نقاط).
+pub fn particle_polys(doc: &Document, pose_world: &[Affine], p: &Particles, frame: f32) -> Vec<(u32, f32, Vec<(f32, f32)>)> {
+    let lk = look(&p.preset);
+    let fps = doc.fps.max(1) as f32;
+    let (start, end) = if p.range[1] > p.range[0] { (p.range[0], p.range[1]) } else { (0.0, f32::MAX) };
+    if frame < start {
+        return vec![];
+    }
+    let rate = if p.rate > 0.0 { p.rate } else { lk.rate };
+    let life_f = lk.life * fps;
+    let per_frame = rate / fps;
+    // نبدأ بالمشهد ممتلئ (للمطر والثلج) حتى ما يبين فراغ أول ثانية.
+    let warm = if matches!(p.preset.as_str(), "rain" | "snow" | "leaves" | "bubbles" | "stars" | "confetti") { life_f } else { 0.0 };
+    let t_now = frame - start + warm;
+    let first = ((t_now - life_f) * per_frame).floor().max(0.0) as i64;
+    let last = (t_now * per_frame).floor() as i64;
+    let last_emit = if end == f32::MAX { last } else { (((end - start + warm) * per_frame).floor() as i64).min(last) };
+    let area = if p.area[2] > 0.0 && p.area[3] >= 0.0 { p.area } else {
+        match p.preset.as_str() {
+            "rain" | "snow" | "leaves" | "confetti" => [-60.0, -40.0, doc.width as f32 + 120.0, 10.0],
+            "stars" => [0.0, 0.0, doc.width as f32, doc.height as f32 * 0.5],
+            _ => [doc.width as f32 / 2.0 - 20.0, doc.height as f32 * 0.8, 40.0, 10.0],
+        }
+    };
+    let origin = p.bone.and_then(|b| doc.bone_index(b)).map(|i| pose_world[i].apply(doc.bones[i].length, 0.0));
+    let mut out = vec![];
+    let n = (last_emit - first + 1).clamp(0, 3000);
+    for k in 0..n {
+        let idx = (first + k) as u32;
+        let born = idx as f32 / per_frame;
+        let age = t_now - born;
+        if age < 0.0 || age > life_f {
+            continue;
+        }
+        let r = |j: u32| hash01(p.seed.wrapping_mul(31).wrapping_add(j), idx);
+        let (x0, y0) = match origin {
+            Some((ox, oy)) => (ox + (r(1) - 0.5) * area[2].min(40.0), oy + (r(2) - 0.5) * area[3].min(20.0)),
+            None => (area[0] + r(1) * area[2], area[1] + r(2) * area[3]),
+        };
+        let vx = lerp(lk.vx, r(3)) * p.speed;
+        let vy = lerp(lk.vy, r(4)) * p.speed;
+        let sway = lk.sway * (age / fps * 2.0 + r(5) * 6.28).sin() * 6.0;
+        let x = x0 + vx * age + sway;
+        let y = y0 + vy * age + 0.5 * lk.grav * age * age;
+        let life_t = age / life_f;
+        let mut size = lerp(lk.size, r(6)) * p.size * (1.0 + lk.grow * life_t).max(0.05);
+        if size < 0.2 {
+            size = 0.2;
+        }
+        let alpha = if lk.fade { (1.0 - life_t).clamp(0.0, 1.0) } else { (life_t * 8.0).min(1.0) * ((1.0 - life_t) * 8.0).min(1.0) };
+        let color = if p.color != 0 { p.color } else { lk.colors[(r(7) * lk.colors.len() as f32) as usize % lk.colors.len()] };
+        let spin = r(8) * 6.28 + age * (r(9) - 0.5) * 0.3;
+        let pts: Vec<(f32, f32)> = match lk.shape {
+            1 => {
+                let (dx, dy) = (vx, vy);
+                let l = dx.hypot(dy).max(1e-3);
+                let (ux, uy) = (dx / l, dy / l);
+                let (nx, ny) = (-uy * size * 0.5, ux * size * 0.5);
+                let len = 14.0 * p.size;
+                vec![(x + nx, y + ny), (x - nx, y - ny), (x - nx - ux * len, y - ny - uy * len), (x + nx - ux * len, y + ny - uy * len)]
+            }
+            2 => (0..10).map(|j| {
+                let a = j as f32 / 10.0 * 6.28;
+                let (lx, ly) = (a.cos() * size, a.sin() * size * 0.45);
+                (x + lx * spin.cos() - ly * spin.sin(), y + lx * spin.sin() + ly * spin.cos())
+            }).collect(),
+            3 => {
+                let (w, h) = (size, size * 0.5 * (age * 0.2 + r(10) * 6.0).cos().abs().max(0.15));
+                [(-w, -h), (w, -h), (w, h), (-w, h)].iter().map(|(lx, ly)| (x + lx * spin.cos() - ly * spin.sin(), y + lx * spin.sin() + ly * spin.cos())).collect()
+            }
+            4 => {
+                let tw = 0.6 + 0.4 * (age * 0.4 + r(11) * 6.0).sin();
+                (0..8).map(|j| {
+                    let a = j as f32 / 8.0 * 6.28;
+                    let rr = if j % 2 == 0 { size * tw } else { size * 0.3 * tw };
+                    (x + a.cos() * rr, y + a.sin() * rr)
+                }).collect()
+            }
+            _ => (0..10).map(|j| {
+                let a = j as f32 / 10.0 * 6.28;
+                (x + a.cos() * size, y + a.sin() * size)
+            }).collect(),
+        };
+        out.push((color, alpha, pts));
+    }
+    out
+}
+
+/// يقترح إعدادات نابض مناسبة حسب جزء الجسم.
+pub fn spring_preset(part: &str) -> (f32, f32, f32) {
+    match part {
+        p if p.contains("tail") || p.contains("ذيل") => (0.12, 0.16, 0.6),
+        p if p.contains("ear") || p.contains("اذن") || p.contains("أذن") => (0.25, 0.25, 0.3),
+        p if p.contains("hair") || p.contains("شعر") => (0.15, 0.2, 0.8),
+        p if p.contains("cloth") || p.contains("cape") || p.contains("ملابس") || p.contains("عباية") => (0.1, 0.18, 1.0),
+        _ => (d_stiff(), d_damp(), 0.4),
+    }
+}
