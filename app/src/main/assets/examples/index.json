@@ -1,85 +1,5 @@
 [
  {
-  "file": "ob_knight.risha",
-  "title": "الفارس — 4 حركات بالعظام",
-  "kind": "rig",
-  "credit": "UX Century — OpenBone (محوّل لريشة)",
-  "license": "MIT",
-  "thumb": ""
- },
- {
-  "file": "ob_walker.risha",
-  "title": "المغامر — مشي وقفز بالعظام",
-  "kind": "rig",
-  "credit": "UX Century — OpenBone (محوّل لريشة)",
-  "license": "MIT",
-  "thumb": ""
- },
- {
-  "file": "ob_aster.risha",
-  "title": "أستر المقاتلة — قتال ودوران",
-  "kind": "rig",
-  "credit": "UX Century — OpenBone (محوّل لريشة)",
-  "license": "MIT",
-  "thumb": ""
- },
- {
-  "file": "ob_tail.risha",
-  "title": "الكائن أبو الذيل — ذيل ينثني",
-  "kind": "rig",
-  "credit": "UX Century — OpenBone (محوّل لريشة)",
-  "license": "MIT",
-  "thumb": ""
- },
- {
-  "file": "ob_fox.risha",
-  "title": "بِب الثعلب — فم يتكلم",
-  "kind": "rig",
-  "credit": "UX Century — OpenBone (محوّل لريشة)",
-  "license": "MIT",
-  "thumb": ""
- },
- {
-  "file": "ob_robot.risha",
-  "title": "الروبوت المتكلم",
-  "kind": "rig",
-  "credit": "UX Century — OpenBone (محوّل لريشة)",
-  "license": "MIT",
-  "thumb": ""
- },
- {
-  "file": "ob_rocket.risha",
-  "title": "الصاروخ — انطلاق وهبوط",
-  "kind": "rig",
-  "credit": "UX Century — OpenBone (محوّل لريشة)",
-  "license": "MIT",
-  "thumb": ""
- },
- {
-  "file": "ob_crash.risha",
-  "title": "صاروخ الانطلاق الليلي",
-  "kind": "rig",
-  "credit": "UX Century — OpenBone (محوّل لريشة)",
-  "license": "MIT",
-  "thumb": ""
- },
- {
-  "file": "ob_campfire.risha",
-  "title": "نار المخيّم",
-  "kind": "rig",
-  "credit": "UX Century — OpenBone (محوّل لريشة)",
-  "license": "MIT",
-  "thumb": ""
- },
- {
-  "file": "ob_windswept.risha",
-  "title": "الساحل العاصف — مشهد كامل",
-  "kind": "rig",
-  "credit": "UX Century — OpenBone (محوّل لريشة)",
-  "license": "MIT",
-  "thumb": ""
- },
- {
   "file": "fox.risha",
   "title": "الثعلب — شخصية بالعظام",
   "kind": "rig",
@@ -149,6 +69,246 @@
   "kind": "fbf",
   "credit": "Kenney (kenney.nl)",
   "license": "CC0 1.0",
+  "thumb": ""
+ },
+ {
+  "file": "set_street_day.risha",
+  "title": "مكان: بالشارع",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_street_dawn.risha",
+  "title": "مكان: بالشارع وقت الفجر",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_street_sunset.risha",
+  "title": "مكان: بالشارع وقت الغروب",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_street_night.risha",
+  "title": "مكان: بالشارع بالليل",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_park_day.risha",
+  "title": "مكان: بالحديقة",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_park_dawn.risha",
+  "title": "مكان: بالحديقة وقت الفجر",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_park_sunset.risha",
+  "title": "مكان: بالحديقة وقت الغروب",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_park_night.risha",
+  "title": "مكان: بالحديقة بالليل",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_beach_day.risha",
+  "title": "مكان: على البحر",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_beach_dawn.risha",
+  "title": "مكان: على البحر وقت الفجر",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_beach_sunset.risha",
+  "title": "مكان: على البحر وقت الغروب",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_beach_night.risha",
+  "title": "مكان: على البحر بالليل",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_market_day.risha",
+  "title": "مكان: بالسوق",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_market_dawn.risha",
+  "title": "مكان: بالسوق وقت الفجر",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_market_sunset.risha",
+  "title": "مكان: بالسوق وقت الغروب",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_market_night.risha",
+  "title": "مكان: بالسوق بالليل",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_school_day.risha",
+  "title": "مكان: بالمدرسة",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_school_dawn.risha",
+  "title": "مكان: بالمدرسة وقت الفجر",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_school_sunset.risha",
+  "title": "مكان: بالمدرسة وقت الغروب",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_school_night.risha",
+  "title": "مكان: بالمدرسة بالليل",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_cafe_day.risha",
+  "title": "مكان: قدام المقهى",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_cafe_dawn.risha",
+  "title": "مكان: قدام المقهى وقت الفجر",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_cafe_sunset.risha",
+  "title": "مكان: قدام المقهى وقت الغروب",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_cafe_night.risha",
+  "title": "مكان: قدام المقهى بالليل",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_room_day.risha",
+  "title": "مكان: بالغرفة",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_room_night.risha",
+  "title": "مكان: بالغرفة بالليل",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_hills_day.risha",
+  "title": "مكان: بالتلال",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_hills_dawn.risha",
+  "title": "مكان: بالتلال وقت الفجر",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_hills_sunset.risha",
+  "title": "مكان: بالتلال وقت الغروب",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
+  "thumb": ""
+ },
+ {
+  "file": "set_hills_night.risha",
+  "title": "مكان: بالتلال بالليل",
+  "kind": "scene",
+  "credit": "شخبط — مكان أصلي متجهي",
+  "license": "خاص بالمشروع",
   "thumb": ""
  }
 ]

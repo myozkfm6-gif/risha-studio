@@ -25,4 +25,5 @@ object Native {
     @JvmStatic external fun nSave(h: Long, path: String): String
     @JvmStatic external fun nSaveBytes(h: Long): ByteArray
     @JvmStatic external fun nCompose(bg: ByteArray, ch: ByteArray, recipe: String): ByteArray
+    @JvmStatic external fun nImport(name: String, data: ByteArray): ByteArray
 }

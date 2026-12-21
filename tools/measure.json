@@ -1,0 +1,50 @@
+{
+ "fox": {
+  "anchor": [
+   632.0,
+   620
+  ],
+  "height": 166,
+  "width": 96
+ },
+ "alpaca": {
+  "anchor": [
+   678.0,
+   618
+  ],
+  "height": 618,
+  "width": 528
+ },
+ "goat": {
+  "anchor": [
+   664.0,
+   622
+  ],
+  "height": 476,
+  "width": 284
+ },
+ "ox": {
+  "anchor": [
+   642.0,
+   614
+  ],
+  "height": 614,
+  "width": 564
+ },
+ "pig": {
+  "anchor": [
+   641.0,
+   648
+  ],
+  "height": 142,
+  "width": 106
+ },
+ "mouse": {
+  "anchor": [
+   618.0,
+   622
+  ],
+  "height": 272,
+  "width": 224
+ }
+}

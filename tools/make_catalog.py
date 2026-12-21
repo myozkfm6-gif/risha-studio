@@ -12,9 +12,16 @@ os.makedirs(os.path.join(OUT, 'thumbs'), exist_ok=True)
 T = tempfile.mkdtemp()
 items = []
 n = 0
-for ck, c in src['characters'].items():
-    for bk, b in src['backgrounds'].items():
-        for a in c['anims']:
+bgs = list(src['backgrounds'].items())
+def combos():
+    # كل حركة لكل شخصية على مكان مختلف (بالتناوب) حتى ما يتكرر نفس المشهد
+    for ci, (ck, c) in enumerate(src['characters'].items()):
+        per = c.get('per', 1 if c.get('rotate') else 4)
+        for ai, a in enumerate(c['anims']):
+            for j in range(per):
+                yield ck, c, bgs[(ci * 7 + ai * 5 + j * 11) % len(bgs)], a
+for ck, c, (bk, b), a in combos():
+        if True:
             anim, vm, vf, across, dirn = a
             n += 1
             verb = vf if c['g'] == 'f' and vf else (vm or vf)

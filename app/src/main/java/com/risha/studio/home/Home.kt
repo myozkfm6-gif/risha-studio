@@ -86,14 +86,20 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
             busy = true
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                    val name = uri.lastPathSegment?.substringAfterLast('/')?.removeSuffix(".risha") ?: "مستورد"
-                    store.import(bytes, name)
+                    val raw = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                    val full = displayName(ctx, uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "مستورد"
+                    val isRisha = raw.size > 4 && raw[0] == 'P'.code.toByte() && raw[1] == 'K'.code.toByte() &&
+                        String(raw, Charsets.ISO_8859_1).contains("document/document.json")
+                    // أي صيغة ثانية (SVG، Lottie، GIF، صور، OpenRaster، zip) تمر بمحرك الاستيراد بالنواة
+                    val bytes = if (isRisha) raw else com.risha.studio.engine.Native.nImport(full, raw).also {
+                        if (it.isEmpty()) error(com.risha.studio.engine.Native.nLastError())
+                    }
+                    store.import(bytes, full.substringBeforeLast('.').ifBlank { "مستورد" })
                 }
             }
             busy = false
             r.onSuccess { (p, warn) -> if (warn.isNotBlank()) message = warn; reload(); onOpen(p) }
-                .onFailure { message = "الملف ليس مشروع ريشة صالحاً: ${it.message}" }
+                .onFailure { message = it.message ?: "تعذّر استيراد الملف" }
         }
     }
 
@@ -395,3 +401,10 @@ fun ReadyGrid(onPick: (Ready) -> Unit, onClose: () -> Unit) {
         }
     }
 }
+
+/** اسم الملف كما يعرضه مدير الملفات (حتى نعرف امتداده). */
+private fun displayName(ctx: android.content.Context, uri: Uri): String? = runCatching {
+    ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    }
+}.getOrNull()

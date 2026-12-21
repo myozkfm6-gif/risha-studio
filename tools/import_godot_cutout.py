@@ -239,10 +239,12 @@ def convert(char_dir, scene_path, out_dir, title, sequence):
                     ip = {"kind": "step"} if (t is not None and t['update'] == 1) or prop == 'region_rect' else interp_of(tr)
                     bid = bone_of[node]
                     if prop == 'position':
+                        if not isinstance(v, (tuple, list)): continue
                         push(('bone', bid), 'x', fr, v[0], ip); push(('bone', bid), 'y', fr, v[1], ip)
                     elif prop == 'rotation_degrees':
                         push(('bone', bid), 'rot', fr, math.radians(v), ip)
                     elif prop == 'scale':
+                        if not isinstance(v, (tuple, list)): v = (float(v), float(v))
                         push(('bone', bid), 'sx', fr, v[0], ip); push(('bone', bid), 'sy', fr, v[1], ip)
                     elif prop == 'region_rect' and node in layer_of:
                         regs = regions_of[node]

@@ -8,6 +8,7 @@ pub mod control;
 pub mod control_gen;
 pub mod geom;
 pub mod io;
+pub mod import;
 pub mod model;
 pub mod raster;
 pub mod presets;

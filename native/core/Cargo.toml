@@ -10,3 +10,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 png = "0.17"
+usvg = { version = "0.45", default-features = false }
+gif = "0.13"
+roxmltree = "0.20"
+flate2 = "1"
+jpeg-decoder = { version = "0.3", default-features = false }
+image-webp = "0.2"

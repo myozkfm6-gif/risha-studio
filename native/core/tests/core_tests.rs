@@ -563,7 +563,8 @@ fn cpu_raster_fills_polygons_and_images() {
         assert_eq!(assets.len(), l.doc.assets.len(), "{p:?} assets decode");
         let a = raster::rasterize(&l.doc, &render::draw_list(&l.doc, 0.0, None), &assets, 0.25, true);
         let b = raster::rasterize(&l.doc, &render::draw_list(&l.doc, (l.doc.frames / 2) as f32, None), &assets, 0.25, true);
-        assert_ne!(a.px, b.px, "{p:?} frames identical");
+        let still = p.file_name().unwrap().to_string_lossy().starts_with("set_");
+        if !still { assert_ne!(a.px, b.px, "{p:?} frames identical"); }
         let png = raster::encode_png(&a);
         assert_eq!(raster::decode_png(&png).unwrap().px, a.px);
     }

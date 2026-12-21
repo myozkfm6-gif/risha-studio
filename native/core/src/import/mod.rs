@@ -1,0 +1,207 @@
+//! محرك الاستيراد الشامل: يتعرف على صيغة الملف من محتواه (مو من اسمه فقط) ويحوّله إلى مشروع ريشة
+//! بعناصره الأصلية: المسارات المتجهية تبقى خطوطاً وتعبئات، الطبقات تبقى طبقات، العظام عظاماً،
+//! والإطارات إطارات. ما نخترع دعماً: الصيغة الي ما نكدر نقراها نرجع سبباً واضحاً وطريقة التصدير البديلة.
+
+use crate::model::*;
+use std::collections::HashMap;
+
+pub mod raster;
+pub mod svg;
+pub mod lottie;
+pub mod synfig;
+
+/// نتيجة الاستيراد: المستند + بيانات الصور + اسم الصيغة + ملاحظات صادقة عن أي تقريب.
+pub struct Imported {
+    pub doc: Document,
+    pub assets: HashMap<Id, Vec<u8>>,
+    pub format: &'static str,
+    pub notes: Vec<String>,
+}
+
+impl Imported {
+    pub fn new(format: &'static str, name: &str, w: u32, h: u32, fps: u32, frames: u32) -> Imported {
+        let mut doc = Document::new(name, w, h, fps, frames);
+        doc.layers.clear();
+        Imported { doc, assets: HashMap::new(), format, notes: vec![] }
+    }
+
+    pub fn add_png(&mut self, name: &str, w: u32, h: u32, png: Vec<u8>) -> Id {
+        let id = self.doc.alloc();
+        self.doc.assets.push(AssetRef { id, name: name.into(), mime: "image/png".into(), width: w, height: h });
+        self.assets.insert(id, png);
+        id
+    }
+
+    pub fn finish(mut self) -> Result<(Vec<u8>, String, Vec<String>), String> {
+        if self.doc.layers.is_empty() {
+            return Err("الملف ما بيه أي رسم أو طبقة نكدر نستوردها".into());
+        }
+        self.doc.meta.insert("imported_format".into(), self.format.into());
+        if !self.notes.is_empty() {
+            self.doc.meta.insert("import_notes".into(), self.notes.join("\n"));
+        }
+        let bytes = crate::io::encode(&self.doc, &self.assets, "import")?;
+        Ok((bytes, self.format.to_string(), self.notes))
+    }
+}
+
+/// الصيغ المعروفة الي ما يمكن قراءتها مباشرة، مع البديل الصادق.
+fn unsupported(name: &str, b: &[u8]) -> Option<String> {
+    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    let msg = |prog: &str, how: &str| format!("ملف {prog} بصيغته الأصلية مغلق/ثنائي وما نكدر نقراه بدقة. {how}");
+    if b.starts_with(b"BLENDER") || ext == "blend" {
+        return Some(msg("Blender", "من Blender صدّر: File ▸ Export ▸ SVG (Grease Pencil) أو Lottie، أو صور PNG/GIF للإطارات، وافتحه هنا."));
+    }
+    match ext.as_str() {
+        "moho" | "anme" | "anime" => Some(msg("Moho", "من Moho صدّر: File ▸ Export Animation بصيغة SVG أو PNG sequence أو GIF، وافتحه هنا.")),
+        "tnz" | "pli" | "tlv" => Some(msg("OpenToonz", "من OpenToonz صدّر المستوى كـSVG (Level ▸ Export Level) أو الإطارات PNG/GIF وافتحها هنا.")),
+        "tbh" | "xstage" | "tpl" => Some(msg("Toon Boom", "من Toon Boom صدّر SVG أو PNG sequence أو GIF وافتحه هنا.")),
+        "fla" | "xfl" => Some(msg("Animate/Flash", "من Adobe Animate صدّر SVG أو GIF أو PNG sequence، أو Lottie عبر Bodymovin.")),
+        "aep" => Some(msg("After Effects", "من After Effects صدّر Lottie (JSON) عبر Bodymovin وافتحه هنا.")),
+        "kra" => Some(msg("Krita", "من Krita احفظ بصيغة OpenRaster ‎.ora‎ وافتحه هنا (الطبقات تبقى طبقات).")),
+        "clip" => Some(msg("Clip Studio", "من Clip Studio صدّر PSD أو PNG/GIF وافتحه هنا.")),
+        "mp4" | "mov" | "webm" | "mkv" | "avi" => Some("ملفات الفيديو مو مشروع رسم. صدّرها GIF أو حوّلها لإطارات PNG وافتحها هنا.".into()),
+        _ => None,
+    }
+}
+
+/// يحاول كل الصيغ حسب محتوى الملف.
+pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<String>), String> {
+    let title = name.rsplit('/').next().unwrap_or(name);
+    let title = title.rsplit_once('.').map(|(a, _)| a).unwrap_or(title);
+    let title = if title.is_empty() { "مستورد" } else { title };
+    if let Some(m) = unsupported(name, bytes) {
+        return Err(m);
+    }
+    // ضغط gzip (‎.sifz‎ و ‎.svgz‎)
+    if bytes.starts_with(&[0x1f, 0x8b]) {
+        let mut out = Vec::new();
+        use std::io::Read;
+        flate2::read::GzDecoder::new(bytes).read_to_end(&mut out).map_err(|e| format!("ملف مضغوط تالف: {e}"))?;
+        return import_any(name.trim_end_matches('z'), &out);
+    }
+    if bytes.starts_with(b"PK") {
+        return import_zip(name, title, bytes);
+    }
+    if bytes.starts_with(b"GIF8") {
+        return raster::gif(title, bytes)?.finish();
+    }
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G']) || bytes.starts_with(&[0xFF, 0xD8]) || (bytes.len() > 12 && &bytes[8..12] == b"WEBP") {
+        return raster::still(title, bytes)?.finish();
+    }
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
+    let h = head.trim_start_matches('\u{feff}').trim_start();
+    if h.starts_with('<') {
+        if head.contains("<canvas") {
+            // قارئ سينفيغ تجريبي: ملفات سينفيغ بيها صيغ قديمة كثيرة وما نطابقها بعد بدقة، فما نعتمده.
+            if std::env::var("RISHA_SYNFIG_EXPERIMENTAL").is_ok() { return synfig::import(title, bytes)?.finish(); }
+            return Err("ملف سينفيغ: الاستيراد المباشر لسه تجريبي بريشة. من سينفيغ صدّر: File ▸ Export ▸ Lottie (.json) أو SVG وافتح الناتج هنا، يطلع بحركته.".into());
+        }
+        if head.contains("<svg") {
+            return svg::import(title, bytes)?.finish();
+        }
+        return Err("ملف XML بس مو SVG ولا Synfig".into());
+    }
+    if h.starts_with('{') {
+        let v: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| format!("JSON غير صالح: {e}"))?;
+        if v.get("layers").is_some() && v.get("fr").is_some() && v.get("op").is_some() {
+            return lottie::import(title, &v)?.finish();
+        }
+        if v.get("skeleton").is_some() && v.get("bones").is_some() {
+            return Err("ملف Spine: استيراده لسه قيد البناء بريشة".into());
+        }
+        if v.get("armature").is_some() {
+            return Err("ملف DragonBones: استيراده لسه قيد البناء بريشة".into());
+        }
+        return Err("ملف JSON ما تعرفنا على صيغته (المدعوم حالياً: Lottie)".into());
+    }
+    Err(format!("ما تعرفنا على صيغة الملف «{name}». المدعوم: SVG، Lottie، OpenRaster (ora)، GIF، PNG، JPG، WebP، وملفات zip تجمعها."))
+}
+
+/// zip: إما OpenRaster، أو حزمة (Spine/DragonBones + صورها، أو إطارات PNG مرقمة).
+fn import_zip(name: &str, title: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<String>), String> {
+    use std::io::Read;
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("zip تالف: {e}"))?;
+    let mut files: HashMap<String, Vec<u8>> = HashMap::new();
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
+        if f.is_dir() || f.size() > 64 << 20 {
+            continue;
+        }
+        let mut v = Vec::new();
+        f.read_to_end(&mut v).map_err(|e| e.to_string())?;
+        files.insert(f.name().to_string(), v);
+    }
+    if files.contains_key("document/document.json") {
+        return Err("هذا مشروع ريشة: افتحه من «فتح مشروع»".into());
+    }
+    if files.get("mimetype").map(|m| m.starts_with(b"image/openraster")).unwrap_or(false) || files.contains_key("stack.xml") {
+        return raster::ora(title, &files)?.finish();
+    }
+    for (k, v) in &files {
+        if k.ends_with(".json") {
+            if let Ok(j) = serde_json::from_slice::<serde_json::Value>(v) {
+                if j.get("layers").is_some() && j.get("fr").is_some() {
+                    return lottie::import(title, &j)?.finish();
+                }
+            }
+        }
+    }
+    for (k, v) in &files {
+        if k.ends_with(".svg") {
+            return svg::import(title, v)?.finish();
+        }
+        if k.ends_with(".sif") || k.ends_with(".sifz") {
+            return import_any(k, v);
+        }
+    }
+    let mut seq: Vec<(&String, &Vec<u8>)> = files.iter().filter(|(k, _)| k.ends_with(".png") || k.ends_with(".jpg") || k.ends_with(".jpeg")).collect();
+    if !seq.is_empty() {
+        seq.sort_by(|a, b| natural(a.0).cmp(&natural(b.0)));
+        return raster::sequence(title, &seq.iter().map(|(_, v)| v.as_slice()).collect::<Vec<_>>())?.finish();
+    }
+    Err(format!("ملف zip «{name}» ما بيه صيغة نعرفها"))
+}
+
+fn natural(s: &str) -> (String, u64) {
+    let digits: String = s.chars().rev().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect::<Vec<_>>().into_iter().rev().collect();
+    (s.trim_end_matches(|c: char| !c.is_ascii_digit()).trim_end_matches(|c: char| c.is_ascii_digit()).to_string(), digits.parse().unwrap_or(0))
+}
+
+// ───── أدوات مشتركة ─────
+
+/// يحول نقاط مسار (بعد التسطيح) إلى خط ريشة.
+pub fn stroke(id: Id, pts: &[(f32, f32)], color: u32, width: f32, fill: Option<u32>, closed: bool, opacity: f32) -> Stroke {
+    Stroke {
+        id,
+        color,
+        width,
+        brush: Brush::Ink,
+        opacity,
+        points: pts.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(),
+        fill,
+        closed,
+        skin: None,
+    }
+}
+
+/// منحنى بيزيه تكعيبي إلى نقاط.
+pub fn cubic(out: &mut Vec<(f32, f32)>, p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32)) {
+    let len = ((p1.0 - p0.0).hypot(p1.1 - p0.1) + (p2.0 - p1.0).hypot(p2.1 - p1.1) + (p3.0 - p2.0).hypot(p3.1 - p2.1)).max(1.0);
+    let n = ((len / 6.0) as usize).clamp(4, 48);
+    for i in 1..=n {
+        let t = i as f32 / n as f32;
+        let u = 1.0 - t;
+        let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+        out.push((a * p0.0 + b * p1.0 + c * p2.0 + d * p3.0, a * p0.1 + b * p1.1 + c * p2.1 + d * p3.1));
+    }
+}
+
+pub fn argb(r: f32, g: f32, b: f32, a: f32) -> u32 {
+    let c = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+    (c(a) << 24) | (c(r) << 16) | (c(g) << 8) | c(b)
+}
+
+pub fn key(frame: f32, value: f32, interp: Interp) -> Key {
+    Key { frame, value, interp }
+}

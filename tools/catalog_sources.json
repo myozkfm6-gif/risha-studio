@@ -31,7 +31,8 @@
      true,
      -1
     ]
-   ]
+   ],
+   "per": 30
   },
   "alpaca": {
    "file": "alpaca.risha",
@@ -64,7 +65,8 @@
      true,
      -1
     ]
-   ]
+   ],
+   "per": 30
   },
   "goat": {
    "file": "goat.risha",
@@ -97,7 +99,8 @@
      true,
      -1
     ]
-   ]
+   ],
+   "per": 30
   },
   "ox": {
    "file": "ox.risha",
@@ -130,7 +133,8 @@
      true,
      -1
     ]
-   ]
+   ],
+   "per": 30
   },
   "pig": {
    "file": "pig.risha",
@@ -163,7 +167,8 @@
      true,
      -1
     ]
-   ]
+   ],
+   "per": 30
   },
   "mouse": {
    "file": "mouse.risha",
@@ -196,241 +201,370 @@
      true,
      -1
     ]
-   ]
-  },
-  "knight": {
-   "file": "ob_knight.risha",
-   "name": "الفارس",
-   "g": "m",
-   "drop": [
-    "bg-"
    ],
-   "kind": "human",
-   "size": 1.0,
-   "anims": [
-    [
-     "walk",
-     "يمشي",
-     "",
-     true,
-     1
-    ],
-    [
-     "attack",
-     "يضرب بالسيف",
-     "",
-     false,
-     1
-    ],
-    [
-     "salute",
-     "يحيّي",
-     "",
-     false,
-     1
-    ]
-   ]
-  },
-  "walker": {
-   "file": "ob_walker.risha",
-   "name": "المغامر",
-   "g": "m",
-   "drop": [
-    "bg-"
-   ],
-   "kind": "human",
-   "size": 1.0,
-   "anims": [
-    [
-     "walk",
-     "يمشي",
-     "",
-     true,
-     1
-    ],
-    [
-     "jump",
-     "يقفز",
-     "",
-     false,
-     1
-    ]
-   ]
-  },
-  "aster": {
-   "file": "ob_aster.risha",
-   "name": "أستر",
-   "g": "f",
-   "drop": [
-    "bg",
-    "dim",
-    "btn-",
-    "screen-flash"
-   ],
-   "kind": "human",
-   "size": 1.0,
-   "anims": [
-    [
-     "combo",
-     "",
-     "تقاتل",
-     false,
-     1
-    ],
-    [
-     "special",
-     "",
-     "تطلق ضربتها الخاصة",
-     false,
-     1
-    ]
-   ]
-  },
-  "creature": {
-   "file": "ob_tail.risha",
-   "name": "الكائن أبو الذيل",
-   "g": "m",
-   "drop": [
-    "bg-"
-   ],
-   "kind": "animal",
-   "size": 0.62,
-   "anims": [
-    [
-     "wag",
-     "يهز ذيله",
-     "",
-     false,
-     1
-    ],
-    [
-     "curl",
-     "يلف ذيله",
-     "",
-     false,
-     1
-    ]
-   ]
-  },
-  "robot": {
-   "file": "ob_robot.risha",
-   "name": "الروبوت",
-   "g": "m",
-   "drop": [],
-   "kind": "bust",
-   "size": 0.7,
-   "anims": [
-    [
-     "talk",
-     "يتكلم",
-     "",
-     false,
-     1
-    ]
-   ]
-  },
-  "pip": {
-   "file": "ob_fox.risha",
-   "name": "بِب الثعلب",
-   "g": "m",
-   "drop": [],
-   "kind": "bust",
-   "size": 0.62,
-   "anims": [
-    [
-     "talk",
-     "يتكلم",
-     "",
-     false,
-     1
-    ]
-   ]
+   "per": 30
   }
  },
  "backgrounds": {
-  "forest": {
-   "file": "ob_walker.risha",
-   "name": "بالغابة",
-   "keep": [
-    "bg-"
-   ],
-   "front": [],
-   "ground": 482,
-   "human_h": 312
-  },
-  "castle": {
-   "file": "ob_knight.risha",
-   "name": "قرب القلعة",
-   "keep": [
-    "bg-"
-   ],
-   "front": [],
-   "ground": 548,
-   "human_h": 330
-  },
-  "meadow": {
-   "file": "ob_tail.risha",
-   "name": "بالمرج",
+  "set_street_day": {
+   "file": "set_street_day.risha",
+   "name": "بالشارع",
    "keep": [
     "bg-"
    ],
    "front": [
-    "bg-near"
+    "fg-"
    ],
-   "ground": 382,
-   "human_h": 300
+   "ground": 576.0,
+   "human_h": 380.0
   },
-  "base": {
-   "file": "ob_rocket.risha",
-   "name": "بقاعدة الصواريخ",
+  "set_street_dawn": {
+   "file": "set_street_dawn.risha",
+   "name": "بالشارع وقت الفجر",
    "keep": [
-    "sky",
-    "space-centre",
-    "ground"
+    "bg-"
    ],
-   "front": [],
-   "ground": 603,
-   "human_h": 190
+   "front": [
+    "fg-"
+   ],
+   "ground": 576.0,
+   "human_h": 380.0
   },
-  "city": {
-   "file": "ob_crash.risha",
-   "name": "بالمدينة ليلاً",
+  "set_street_sunset": {
+   "file": "set_street_sunset.risha",
+   "name": "بالشارع وقت الغروب",
    "keep": [
-    "sky",
-    "clouds",
-    "ground"
+    "bg-"
    ],
-   "front": [],
-   "ground": 410,
-   "human_h": 160
+   "front": [
+    "fg-"
+   ],
+   "ground": 576.0,
+   "human_h": 380.0
   },
-  "coast": {
-   "file": "ob_windswept.risha",
-   "name": "عالساحل",
+  "set_street_night": {
+   "file": "set_street_night.risha",
+   "name": "بالشارع بالليل",
    "keep": [
-    "bg",
-    "clouds",
-    "mist",
-    "gull",
-    "tree",
-    "sun-glow"
+    "bg-"
    ],
-   "front": [],
-   "ground": 640,
-   "human_h": 420
+   "front": [
+    "fg-"
+   ],
+   "ground": 576.0,
+   "human_h": 380.0
   },
-  "temple": {
-   "file": "ob_aster.risha",
-   "name": "بالمعبد ليلاً",
+  "set_park_day": {
+   "file": "set_park_day.risha",
+   "name": "بالحديقة",
    "keep": [
-    "bg"
+    "bg-"
    ],
-   "drop": [
-    "btn-"
+   "front": [
+    "fg-"
    ],
-   "front": [],
-   "ground": 698,
-   "human_h": 560
+   "ground": 590.4,
+   "human_h": 380.0
+  },
+  "set_park_dawn": {
+   "file": "set_park_dawn.risha",
+   "name": "بالحديقة وقت الفجر",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 590.4,
+   "human_h": 380.0
+  },
+  "set_park_sunset": {
+   "file": "set_park_sunset.risha",
+   "name": "بالحديقة وقت الغروب",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 590.4,
+   "human_h": 380.0
+  },
+  "set_park_night": {
+   "file": "set_park_night.risha",
+   "name": "بالحديقة بالليل",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 590.4,
+   "human_h": 380.0
+  },
+  "set_beach_day": {
+   "file": "set_beach_day.risha",
+   "name": "على البحر",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 604.8,
+   "human_h": 380.0
+  },
+  "set_beach_dawn": {
+   "file": "set_beach_dawn.risha",
+   "name": "على البحر وقت الفجر",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 604.8,
+   "human_h": 380.0
+  },
+  "set_beach_sunset": {
+   "file": "set_beach_sunset.risha",
+   "name": "على البحر وقت الغروب",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 604.8,
+   "human_h": 380.0
+  },
+  "set_beach_night": {
+   "file": "set_beach_night.risha",
+   "name": "على البحر بالليل",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 604.8,
+   "human_h": 380.0
+  },
+  "set_market_day": {
+   "file": "set_market_day.risha",
+   "name": "بالسوق",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 576.0,
+   "human_h": 380.0
+  },
+  "set_market_dawn": {
+   "file": "set_market_dawn.risha",
+   "name": "بالسوق وقت الفجر",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 576.0,
+   "human_h": 380.0
+  },
+  "set_market_sunset": {
+   "file": "set_market_sunset.risha",
+   "name": "بالسوق وقت الغروب",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 576.0,
+   "human_h": 380.0
+  },
+  "set_market_night": {
+   "file": "set_market_night.risha",
+   "name": "بالسوق بالليل",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 576.0,
+   "human_h": 380.0
+  },
+  "set_school_day": {
+   "file": "set_school_day.risha",
+   "name": "بالمدرسة",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 604.8,
+   "human_h": 380.0
+  },
+  "set_school_dawn": {
+   "file": "set_school_dawn.risha",
+   "name": "بالمدرسة وقت الفجر",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 604.8,
+   "human_h": 380.0
+  },
+  "set_school_sunset": {
+   "file": "set_school_sunset.risha",
+   "name": "بالمدرسة وقت الغروب",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 604.8,
+   "human_h": 380.0
+  },
+  "set_school_night": {
+   "file": "set_school_night.risha",
+   "name": "بالمدرسة بالليل",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 604.8,
+   "human_h": 380.0
+  },
+  "set_cafe_day": {
+   "file": "set_cafe_day.risha",
+   "name": "قدام المقهى",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 576.0,
+   "human_h": 380.0
+  },
+  "set_cafe_dawn": {
+   "file": "set_cafe_dawn.risha",
+   "name": "قدام المقهى وقت الفجر",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 576.0,
+   "human_h": 380.0
+  },
+  "set_cafe_sunset": {
+   "file": "set_cafe_sunset.risha",
+   "name": "قدام المقهى وقت الغروب",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 576.0,
+   "human_h": 380.0
+  },
+  "set_cafe_night": {
+   "file": "set_cafe_night.risha",
+   "name": "قدام المقهى بالليل",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 576.0,
+   "human_h": 380.0
+  },
+  "set_room_day": {
+   "file": "set_room_day.risha",
+   "name": "بالغرفة",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 619.2,
+   "human_h": 380.0
+  },
+  "set_room_night": {
+   "file": "set_room_night.risha",
+   "name": "بالغرفة بالليل",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 619.2,
+   "human_h": 380.0
+  },
+  "set_hills_day": {
+   "file": "set_hills_day.risha",
+   "name": "بالتلال",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 648.0,
+   "human_h": 380.0
+  },
+  "set_hills_dawn": {
+   "file": "set_hills_dawn.risha",
+   "name": "بالتلال وقت الفجر",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 648.0,
+   "human_h": 380.0
+  },
+  "set_hills_sunset": {
+   "file": "set_hills_sunset.risha",
+   "name": "بالتلال وقت الغروب",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 648.0,
+   "human_h": 380.0
+  },
+  "set_hills_night": {
+   "file": "set_hills_night.risha",
+   "name": "بالتلال بالليل",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "fg-"
+   ],
+   "ground": 648.0,
+   "human_h": 380.0
   }
  }
 }

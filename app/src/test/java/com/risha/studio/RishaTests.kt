@@ -105,7 +105,7 @@ class RishaTests {
 
     @Test fun examplesOpenRenderAndExport() {
         val ex = Examples.ensureIndex(ctx)
-        assertEquals(19, ex.size)
+        assertEquals(39, ex.size)
         for (e in ex) {
             val (p, warn) = Project.openBytes(Examples.bytes(ctx, e), null)
             assertEquals(e.file, "", warn)
@@ -113,7 +113,8 @@ class RishaTests {
             val frames = listOf(0, s.frames / 3, s.frames * 2 / 3)
             val bms = frames.map { Renderer().renderFrame(p, it.toFloat(), 0.5f) }
             // الحركة حقيقية: الإطارات مختلفة
-            assertFalse(e.file, bms[0].sameAs(bms[1]))
+            // الأماكن خلفيات ثابتة؛ باقي الأمثلة لازم تتحرك
+            if (!e.file.startsWith("set_")) assertFalse(e.file, bms[0].sameAs(bms[1]))
             val sheet = Bitmap.createBitmap(bms.sumOf { it.width }, bms[0].height, Bitmap.Config.ARGB_8888)
             val c = android.graphics.Canvas(sheet); var x = 0f
             bms.forEach { c.drawBitmap(it, x, 0f, null); x += it.width }
@@ -245,7 +246,7 @@ class RishaTests {
         val all = com.risha.studio.home.Catalog.ensure(ctx)
         assertTrue("أكثر من 200 مشروع جاهز", all.size >= 200)
         val store = ProjectStore(ctx)
-        for (r in listOf(all[0], all[61], all[all.size - 1], all.first { it.title.contains("الفارس") })) {
+        for (r in listOf(all[0], all[61], all[all.size - 1], all.first { it.title.contains("الفأر") || it.title.contains("الفار") })) {
             val p = com.risha.studio.home.Catalog.create(ctx, store, r)
             val s = p.summary
             assertTrue(r.title, s.bones.size > 2)
@@ -257,7 +258,7 @@ class RishaTests {
             save(com.risha.studio.export.Exporter.watermark(ctx, b), "ready_${r.n}.png")
             p.close()
         }
-        val goat = all.first { it.title.startsWith("الماعز يمشي بالغابة") }
+        val goat = all.first { it.title.startsWith("الماعز يمشي بالحديقة") }
         val p = com.risha.studio.home.Catalog.create(ctx, store, goat)
         shotWide("11_ready_goat_landscape.png") { WorkspaceScreen(p, store, Mode.Animate) {} }
         p.close()

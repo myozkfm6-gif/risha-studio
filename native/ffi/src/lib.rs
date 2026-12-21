@@ -223,3 +223,15 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nCompose(mut env: JNI
         Err(e) => { set_err(e); bytes(&mut env, &[]) }
     }
 }
+
+/// محرك الاستيراد الشامل: أي ملف مدعوم → بايتات ‎.risha‎ (فارغة عند الخطأ، والسبب بـ nLastError).
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nImport(mut env: JNIEnv, _c: JClass, name: JString, data: JByteArray) -> jbyteArray {
+    let n = jstr(&mut env, &name);
+    let d = env.convert_byte_array(&data).unwrap_or_default();
+    let res = guard(Err("panic".to_string()), || risha_core::import::import_any(&n, &d).map(|(b, _, _)| b));
+    match res {
+        Ok(b) => bytes(&mut env, &b),
+        Err(e) => { set_err(e); bytes(&mut env, &[]) }
+    }
+}

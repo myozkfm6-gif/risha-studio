@@ -27,6 +27,15 @@ fn main() {
         println!("created {}", args[2]);
         return;
     }
+    if args[1] == "import" {
+        // import IN OUT.risha — محرك الاستيراد الشامل (SVG، Lottie، Synfig، OpenRaster، GIF، صور، zip)
+        if args.len() < 4 { die("usage: risha import IN OUT.risha"); }
+        let b = std::fs::read(&args[2]).unwrap_or_else(|e| die(&e.to_string()));
+        let (out, fmt, notes) = risha_core::import::import_any(&args[2], &b).unwrap_or_else(|e| die(&e));
+        std::fs::write(&args[3], out).unwrap_or_else(|e| die(&e.to_string()));
+        println!("{}", serde_json::json!({"format": fmt, "notes": notes, "out": args[3]}));
+        return;
+    }
     if args[1] == "compose" {
         // compose BG.risha CHAR.risha OUT.risha 'RECIPE_JSON' — صانع المشاريع الجاهزة
         if args.len() < 6 { die("usage: risha compose BG CHAR OUT RECIPE_JSON"); }
