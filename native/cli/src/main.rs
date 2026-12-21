@@ -27,6 +27,17 @@ fn main() {
         println!("created {}", args[2]);
         return;
     }
+    if args[1] == "compose" {
+        // compose BG.risha CHAR.risha OUT.risha 'RECIPE_JSON' — صانع المشاريع الجاهزة
+        if args.len() < 6 { die("usage: risha compose BG CHAR OUT RECIPE_JSON"); }
+        let bg = std::fs::read(&args[2]).unwrap_or_else(|e| die(&e.to_string()));
+        let ch = std::fs::read(&args[3]).unwrap_or_else(|e| die(&e.to_string()));
+        let r: risha_core::compose::Recipe = serde_json::from_str(&args[5]).unwrap_or_else(|e| die(&e.to_string()));
+        let b = risha_core::compose::compose(&bg, &ch, &r).unwrap_or_else(|e| die(&e));
+        std::fs::write(&args[4], b).unwrap_or_else(|e| die(&e.to_string()));
+        println!("composed {}", args[4]);
+        return;
+    }
     let (loaded, recovered) = io::open_with_recovery(Path::new(&args[2])).unwrap_or_else(|e| die(&e));
     let doc = &loaded.doc;
     let assets = raster::decode_assets(&loaded.assets);

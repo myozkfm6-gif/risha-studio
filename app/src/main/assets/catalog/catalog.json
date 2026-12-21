@@ -1,0 +1,6686 @@
+[
+{
+"n": 1,
+"title": "الثعلب يمشي بالغابة",
+"ch": "fox.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الثعلب يمشي بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.7894,
+"dir": 1,
+"across": true
+},
+"credit": "الثعلب + خلفية بالغابة"
+},
+{
+"n": 2,
+"title": "الثعلب يقفز بالغابة",
+"ch": "fox.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الثعلب يقفز بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+632.0,
+620
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.7894,
+"dir": 1,
+"across": false
+},
+"credit": "الثعلب + خلفية بالغابة"
+},
+{
+"n": 3,
+"title": "الثعلب يركض بالغابة",
+"ch": "fox.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الثعلب يركض بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.7894,
+"dir": -1,
+"across": true
+},
+"credit": "الثعلب + خلفية بالغابة"
+},
+{
+"n": 4,
+"title": "الثعلب يمشي قرب القلعة",
+"ch": "fox.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الثعلب يمشي قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.8349,
+"dir": 1,
+"across": true
+},
+"credit": "الثعلب + خلفية قرب القلعة"
+},
+{
+"n": 5,
+"title": "الثعلب يقفز قرب القلعة",
+"ch": "fox.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الثعلب يقفز قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+632.0,
+620
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.8349,
+"dir": 1,
+"across": false
+},
+"credit": "الثعلب + خلفية قرب القلعة"
+},
+{
+"n": 6,
+"title": "الثعلب يركض قرب القلعة",
+"ch": "fox.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الثعلب يركض قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.8349,
+"dir": -1,
+"across": true
+},
+"credit": "الثعلب + خلفية قرب القلعة"
+},
+{
+"n": 7,
+"title": "الثعلب يمشي بالمرج",
+"ch": "fox.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الثعلب يمشي بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.759,
+"dir": 1,
+"across": true
+},
+"credit": "الثعلب + خلفية بالمرج"
+},
+{
+"n": 8,
+"title": "الثعلب يقفز بالمرج",
+"ch": "fox.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الثعلب يقفز بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+632.0,
+620
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.759,
+"dir": 1,
+"across": false
+},
+"credit": "الثعلب + خلفية بالمرج"
+},
+{
+"n": 9,
+"title": "الثعلب يركض بالمرج",
+"ch": "fox.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الثعلب يركض بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.759,
+"dir": -1,
+"across": true
+},
+"credit": "الثعلب + خلفية بالمرج"
+},
+{
+"n": 10,
+"title": "الثعلب يمشي بقاعدة الصواريخ",
+"ch": "fox.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الثعلب يمشي بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.4807,
+"dir": 1,
+"across": true
+},
+"credit": "الثعلب + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 11,
+"title": "الثعلب يقفز بقاعدة الصواريخ",
+"ch": "fox.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الثعلب يقفز بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+632.0,
+620
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.4807,
+"dir": 1,
+"across": false
+},
+"credit": "الثعلب + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 12,
+"title": "الثعلب يركض بقاعدة الصواريخ",
+"ch": "fox.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الثعلب يركض بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.4807,
+"dir": -1,
+"across": true
+},
+"credit": "الثعلب + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 13,
+"title": "الثعلب يمشي بالمدينة ليلاً",
+"ch": "fox.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الثعلب يمشي بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.4048,
+"dir": 1,
+"across": true
+},
+"credit": "الثعلب + خلفية بالمدينة ليلاً"
+},
+{
+"n": 14,
+"title": "الثعلب يقفز بالمدينة ليلاً",
+"ch": "fox.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الثعلب يقفز بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+632.0,
+620
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.4048,
+"dir": 1,
+"across": false
+},
+"credit": "الثعلب + خلفية بالمدينة ليلاً"
+},
+{
+"n": 15,
+"title": "الثعلب يركض بالمدينة ليلاً",
+"ch": "fox.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الثعلب يركض بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.4048,
+"dir": -1,
+"across": true
+},
+"credit": "الثعلب + خلفية بالمدينة ليلاً"
+},
+{
+"n": 16,
+"title": "الثعلب يمشي عالساحل",
+"ch": "fox.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الثعلب يمشي عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+640.0,
+640
+],
+"scale": 1.0627,
+"dir": 1,
+"across": true
+},
+"credit": "الثعلب + خلفية عالساحل"
+},
+{
+"n": 17,
+"title": "الثعلب يقفز عالساحل",
+"ch": "fox.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الثعلب يقفز عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+632.0,
+620
+],
+"place": [
+640.0,
+640
+],
+"scale": 1.0627,
+"dir": 1,
+"across": false
+},
+"credit": "الثعلب + خلفية عالساحل"
+},
+{
+"n": 18,
+"title": "الثعلب يركض عالساحل",
+"ch": "fox.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الثعلب يركض عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+640.0,
+640
+],
+"scale": 1.0627,
+"dir": -1,
+"across": true
+},
+"credit": "الثعلب + خلفية عالساحل"
+},
+{
+"n": 19,
+"title": "الثعلب يمشي بالمعبد ليلاً",
+"ch": "fox.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الثعلب يمشي بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.4169,
+"dir": 1,
+"across": true
+},
+"credit": "الثعلب + خلفية بالمعبد ليلاً"
+},
+{
+"n": 20,
+"title": "الثعلب يقفز بالمعبد ليلاً",
+"ch": "fox.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الثعلب يقفز بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+632.0,
+620
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.4169,
+"dir": 1,
+"across": false
+},
+"credit": "الثعلب + خلفية بالمعبد ليلاً"
+},
+{
+"n": 21,
+"title": "الثعلب يركض بالمعبد ليلاً",
+"ch": "fox.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الثعلب يركض بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+632.0,
+620
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.4169,
+"dir": -1,
+"across": true
+},
+"credit": "الثعلب + خلفية بالمعبد ليلاً"
+},
+{
+"n": 22,
+"title": "الألبكة تمشي بالغابة",
+"ch": "alpaca.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الألبكة تمشي بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.4039,
+"dir": 1,
+"across": true
+},
+"credit": "الألبكة + خلفية بالغابة"
+},
+{
+"n": 23,
+"title": "الألبكة تقفز بالغابة",
+"ch": "alpaca.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الألبكة تقفز بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+678.0,
+618
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.4039,
+"dir": 1,
+"across": false
+},
+"credit": "الألبكة + خلفية بالغابة"
+},
+{
+"n": 24,
+"title": "الألبكة تركض بالغابة",
+"ch": "alpaca.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الألبكة تركض بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.4039,
+"dir": -1,
+"across": true
+},
+"credit": "الألبكة + خلفية بالغابة"
+},
+{
+"n": 25,
+"title": "الألبكة تمشي قرب القلعة",
+"ch": "alpaca.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الألبكة تمشي قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4272,
+"dir": 1,
+"across": true
+},
+"credit": "الألبكة + خلفية قرب القلعة"
+},
+{
+"n": 26,
+"title": "الألبكة تقفز قرب القلعة",
+"ch": "alpaca.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الألبكة تقفز قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+678.0,
+618
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4272,
+"dir": 1,
+"across": false
+},
+"credit": "الألبكة + خلفية قرب القلعة"
+},
+{
+"n": 27,
+"title": "الألبكة تركض قرب القلعة",
+"ch": "alpaca.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الألبكة تركض قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4272,
+"dir": -1,
+"across": true
+},
+"credit": "الألبكة + خلفية قرب القلعة"
+},
+{
+"n": 28,
+"title": "الألبكة تمشي بالمرج",
+"ch": "alpaca.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الألبكة تمشي بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3883,
+"dir": 1,
+"across": true
+},
+"credit": "الألبكة + خلفية بالمرج"
+},
+{
+"n": 29,
+"title": "الألبكة تقفز بالمرج",
+"ch": "alpaca.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الألبكة تقفز بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+678.0,
+618
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3883,
+"dir": 1,
+"across": false
+},
+"credit": "الألبكة + خلفية بالمرج"
+},
+{
+"n": 30,
+"title": "الألبكة تركض بالمرج",
+"ch": "alpaca.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الألبكة تركض بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3883,
+"dir": -1,
+"across": true
+},
+"credit": "الألبكة + خلفية بالمرج"
+},
+{
+"n": 31,
+"title": "الألبكة تمشي بقاعدة الصواريخ",
+"ch": "alpaca.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الألبكة تمشي بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.246,
+"dir": 1,
+"across": true
+},
+"credit": "الألبكة + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 32,
+"title": "الألبكة تقفز بقاعدة الصواريخ",
+"ch": "alpaca.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الألبكة تقفز بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+678.0,
+618
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.246,
+"dir": 1,
+"across": false
+},
+"credit": "الألبكة + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 33,
+"title": "الألبكة تركض بقاعدة الصواريخ",
+"ch": "alpaca.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الألبكة تركض بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.246,
+"dir": -1,
+"across": true
+},
+"credit": "الألبكة + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 34,
+"title": "الألبكة تمشي بالمدينة ليلاً",
+"ch": "alpaca.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الألبكة تمشي بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.2071,
+"dir": 1,
+"across": true
+},
+"credit": "الألبكة + خلفية بالمدينة ليلاً"
+},
+{
+"n": 35,
+"title": "الألبكة تقفز بالمدينة ليلاً",
+"ch": "alpaca.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الألبكة تقفز بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+678.0,
+618
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.2071,
+"dir": 1,
+"across": false
+},
+"credit": "الألبكة + خلفية بالمدينة ليلاً"
+},
+{
+"n": 36,
+"title": "الألبكة تركض بالمدينة ليلاً",
+"ch": "alpaca.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الألبكة تركض بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.2071,
+"dir": -1,
+"across": true
+},
+"credit": "الألبكة + خلفية بالمدينة ليلاً"
+},
+{
+"n": 37,
+"title": "الألبكة تمشي عالساحل",
+"ch": "alpaca.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الألبكة تمشي عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.5437,
+"dir": 1,
+"across": true
+},
+"credit": "الألبكة + خلفية عالساحل"
+},
+{
+"n": 38,
+"title": "الألبكة تقفز عالساحل",
+"ch": "alpaca.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الألبكة تقفز عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+678.0,
+618
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.5437,
+"dir": 1,
+"across": false
+},
+"credit": "الألبكة + خلفية عالساحل"
+},
+{
+"n": 39,
+"title": "الألبكة تركض عالساحل",
+"ch": "alpaca.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الألبكة تركض عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.5437,
+"dir": -1,
+"across": true
+},
+"credit": "الألبكة + خلفية عالساحل"
+},
+{
+"n": 40,
+"title": "الألبكة تمشي بالمعبد ليلاً",
+"ch": "alpaca.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الألبكة تمشي بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.7249,
+"dir": 1,
+"across": true
+},
+"credit": "الألبكة + خلفية بالمعبد ليلاً"
+},
+{
+"n": 41,
+"title": "الألبكة تقفز بالمعبد ليلاً",
+"ch": "alpaca.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الألبكة تقفز بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+678.0,
+618
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.7249,
+"dir": 1,
+"across": false
+},
+"credit": "الألبكة + خلفية بالمعبد ليلاً"
+},
+{
+"n": 42,
+"title": "الألبكة تركض بالمعبد ليلاً",
+"ch": "alpaca.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الألبكة تركض بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+678.0,
+618
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.7249,
+"dir": -1,
+"across": true
+},
+"credit": "الألبكة + خلفية بالمعبد ليلاً"
+},
+{
+"n": 43,
+"title": "الماعز يمشي بالغابة",
+"ch": "goat.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الماعز يمشي بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.4064,
+"dir": 1,
+"across": true
+},
+"credit": "الماعز + خلفية بالغابة"
+},
+{
+"n": 44,
+"title": "الماعز يقفز بالغابة",
+"ch": "goat.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الماعز يقفز بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+664.0,
+622
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.4064,
+"dir": 1,
+"across": false
+},
+"credit": "الماعز + خلفية بالغابة"
+},
+{
+"n": 45,
+"title": "الماعز يركض بالغابة",
+"ch": "goat.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الماعز يركض بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.4064,
+"dir": -1,
+"across": true
+},
+"credit": "الماعز + خلفية بالغابة"
+},
+{
+"n": 46,
+"title": "الماعز يمشي قرب القلعة",
+"ch": "goat.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الماعز يمشي قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4298,
+"dir": 1,
+"across": true
+},
+"credit": "الماعز + خلفية قرب القلعة"
+},
+{
+"n": 47,
+"title": "الماعز يقفز قرب القلعة",
+"ch": "goat.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الماعز يقفز قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+664.0,
+622
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4298,
+"dir": 1,
+"across": false
+},
+"credit": "الماعز + خلفية قرب القلعة"
+},
+{
+"n": 48,
+"title": "الماعز يركض قرب القلعة",
+"ch": "goat.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الماعز يركض قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4298,
+"dir": -1,
+"across": true
+},
+"credit": "الماعز + خلفية قرب القلعة"
+},
+{
+"n": 49,
+"title": "الماعز يمشي بالمرج",
+"ch": "goat.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الماعز يمشي بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3908,
+"dir": 1,
+"across": true
+},
+"credit": "الماعز + خلفية بالمرج"
+},
+{
+"n": 50,
+"title": "الماعز يقفز بالمرج",
+"ch": "goat.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الماعز يقفز بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+664.0,
+622
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3908,
+"dir": 1,
+"across": false
+},
+"credit": "الماعز + خلفية بالمرج"
+},
+{
+"n": 51,
+"title": "الماعز يركض بالمرج",
+"ch": "goat.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الماعز يركض بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3908,
+"dir": -1,
+"across": true
+},
+"credit": "الماعز + خلفية بالمرج"
+},
+{
+"n": 52,
+"title": "الماعز يمشي بقاعدة الصواريخ",
+"ch": "goat.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الماعز يمشي بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.2475,
+"dir": 1,
+"across": true
+},
+"credit": "الماعز + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 53,
+"title": "الماعز يقفز بقاعدة الصواريخ",
+"ch": "goat.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الماعز يقفز بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+664.0,
+622
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.2475,
+"dir": 1,
+"across": false
+},
+"credit": "الماعز + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 54,
+"title": "الماعز يركض بقاعدة الصواريخ",
+"ch": "goat.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الماعز يركض بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.2475,
+"dir": -1,
+"across": true
+},
+"credit": "الماعز + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 55,
+"title": "الماعز يمشي بالمدينة ليلاً",
+"ch": "goat.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الماعز يمشي بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.2084,
+"dir": 1,
+"across": true
+},
+"credit": "الماعز + خلفية بالمدينة ليلاً"
+},
+{
+"n": 56,
+"title": "الماعز يقفز بالمدينة ليلاً",
+"ch": "goat.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الماعز يقفز بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+664.0,
+622
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.2084,
+"dir": 1,
+"across": false
+},
+"credit": "الماعز + خلفية بالمدينة ليلاً"
+},
+{
+"n": 57,
+"title": "الماعز يركض بالمدينة ليلاً",
+"ch": "goat.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الماعز يركض بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.2084,
+"dir": -1,
+"across": true
+},
+"credit": "الماعز + خلفية بالمدينة ليلاً"
+},
+{
+"n": 58,
+"title": "الماعز يمشي عالساحل",
+"ch": "goat.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الماعز يمشي عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.5471,
+"dir": 1,
+"across": true
+},
+"credit": "الماعز + خلفية عالساحل"
+},
+{
+"n": 59,
+"title": "الماعز يقفز عالساحل",
+"ch": "goat.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الماعز يقفز عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+664.0,
+622
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.5471,
+"dir": 1,
+"across": false
+},
+"credit": "الماعز + خلفية عالساحل"
+},
+{
+"n": 60,
+"title": "الماعز يركض عالساحل",
+"ch": "goat.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الماعز يركض عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.5471,
+"dir": -1,
+"across": true
+},
+"credit": "الماعز + خلفية عالساحل"
+},
+{
+"n": 61,
+"title": "الماعز يمشي بالمعبد ليلاً",
+"ch": "goat.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الماعز يمشي بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.7294,
+"dir": 1,
+"across": true
+},
+"credit": "الماعز + خلفية بالمعبد ليلاً"
+},
+{
+"n": 62,
+"title": "الماعز يقفز بالمعبد ليلاً",
+"ch": "goat.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الماعز يقفز بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+664.0,
+622
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.7294,
+"dir": 1,
+"across": false
+},
+"credit": "الماعز + خلفية بالمعبد ليلاً"
+},
+{
+"n": 63,
+"title": "الماعز يركض بالمعبد ليلاً",
+"ch": "goat.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الماعز يركض بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+664.0,
+622
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.7294,
+"dir": -1,
+"across": true
+},
+"credit": "الماعز + خلفية بالمعبد ليلاً"
+},
+{
+"n": 64,
+"title": "الثور يمشي بالغابة",
+"ch": "ox.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الثور يمشي بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.3811,
+"dir": 1,
+"across": true
+},
+"credit": "الثور + خلفية بالغابة"
+},
+{
+"n": 65,
+"title": "الثور يقفز بالغابة",
+"ch": "ox.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الثور يقفز بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+642.0,
+614
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.3811,
+"dir": 1,
+"across": false
+},
+"credit": "الثور + خلفية بالغابة"
+},
+{
+"n": 66,
+"title": "الثور يركض بالغابة",
+"ch": "ox.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الثور يركض بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.3811,
+"dir": -1,
+"across": true
+},
+"credit": "الثور + خلفية بالغابة"
+},
+{
+"n": 67,
+"title": "الثور يمشي قرب القلعة",
+"ch": "ox.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الثور يمشي قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4031,
+"dir": 1,
+"across": true
+},
+"credit": "الثور + خلفية قرب القلعة"
+},
+{
+"n": 68,
+"title": "الثور يقفز قرب القلعة",
+"ch": "ox.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الثور يقفز قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+642.0,
+614
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4031,
+"dir": 1,
+"across": false
+},
+"credit": "الثور + خلفية قرب القلعة"
+},
+{
+"n": 69,
+"title": "الثور يركض قرب القلعة",
+"ch": "ox.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الثور يركض قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4031,
+"dir": -1,
+"across": true
+},
+"credit": "الثور + خلفية قرب القلعة"
+},
+{
+"n": 70,
+"title": "الثور يمشي بالمرج",
+"ch": "ox.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الثور يمشي بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3664,
+"dir": 1,
+"across": true
+},
+"credit": "الثور + خلفية بالمرج"
+},
+{
+"n": 71,
+"title": "الثور يقفز بالمرج",
+"ch": "ox.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الثور يقفز بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+642.0,
+614
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3664,
+"dir": 1,
+"across": false
+},
+"credit": "الثور + خلفية بالمرج"
+},
+{
+"n": 72,
+"title": "الثور يركض بالمرج",
+"ch": "ox.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الثور يركض بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3664,
+"dir": -1,
+"across": true
+},
+"credit": "الثور + خلفية بالمرج"
+},
+{
+"n": 73,
+"title": "الثور يمشي بقاعدة الصواريخ",
+"ch": "ox.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الثور يمشي بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.2321,
+"dir": 1,
+"across": true
+},
+"credit": "الثور + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 74,
+"title": "الثور يقفز بقاعدة الصواريخ",
+"ch": "ox.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الثور يقفز بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+642.0,
+614
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.2321,
+"dir": 1,
+"across": false
+},
+"credit": "الثور + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 75,
+"title": "الثور يركض بقاعدة الصواريخ",
+"ch": "ox.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الثور يركض بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.2321,
+"dir": -1,
+"across": true
+},
+"credit": "الثور + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 76,
+"title": "الثور يمشي بالمدينة ليلاً",
+"ch": "ox.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الثور يمشي بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.1954,
+"dir": 1,
+"across": true
+},
+"credit": "الثور + خلفية بالمدينة ليلاً"
+},
+{
+"n": 77,
+"title": "الثور يقفز بالمدينة ليلاً",
+"ch": "ox.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الثور يقفز بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+642.0,
+614
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.1954,
+"dir": 1,
+"across": false
+},
+"credit": "الثور + خلفية بالمدينة ليلاً"
+},
+{
+"n": 78,
+"title": "الثور يركض بالمدينة ليلاً",
+"ch": "ox.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الثور يركض بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.1954,
+"dir": -1,
+"across": true
+},
+"credit": "الثور + خلفية بالمدينة ليلاً"
+},
+{
+"n": 79,
+"title": "الثور يمشي عالساحل",
+"ch": "ox.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الثور يمشي عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.513,
+"dir": 1,
+"across": true
+},
+"credit": "الثور + خلفية عالساحل"
+},
+{
+"n": 80,
+"title": "الثور يقفز عالساحل",
+"ch": "ox.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الثور يقفز عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+642.0,
+614
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.513,
+"dir": 1,
+"across": false
+},
+"credit": "الثور + خلفية عالساحل"
+},
+{
+"n": 81,
+"title": "الثور يركض عالساحل",
+"ch": "ox.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الثور يركض عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.513,
+"dir": -1,
+"across": true
+},
+"credit": "الثور + خلفية عالساحل"
+},
+{
+"n": 82,
+"title": "الثور يمشي بالمعبد ليلاً",
+"ch": "ox.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الثور يمشي بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.684,
+"dir": 1,
+"across": true
+},
+"credit": "الثور + خلفية بالمعبد ليلاً"
+},
+{
+"n": 83,
+"title": "الثور يقفز بالمعبد ليلاً",
+"ch": "ox.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الثور يقفز بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+642.0,
+614
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.684,
+"dir": 1,
+"across": false
+},
+"credit": "الثور + خلفية بالمعبد ليلاً"
+},
+{
+"n": 84,
+"title": "الثور يركض بالمعبد ليلاً",
+"ch": "ox.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الثور يركض بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+642.0,
+614
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.684,
+"dir": -1,
+"across": true
+},
+"credit": "الثور + خلفية بالمعبد ليلاً"
+},
+{
+"n": 85,
+"title": "الخنزير يمشي بالغابة",
+"ch": "pig.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الخنزير يمشي بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.9228,
+"dir": 1,
+"across": true
+},
+"credit": "الخنزير + خلفية بالغابة"
+},
+{
+"n": 86,
+"title": "الخنزير يقفز بالغابة",
+"ch": "pig.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الخنزير يقفز بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+641.0,
+648
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.9228,
+"dir": 1,
+"across": false
+},
+"credit": "الخنزير + خلفية بالغابة"
+},
+{
+"n": 87,
+"title": "الخنزير يركض بالغابة",
+"ch": "pig.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الخنزير يركض بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.9228,
+"dir": -1,
+"across": true
+},
+"credit": "الخنزير + خلفية بالغابة"
+},
+{
+"n": 88,
+"title": "الخنزير يمشي قرب القلعة",
+"ch": "pig.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الخنزير يمشي قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.9761,
+"dir": 1,
+"across": true
+},
+"credit": "الخنزير + خلفية قرب القلعة"
+},
+{
+"n": 89,
+"title": "الخنزير يقفز قرب القلعة",
+"ch": "pig.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الخنزير يقفز قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+641.0,
+648
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.9761,
+"dir": 1,
+"across": false
+},
+"credit": "الخنزير + خلفية قرب القلعة"
+},
+{
+"n": 90,
+"title": "الخنزير يركض قرب القلعة",
+"ch": "pig.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الخنزير يركض قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.9761,
+"dir": -1,
+"across": true
+},
+"credit": "الخنزير + خلفية قرب القلعة"
+},
+{
+"n": 91,
+"title": "الخنزير يمشي بالمرج",
+"ch": "pig.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الخنزير يمشي بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.8873,
+"dir": 1,
+"across": true
+},
+"credit": "الخنزير + خلفية بالمرج"
+},
+{
+"n": 92,
+"title": "الخنزير يقفز بالمرج",
+"ch": "pig.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الخنزير يقفز بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+641.0,
+648
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.8873,
+"dir": 1,
+"across": false
+},
+"credit": "الخنزير + خلفية بالمرج"
+},
+{
+"n": 93,
+"title": "الخنزير يركض بالمرج",
+"ch": "pig.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الخنزير يركض بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.8873,
+"dir": -1,
+"across": true
+},
+"credit": "الخنزير + خلفية بالمرج"
+},
+{
+"n": 94,
+"title": "الخنزير يمشي بقاعدة الصواريخ",
+"ch": "pig.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الخنزير يمشي بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.562,
+"dir": 1,
+"across": true
+},
+"credit": "الخنزير + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 95,
+"title": "الخنزير يقفز بقاعدة الصواريخ",
+"ch": "pig.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الخنزير يقفز بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+641.0,
+648
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.562,
+"dir": 1,
+"across": false
+},
+"credit": "الخنزير + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 96,
+"title": "الخنزير يركض بقاعدة الصواريخ",
+"ch": "pig.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الخنزير يركض بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.562,
+"dir": -1,
+"across": true
+},
+"credit": "الخنزير + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 97,
+"title": "الخنزير يمشي بالمدينة ليلاً",
+"ch": "pig.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الخنزير يمشي بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.4732,
+"dir": 1,
+"across": true
+},
+"credit": "الخنزير + خلفية بالمدينة ليلاً"
+},
+{
+"n": 98,
+"title": "الخنزير يقفز بالمدينة ليلاً",
+"ch": "pig.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الخنزير يقفز بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+641.0,
+648
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.4732,
+"dir": 1,
+"across": false
+},
+"credit": "الخنزير + خلفية بالمدينة ليلاً"
+},
+{
+"n": 99,
+"title": "الخنزير يركض بالمدينة ليلاً",
+"ch": "pig.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الخنزير يركض بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.4732,
+"dir": -1,
+"across": true
+},
+"credit": "الخنزير + خلفية بالمدينة ليلاً"
+},
+{
+"n": 100,
+"title": "الخنزير يمشي عالساحل",
+"ch": "pig.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الخنزير يمشي عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+640.0,
+640
+],
+"scale": 1.2423,
+"dir": 1,
+"across": true
+},
+"credit": "الخنزير + خلفية عالساحل"
+},
+{
+"n": 101,
+"title": "الخنزير يقفز عالساحل",
+"ch": "pig.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الخنزير يقفز عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+641.0,
+648
+],
+"place": [
+640.0,
+640
+],
+"scale": 1.2423,
+"dir": 1,
+"across": false
+},
+"credit": "الخنزير + خلفية عالساحل"
+},
+{
+"n": 102,
+"title": "الخنزير يركض عالساحل",
+"ch": "pig.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الخنزير يركض عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+640.0,
+640
+],
+"scale": 1.2423,
+"dir": -1,
+"across": true
+},
+"credit": "الخنزير + خلفية عالساحل"
+},
+{
+"n": 103,
+"title": "الخنزير يمشي بالمعبد ليلاً",
+"ch": "pig.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الخنزير يمشي بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.6563,
+"dir": 1,
+"across": true
+},
+"credit": "الخنزير + خلفية بالمعبد ليلاً"
+},
+{
+"n": 104,
+"title": "الخنزير يقفز بالمعبد ليلاً",
+"ch": "pig.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الخنزير يقفز بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+641.0,
+648
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.6563,
+"dir": 1,
+"across": false
+},
+"credit": "الخنزير + خلفية بالمعبد ليلاً"
+},
+{
+"n": 105,
+"title": "الخنزير يركض بالمعبد ليلاً",
+"ch": "pig.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الخنزير يركض بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+641.0,
+648
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.6563,
+"dir": -1,
+"across": true
+},
+"credit": "الخنزير + خلفية بالمعبد ليلاً"
+},
+{
+"n": 106,
+"title": "الفأر يمشي بالغابة",
+"ch": "mouse.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الفأر يمشي بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.4129,
+"dir": 1,
+"across": true
+},
+"credit": "الفأر + خلفية بالغابة"
+},
+{
+"n": 107,
+"title": "الفأر يقفز بالغابة",
+"ch": "mouse.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الفأر يقفز بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+618.0,
+622
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.4129,
+"dir": 1,
+"across": false
+},
+"credit": "الفأر + خلفية بالغابة"
+},
+{
+"n": 108,
+"title": "الفأر يركض بالغابة",
+"ch": "mouse.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الفأر يركض بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.4129,
+"dir": -1,
+"across": true
+},
+"credit": "الفأر + خلفية بالغابة"
+},
+{
+"n": 109,
+"title": "الفأر يمشي قرب القلعة",
+"ch": "mouse.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الفأر يمشي قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4368,
+"dir": 1,
+"across": true
+},
+"credit": "الفأر + خلفية قرب القلعة"
+},
+{
+"n": 110,
+"title": "الفأر يقفز قرب القلعة",
+"ch": "mouse.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الفأر يقفز قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+618.0,
+622
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4368,
+"dir": 1,
+"across": false
+},
+"credit": "الفأر + خلفية قرب القلعة"
+},
+{
+"n": 111,
+"title": "الفأر يركض قرب القلعة",
+"ch": "mouse.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الفأر يركض قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4368,
+"dir": -1,
+"across": true
+},
+"credit": "الفأر + خلفية قرب القلعة"
+},
+{
+"n": 112,
+"title": "الفأر يمشي بالمرج",
+"ch": "mouse.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الفأر يمشي بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3971,
+"dir": 1,
+"across": true
+},
+"credit": "الفأر + خلفية بالمرج"
+},
+{
+"n": 113,
+"title": "الفأر يقفز بالمرج",
+"ch": "mouse.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الفأر يقفز بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+618.0,
+622
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3971,
+"dir": 1,
+"across": false
+},
+"credit": "الفأر + خلفية بالمرج"
+},
+{
+"n": 114,
+"title": "الفأر يركض بالمرج",
+"ch": "mouse.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الفأر يركض بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3971,
+"dir": -1,
+"across": true
+},
+"credit": "الفأر + خلفية بالمرج"
+},
+{
+"n": 115,
+"title": "الفأر يمشي بقاعدة الصواريخ",
+"ch": "mouse.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الفأر يمشي بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.2515,
+"dir": 1,
+"across": true
+},
+"credit": "الفأر + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 116,
+"title": "الفأر يقفز بقاعدة الصواريخ",
+"ch": "mouse.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الفأر يقفز بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+618.0,
+622
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.2515,
+"dir": 1,
+"across": false
+},
+"credit": "الفأر + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 117,
+"title": "الفأر يركض بقاعدة الصواريخ",
+"ch": "mouse.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الفأر يركض بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.2515,
+"dir": -1,
+"across": true
+},
+"credit": "الفأر + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 118,
+"title": "الفأر يمشي بالمدينة ليلاً",
+"ch": "mouse.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الفأر يمشي بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.2118,
+"dir": 1,
+"across": true
+},
+"credit": "الفأر + خلفية بالمدينة ليلاً"
+},
+{
+"n": 119,
+"title": "الفأر يقفز بالمدينة ليلاً",
+"ch": "mouse.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الفأر يقفز بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+618.0,
+622
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.2118,
+"dir": 1,
+"across": false
+},
+"credit": "الفأر + خلفية بالمدينة ليلاً"
+},
+{
+"n": 120,
+"title": "الفأر يركض بالمدينة ليلاً",
+"ch": "mouse.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الفأر يركض بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.2118,
+"dir": -1,
+"across": true
+},
+"credit": "الفأر + خلفية بالمدينة ليلاً"
+},
+{
+"n": 121,
+"title": "الفأر يمشي عالساحل",
+"ch": "mouse.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الفأر يمشي عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.5559,
+"dir": 1,
+"across": true
+},
+"credit": "الفأر + خلفية عالساحل"
+},
+{
+"n": 122,
+"title": "الفأر يقفز عالساحل",
+"ch": "mouse.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الفأر يقفز عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+618.0,
+622
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.5559,
+"dir": 1,
+"across": false
+},
+"credit": "الفأر + خلفية عالساحل"
+},
+{
+"n": 123,
+"title": "الفأر يركض عالساحل",
+"ch": "mouse.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الفأر يركض عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.5559,
+"dir": -1,
+"across": true
+},
+"credit": "الفأر + خلفية عالساحل"
+},
+{
+"n": 124,
+"title": "الفأر يمشي بالمعبد ليلاً",
+"ch": "mouse.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الفأر يمشي بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.7412,
+"dir": 1,
+"across": true
+},
+"credit": "الفأر + خلفية بالمعبد ليلاً"
+},
+{
+"n": 125,
+"title": "الفأر يقفز بالمعبد ليلاً",
+"ch": "mouse.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الفأر يقفز بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+618.0,
+622
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.7412,
+"dir": 1,
+"across": false
+},
+"credit": "الفأر + خلفية بالمعبد ليلاً"
+},
+{
+"n": 126,
+"title": "الفأر يركض بالمعبد ليلاً",
+"ch": "mouse.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الفأر يركض بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"الأرض"
+],
+"anim": "dash",
+"secs": 8,
+"anchor": [
+618.0,
+622
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.7412,
+"dir": -1,
+"across": true
+},
+"credit": "الفأر + خلفية بالمعبد ليلاً"
+},
+{
+"n": 127,
+"title": "الفارس يمشي بالغابة",
+"ch": "ob_knight.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الفارس يمشي بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+457.0,
+548
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.8041,
+"dir": 1,
+"across": true
+},
+"credit": "الفارس + خلفية بالغابة"
+},
+{
+"n": 128,
+"title": "الفارس يضرب بالسيف بالغابة",
+"ch": "ob_knight.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الفارس يضرب بالسيف بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "attack",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.8041,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية بالغابة"
+},
+{
+"n": 129,
+"title": "الفارس يحيّي بالغابة",
+"ch": "ob_knight.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الفارس يحيّي بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "salute",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.8041,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية بالغابة"
+},
+{
+"n": 130,
+"title": "الفارس يمشي قرب القلعة",
+"ch": "ob_knight.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الفارس يمشي قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+457.0,
+548
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.8505,
+"dir": 1,
+"across": true
+},
+"credit": "الفارس + خلفية قرب القلعة"
+},
+{
+"n": 131,
+"title": "الفارس يضرب بالسيف قرب القلعة",
+"ch": "ob_knight.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الفارس يضرب بالسيف قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "attack",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.8505,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية قرب القلعة"
+},
+{
+"n": 132,
+"title": "الفارس يحيّي قرب القلعة",
+"ch": "ob_knight.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الفارس يحيّي قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "salute",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.8505,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية قرب القلعة"
+},
+{
+"n": 133,
+"title": "الفارس يمشي بالمرج",
+"ch": "ob_knight.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الفارس يمشي بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+457.0,
+548
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.7732,
+"dir": 1,
+"across": true
+},
+"credit": "الفارس + خلفية بالمرج"
+},
+{
+"n": 134,
+"title": "الفارس يضرب بالسيف بالمرج",
+"ch": "ob_knight.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الفارس يضرب بالسيف بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"bg-"
+],
+"anim": "attack",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.7732,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية بالمرج"
+},
+{
+"n": 135,
+"title": "الفارس يحيّي بالمرج",
+"ch": "ob_knight.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الفارس يحيّي بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"bg-"
+],
+"anim": "salute",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.7732,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية بالمرج"
+},
+{
+"n": 136,
+"title": "الفارس يمشي بقاعدة الصواريخ",
+"ch": "ob_knight.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الفارس يمشي بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+457.0,
+548
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.4897,
+"dir": 1,
+"across": true
+},
+"credit": "الفارس + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 137,
+"title": "الفارس يضرب بالسيف بقاعدة الصواريخ",
+"ch": "ob_knight.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الفارس يضرب بالسيف بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "attack",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.4897,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 138,
+"title": "الفارس يحيّي بقاعدة الصواريخ",
+"ch": "ob_knight.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الفارس يحيّي بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "salute",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.4897,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 139,
+"title": "الفارس يمشي بالمدينة ليلاً",
+"ch": "ob_knight.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الفارس يمشي بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+457.0,
+548
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.4124,
+"dir": 1,
+"across": true
+},
+"credit": "الفارس + خلفية بالمدينة ليلاً"
+},
+{
+"n": 140,
+"title": "الفارس يضرب بالسيف بالمدينة ليلاً",
+"ch": "ob_knight.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الفارس يضرب بالسيف بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "attack",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.4124,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية بالمدينة ليلاً"
+},
+{
+"n": 141,
+"title": "الفارس يحيّي بالمدينة ليلاً",
+"ch": "ob_knight.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الفارس يحيّي بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "salute",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.4124,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية بالمدينة ليلاً"
+},
+{
+"n": 142,
+"title": "الفارس يمشي عالساحل",
+"ch": "ob_knight.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الفارس يمشي عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+457.0,
+548
+],
+"place": [
+640.0,
+640
+],
+"scale": 1.0825,
+"dir": 1,
+"across": true
+},
+"credit": "الفارس + خلفية عالساحل"
+},
+{
+"n": 143,
+"title": "الفارس يضرب بالسيف عالساحل",
+"ch": "ob_knight.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الفارس يضرب بالسيف عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "attack",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+640.0,
+640
+],
+"scale": 1.0825,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية عالساحل"
+},
+{
+"n": 144,
+"title": "الفارس يحيّي عالساحل",
+"ch": "ob_knight.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الفارس يحيّي عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "salute",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+640.0,
+640
+],
+"scale": 1.0825,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية عالساحل"
+},
+{
+"n": 145,
+"title": "الفارس يمشي بالمعبد ليلاً",
+"ch": "ob_knight.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الفارس يمشي بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+457.0,
+548
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.4433,
+"dir": 1,
+"across": true
+},
+"credit": "الفارس + خلفية بالمعبد ليلاً"
+},
+{
+"n": 146,
+"title": "الفارس يضرب بالسيف بالمعبد ليلاً",
+"ch": "ob_knight.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الفارس يضرب بالسيف بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "attack",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.4433,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية بالمعبد ليلاً"
+},
+{
+"n": 147,
+"title": "الفارس يحيّي بالمعبد ليلاً",
+"ch": "ob_knight.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الفارس يحيّي بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "salute",
+"secs": 6,
+"anchor": [
+457.0,
+548
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.4433,
+"dir": 1,
+"across": false
+},
+"credit": "الفارس + خلفية بالمعبد ليلاً"
+},
+{
+"n": 148,
+"title": "المغامر يمشي بالغابة",
+"ch": "ob_walker.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "المغامر يمشي بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+399.0,
+482
+],
+"place": [
+450.0,
+482
+],
+"scale": 1.0,
+"dir": 1,
+"across": true
+},
+"credit": "المغامر + خلفية بالغابة"
+},
+{
+"n": 149,
+"title": "المغامر يقفز بالغابة",
+"ch": "ob_walker.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "المغامر يقفز بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+399.0,
+482
+],
+"place": [
+450.0,
+482
+],
+"scale": 1.0,
+"dir": 1,
+"across": false
+},
+"credit": "المغامر + خلفية بالغابة"
+},
+{
+"n": 150,
+"title": "المغامر يمشي قرب القلعة",
+"ch": "ob_walker.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "المغامر يمشي قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+399.0,
+482
+],
+"place": [
+450.0,
+548
+],
+"scale": 1.0577,
+"dir": 1,
+"across": true
+},
+"credit": "المغامر + خلفية قرب القلعة"
+},
+{
+"n": 151,
+"title": "المغامر يقفز قرب القلعة",
+"ch": "ob_walker.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "المغامر يقفز قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+399.0,
+482
+],
+"place": [
+450.0,
+548
+],
+"scale": 1.0577,
+"dir": 1,
+"across": false
+},
+"credit": "المغامر + خلفية قرب القلعة"
+},
+{
+"n": 152,
+"title": "المغامر يمشي بالمرج",
+"ch": "ob_walker.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "المغامر يمشي بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+399.0,
+482
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.9615,
+"dir": 1,
+"across": true
+},
+"credit": "المغامر + خلفية بالمرج"
+},
+{
+"n": 153,
+"title": "المغامر يقفز بالمرج",
+"ch": "ob_walker.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "المغامر يقفز بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"bg-"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+399.0,
+482
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.9615,
+"dir": 1,
+"across": false
+},
+"credit": "المغامر + خلفية بالمرج"
+},
+{
+"n": 154,
+"title": "المغامر يمشي بقاعدة الصواريخ",
+"ch": "ob_walker.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "المغامر يمشي بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+399.0,
+482
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.609,
+"dir": 1,
+"across": true
+},
+"credit": "المغامر + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 155,
+"title": "المغامر يقفز بقاعدة الصواريخ",
+"ch": "ob_walker.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "المغامر يقفز بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+399.0,
+482
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.609,
+"dir": 1,
+"across": false
+},
+"credit": "المغامر + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 156,
+"title": "المغامر يمشي بالمدينة ليلاً",
+"ch": "ob_walker.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "المغامر يمشي بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+399.0,
+482
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.5128,
+"dir": 1,
+"across": true
+},
+"credit": "المغامر + خلفية بالمدينة ليلاً"
+},
+{
+"n": 157,
+"title": "المغامر يقفز بالمدينة ليلاً",
+"ch": "ob_walker.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "المغامر يقفز بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+399.0,
+482
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.5128,
+"dir": 1,
+"across": false
+},
+"credit": "المغامر + خلفية بالمدينة ليلاً"
+},
+{
+"n": 158,
+"title": "المغامر يمشي عالساحل",
+"ch": "ob_walker.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "المغامر يمشي عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+399.0,
+482
+],
+"place": [
+640.0,
+640
+],
+"scale": 1.3462,
+"dir": 1,
+"across": true
+},
+"credit": "المغامر + خلفية عالساحل"
+},
+{
+"n": 159,
+"title": "المغامر يقفز عالساحل",
+"ch": "ob_walker.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "المغامر يقفز عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+399.0,
+482
+],
+"place": [
+640.0,
+640
+],
+"scale": 1.3462,
+"dir": 1,
+"across": false
+},
+"credit": "المغامر + خلفية عالساحل"
+},
+{
+"n": 160,
+"title": "المغامر يمشي بالمعبد ليلاً",
+"ch": "ob_walker.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "المغامر يمشي بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "walk",
+"secs": 8,
+"anchor": [
+399.0,
+482
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.7949,
+"dir": 1,
+"across": true
+},
+"credit": "المغامر + خلفية بالمعبد ليلاً"
+},
+{
+"n": 161,
+"title": "المغامر يقفز بالمعبد ليلاً",
+"ch": "ob_walker.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "المغامر يقفز بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "jump",
+"secs": 6,
+"anchor": [
+399.0,
+482
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.7949,
+"dir": 1,
+"across": false
+},
+"credit": "المغامر + خلفية بالمعبد ليلاً"
+},
+{
+"n": 162,
+"title": "أستر تقاتل بالغابة",
+"ch": "ob_aster.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "أستر تقاتل بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "combo",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.5149,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية بالغابة"
+},
+{
+"n": 163,
+"title": "أستر تطلق ضربتها الخاصة بالغابة",
+"ch": "ob_aster.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "أستر تطلق ضربتها الخاصة بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "special",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.5149,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية بالغابة"
+},
+{
+"n": 164,
+"title": "أستر تقاتل قرب القلعة",
+"ch": "ob_aster.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "أستر تقاتل قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "combo",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.5446,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية قرب القلعة"
+},
+{
+"n": 165,
+"title": "أستر تطلق ضربتها الخاصة قرب القلعة",
+"ch": "ob_aster.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "أستر تطلق ضربتها الخاصة قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "special",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.5446,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية قرب القلعة"
+},
+{
+"n": 166,
+"title": "أستر تقاتل بالمرج",
+"ch": "ob_aster.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "أستر تقاتل بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "combo",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.495,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية بالمرج"
+},
+{
+"n": 167,
+"title": "أستر تطلق ضربتها الخاصة بالمرج",
+"ch": "ob_aster.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "أستر تطلق ضربتها الخاصة بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "special",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.495,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية بالمرج"
+},
+{
+"n": 168,
+"title": "أستر تقاتل بقاعدة الصواريخ",
+"ch": "ob_aster.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "أستر تقاتل بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "combo",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.3135,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 169,
+"title": "أستر تطلق ضربتها الخاصة بقاعدة الصواريخ",
+"ch": "ob_aster.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "أستر تطلق ضربتها الخاصة بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "special",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.3135,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 170,
+"title": "أستر تقاتل بالمدينة ليلاً",
+"ch": "ob_aster.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "أستر تقاتل بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "combo",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.264,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية بالمدينة ليلاً"
+},
+{
+"n": 171,
+"title": "أستر تطلق ضربتها الخاصة بالمدينة ليلاً",
+"ch": "ob_aster.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "أستر تطلق ضربتها الخاصة بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "special",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.264,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية بالمدينة ليلاً"
+},
+{
+"n": 172,
+"title": "أستر تقاتل عالساحل",
+"ch": "ob_aster.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "أستر تقاتل عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "combo",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.6931,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية عالساحل"
+},
+{
+"n": 173,
+"title": "أستر تطلق ضربتها الخاصة عالساحل",
+"ch": "ob_aster.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "أستر تطلق ضربتها الخاصة عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "special",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.6931,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية عالساحل"
+},
+{
+"n": 174,
+"title": "أستر تقاتل بالمعبد ليلاً",
+"ch": "ob_aster.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "أستر تقاتل بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "combo",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.9241,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية بالمعبد ليلاً"
+},
+{
+"n": 175,
+"title": "أستر تطلق ضربتها الخاصة بالمعبد ليلاً",
+"ch": "ob_aster.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "أستر تطلق ضربتها الخاصة بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"bg",
+"dim",
+"btn-",
+"screen-flash"
+],
+"anim": "special",
+"secs": 6,
+"anchor": [
+787.0,
+698
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.9241,
+"dir": 1,
+"across": false
+},
+"credit": "أستر + خلفية بالمعبد ليلاً"
+},
+{
+"n": 176,
+"title": "الكائن أبو الذيل يهز ذيله بالغابة",
+"ch": "ob_tail.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يهز ذيله بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "wag",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.6045,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية بالغابة"
+},
+{
+"n": 177,
+"title": "الكائن أبو الذيل يلف ذيله بالغابة",
+"ch": "ob_tail.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يلف ذيله بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "curl",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.6045,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية بالغابة"
+},
+{
+"n": 178,
+"title": "الكائن أبو الذيل يهز ذيله قرب القلعة",
+"ch": "ob_tail.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يهز ذيله قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "wag",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.6394,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية قرب القلعة"
+},
+{
+"n": 179,
+"title": "الكائن أبو الذيل يلف ذيله قرب القلعة",
+"ch": "ob_tail.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يلف ذيله قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "curl",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.6394,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية قرب القلعة"
+},
+{
+"n": 180,
+"title": "الكائن أبو الذيل يهز ذيله بالمرج",
+"ch": "ob_tail.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يهز ذيله بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"bg-"
+],
+"anim": "wag",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.5813,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية بالمرج"
+},
+{
+"n": 181,
+"title": "الكائن أبو الذيل يلف ذيله بالمرج",
+"ch": "ob_tail.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يلف ذيله بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [
+"bg-"
+],
+"anim": "curl",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.5813,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية بالمرج"
+},
+{
+"n": 182,
+"title": "الكائن أبو الذيل يهز ذيله بقاعدة الصواريخ",
+"ch": "ob_tail.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يهز ذيله بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "wag",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.3681,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 183,
+"title": "الكائن أبو الذيل يلف ذيله بقاعدة الصواريخ",
+"ch": "ob_tail.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يلف ذيله بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "curl",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.3681,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 184,
+"title": "الكائن أبو الذيل يهز ذيله بالمدينة ليلاً",
+"ch": "ob_tail.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يهز ذيله بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "wag",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.31,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية بالمدينة ليلاً"
+},
+{
+"n": 185,
+"title": "الكائن أبو الذيل يلف ذيله بالمدينة ليلاً",
+"ch": "ob_tail.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يلف ذيله بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "curl",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.31,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية بالمدينة ليلاً"
+},
+{
+"n": 186,
+"title": "الكائن أبو الذيل يهز ذيله عالساحل",
+"ch": "ob_tail.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يهز ذيله عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "wag",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.8137,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية عالساحل"
+},
+{
+"n": 187,
+"title": "الكائن أبو الذيل يلف ذيله عالساحل",
+"ch": "ob_tail.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يلف ذيله عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "curl",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.8137,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية عالساحل"
+},
+{
+"n": 188,
+"title": "الكائن أبو الذيل يهز ذيله بالمعبد ليلاً",
+"ch": "ob_tail.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يهز ذيله بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "wag",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.085,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية بالمعبد ليلاً"
+},
+{
+"n": 189,
+"title": "الكائن أبو الذيل يلف ذيله بالمعبد ليلاً",
+"ch": "ob_tail.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الكائن أبو الذيل يلف ذيله بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [
+"bg-"
+],
+"anim": "curl",
+"secs": 6,
+"anchor": [
+338.0,
+380
+],
+"place": [
+640.0,
+698
+],
+"scale": 1.085,
+"dir": 1,
+"across": false
+},
+"credit": "الكائن أبو الذيل + خلفية بالمعبد ليلاً"
+},
+{
+"n": 190,
+"title": "الروبوت يتكلم بالغابة",
+"ch": "ob_robot.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "الروبوت يتكلم بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+250.0,
+480
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.5487,
+"dir": 1,
+"across": false
+},
+"credit": "الروبوت + خلفية بالغابة"
+},
+{
+"n": 191,
+"title": "الروبوت يتكلم قرب القلعة",
+"ch": "ob_robot.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "الروبوت يتكلم قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+250.0,
+480
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.5804,
+"dir": 1,
+"across": false
+},
+"credit": "الروبوت + خلفية قرب القلعة"
+},
+{
+"n": 192,
+"title": "الروبوت يتكلم بالمرج",
+"ch": "ob_robot.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "الروبوت يتكلم بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+250.0,
+480
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.5276,
+"dir": 1,
+"across": false
+},
+"credit": "الروبوت + خلفية بالمرج"
+},
+{
+"n": 193,
+"title": "الروبوت يتكلم بقاعدة الصواريخ",
+"ch": "ob_robot.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "الروبوت يتكلم بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+250.0,
+480
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.3342,
+"dir": 1,
+"across": false
+},
+"credit": "الروبوت + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 194,
+"title": "الروبوت يتكلم بالمدينة ليلاً",
+"ch": "ob_robot.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "الروبوت يتكلم بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+250.0,
+480
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.2814,
+"dir": 1,
+"across": false
+},
+"credit": "الروبوت + خلفية بالمدينة ليلاً"
+},
+{
+"n": 195,
+"title": "الروبوت يتكلم عالساحل",
+"ch": "ob_robot.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "الروبوت يتكلم عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+250.0,
+480
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.7387,
+"dir": 1,
+"across": false
+},
+"credit": "الروبوت + خلفية عالساحل"
+},
+{
+"n": 196,
+"title": "الروبوت يتكلم بالمعبد ليلاً",
+"ch": "ob_robot.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "الروبوت يتكلم بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+250.0,
+480
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.9849,
+"dir": 1,
+"across": false
+},
+"credit": "الروبوت + خلفية بالمعبد ليلاً"
+},
+{
+"n": 197,
+"title": "بِب الثعلب يتكلم بالغابة",
+"ch": "ob_fox.risha",
+"bg": "ob_walker.risha",
+"recipe": {
+"title": "بِب الثعلب يتكلم بالغابة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+280.0,
+568
+],
+"place": [
+450.0,
+482
+],
+"scale": 0.4064,
+"dir": 1,
+"across": false
+},
+"credit": "بِب الثعلب + خلفية بالغابة"
+},
+{
+"n": 198,
+"title": "بِب الثعلب يتكلم قرب القلعة",
+"ch": "ob_fox.risha",
+"bg": "ob_knight.risha",
+"recipe": {
+"title": "بِب الثعلب يتكلم قرب القلعة",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+280.0,
+568
+],
+"place": [
+450.0,
+548
+],
+"scale": 0.4298,
+"dir": 1,
+"across": false
+},
+"credit": "بِب الثعلب + خلفية قرب القلعة"
+},
+{
+"n": 199,
+"title": "بِب الثعلب يتكلم بالمرج",
+"ch": "ob_fox.risha",
+"bg": "ob_tail.risha",
+"recipe": {
+"title": "بِب الثعلب يتكلم بالمرج",
+"bg_keep": [
+"bg-"
+],
+"bg_drop": [],
+"bg_front": [
+"bg-near"
+],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+280.0,
+568
+],
+"place": [
+400.0,
+382
+],
+"scale": 0.3908,
+"dir": 1,
+"across": false
+},
+"credit": "بِب الثعلب + خلفية بالمرج"
+},
+{
+"n": 200,
+"title": "بِب الثعلب يتكلم بقاعدة الصواريخ",
+"ch": "ob_fox.risha",
+"bg": "ob_rocket.risha",
+"recipe": {
+"title": "بِب الثعلب يتكلم بقاعدة الصواريخ",
+"bg_keep": [
+"sky",
+"space-centre",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+280.0,
+568
+],
+"place": [
+300.0,
+603
+],
+"scale": 0.2475,
+"dir": 1,
+"across": false
+},
+"credit": "بِب الثعلب + خلفية بقاعدة الصواريخ"
+},
+{
+"n": 201,
+"title": "بِب الثعلب يتكلم بالمدينة ليلاً",
+"ch": "ob_fox.risha",
+"bg": "ob_crash.risha",
+"recipe": {
+"title": "بِب الثعلب يتكلم بالمدينة ليلاً",
+"bg_keep": [
+"sky",
+"clouds",
+"ground"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+280.0,
+568
+],
+"place": [
+400.0,
+410
+],
+"scale": 0.2084,
+"dir": 1,
+"across": false
+},
+"credit": "بِب الثعلب + خلفية بالمدينة ليلاً"
+},
+{
+"n": 202,
+"title": "بِب الثعلب يتكلم عالساحل",
+"ch": "ob_fox.risha",
+"bg": "ob_windswept.risha",
+"recipe": {
+"title": "بِب الثعلب يتكلم عالساحل",
+"bg_keep": [
+"bg",
+"clouds",
+"mist",
+"gull",
+"tree",
+"sun-glow"
+],
+"bg_drop": [],
+"bg_front": [],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+280.0,
+568
+],
+"place": [
+640.0,
+640
+],
+"scale": 0.5471,
+"dir": 1,
+"across": false
+},
+"credit": "بِب الثعلب + خلفية عالساحل"
+},
+{
+"n": 203,
+"title": "بِب الثعلب يتكلم بالمعبد ليلاً",
+"ch": "ob_fox.risha",
+"bg": "ob_aster.risha",
+"recipe": {
+"title": "بِب الثعلب يتكلم بالمعبد ليلاً",
+"bg_keep": [
+"bg"
+],
+"bg_drop": [
+"btn-"
+],
+"bg_front": [],
+"ch_drop": [],
+"anim": "talk",
+"secs": 6,
+"anchor": [
+280.0,
+568
+],
+"place": [
+640.0,
+698
+],
+"scale": 0.7294,
+"dir": 1,
+"across": false
+},
+"credit": "بِب الثعلب + خلفية بالمعبد ليلاً"
+}
+]

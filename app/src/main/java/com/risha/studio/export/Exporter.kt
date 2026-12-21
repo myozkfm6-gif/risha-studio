@@ -23,6 +23,34 @@ enum class Format(val label: String, val ext: String, val mime: String) {
 
 /** التصدير الحقيقي: نفس الراسم المستخدم في المعاينة، يُحفظ في معرض/تنزيلات الجهاز. */
 object Exporter {
+    /**
+     * حقوق ريشة: شارة صغيرة مرتبة بأسفل كل صورة وفيديو يطلع من التطبيق (أيقونة الديك + «صُنع بريشة»).
+     * مرسومة على نسخة من الإطار، والمشروع نفسه ما يتغير.
+     */
+    fun watermark(ctx: Context, src: Bitmap): Bitmap {
+        val b = if (src.isMutable) src else src.copy(Bitmap.Config.ARGB_8888, true).also { src.recycle() }
+        val c = android.graphics.Canvas(b)
+        val unit = (minOf(b.width, b.height) / 26f).coerceIn(9f, 40f)
+        val text = "صُنع بريشة · Risha"
+        val tp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE; textSize = unit; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val tw = tp.measureText(text)
+        val icon = unit * 1.35f
+        val padX = unit * 0.7f; val h = icon + unit * 0.5f
+        val w = padX * 2 + icon + unit * 0.45f + tw
+        val x0 = (b.width - w) / 2f; val y0 = b.height - h - unit * 0.6f
+        val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x995B124F.toInt() }
+        c.drawRoundRect(x0, y0, x0 + w, y0 + h, h / 2, h / 2, bg)
+        runCatching {
+            val d = androidx.core.content.ContextCompat.getDrawable(ctx, com.risha.studio.R.drawable.brand_icon)!!
+            val ix = (x0 + padX).toInt(); val iy = (y0 + (h - icon) / 2).toInt()
+            d.setBounds(ix, iy, ix + icon.toInt(), iy + icon.toInt()); d.draw(c)
+        }
+        c.drawText(text, x0 + padX + icon + unit * 0.45f, y0 + h / 2 - (tp.descent() + tp.ascent()) / 2, tp)
+        return b
+    }
+
     fun exportTo(ctx: Context, p: Project, f: Format, frame: Int, scale: Float, transparent: Boolean, progress: (Float) -> Unit): Pair<File, Uri?> {
         val s = p.summary
         val out = File(ctx.cacheDir, "export").apply { mkdirs() }
@@ -30,7 +58,7 @@ object Exporter {
         val file = File(out, "$base.${f.ext}")
         val r = Renderer()
         when (f) {
-            Format.Png -> r.renderFrame(p, frame.toFloat(), scale, transparent).also { b -> file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; b.recycle() }
+            Format.Png -> watermark(ctx, r.renderFrame(p, frame.toFloat(), scale, transparent)).also { b -> file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; b.recycle() }
             Format.PngSeq -> ZipOutputStream(file.outputStream()).use { z ->
                 for (i in 0 until s.frames) {
                     val b = r.renderFrame(p, i.toFloat(), scale, transparent)
@@ -42,7 +70,7 @@ object Exporter {
             Format.Gif -> {
                 val g = GifWriter(file, (100 / s.fps).coerceAtLeast(2))
                 try {
-                    for (i in 0 until s.frames) { val b = r.renderFrame(p, i.toFloat(), scale); g.frame(b); b.recycle(); progress((i + 1f) / s.frames) }
+                    for (i in 0 until s.frames) { val b = watermark(ctx, r.renderFrame(p, i.toFloat(), scale)); g.frame(b); b.recycle(); progress((i + 1f) / s.frames) }
                 } finally { g.close() }
             }
             Format.Mp4 -> {
@@ -54,7 +82,7 @@ object Exporter {
                     m.start()
                     for (i in 0 until s.frames) {
                         val b0 = r.renderFrame(p, i.toFloat(), scale)
-                        val b = if (b0.width != w || b0.height != h) Bitmap.createScaledBitmap(b0, w, h, true).also { b0.recycle() } else b0
+                        val b = watermark(ctx, if (b0.width != w || b0.height != h) Bitmap.createScaledBitmap(b0, w, h, true).also { b0.recycle() } else b0)
                         m.frame(b); b.recycle(); progress((i + 1f) / s.frames)
                     }
                     m.finish()

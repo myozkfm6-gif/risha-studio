@@ -1,5 +1,85 @@
 [
  {
+  "file": "ob_knight.risha",
+  "title": "الفارس — 4 حركات بالعظام",
+  "kind": "rig",
+  "credit": "UX Century — OpenBone (محوّل لريشة)",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "ob_walker.risha",
+  "title": "المغامر — مشي وقفز بالعظام",
+  "kind": "rig",
+  "credit": "UX Century — OpenBone (محوّل لريشة)",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "ob_aster.risha",
+  "title": "أستر المقاتلة — قتال ودوران",
+  "kind": "rig",
+  "credit": "UX Century — OpenBone (محوّل لريشة)",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "ob_tail.risha",
+  "title": "الكائن أبو الذيل — ذيل ينثني",
+  "kind": "rig",
+  "credit": "UX Century — OpenBone (محوّل لريشة)",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "ob_fox.risha",
+  "title": "بِب الثعلب — فم يتكلم",
+  "kind": "rig",
+  "credit": "UX Century — OpenBone (محوّل لريشة)",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "ob_robot.risha",
+  "title": "الروبوت المتكلم",
+  "kind": "rig",
+  "credit": "UX Century — OpenBone (محوّل لريشة)",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "ob_rocket.risha",
+  "title": "الصاروخ — انطلاق وهبوط",
+  "kind": "rig",
+  "credit": "UX Century — OpenBone (محوّل لريشة)",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "ob_crash.risha",
+  "title": "صاروخ الانطلاق الليلي",
+  "kind": "rig",
+  "credit": "UX Century — OpenBone (محوّل لريشة)",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "ob_campfire.risha",
+  "title": "نار المخيّم",
+  "kind": "rig",
+  "credit": "UX Century — OpenBone (محوّل لريشة)",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
+  "file": "ob_windswept.risha",
+  "title": "الساحل العاصف — مشهد كامل",
+  "kind": "rig",
+  "credit": "UX Century — OpenBone (محوّل لريشة)",
+  "license": "MIT",
+  "thumb": ""
+ },
+ {
   "file": "fox.risha",
   "title": "الثعلب — شخصية بالعظام",
   "kind": "rig",

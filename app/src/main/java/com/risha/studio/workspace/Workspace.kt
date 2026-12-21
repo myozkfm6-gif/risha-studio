@@ -79,6 +79,11 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth > maxHeight
+    // بالعرضي: كثافة مضغوطة مثل OpenBone (أشرطة رفيعة وأزرار صغيرة) مهما كان حجم الخط بالجهاز
+    val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+    val k = if (wide) (maxHeight.value / 600f).coerceIn(0.6f, 1f) else 1f
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+        androidx.compose.ui.unit.Density(baseDensity.density * k, if (wide) 1f else baseDensity.fontScale)) {
     Column(Modifier.fillMaxSize().background(if (wide) Ws.Bg else Brand.Cream).systemBarsPadding()) {
         if (wide) WideBars(st, saving, number, onBack = { save { onClose() } }, onSave = { save() }, onExport = { exportOpen = true },
             panel = panel, setPanel = { panel = it }, onInfo = { info = it }, onPresets = { presetOpen = true }, onBuild = { st.autoBuild(false) { replaceAsk = true } })
@@ -173,7 +178,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             if (st.mode != Mode.Draw && !wide) RigHint(st, Modifier.align(Alignment.BottomCenter).padding(8.dp))
         }
         // بالعرضي: خيارات الأداة لوحة جانبية ثابتة
-        if (wide && st.sidePanel) Column(Modifier.width(250.dp).fillMaxHeight().background(Color.White).verticalScroll(rememberScrollState())) {
+        if (wide && st.sidePanel) Column(Modifier.width(230.dp).fillMaxHeight().background(Color.White).verticalScroll(rememberScrollState())) {
             Text(when (st.mode) { Mode.Draw -> "خصائص الأداة"; Mode.Rig -> "العظمة"; Mode.Animate -> "التحريك" }, fontWeight = FontWeight.ExtraBold,
                 color = Brand.DeepPurple, fontSize = 14.sp, modifier = Modifier.padding(10.dp))
             if (st.mode == Mode.Draw) BrushBar(st)
@@ -189,6 +194,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             if (st.mode == Mode.Animate || (st.mode == Mode.Rig && st.ctlEdit)) ControllerBar(st)
         }
         Timeline(st, compact = wide)
+    }
     }
     }
 
@@ -292,11 +298,11 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
     var timing by remember { mutableStateOf(false) }
     val keys = remember(st.tick, st.selBone) { st.selBone?.let { s.keyFramesOf(it) } ?: s.keyFrames }
     val cells = remember(st.tick, st.layerId) { st.layer?.cells?.map { it.frame }?.toSet() ?: emptySet() }
-    Column(Modifier.fillMaxWidth().background(Color.White).padding(bottom = 4.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().background(if (compact) Ws.Bar else Color.White).padding(bottom = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).then(if (compact) Modifier.height(34.dp) else Modifier), verticalAlignment = Alignment.CenterVertically) {
             ToolButton(if (st.playing) Ic.Pause else Ic.Play, if (st.playing) "إيقاف" else "تشغيل") { st.playing = !st.playing }
             ToolButton(Ic.Onion, "قشر البصل", st.onion) { st.onion = !st.onion }
-            Text("${st.frame + 1} / ${s.frames}", fontWeight = FontWeight.Bold, color = Brand.DeepPurple, fontSize = 13.sp,
+            Text("${st.frame + 1} / ${s.frames}", fontWeight = FontWeight.Bold, color = if (compact) Ws.Text else Brand.DeepPurple, fontSize = 13.sp,
                 modifier = Modifier.clickable { timing = true }.padding(horizontal = 6.dp))
             Text("${s.fps} إ/ث", fontSize = 11.sp, color = Brand.Muted, modifier = Modifier.clickable { timing = true })
             Spacer(Modifier.weight(1f))
@@ -314,7 +320,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
             itemsIndexed(List(s.frames) { it }) { _, i ->
                 val sel = i == st.frame
                 Box(Modifier.width(26.dp).fillMaxHeight().clip(RoundedCornerShape(6.dp))
-                    .background(if (sel) Brand.SunnyOrange else if (i in cells) Brand.SoftPeach else Color(0xFFF6F0EA))
+                    .background(if (sel) Brand.SunnyOrange else if (compact) (if (i in cells) Ws.Btn.copy(alpha = 0.9f) else Ws.Bar2) else if (i in cells) Brand.SoftPeach else Color(0xFFF6F0EA))
                     .clickable { st.playing = false; st.frame = i }, contentAlignment = Alignment.Center) {
                     Text("${i + 1}", fontSize = 9.sp, color = if (sel) Color.White else Brand.Muted, modifier = Modifier.align(Alignment.TopCenter))
                     if (i in keys) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(8.dp).clip(RoundedCornerShape(2.dp))

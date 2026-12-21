@@ -207,3 +207,19 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nSaveBytes(mut env: J
     });
     bytes(&mut env, &v)
 }
+
+/// صانع المشاريع الجاهزة: خلفية + شخصية + وصفة ← بايتات ‎.risha‎ (فارغة عند الخطأ، والسبب بـ nLastError).
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nCompose(mut env: JNIEnv, _c: JClass, bg: JByteArray, ch: JByteArray, recipe: JString) -> jbyteArray {
+    let bgv = env.convert_byte_array(&bg).unwrap_or_default();
+    let chv = env.convert_byte_array(&ch).unwrap_or_default();
+    let rj = jstr(&mut env, &recipe);
+    let res = guard(Err("panic".to_string()), || {
+        let r: risha_core::compose::Recipe = serde_json::from_str(&rj).map_err(|e| e.to_string())?;
+        risha_core::compose::compose(&bgv, &chv, &r)
+    });
+    match res {
+        Ok(b) => bytes(&mut env, &b),
+        Err(e) => { set_err(e); bytes(&mut env, &[]) }
+    }
+}

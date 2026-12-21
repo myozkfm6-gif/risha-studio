@@ -61,6 +61,15 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
     var busy by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
+    var readyAll by remember { mutableStateOf(false) }
+    fun openReady(r: Ready) {
+        scope.launch {
+            busy = true
+            val res = withContext(Dispatchers.IO) { runCatching { Catalog.create(ctx, store, r) } }
+            busy = false
+            res.onSuccess { p -> readyAll = false; entries = store.list(); onOpen(p) }.onFailure { message = "تعذّر تركيب المشروع: ${it.message}" }
+        }
+    }
     val examples = remember { Examples.items }
     fun reload() { entries = store.list() }
 
@@ -156,6 +165,21 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                     }
                 }
             }
+            // المشاريع الجاهزة (شخصية بالعظام + خلفية + حركة)
+            val ready = remember { Catalog.ensure(ctx) }.filter { query.isBlank() || it.title.contains(query, true) || "${it.n}" == query.trim() }
+            if (ready.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SectionTitle("مشاريع جاهزة بالعظام", "${ready.size}") }
+                    Text("عرض الكل", color = Brand.SunnyOrange, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { readyAll = true }.padding(8.dp))
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(ready.take(40), key = { "r${it.n}" }) { r ->
+                        val bmp by produceState<Bitmap?>(null, r.n) { value = withContext(Dispatchers.IO) { Catalog.thumb(ctx, r) } }
+                        ThumbCard(r.title, "جاهز رقم ${r.n}", bmp, Modifier.width(170.dp)) { openReady(r) }
+                    }
+                }
+            }
             // المشاريع
             val list = entries.filter { query.isBlank() || it.name.contains(query, true) }
             SectionTitle("مشاريعي", "${list.size}")
@@ -235,6 +259,7 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
         ConfirmDialog("حذف المشروع؟", "سيُحذف «${e.name}» نهائياً من الجهاز.", "حذف", onDismiss = { deleteFor = null }) { store.delete(e); deleteFor = null; reload() }
     }
     info?.let { com.risha.studio.info.InfoScreen(it) { info = null } }
+    if (readyAll) ReadyGrid(onPick = { openReady(it) }, onClose = { readyAll = false })
     message?.let { m -> AlertDialog(onDismissRequest = { message = null }, confirmButton = { TextButton({ message = null }) { Text("حسناً") } }, text = { Text(m) }) }
     if (about) AboutDialog(onIntro = { about = false; onShowIntro() }) { about = false }
 }
@@ -341,4 +366,32 @@ fun shareFile(ctx: android.content.Context, f: java.io.File, mime: String) {
     val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType(mime).putExtra(android.content.Intent.EXTRA_STREAM, uri)
         .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
     ctx.startActivity(android.content.Intent.createChooser(i, "مشاركة"))
+}
+
+
+/** كل المشاريع الجاهزة بشبكة، مع بحث بالاسم أو الرقم. */
+@Composable
+fun ReadyGrid(onPick: (Ready) -> Unit, onClose: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var q by remember { mutableStateOf("") }
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Brand.Cream).padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("مشاريع جاهزة بالعظام", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = Brand.DeepPurple, modifier = Modifier.weight(1f))
+                Text("إغلاق", color = Brand.SunnyOrange, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onClose() }.padding(8.dp))
+            }
+            Text("كل مشروع: شخصية مربوطة بالعظام + خلفية + حركة جاهزة. يفتح كمشروع عادي تعدله وتصدّره.", color = Brand.Muted, fontSize = 12.sp)
+            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true, placeholder = { Text("ابحث: الماعز، الغابة، رقم…") })
+            val all = remember { Catalog.ensure(ctx) }
+            val list = all.filter { q.isBlank() || it.title.contains(q.trim(), true) || "${it.n}" == q.trim() }
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(160.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(list.size, key = { list[it].n }) { i ->
+                    val r = list[i]
+                    val bmp by produceState<Bitmap?>(null, r.n) { value = withContext(Dispatchers.IO) { Catalog.thumb(ctx, r) } }
+                    ThumbCard(r.title, "جاهز رقم ${r.n}", bmp, Modifier.fillMaxWidth()) { onPick(r) }
+                }
+            }
+        }
+    }
 }

@@ -1,0 +1,436 @@
+{
+ "characters": {
+  "fox": {
+   "file": "fox.risha",
+   "name": "الثعلب",
+   "g": "m",
+   "drop": [
+    "الأرض"
+   ],
+   "kind": "animal",
+   "size": 0.42,
+   "anims": [
+    [
+     "walk",
+     "يمشي",
+     "تمشي",
+     true,
+     1
+    ],
+    [
+     "jump",
+     "يقفز",
+     "تقفز",
+     false,
+     1
+    ],
+    [
+     "dash",
+     "يركض",
+     "تركض",
+     true,
+     -1
+    ]
+   ]
+  },
+  "alpaca": {
+   "file": "alpaca.risha",
+   "name": "الألبكة",
+   "g": "f",
+   "drop": [
+    "الأرض"
+   ],
+   "kind": "animal",
+   "size": 0.8,
+   "anims": [
+    [
+     "walk",
+     "يمشي",
+     "تمشي",
+     true,
+     1
+    ],
+    [
+     "jump",
+     "يقفز",
+     "تقفز",
+     false,
+     1
+    ],
+    [
+     "dash",
+     "يركض",
+     "تركض",
+     true,
+     -1
+    ]
+   ]
+  },
+  "goat": {
+   "file": "goat.risha",
+   "name": "الماعز",
+   "g": "m",
+   "drop": [
+    "الأرض"
+   ],
+   "kind": "animal",
+   "size": 0.62,
+   "anims": [
+    [
+     "walk",
+     "يمشي",
+     "تمشي",
+     true,
+     1
+    ],
+    [
+     "jump",
+     "يقفز",
+     "تقفز",
+     false,
+     1
+    ],
+    [
+     "dash",
+     "يركض",
+     "تركض",
+     true,
+     -1
+    ]
+   ]
+  },
+  "ox": {
+   "file": "ox.risha",
+   "name": "الثور",
+   "g": "m",
+   "drop": [
+    "الأرض"
+   ],
+   "kind": "animal",
+   "size": 0.75,
+   "anims": [
+    [
+     "walk",
+     "يمشي",
+     "تمشي",
+     true,
+     1
+    ],
+    [
+     "jump",
+     "يقفز",
+     "تقفز",
+     false,
+     1
+    ],
+    [
+     "dash",
+     "يركض",
+     "تركض",
+     true,
+     -1
+    ]
+   ]
+  },
+  "pig": {
+   "file": "pig.risha",
+   "name": "الخنزير",
+   "g": "m",
+   "drop": [
+    "الأرض"
+   ],
+   "kind": "animal",
+   "size": 0.42,
+   "anims": [
+    [
+     "walk",
+     "يمشي",
+     "تمشي",
+     true,
+     1
+    ],
+    [
+     "jump",
+     "يقفز",
+     "تقفز",
+     false,
+     1
+    ],
+    [
+     "dash",
+     "يركض",
+     "تركض",
+     true,
+     -1
+    ]
+   ]
+  },
+  "mouse": {
+   "file": "mouse.risha",
+   "name": "الفأر",
+   "g": "m",
+   "drop": [
+    "الأرض"
+   ],
+   "kind": "animal",
+   "size": 0.36,
+   "anims": [
+    [
+     "walk",
+     "يمشي",
+     "تمشي",
+     true,
+     1
+    ],
+    [
+     "jump",
+     "يقفز",
+     "تقفز",
+     false,
+     1
+    ],
+    [
+     "dash",
+     "يركض",
+     "تركض",
+     true,
+     -1
+    ]
+   ]
+  },
+  "knight": {
+   "file": "ob_knight.risha",
+   "name": "الفارس",
+   "g": "m",
+   "drop": [
+    "bg-"
+   ],
+   "kind": "human",
+   "size": 1.0,
+   "anims": [
+    [
+     "walk",
+     "يمشي",
+     "",
+     true,
+     1
+    ],
+    [
+     "attack",
+     "يضرب بالسيف",
+     "",
+     false,
+     1
+    ],
+    [
+     "salute",
+     "يحيّي",
+     "",
+     false,
+     1
+    ]
+   ]
+  },
+  "walker": {
+   "file": "ob_walker.risha",
+   "name": "المغامر",
+   "g": "m",
+   "drop": [
+    "bg-"
+   ],
+   "kind": "human",
+   "size": 1.0,
+   "anims": [
+    [
+     "walk",
+     "يمشي",
+     "",
+     true,
+     1
+    ],
+    [
+     "jump",
+     "يقفز",
+     "",
+     false,
+     1
+    ]
+   ]
+  },
+  "aster": {
+   "file": "ob_aster.risha",
+   "name": "أستر",
+   "g": "f",
+   "drop": [
+    "bg",
+    "dim",
+    "btn-",
+    "screen-flash"
+   ],
+   "kind": "human",
+   "size": 1.0,
+   "anims": [
+    [
+     "combo",
+     "",
+     "تقاتل",
+     false,
+     1
+    ],
+    [
+     "special",
+     "",
+     "تطلق ضربتها الخاصة",
+     false,
+     1
+    ]
+   ]
+  },
+  "creature": {
+   "file": "ob_tail.risha",
+   "name": "الكائن أبو الذيل",
+   "g": "m",
+   "drop": [
+    "bg-"
+   ],
+   "kind": "animal",
+   "size": 0.62,
+   "anims": [
+    [
+     "wag",
+     "يهز ذيله",
+     "",
+     false,
+     1
+    ],
+    [
+     "curl",
+     "يلف ذيله",
+     "",
+     false,
+     1
+    ]
+   ]
+  },
+  "robot": {
+   "file": "ob_robot.risha",
+   "name": "الروبوت",
+   "g": "m",
+   "drop": [],
+   "kind": "bust",
+   "size": 0.7,
+   "anims": [
+    [
+     "talk",
+     "يتكلم",
+     "",
+     false,
+     1
+    ]
+   ]
+  },
+  "pip": {
+   "file": "ob_fox.risha",
+   "name": "بِب الثعلب",
+   "g": "m",
+   "drop": [],
+   "kind": "bust",
+   "size": 0.62,
+   "anims": [
+    [
+     "talk",
+     "يتكلم",
+     "",
+     false,
+     1
+    ]
+   ]
+  }
+ },
+ "backgrounds": {
+  "forest": {
+   "file": "ob_walker.risha",
+   "name": "بالغابة",
+   "keep": [
+    "bg-"
+   ],
+   "front": [],
+   "ground": 482,
+   "human_h": 312
+  },
+  "castle": {
+   "file": "ob_knight.risha",
+   "name": "قرب القلعة",
+   "keep": [
+    "bg-"
+   ],
+   "front": [],
+   "ground": 548,
+   "human_h": 330
+  },
+  "meadow": {
+   "file": "ob_tail.risha",
+   "name": "بالمرج",
+   "keep": [
+    "bg-"
+   ],
+   "front": [
+    "bg-near"
+   ],
+   "ground": 382,
+   "human_h": 300
+  },
+  "base": {
+   "file": "ob_rocket.risha",
+   "name": "بقاعدة الصواريخ",
+   "keep": [
+    "sky",
+    "space-centre",
+    "ground"
+   ],
+   "front": [],
+   "ground": 603,
+   "human_h": 190
+  },
+  "city": {
+   "file": "ob_crash.risha",
+   "name": "بالمدينة ليلاً",
+   "keep": [
+    "sky",
+    "clouds",
+    "ground"
+   ],
+   "front": [],
+   "ground": 410,
+   "human_h": 160
+  },
+  "coast": {
+   "file": "ob_windswept.risha",
+   "name": "عالساحل",
+   "keep": [
+    "bg",
+    "clouds",
+    "mist",
+    "gull",
+    "tree",
+    "sun-glow"
+   ],
+   "front": [],
+   "ground": 640,
+   "human_h": 420
+  },
+  "temple": {
+   "file": "ob_aster.risha",
+   "name": "بالمعبد ليلاً",
+   "keep": [
+    "bg"
+   ],
+   "drop": [
+    "btn-"
+   ],
+   "front": [],
+   "ground": 698,
+   "human_h": 560
+  }
+ }
+}

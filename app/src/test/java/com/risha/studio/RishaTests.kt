@@ -105,7 +105,7 @@ class RishaTests {
 
     @Test fun examplesOpenRenderAndExport() {
         val ex = Examples.ensureIndex(ctx)
-        assertEquals(9, ex.size)
+        assertEquals(19, ex.size)
         for (e in ex) {
             val (p, warn) = Project.openBytes(Examples.bytes(ctx, e), null)
             assertEquals(e.file, "", warn)
@@ -238,5 +238,28 @@ class RishaTests {
     private fun shotWide(name: String, content: @Composable () -> Unit) {
         org.robolectric.RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
         try { shot(name, content) } finally { org.robolectric.RuntimeEnvironment.setQualifiers("w411dp-h891dp-port") }
+    }
+
+    /** صانع المشاريع الجاهزة: كل مشروع بالكتالوج يتركّب بالمحرك ويتحرك فعلاً. */
+    @Test fun readyCatalogComposes() {
+        val all = com.risha.studio.home.Catalog.ensure(ctx)
+        assertTrue("أكثر من 200 مشروع جاهز", all.size >= 200)
+        val store = ProjectStore(ctx)
+        for (r in listOf(all[0], all[61], all[all.size - 1], all.first { it.title.contains("الفارس") })) {
+            val p = com.risha.studio.home.Catalog.create(ctx, store, r)
+            val s = p.summary
+            assertTrue(r.title, s.bones.size > 2)
+            // حركة متكررة ممكن ترجع لنفس الوضع بنص المدة، فنقارن عدة إطارات
+            val a = Renderer().renderFrame(p, 0f, 0.3f)
+            val frames = listOf(s.frames / 7, s.frames / 4, s.frames / 3, s.frames / 2).map { Renderer().renderFrame(p, it.toFloat(), 0.3f) }
+            assertTrue("${r.title} يتحرك", frames.any { !a.sameAs(it) })
+            val b = frames.last()
+            save(com.risha.studio.export.Exporter.watermark(ctx, b), "ready_${r.n}.png")
+            p.close()
+        }
+        val goat = all.first { it.title.startsWith("الماعز يمشي بالغابة") }
+        val p = com.risha.studio.home.Catalog.create(ctx, store, goat)
+        shotWide("11_ready_goat_landscape.png") { WorkspaceScreen(p, store, Mode.Animate) {} }
+        p.close()
     }
 }
