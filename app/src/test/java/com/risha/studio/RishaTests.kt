@@ -40,6 +40,8 @@ class RishaTests {
     private val shots = System.getProperty("shot.dir")?.let { File(it).apply { mkdirs() } }
 
     @Before fun load() { Native.load() }
+    /** شخصيات اختبار هندسية: مخزونة للاختبار فقط، مو ضمن المشاريع الجاهزة بالتطبيق. */
+    private fun rig(name: String) = javaClass.classLoader!!.getResourceAsStream("rigs/$name")!!.readBytes()
 
     private fun stroke(pts: List<Pair<Float, Float>>, color: Long = 0xFF2B2333, width: Float = 10f, fill: Long? = null, closed: Boolean = false) =
         JSONObject().put("id", 0).put("color", color).put("width", width.toDouble()).put("brush", "pen").put("opacity", 1.0)
@@ -103,7 +105,7 @@ class RishaTests {
 
     @Test fun examplesOpenRenderAndExport() {
         val ex = Examples.ensureIndex(ctx)
-        assertEquals(12, ex.size)
+        assertEquals(9, ex.size)
         for (e in ex) {
             val (p, warn) = Project.openBytes(Examples.bytes(ctx, e), null)
             assertEquals(e.file, "", warn)
@@ -204,7 +206,37 @@ class RishaTests {
         shot("06_rig_dog_joysticks.png") { WorkspaceScreen(p, store, Mode.Animate) {} }
         shot("07_rig_tree.png") { WorkspaceScreen(p, store, Mode.Rig, "skeleton") {} }
         shot("08_rig_character.png") { WorkspaceScreen(p, store, Mode.Rig, "character") {} }
-        val (ex, _) = store.import(Examples.bytes(ctx, Examples.items.first { it.file == "rig_human.risha" }), "إنسان")
+        val (ex, _) = store.import(rig("rig_human.risha"), "إنسان")
         shot("09_rig_human_views.png") { WorkspaceScreen(ex, store, Mode.Animate, "views") {} }
+    }
+
+    /** المساعد: «حرك مشروع رقم N وخلي الشخصية تمشي للأمام مدة 10 ثواني» يفتح المشروع ويحركه بالعظام فعلاً. */
+    @Test fun assistantAnimatesProjectByNumber() {
+        val plan = com.risha.studio.assistant.RishaAssistant.parse("حرك مشروع رقم ١ وخلي الشخصية تمشي للأمام مدة 10 ثواني")!!
+        assertEquals("walk", plan.preset); assertEquals(1, plan.project); assertEquals(10, plan.seconds); assertTrue(plan.across)
+        assertEquals("run", com.risha.studio.assistant.RishaAssistant.parse("خلي الكلب يركض")!!.preset)
+        assertEquals("walk_in_place", com.risha.studio.assistant.RishaAssistant.parse("خليه يمشي بمكانه")!!.preset)
+        val store = ProjectStore(ctx)
+        store.list().forEach { it.file.delete() }
+        val (dog, _) = store.import(rig("rig_dog.risha"), "كلب")
+        dog.close()
+        val n = store.list().first().number
+        val r = com.risha.studio.assistant.RishaAssistant.run(plan.copy(project = n), store, null)
+        assertTrue(r.text, r.ok)
+        val p = r.project!!
+        val s = p.summary
+        assertEquals(10 * s.fps, s.frames)
+        val a = Renderer().renderFrame(p, 0f, 0.4f); val b = Renderer().renderFrame(p, (s.frames / 2).toFloat(), 0.4f)
+        assertFalse("الشخصية تحركت", a.sameAs(b))
+        val miss = com.risha.studio.assistant.RishaAssistant.run(plan.copy(project = 999), store, null)
+        assertFalse(miss.ok)
+        // لقطة عرضية مثل OpenBone
+        shotWide("10_workspace_landscape.png") { WorkspaceScreen(p, store) {} }
+        p.close()
+    }
+
+    private fun shotWide(name: String, content: @Composable () -> Unit) {
+        org.robolectric.RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+        try { shot(name, content) } finally { org.robolectric.RuntimeEnvironment.setQualifiers("w411dp-h891dp-port") }
     }
 }

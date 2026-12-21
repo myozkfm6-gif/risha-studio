@@ -53,6 +53,21 @@ fun DocCanvas(
     val shadow = Paint().apply { color = 0x22000000; style = Paint.Style.FILL }
     val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    // مسار الحركة: طرف العظمة المختارة (أو الجذر) عبر كل الإطارات
+    val path = androidx.compose.runtime.remember(st.tick, st.selBone, st.showPaths) {
+        if (!st.showPaths) null else {
+            val n = st.project.summary.frames.coerceAtMost(600)
+            val pts = ArrayList<Float>(n * 2)
+            for (f in 0 until n) {
+                val b = st.project.bones(f.toFloat())
+                val cnt = if (b.isEmpty()) 0 else b[0].toInt()
+                if (cnt == 0) break
+                var k = (0 until cnt).firstOrNull { b[1 + it * 8].toLong() == st.selBone } ?: 0
+                pts.add(b[1 + k * 8 + 3]); pts.add(b[1 + k * 8 + 4])
+            }
+            pts.toFloatArray()
+        }
+    }
     Canvas(modifier.fillMaxSize().pointerInput(st.palmReject) {
         awaitPointerEventScope {
             while (true) {
@@ -129,7 +144,24 @@ fun DocCanvas(
                 if (st.frame < s.frames - 1) renderer.draw(c, st.project.drawList(fr + 1), st.project::bitmap, 0xFF2EA8E6.toInt(), 0.28f)
             }
             renderer.draw(c, st.project.drawList(fr), st.project::bitmap)
+            if (st.showGrid) {
+                line.color = 0x405B124F; line.alpha = 70; line.strokeWidth = 1f / st.view.scale
+                var gx = 0f; while (gx <= s.width) { c.drawLine(gx, 0f, gx, s.height.toFloat(), line); gx += 50f }
+                var gy = 0f; while (gy <= s.height) { c.drawLine(0f, gy, s.width.toFloat(), gy, line); gy += 50f }
+                line.alpha = 150; line.strokeWidth = 1.6f / st.view.scale
+                c.drawLine(s.width / 2f, 0f, s.width / 2f, s.height.toFloat(), line); c.drawLine(0f, s.height / 2f, s.width.toFloat(), s.height / 2f, line)
+            }
             c.restore()
+            path?.let { pts ->
+                if (pts.size >= 4) {
+                    line.color = 0xFF2EA8E6.toInt(); line.alpha = 220; line.strokeWidth = 2f / st.view.scale
+                    val pp = android.graphics.Path(); pp.moveTo(pts[0], pts[1])
+                    var i = 2; while (i + 1 < pts.size) { pp.lineTo(pts[i], pts[i + 1]); i += 2 }
+                    c.drawPath(pp, line)
+                    fillP.color = 0xFF2EA8E6.toInt(); fillP.alpha = 255
+                    i = 0; while (i + 1 < pts.size) { c.drawCircle(pts[i], pts[i + 1], (if (i / 2 == st.frame) 6f else 2.2f) / st.view.scale, fillP); i += 2 }
+                }
+            }
             // معاينة الضربة الجارية
             st.preview?.let { pv ->
                 line.color = pv.color; line.alpha = (pv.alpha * 255).toInt(); line.strokeWidth = pv.width
@@ -153,7 +185,7 @@ fun DocCanvas(
                 line.pathEffect = null
             }
             // العظام
-            if (st.mode != Mode.Draw) {
+            if (st.mode != Mode.Draw && st.showBones) {
                 val bones = st.project.bones(fr)
                 val n = if (bones.isEmpty()) 0 else bones[0].toInt()
                 for (k in 0 until n) {

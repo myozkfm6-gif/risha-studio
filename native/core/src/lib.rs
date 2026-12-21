@@ -10,6 +10,7 @@ pub mod geom;
 pub mod io;
 pub mod model;
 pub mod raster;
+pub mod presets;
 pub mod render;
 pub mod rig;
 mod rig_api;

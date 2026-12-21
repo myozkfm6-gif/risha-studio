@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """يولّد أمثلة ريشة الأصلية للعظام والعصي: شخصيات مرسومة بطبقات منفصلة → هيكل تلقائي → حركة بمفاتيح العصي.
 كل شيء يمر عبر محرك ريشة (أداة risha)، فالأمثلة نفسها اختبار حقيقي للنظام.
-الاستخدام: python3 tools/make_rig_examples.py RISHA_BIN OUT_DIR
+الاستخدام: python3 tools/make_rig_examples.py RISHA_BIN app/src/test/resources/rigs  (شخصيات هندسية للاختبار فقط، مو ضمن المشاريع الجاهزة)
 """
 import json, math, os, subprocess, sys, tempfile
 

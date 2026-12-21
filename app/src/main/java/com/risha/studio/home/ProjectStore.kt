@@ -7,16 +7,42 @@ import com.risha.studio.engine.Project
 import com.risha.studio.engine.Renderer
 import java.io.File
 
-data class ProjectEntry(val file: File, val name: String, val modified: Long, val thumb: File)
+data class ProjectEntry(val file: File, val name: String, val modified: Long, val thumb: File, val number: Int = 0)
 
 /** مشاريع المستخدم داخل ذاكرة التطبيق: ملف .risha + صورة مصغّرة لكل مشروع. */
 class ProjectStore(ctx: Context) {
     val dir = File(ctx.filesDir, "projects").apply { mkdirs() }
     private val thumbs = File(ctx.filesDir, "thumbs").apply { mkdirs() }
 
-    fun list(): List<ProjectEntry> = dir.listFiles { f -> f.extension == "risha" }.orEmpty()
-        .map { ProjectEntry(it, it.nameWithoutExtension, it.lastModified(), File(thumbs, it.nameWithoutExtension + ".png")) }
-        .sortedByDescending { it.modified }
+    private val numbersFile = File(ctx.filesDir, "project_numbers.json")
+
+    /** رقم ثابت لكل مشروع (ينضاف تلقائياً ولا يتغير بإعادة التسمية). */
+    @Synchronized private fun numbers(files: List<File>): Map<String, Int> {
+        val o = runCatching { org.json.JSONObject(numbersFile.readText()) }.getOrElse { org.json.JSONObject() }
+        var next = o.optInt("_next", 1)
+        var changed = false
+        // المشاريع القديمة بدون رقم: حسب تاريخها، الأقدم أولاً
+        files.sortedBy { it.lastModified() }.forEach { f ->
+            if (!o.has(f.name)) { o.put(f.name, next++); changed = true }
+        }
+        if (changed) { o.put("_next", next); numbersFile.writeText(o.toString()) }
+        return o.keys().asSequence().filter { it != "_next" }.associateWith { o.getInt(it) }
+    }
+
+    @Synchronized private fun moveNumber(from: File, to: File) {
+        val o = runCatching { org.json.JSONObject(numbersFile.readText()) }.getOrElse { return }
+        if (o.has(from.name)) { o.put(to.name, o.getInt(from.name)); o.remove(from.name); numbersFile.writeText(o.toString()) }
+    }
+
+    fun list(): List<ProjectEntry> {
+        val files = dir.listFiles { f -> f.extension == "risha" }.orEmpty().toList()
+        val nums = numbers(files)
+        return files.map { ProjectEntry(it, it.nameWithoutExtension, it.lastModified(), File(thumbs, it.nameWithoutExtension + ".png"), nums[it.name] ?: 0) }
+            .sortedByDescending { it.modified }
+    }
+
+    fun numberOf(f: File?): Int = f?.let { ff -> list().firstOrNull { it.file == ff }?.number } ?: 0
+    fun byNumber(n: Int): ProjectEntry? = list().firstOrNull { it.number == n }
 
     fun uniqueFile(base: String): File {
         val clean = base.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "مشروع" }.take(60)
@@ -50,6 +76,7 @@ class ProjectStore(ctx: Context) {
     fun rename(e: ProjectEntry, name: String): Boolean {
         val to = uniqueFile(name)
         val ok = e.file.renameTo(to)
+        if (ok) moveNumber(e.file, to)
         if (ok) e.thumb.renameTo(File(thumbs, to.nameWithoutExtension + ".png"))
         return ok
     }

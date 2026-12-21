@@ -48,6 +48,11 @@ class WorkState(val project: Project) {
     var message by mutableStateOf<String?>(null)
     // استوديو العظام والعصي
     var showControllers by mutableStateOf(true)
+    // خيارات العرض (الشريط الثالث)
+    var showGrid by mutableStateOf(false)
+    var showBones by mutableStateOf(true)
+    var showPaths by mutableStateOf(false)
+    var sidePanel by mutableStateOf(true)
     var ctlEdit by mutableStateOf(false)
     var selController by mutableStateOf<Long?>(null)
     /** تقرير بناء تلقائي ينتظر الاعتماد (المعاملة مفتوحة بالنواة). */

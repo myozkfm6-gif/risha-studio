@@ -455,6 +455,20 @@ impl Engine {
                 let z = f(a, "z")?;
                 self.exec(Command::SetKey { target: Target::Layer(layer), channel: Channel::Z, frame, value: z, interp: Interp::Step })
             })(),
+            "presets" => Ok(json!(crate::presets::list().into_iter().map(|(k, v)| json!({"id": k, "name": v})).collect::<Vec<_>>())),
+            "apply_preset" => (|| {
+                let args = crate::presets::Args {
+                    name: s(a, "name").ok_or("حقل ناقص: name")?,
+                    from: f(a, "from").unwrap_or(0.0),
+                    to: f(a, "to").unwrap_or(self.doc.frames as f32 - 1.0),
+                    cycle: f(a, "cycle").unwrap_or(0.0),
+                    distance: f(a, "distance").unwrap_or(-1.0),
+                    direction: f(a, "direction").unwrap_or(0.0),
+                    across: a.get("across").and_then(|v| v.as_bool()).unwrap_or(false),
+                    strength: f(a, "strength").unwrap_or(1.0),
+                };
+                self.edit(|d| crate::presets::apply(d, &args)).map(|r| serde_json::to_value(r).unwrap())
+            })(),
             "draw_order" => (|| {
                 let frame = f(a, "frame").unwrap_or(0.0);
                 let pose = anim::evaluate(&self.doc, frame);

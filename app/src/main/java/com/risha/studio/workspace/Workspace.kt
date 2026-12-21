@@ -47,6 +47,9 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     var panel by remember { mutableStateOf(initialPanel) }   // layers | color | settings
     var exportOpen by remember { mutableStateOf(false) }
     var replaceAsk by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<String?>(null) }
+    var presetOpen by remember { mutableStateOf(false) }
+    val number = remember(project.file) { store.numberOf(project.file) }
     var saving by remember { mutableStateOf(false) }
     val s = project.summary
 
@@ -60,7 +63,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     // حفظ تلقائي عند مغادرة التطبيق
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
-        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE && project.isOpen && project.summary.dirty) runCatching { project.save(); store.writeThumb(project) } }
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE && com.risha.studio.info.Prefs.autosave(ctx) && project.isOpen && project.summary.dirty) runCatching { project.save(); store.writeThumb(project) } }
         owner.lifecycle.addObserver(o)
         onDispose { owner.lifecycle.removeObserver(o) }
     }
@@ -74,9 +77,13 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     LaunchedEffect(st.mode) { if (st.mode != Mode.Draw) st.clearSelection() }
     LaunchedEffect(st.tool) { if (st.tool != Tool.Select) st.clearSelection() }
 
-    Column(Modifier.fillMaxSize().background(Brand.Cream).systemBarsPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val wide = maxWidth > maxHeight
+    Column(Modifier.fillMaxSize().background(if (wide) Ws.Bg else Brand.Cream).systemBarsPadding()) {
+        if (wide) WideBars(st, saving, number, onBack = { save { onClose() } }, onSave = { save() }, onExport = { exportOpen = true },
+            panel = panel, setPanel = { panel = it }, onInfo = { info = it }, onPresets = { presetOpen = true }, onBuild = { st.autoBuild(false) { replaceAsk = true } })
         // ───── الشريط العلوي ─────
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!wide) Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ToolButton(Ic.Back, "رجوع") { save { onClose() } }
             Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                 Text(s.name, fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -87,15 +94,16 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             ToolButton(Ic.Save, "حفظ") { save() }
             ToolButton(Ic.Download, "تصدير") { exportOpen = true }
         }
-        ModeBar(st)
+        if (!wide) ModeBar(st)
         // ───── اللوحة ─────
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Color(0xFFEDE3DA)).onSizeChanged {
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().background(if (wide) Ws.Stage else Color(0xFFEDE3DA)).onSizeChanged {
             if (!st.viewInit && it.width > 0) { st.fit(it.width.toFloat(), it.height.toFloat()); st.viewInit = true }
         }) {
             DocCanvas(st, ctl, { st.view = it })
             if (st.mode != Mode.Draw) JoystickOverlay(st)
             // شريط الأدوات الجانبي
-            Column(Modifier.align(Alignment.CenterStart).padding(8.dp).shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
+            if (!wide) Column(Modifier.align(Alignment.CenterStart).padding(8.dp).shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
                 .background(Color.White).padding(4.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 when (st.mode) {
                     Mode.Draw -> {
@@ -162,13 +170,26 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                     "views" -> ViewsPanel(st) { panel = null }
                 }
             }
-            if (st.mode != Mode.Draw) RigHint(st, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+            if (st.mode != Mode.Draw && !wide) RigHint(st, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+        }
+        // بالعرضي: خيارات الأداة لوحة جانبية ثابتة
+        if (wide && st.sidePanel) Column(Modifier.width(250.dp).fillMaxHeight().background(Color.White).verticalScroll(rememberScrollState())) {
+            Text(when (st.mode) { Mode.Draw -> "خصائص الأداة"; Mode.Rig -> "العظمة"; Mode.Animate -> "التحريك" }, fontWeight = FontWeight.ExtraBold,
+                color = Brand.DeepPurple, fontSize = 14.sp, modifier = Modifier.padding(10.dp))
+            if (st.mode == Mode.Draw) BrushBar(st)
+            if (st.mode == Mode.Rig) RigBar(st)
+            if (st.mode != Mode.Draw) ControllerBar(st)
+            if (st.mode != Mode.Draw) RigHint(st, Modifier.padding(8.dp))
+        }
         }
         // ───── خيارات الأداة ─────
-        if (st.mode == Mode.Draw && st.tool in setOf(Tool.Brush, Tool.Eraser, Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Fill)) BrushBar(st)
-        if (st.mode == Mode.Rig) RigBar(st)
-        if (st.mode == Mode.Animate || (st.mode == Mode.Rig && st.ctlEdit)) ControllerBar(st)
-        Timeline(st)
+        if (!wide) {
+            if (st.mode == Mode.Draw && st.tool in setOf(Tool.Brush, Tool.Eraser, Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Fill)) BrushBar(st)
+            if (st.mode == Mode.Rig) RigBar(st)
+            if (st.mode == Mode.Animate || (st.mode == Mode.Rig && st.ctlEdit)) ControllerBar(st)
+        }
+        Timeline(st, compact = wide)
+    }
     }
 
     if (exportOpen) ExportDialog(st, onDismiss = { exportOpen = false }) { fmt, scale, transparent, progress, done ->
@@ -187,6 +208,8 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         AlertDialog(onDismissRequest = {}, title = { Text("معاينة الهيكل التلقائي") }, text = { Text(rep + "\nشوف العظام على اللوحة، تعتمدها؟") },
             confirmButton = { TextButton({ st.approveBuild() }) { Text("اعتماد") } }, dismissButton = { TextButton({ st.cancelBuild() }) { Text("إلغاء", color = Brand.RoosterRed) } })
     }
+    info?.let { com.risha.studio.info.InfoScreen(it) { info = null } }
+    if (presetOpen) PresetDialog(st) { presetOpen = false }
     st.message?.let { m -> AlertDialog(onDismissRequest = { st.message = null }, confirmButton = { TextButton({ st.message = null }) { Text("حسناً") } }, text = { Text(m) }) }
 }
 
@@ -264,7 +287,7 @@ private fun RigHint(st: WorkState, modifier: Modifier) {
 }
 
 @Composable
-private fun Timeline(st: WorkState) {
+private fun Timeline(st: WorkState, compact: Boolean = false) {
     val s = st.project.summary
     var timing by remember { mutableStateOf(false) }
     val keys = remember(st.tick, st.selBone) { st.selBone?.let { s.keyFramesOf(it) } ?: s.keyFrames }
@@ -287,7 +310,7 @@ private fun Timeline(st: WorkState) {
         }
         val state = androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(st.frame) { if (st.playing) state.scrollToItem((st.frame - 4).coerceAtLeast(0)) }
-        LazyRow(state = state, modifier = Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyRow(state = state, modifier = Modifier.fillMaxWidth().height(if (compact) 30.dp else 40.dp).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             itemsIndexed(List(s.frames) { it }) { _, i ->
                 val sel = i == st.frame
                 Box(Modifier.width(26.dp).fillMaxHeight().clip(RoundedCornerShape(6.dp))

@@ -60,6 +60,7 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<String?>(null) }
     val examples = remember { Examples.items }
     fun reload() { entries = store.list() }
 
@@ -95,6 +96,8 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                 Spacer(Modifier.width(10.dp))
                 BrandWordmark(24)
                 Spacer(Modifier.weight(1f))
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White).clickable { info = "settings" }, contentAlignment = Alignment.Center) { Icon(Ic.Settings, Brand.DeepPurple, 22.dp) }
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.size(46.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(Brand.buttonGradient).clickable { showNew = true },
                     contentAlignment = Alignment.Center) { Icon(Ic.Plus, Color.White, 24.dp) }
             }
@@ -121,7 +124,9 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                 IconTile(Ic.Frames, Brand.RoosterRed, label = "إطار بإطار") { newDialog = presets[2].copy(title = "تحريك", fps = 12, frames = 24) }
                 IconTile(Ic.Folder, Brand.SkyBlue, label = "استيراد") { importer.launch(arrayOf("*/*")) }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
+            AssistantCard(store, onOpen = { p -> reload(); onOpen(p) }, onMessage = { reload() })
+            Spacer(Modifier.height(14.dp))
             // بطاقة رئيسية
             Box(Modifier.fillMaxWidth().height(178.dp).shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
                 .background(Brush.linearGradient(listOf(Brand.DeepPurple, Brand.VividPurple, Brand.RoosterRed))).clickable { newDialog = presets[0] }) {
@@ -166,7 +171,7 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                     Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { e ->
                             val bmp = remember(e.file.path, e.modified) { store.thumb(e) }
-                            ThumbCard(e.name, fmtDate(e.modified), bmp, Modifier.weight(1f), onMore = { menuFor = e }) { openFile(e.file) }
+                            ThumbCard(e.name, "مشروع رقم ${e.number} · ${fmtDate(e.modified)}", bmp, Modifier.weight(1f), onMore = { menuFor = e }) { openFile(e.file) }
                         }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
@@ -229,6 +234,7 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
     deleteFor?.let { e ->
         ConfirmDialog("حذف المشروع؟", "سيُحذف «${e.name}» نهائياً من الجهاز.", "حذف", onDismiss = { deleteFor = null }) { store.delete(e); deleteFor = null; reload() }
     }
+    info?.let { com.risha.studio.info.InfoScreen(it) { info = null } }
     message?.let { m -> AlertDialog(onDismissRequest = { message = null }, confirmButton = { TextButton({ message = null }) { Text("حسناً") } }, text = { Text(m) }) }
     if (about) AboutDialog(onIntro = { about = false; onShowIntro() }) { about = false }
 }
@@ -286,6 +292,44 @@ private fun AboutDialog(onIntro: () -> Unit, onDismiss: () -> Unit) {
             TextButton(onIntro) { Text("عرض الشاشات التعريفية") }
         }
     })
+}
+
+/** مساعد ريشة: أوامر عربية تتنفذ بالمحرك (حرك مشروع رقم N، مشي، ركض، قفز...). */
+@Composable
+private fun AssistantCard(store: ProjectStore, onOpen: (Project) -> Unit, onMessage: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var cmdText by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var last by remember { mutableStateOf<Project?>(null) }
+    var reply by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Color.White).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Ic.Spark, Brand.SunnyOrange, 20.dp); Spacer(Modifier.width(6.dp))
+            Text("مساعد ريشة", fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple)
+        }
+        Text("مثال: حرك مشروع رقم 1 وخلي الشخصية تمشي للأمام مدة 10 ثواني", fontSize = 11.sp, color = Brand.Muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(cmdText, { cmdText = it }, Modifier.weight(1f), placeholder = { Text("اكتب أمرك…", fontSize = 13.sp) }, maxLines = 3)
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.size(44.dp).clip(CircleShape).background(if (busy) Brand.Muted else Brand.SunnyOrange).clickable(enabled = !busy && cmdText.isNotBlank()) {
+                val plan = com.risha.studio.assistant.RishaAssistant.parse(cmdText)
+                if (plan == null) { reply = "ما فهمت الحركة المطلوبة. الحركات: مشي، ركض، مشي بمكانه، قفز، تلويح، تنفس، هز الراس، هز الذيل، رفرفة، نط."; return@clickable }
+                busy = true; reply = com.risha.studio.assistant.RishaAssistant.describe(plan) + "… جاري التنفيذ"
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { runCatching { com.risha.studio.assistant.RishaAssistant.run(plan, store, null) }.getOrElse { com.risha.studio.assistant.RishaAssistant.Result(false, "خطأ: ${it.message}") } }
+                    busy = false
+                    reply = com.risha.studio.assistant.RishaAssistant.describe(plan) + "\n" + r.text
+                    last?.takeIf { it !== r.project }?.close()
+                    last = r.project
+                    onMessage("")
+                }
+            }, contentAlignment = Alignment.Center) { Icon(Ic.Arrow, Color.White, 20.dp) }
+        }
+        reply?.let {
+            Text(it, fontSize = 12.sp, color = Brand.Charcoal, modifier = Modifier.padding(top = 6.dp))
+            last?.let { p -> TextButton({ last = null; onOpen(p) }) { Text("افتح المشروع وشوف الحركة") } }
+        }
+    }
 }
 
 private fun fmtDate(t: Long) = SimpleDateFormat("d MMM، HH:mm", Locale("ar")).format(Date(t))

@@ -1,29 +1,5 @@
 [
  {
-  "file": "rig_dog.risha",
-  "title": "كلب ريشة — عظام تلقائية وعصي 360°",
-  "kind": "rig",
-  "credit": "ريشة — مرسوم داخل المحرك",
-  "license": "CC0",
-  "thumb": ""
- },
- {
-  "file": "rig_human.risha",
-  "title": "إنسان ريشة — عظام تلقائية وعصي 360°",
-  "kind": "rig",
-  "credit": "ريشة — مرسوم داخل المحرك",
-  "license": "CC0",
-  "thumb": ""
- },
- {
-  "file": "rig_bird.risha",
-  "title": "طير ريشة — عظام تلقائية وعصي 360°",
-  "kind": "rig",
-  "credit": "ريشة — مرسوم داخل المحرك",
-  "license": "CC0",
-  "thumb": ""
- },
- {
   "file": "fox.risha",
   "title": "الثعلب — شخصية بالعظام",
   "kind": "rig",
