@@ -252,13 +252,13 @@ class WorkState(val project: Project) {
 
     /** مؤثرات طبقة من ملف المشروع. */
     fun layerEffects(id: Long): List<JSONObject> = runCatching {
-        val l = (project.call("layer", JSONObject().put("id", id)) as JSONObject).optJSONArray("effects") ?: return emptyList()
+        val l = (project.call("layer", JSONObject().put("id", id), touch = false) as JSONObject).optJSONArray("effects") ?: return emptyList()
         (0 until l.length()).map { l.getJSONObject(it) }
     }.getOrDefault(emptyList())
 
     /** تكرار حركة العظمة المختارة (أو كل العظام المتحركة إذا ماكو مختارة) لحد نهاية المشهد. */
     fun toggleCycle() = run {
-        val cur = project.call("cycles", JSONObject()) as JSONArray
+        val cur = project.call("cycles", JSONObject(), touch = false) as JSONArray
         val on = (0 until cur.length()).map { cur.getJSONObject(it).optLong("id") }.toSet()
         val bones = selBone?.let { listOf(it) } ?: project.summary.tracks.filter { it.targetType == "bone" }.map { it.targetId }.distinct()
         if (bones.isEmpty()) throw EngineError("ماكو حركة حتى تتكرر: حط مفاتيح أول")

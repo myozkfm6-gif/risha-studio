@@ -337,7 +337,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
     val s = st.project.summary
     var timing by remember { mutableStateOf(false) }
     var markEdit by remember { mutableStateOf(false) }
-    val markers = remember(st.tick, s) { runCatching { (st.project.call("markers", org.json.JSONObject()) as org.json.JSONObject).let { o -> o.keys().asSequence().associate { it.toInt() to o.getString(it) } } }.getOrDefault(emptyMap()) }
+    val markers = remember(st.tick, s) { runCatching { (st.project.call("markers", org.json.JSONObject(), touch = false) as org.json.JSONObject).let { o -> o.keys().asSequence().associate { it.toInt() to o.getString(it) } } }.getOrDefault(emptyMap()) }
     val keys = remember(st.tick, st.selBone) { st.selBone?.let { s.keyFramesOf(it) } ?: s.keyFrames }
     val cells = remember(st.tick, st.layerId) { st.layer?.cells?.map { it.frame }?.toSet() ?: emptySet() }
     Column(Modifier.fillMaxWidth().background(if (compact) Ws.Bar else Color.White).padding(bottom = 4.dp)) {
@@ -659,7 +659,7 @@ fun LayerFxEditor(st: WorkState, layer: Long) {
 fun PoseLibraryContent(st: WorkState) {
     var tick by remember { mutableStateOf(0) }
     fun lib(kind: String) = run {
-        runCatching { val a = st.project.call("library", org.json.JSONObject().put("kind", kind)) as org.json.JSONArray; (0 until a.length()).map { a.getJSONObject(it) } }.getOrDefault(emptyList())
+        runCatching { val a = st.project.call("library", org.json.JSONObject().put("kind", kind), touch = false) as org.json.JSONArray; (0 until a.length()).map { a.getJSONObject(it) } }.getOrDefault(emptyList())
     }
     var name by remember { mutableStateOf("") }
     var from by remember { mutableStateOf(0f) }
@@ -708,7 +708,7 @@ fun XSheetContent(st: WorkState) {
         AssistChip({ st.run { st.project.call("shift_cells", org.json.JSONObject().put("layer", st.layerId).put("from", st.frame + 1).put("by", -1)) } }, { Text("قصّر −1") })
         val ctx = androidx.compose.ui.platform.LocalContext.current
         AssistChip({ st.run {
-            val m = (st.project.call("markers", org.json.JSONObject()) as org.json.JSONObject).let { o -> o.keys().asSequence().associate { it.toInt() to o.getString(it) } }
+            val m = (st.project.call("markers", org.json.JSONObject(), touch = false) as org.json.JSONObject).let { o -> o.keys().asSequence().associate { it.toInt() to o.getString(it) } }
             val f = java.io.File(ctx.cacheDir, "xsheet/" + st.project.summary.name.ifBlank { "risha" } + "-xsheet.pdf")
             com.risha.studio.export.XSheetPdf.write(st.project, m, f)
             com.risha.studio.home.shareFile(ctx, f, "application/pdf")
