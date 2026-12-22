@@ -370,4 +370,23 @@ class RishaTests {
         reopened.close(); p.close()
     }
 
+
+    /** الكتابة: الحرف يصير شكل مملوء وفتحته تبقى فاضية، والتناظر/الأدوات ما تخرب. */
+    @Test fun textToolMakesFilledShapeWithHoles() {
+        val p = Project.create("ك", 400, 400, 10, 10, null)
+        val st = WorkState(p)
+        st.color = android.graphics.Color.BLACK
+        assertTrue(st.addText("O", 300f, 200f, 300f, true))
+        val l = p.summary.layers.first { it.id == st.layerId }
+        assertEquals(1, l.cells.first().strokes)
+        val img = Renderer().renderFrame(p, 0f, 1f)
+        // نلكه أسود بالحلقة وأبيض بنصها
+        val row = (0 until 400).map { img.getPixel(it, 195) }
+        val dark = row.count { android.graphics.Color.red(it) < 60 }
+        assertTrue("لازم الحرف ينرسم: $dark", dark > 40)
+        val center = img.getPixel(200, 195)
+        assertTrue("فتحة الحرف لازم تبقى فاضية", android.graphics.Color.red(center) > 200)
+        p.close()
+    }
+
 }

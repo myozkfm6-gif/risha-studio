@@ -266,7 +266,7 @@ fun AudioPanelContent(st: WorkState) {
 fun toolIcon(t: Tool): Ic = when (t) {
     Tool.Brush -> Ic.Brush; Tool.Eraser -> Ic.Eraser; Tool.Fill -> Ic.Fill; Tool.Line -> Ic.Line; Tool.Rect -> Ic.Rect
     Tool.Ellipse -> Ic.Ellipse; Tool.Select -> Ic.Lasso; Tool.Picker -> Ic.Eyedropper
-    Tool.Bucket -> Ic.Bucket; Tool.Smooth -> Ic.Iron; Tool.Magnet -> Ic.Magnet; Tool.Thicken -> Ic.Thick; Tool.Thin -> Ic.Thin; Tool.Cut -> Ic.Scissors
+    Tool.Bucket -> Ic.Bucket; Tool.Text -> Ic.Shapes; Tool.Smooth -> Ic.Iron; Tool.Magnet -> Ic.Magnet; Tool.Thicken -> Ic.Thick; Tool.Thin -> Ic.Thin; Tool.Cut -> Ic.Scissors
 }
 
 val EASINGS = listOf("linear" to "ثابتة", "ease" to "ناعمة", "ease_in" to "تتسارع", "ease_out" to "تتباطأ", "step" to "قفزة بدون حركة",

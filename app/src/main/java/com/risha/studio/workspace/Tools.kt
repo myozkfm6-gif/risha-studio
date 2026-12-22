@@ -53,6 +53,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                 Tool.Bucket -> { if (!drawableLayer()) return false; st.run {
                     st.project.call("bucket_fill", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "gap" to st.fillGap,
                         "color" to (st.color.toLong() and 0xFFFFFFFFL))); st.rememberColor() }; return false }
+                Tool.Text -> { st.textAt = dx to dy; return false }
                 Tool.Cut -> { if (!drawableLayer()) return false; st.run {
                     st.project.call("cut_stroke", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "tol" to tol(24f))) }; return false }
                 Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin -> { if (!drawableLayer()) return false; action = Action.Sculpt; begin(); sculpt(dx, dy, 0f, 0f) }

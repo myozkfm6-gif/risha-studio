@@ -17,7 +17,7 @@ import kotlin.math.sin
 
 enum class Mode(val label: String) { Draw("رسم"), Rig("عظام"), Animate("تحريك") }
 enum class Tool(val label: String) { Brush("فرشاة"), Eraser("ممحاة"), Fill("تعبئة لاسو"), Line("خط"), Rect("مستطيل"), Ellipse("بيضوي"), Select("تحديد"), Picker("قطّارة"),
-    Bucket("تعبئة ذكية"), Smooth("كيّ الخط"), Magnet("مغناطيس"), Thicken("تثخين"), Thin("ترقيق"), Cut("قص الخط") }
+    Bucket("تعبئة ذكية"), Text("كتابة"), Smooth("كيّ الخط"), Magnet("مغناطيس"), Thicken("تثخين"), Thin("ترقيق"), Cut("قص الخط") }
 enum class BrushKind(val id: String, val label: String) { Pen("pen", "قلم"), Ink("ink", "حبر"), Pencil("pencil", "رصاص"), Marker("marker", "ماركر") }
 enum class RigTool(val label: String) { Add("إضافة عظمة"), Pose("تحريك العظمة") }
 enum class PoseMode(val id: String, val label: String) { Rotate("rotate", "دوران"), Ik("ik", "IK"), Move("move", "تحريك") }
@@ -49,6 +49,8 @@ class WorkState(val project: Project) {
     var fillGap by mutableFloatStateOf(8f)
     /** الرسم المتناظر: 0 بدون، 1 عمودي، 2 أفقي، 3 الاثنين، 4+ دوراني بعدد النسخ. */
     var symmetry by mutableStateOf(0)
+    /** مكان الكتابة المنتظر (يفتح نافذة النص). */
+    var textAt by mutableStateOf<Pair<Float, Float>?>(null)
     /** قوة أدوات تعديل الخط. */
     var sculptStrength by mutableFloatStateOf(0.5f)
     var layerId by mutableLongStateOf(project.summary.layers.lastOrNull { it.kind == "draw" }?.id ?: project.summary.layers.lastOrNull()?.id ?: 0L)
@@ -211,6 +213,32 @@ class WorkState(val project: Project) {
         message = "انرسمت $n رسمة وسيطة بين الإطار ${a.frame + 1} والإطار ${b.frame + 1}"
     }
 
+    /** يحوّل نص (عربي أو غيره) لشكل مرسوم: كل الحروف خط واحد مملوء، والفتحات داخل الحروف تبقى فاضية. */
+    fun addText(text: String, size: Float, x: Float, y: Float, bold: Boolean) = run {
+        if (text.isBlank()) return@run
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = size; typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        val path = android.graphics.Path()
+        val lines = text.lines()
+        lines.forEachIndexed { i, line ->
+            val p = android.graphics.Path(); paint.getTextPath(line, 0, line.length, x, y + i * size * 1.25f, p); path.addPath(p)
+        }
+        val contours = textContours(path, (size / 60f).coerceAtLeast(0.6f))
+        if (contours.isEmpty()) throw EngineError("ما كدرت أرسم هالنص")
+        // كل الحروف بخط واحد: نربط الكنتورات بجسر يروح ويرجع حتى يتلاغى، وقاعدة اللف تخلي فتحات الحروف فاضية
+        val pts = ArrayList<Pair<Float, Float>>()
+        val anchor = contours[0][0]
+        contours.forEachIndexed { i, c -> if (i > 0) pts += anchor; pts += c; pts += c[0]; if (i > 0) pts += anchor }
+        val arr = JSONArray(pts.map { JSONObject().put("x", it.first.toDouble()).put("y", it.second.toDouble()).put("p", 1.0) })
+        val c = color.toLong() and 0xFFFFFFFFL
+        val s = JSONObject().put("id", 0).put("color", c).put("width", 0.5).put("brush", "marker").put("opacity", opacity.toDouble())
+            .put("points", arr).put("closed", true).put("fill", c)
+        if (layer?.kind != "draw") addLayer()
+        project.exec(cmd("add_strokes", "layer" to layerId, "frame" to frame, "strokes" to JSONArray(listOf(s))))
+    }
+
     fun newCell(copy: Boolean) = run { project.exec(cmd("add_cell", "layer" to layerId, "frame" to frame, "copy" to copy)) }
     fun removeCell() = run {
         val l = layer ?: return@run
@@ -266,4 +294,18 @@ class WorkState(val project: Project) {
     }
 
     fun dist(ax: Float, ay: Float, bx: Float, by: Float) = hypot(ax - bx, ay - by)
+}
+
+/** يقسم المسار لكنتورات نقاط متباعدة بمسافة step. */
+fun textContours(path: android.graphics.Path, step: Float): List<List<Pair<Float, Float>>> {
+    val out = ArrayList<List<Pair<Float, Float>>>()
+    val pm = android.graphics.PathMeasure(path, true)
+    val pos = FloatArray(2)
+    do {
+        val len = pm.length
+        if (len < step * 2) continue
+        val n = (len / step).toInt().coerceIn(4, 2000)
+        out += (0 until n).map { k -> pm.getPosTan(len * k / n, pos, null); pos[0] to pos[1] }
+    } while (pm.nextContour())
+    return out
 }

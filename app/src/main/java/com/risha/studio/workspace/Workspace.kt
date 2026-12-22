@@ -126,7 +126,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         ToolButton(Ic.Ellipse, "بيضوي", st.tool == Tool.Ellipse) { st.tool = Tool.Ellipse }
                         ToolButton(Ic.Lasso, "تحديد", st.tool == Tool.Select) { st.tool = Tool.Select }
                         ToolButton(Ic.Eyedropper, "قطّارة", st.tool == Tool.Picker) { st.tool = Tool.Picker }
-                        listOf(Tool.Bucket, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut).forEach { t -> ToolButton(toolIcon(t), t.label, st.tool == t) { st.tool = t } }
+                        listOf(Tool.Bucket, Tool.Text, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut).forEach { t -> ToolButton(toolIcon(t), t.label, st.tool == t) { st.tool = t } }
                     }
                     Mode.Rig -> {
                         ToolButton(Ic.Plus, "إضافة عظمة", st.rigTool == RigTool.Add) { st.rigTool = RigTool.Add }
@@ -213,6 +213,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     }
     }
 
+    st.textAt?.let { (tx, ty) -> TextDialog(onDismiss = { st.textAt = null }) { t, size, bold -> st.textAt = null; st.addText(t, size, tx, ty, bold) } }
     if (exportOpen) ExportDialog(st, onDismiss = { exportOpen = false }) { fmt, scale, transparent, progress, done ->
         scope.launch {
             val r = withContext(Dispatchers.Default) { runCatching { Exporter.exportTo(ctx, project, fmt, st.frame, scale, transparent, progress) } }
@@ -551,4 +552,20 @@ fun LineToolBar(st: WorkState) {
             }
         }
     }
+}
+
+@Composable
+fun TextDialog(onDismiss: () -> Unit, onOk: (String, Float, Boolean) -> Unit) {
+    var t by remember { mutableStateOf("") }
+    var size by remember { mutableFloatStateOf(64f) }
+    var bold by remember { mutableStateOf(true) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("اكتب النص") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth(), placeholder = { Text("مثلاً: ريشة") })
+            LabeledSlider("الحجم", size, 16f..300f, "${size.toInt()}") { size = it }
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(bold, { bold = it }); Text("عريض") }
+            Text("النص يصير رسمة تكدر تلوّنها وتحركها وتربطها بعظمة.", fontSize = 12.sp, color = Color(0xFF6B6470))
+        } },
+        confirmButton = { TextButton({ onOk(t, size, bold) }, enabled = t.isNotBlank()) { Text("إضافة") } },
+        dismissButton = { TextButton(onDismiss) { Text("إلغاء") } })
 }
