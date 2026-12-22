@@ -140,6 +140,7 @@ class Project private constructor(private var handle: Long, var file: File?) {
     fun save(to: File? = file) {
         val f = to ?: throw EngineError("لا يوجد مسار للحفظ")
         f.parentFile?.mkdirs()
+        runCatching { Versions.snapshot(f) }
         val err = Native.nSave(handle, f.absolutePath)
         if (err.isNotEmpty()) throw EngineError(err)
         file = f
@@ -185,3 +186,20 @@ fun cmd(op: String, vararg kv: Pair<String, Any?>): JSONObject = JSONObject().ap
 }
 
 fun obj(vararg kv: Pair<String, Any?>): JSONObject = JSONObject().apply { for ((k, v) in kv) put(k, v ?: JSONObject.NULL) }
+
+/** النسخ السابقة: قبل كل حفظ (إذا مرّت 3 دقايق على آخر نسخة) ننسخ الملف القديم، ونخلي آخر 10. */
+object Versions {
+    const val KEEP = 10
+    var minGapMs = 3 * 60_000L
+    fun dir(f: File) = File(f.parentFile, ".versions/" + f.nameWithoutExtension)
+    fun list(f: File): List<File> = dir(f).listFiles { x -> x.extension == "risha" }?.sortedByDescending { it.name } ?: emptyList()
+    fun snapshot(f: File) {
+        if (!f.isFile || f.length() == 0L) return
+        val d = dir(f); d.mkdirs()
+        val last = list(f).firstOrNull()
+        if (last != null && System.currentTimeMillis() - last.lastModified() < minGapMs) return
+        f.copyTo(File(d, "%013d.risha".format(System.currentTimeMillis())), overwrite = true)
+        list(f).drop(KEEP).forEach { it.delete() }
+    }
+    fun timeOf(v: File): Long = v.nameWithoutExtension.toLongOrNull() ?: v.lastModified()
+}

@@ -88,7 +88,16 @@ class ProjectStore(ctx: Context) {
         return to
     }
 
+    /** يرجّع نسخة سابقة كمشروع جديد (الأصلي يبقى مثل ما هو). */
+    fun restoreVersion(e: ProjectEntry, v: File): File {
+        val t = java.text.SimpleDateFormat("MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(com.risha.studio.engine.Versions.timeOf(v)))
+        val to = uniqueFile(e.name + " (" + t.replace('/', '-') + ")")
+        v.copyTo(to)
+        return to
+    }
+
     fun delete(e: ProjectEntry) {
+        com.risha.studio.engine.Versions.dir(e.file).deleteRecursively()
         e.file.delete(); e.thumb.delete()
         File(e.file.path + ".bak").delete()
     }

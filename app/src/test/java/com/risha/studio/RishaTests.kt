@@ -439,4 +439,20 @@ class RishaTests {
         p.close()
     }
 
+
+    /** النسخ السابقة: كل حفظ ياخذ نسخة من القديم، ونخلي آخر 10 بس. */
+    @Test fun autoVersionsKeepLastTen() {
+        val dir = kotlin.io.path.createTempDirectory("ver").toFile()
+        val f = java.io.File(dir, "م.risha")
+        val p = Project.create("م", 100, 100, 10, 5, null)
+        com.risha.studio.engine.Versions.minGapMs = 0
+        p.save(f)
+        assertEquals(0, com.risha.studio.engine.Versions.list(f).size)
+        repeat(12) { Thread.sleep(2); p.save(f) }
+        val v = com.risha.studio.engine.Versions.list(f)
+        assertEquals(10, v.size)
+        val (q, _) = Project.open(v.first()); assertEquals(5, q.summary.frames); q.close()
+        p.close(); dir.deleteRecursively()
+    }
+
 }

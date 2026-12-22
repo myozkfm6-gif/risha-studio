@@ -55,6 +55,7 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
     var newDialog by remember { mutableStateOf<Preset?>(null) }
     var showNew by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<ProjectEntry?>(null) }
+    var versionsFor by remember { mutableStateOf<ProjectEntry?>(null) }
     var renameFor by remember { mutableStateOf<ProjectEntry?>(null) }
     var deleteFor by remember { mutableStateOf<ProjectEntry?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -253,8 +254,24 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
             Column {
                 MenuRow(Ic.Pen, "إعادة تسمية") { menuFor = null; renameFor = e }
                 MenuRow(Ic.Copy, "نسخ المشروع") { menuFor = null; store.duplicate(e); reload() }
+                MenuRow(Ic.Undo, "النسخ السابقة") { menuFor = null; versionsFor = e }
                 MenuRow(Ic.Share, "مشاركة ملف .risha") { menuFor = null; shareFile(ctx, e.file, "application/octet-stream") }
                 MenuRow(Ic.Trash, "حذف", Brand.RoosterRed) { menuFor = null; deleteFor = e }
+            }
+        })
+    }
+    versionsFor?.let { e ->
+        val vs = remember(e) { com.risha.studio.engine.Versions.list(e.file) }
+        val fmt = remember { java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", java.util.Locale.US) }
+        AlertDialog(onDismissRequest = { versionsFor = null }, confirmButton = { TextButton({ versionsFor = null }) { Text("إغلاق") } }, title = { Text("النسخ السابقة") }, text = {
+            Column {
+                if (vs.isEmpty()) Text("بعد ماكو نسخ سابقة. تنحفظ نسخة تلقائياً كل ما تحفظ (مرة كل 3 دقايق، آخر 10).")
+                vs.forEach { v ->
+                    MenuRow(Ic.Undo, fmt.format(java.util.Date(com.risha.studio.engine.Versions.timeOf(v)))) {
+                        versionsFor = null
+                        runCatching { store.restoreVersion(e, v) }.onSuccess { reload(); message = "انفتحت النسخة كمشروع جديد" }.onFailure { message = "ما كدرت أرجعها: ${it.message}" }
+                    }
+                }
             }
         })
     }
