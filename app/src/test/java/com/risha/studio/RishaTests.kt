@@ -290,4 +290,49 @@ class RishaTests {
         shot("14_physics_panel.png") { FxPanel(st) {} }
         p.close()
     }
+
+    /** غرفة الوكلاء من طرف لطرف: خادم الوكلاء الحقيقي (بنموذج تجريبي مكتوب) + الربط برمز لمرة وحدة + إرسال مشروع + النتيجة تتحرك فعلاً. */
+    @Test fun agentsRoomPairsSendsAndImportsResult() {
+        val script = System.getProperty("risha.agents") ?: return
+        val port = 18000 + (System.nanoTime() % 1000).toInt()
+        val proc = ProcessBuilder("python3", script, port.toString()).redirectErrorStream(false)
+            .also { it.environment()["RISHA_ENGINE"] = System.getProperty("risha.engine") }.start()
+        try {
+            val code = proc.inputStream.bufferedReader().readLine()
+            Thread.sleep(800)
+            val link = org.json.JSONObject().put("u", "http://127.0.0.1:$port/risha").put("c", code).toString()
+            val blob = android.util.Base64.encodeToString(link.toByteArray(), android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
+            val client = com.risha.studio.agents.AgentsClient(ctx)
+            client.unpair()
+            client.pair("انسخ هذا: risha-pair:$blob")
+            assertTrue(client.paired)
+            try { client.pair("risha-pair:$blob"); fail("الرمز لازم ينستخدم مرة وحدة") } catch (_: com.risha.studio.agents.AgentsClient.AgentsError) {}
+            assertTrue("فشل ربط ثاني ما يفك الربط الأول", client.paired)
+
+            val store = ProjectStore(ctx)
+            val fox = Examples.ensureIndex(ctx).first { it.file == "fox.risha" }
+            val (p0, _) = store.import(ctx.assets.open("examples/fox.risha").readBytes(), fox.title); p0.close()
+            val entry = store.list().first()
+            val id = client.submit(entry.file, "خلي الثعلب يمشي من بداية اللوحة لنهايتها")
+            var job = client.job(id)
+            repeat(120) { if (job.status == "running") { Thread.sleep(250); job = client.job(id) } }
+            assertEquals(job.error, "done", job.status)
+            assertEquals(setOf("director", "rigger", "animator", "critic"), job.lines.map { it.agent }.toSet())
+            val (out, _) = store.import(client.result(id), "${entry.name} (الوكلاء)")
+            assertEquals(3 * out.summary.fps, out.summary.frames)
+            val a = Renderer().renderFrame(out, 0f, 0.2f); val b = Renderer().renderFrame(out, out.summary.frames / 2f, 0.2f)
+            assertFalse("النتيجة لازم تتحرك", a.sameAs(b))
+            out.close()
+
+            val st = com.risha.studio.agents.RoomState()
+            st.lines = listOf(com.risha.studio.agents.AgentsClient.Line("you", "إنت", "مشروع رقم ${entry.number} «${entry.name}»: خلي الثعلب يمشي")) +
+                job.lines.map { com.risha.studio.agents.AgentsClient.Line(it.agent, it.name, it.text) }
+            shot("13_agents_room.png") {
+                com.risha.studio.agents.AgentsRoomContent(true, "", {}, {}, {}, store.list(), entry, {}, st, {}, {}, {})
+            }
+            shot("14_agents_pair.png") {
+                com.risha.studio.agents.AgentsRoomContent(false, "", {}, {}, {}, emptyList(), null, {}, com.risha.studio.agents.RoomState(), {}, {}, {})
+            }
+        } finally { proc.destroy() }
+    }
 }

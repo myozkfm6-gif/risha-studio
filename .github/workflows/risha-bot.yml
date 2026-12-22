@@ -46,7 +46,11 @@ jobs:
       - name: build engine cli
         if: inputs.action == 'deploy'
         run: |
-          cd native && cargo build --release -p risha-cli
+          # ثابت (musl) حتى يشتغل على سيرفر Ubuntu 22.04 مهما كان إصدار glibc بجهاز البناء
+          sudo apt-get install -y -qq musl-tools >/dev/null 2>&1 || { sudo apt-get update -qq >/dev/null; sudo apt-get install -y -qq musl-tools >/dev/null; }
+          rustup target add x86_64-unknown-linux-musl
+          cd native && cargo build --release -p risha-cli --target x86_64-unknown-linux-musl
+          mkdir -p target/release && cp target/x86_64-unknown-linux-musl/release/risha target/release/risha
           mkdir -p ../dist/examples && cp target/release/risha ../dist/ && cp ../bot/risha_bot.py ../bot/risha_agents.py ../dist/
           cp ../app/src/main/assets/examples/*.risha ../app/src/main/assets/examples/index.json ../dist/examples/
           ../dist/risha png ../dist/examples/fox.risha /tmp/smoke.png --frame 5 --scale 0.25

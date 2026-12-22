@@ -62,6 +62,7 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
     var about by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
     var exAll by remember { mutableStateOf<String?>(null) }
+    var agentsRoom by remember { mutableStateOf(false) }
     val examples = remember { Examples.items }
     fun reload() { entries = store.list() }
     fun openExample(e: Example) {
@@ -141,6 +142,19 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
             }
             Spacer(Modifier.height(14.dp))
             AssistantCard(store, onOpen = { p -> reload(); onOpen(p) }, onMessage = { reload() })
+            Spacer(Modifier.height(10.dp))
+            // غرفة الوكلاء: فريق على السيرفر (المخرج، خبير العظام، المحرّك، الناقد)
+            Row(Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
+                .background(Brush.horizontalGradient(listOf(Brand.DeepPurple, Brand.VividPurple))).clickable { agentsRoom = true }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ic.Character, Color.White, 26.dp); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("غرفة الوكلاء", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                    Text("فريق يحرّك مشروعك: مخرج، خبير عظام، محرّك، ناقد", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
+                }
+                Icon(Ic.Arrow, Color.White, 20.dp)
+            }
+            if (agentsRoom) com.risha.studio.agents.AgentsRoom(store, onOpen = { p -> agentsRoom = false; reload(); onOpen(p) }, onClose = { agentsRoom = false; reload() })
             Spacer(Modifier.height(14.dp))
             // بطاقة رئيسية
             Box(Modifier.fillMaxWidth().height(178.dp).shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))

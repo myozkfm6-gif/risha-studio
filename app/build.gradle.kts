@@ -39,6 +39,8 @@ android {
             // مكتبة النواة المبنية للحاسوب حتى تشتغل اختبارات الواجهة بنفس المحرك الحقيقي
             t.environment("LC_ALL", "C.UTF-8"); t.jvmArgs("-Dsun.jnu.encoding=UTF-8", "-Dfile.encoding=UTF-8")
             t.systemProperty("risha.hostlib", rootProject.file("native/target/release/librisha.so").absolutePath)
+            t.systemProperty("risha.agents", rootProject.file("bot/tests/serve_scripted.py").absolutePath)
+            t.systemProperty("risha.engine", rootProject.file("native/target/release/risha").absolutePath)
             t.dependsOn(":app:hostLib")
         }
     }
