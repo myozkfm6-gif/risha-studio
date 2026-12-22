@@ -124,7 +124,7 @@ fun AgentsRoomContent(
         }
         Spacer(Modifier.height(10.dp))
         if (!paired) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(14.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Brand.Surface).padding(14.dp)) {
                 Text("ربط التطبيق بالفريق", fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                 Text("١. ببوت ريشة بتيليجرام اكتب ‎/app‎\n٢. انسخ الرمز الي يبدي بـ risha-pair والصقه هنا.\nالتطبيق ما يحمل أي مفتاح؛ الفريق ونماذجه على سيرفرك.", fontSize = 12.sp, color = Brand.Charcoal)
                 OutlinedTextField(pairText, setPairText, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text("risha-pair:…", fontSize = 12.sp) }, maxLines = 3)

@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         com.risha.studio.bubble.Bubble.restore(this)
+        com.risha.studio.ui.ThemePrefs.load(this)
+        com.risha.studio.ui.Pro.light = getSharedPreferences("risha", 0).getBoolean("ws_light", false)
         setContent { RishaTheme { RishaApp() } }
     }
 }

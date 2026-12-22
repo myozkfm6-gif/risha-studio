@@ -99,6 +99,23 @@ private fun SettingsPage() {
         Switch(auto, { auto = it; Prefs.setAutosave(ctx, it) })
     }
     HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Brand.Line)
+    // ألوان التطبيق
+    Text("ألوان التطبيق", fontWeight = FontWeight.Bold)
+    Text("فاتح، غامق، أو يتبع إعداد الجوال.", fontSize = 12.sp, color = Brand.Muted)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(0 to "مثل الجوال", 1 to "فاتح", 2 to "غامق").forEach { (m, l) ->
+            FilterChip(com.risha.studio.ui.ThemePrefs.mode == m, { com.risha.studio.ui.ThemePrefs.set(ctx, m) }, { Text(l) })
+        }
+    }
+    var wsLight by remember { mutableStateOf(com.risha.studio.ui.Pro.light) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("مساحة الرسم فاتحة", fontWeight = FontWeight.Bold)
+            Text("بالوضع الفاتح، أشرطة مساحة الرسم تصير فاتحة بدل الغامقة.", fontSize = 12.sp, color = Brand.Muted)
+        }
+        Switch(wsLight, { wsLight = it; com.risha.studio.ui.Pro.light = it; ctx.getSharedPreferences("risha", 0).edit().putBoolean("ws_light", it).apply() })
+    }
+    HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Brand.Line)
     var bub by remember { mutableStateOf(com.risha.studio.bubble.Bubble.enabled(ctx)) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -117,7 +134,7 @@ private fun SettingsPage() {
 private fun LicensesPage() {
     Para(LICENSES_HEAD)
     Examples.items.groupBy { it.credit }.forEach { (c, l) ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).padding(10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp)).background(Brand.Surface).padding(10.dp)) {
             Column {
                 Text(c, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text("${l.first().license} · ${l.size} مثال: " + l.joinToString("، ") { it.title.substringBefore(" —") }, fontSize = 12.sp, color = Brand.Muted)

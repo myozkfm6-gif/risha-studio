@@ -117,9 +117,9 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                 Spacer(Modifier.width(8.dp))
                 com.risha.studio.ui.BlinkingR(30.dp)
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White).clickable { batchOpen = true }, contentAlignment = Alignment.Center) { Icon(Ic.Export, Brand.DeepPurple, 22.dp) }
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Brand.Surface).clickable { batchOpen = true }, contentAlignment = Alignment.Center) { Icon(Ic.Export, Brand.DeepPurple, 22.dp) }
                 Spacer(Modifier.width(8.dp))
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White).clickable { info = "settings" }, contentAlignment = Alignment.Center) { Icon(Ic.Settings, Brand.DeepPurple, 22.dp) }
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Brand.Surface).clickable { info = "settings" }, contentAlignment = Alignment.Center) { Icon(Ic.Settings, Brand.DeepPurple, 22.dp) }
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.size(46.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(Brand.buttonGradient).clickable { showNew = true },
                     contentAlignment = Alignment.Center) { Icon(Ic.Plus, Color.White, 24.dp) }
@@ -129,7 +129,7 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
             Text("ارسم، اربط العظام، وحرّك شخصياتك", color = Brand.Muted, fontSize = 14.sp)
             Spacer(Modifier.height(12.dp))
             // البحث
-            Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).border(1.dp, Brand.Line, RoundedCornerShape(16.dp))
+            Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(Brand.Surface).border(1.dp, Brand.Line, RoundedCornerShape(16.dp))
                 .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.Search, Brand.Muted, 20.dp)
                 Spacer(Modifier.width(8.dp))
@@ -163,7 +163,7 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
             }
             Spacer(Modifier.height(10.dp))
             var montage by remember { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth().shadow(4.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Color.White).clickable { montage = true }.padding(14.dp),
+            Row(Modifier.fillMaxWidth().shadow(4.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Brand.Surface).clickable { montage = true }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.Film, Brand.DeepPurple, 26.dp); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -361,7 +361,7 @@ private fun SectionTitle(t: String, badge: String) {
 
 @Composable
 private fun ThumbCard(title: String, sub: String, bmp: Bitmap?, modifier: Modifier, onMore: (() -> Unit)? = null, onClick: () -> Unit) {
-    Column(modifier.shadow(4.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Color.White).clickable(onClick = onClick)) {
+    Column(modifier.shadow(4.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Brand.Surface).clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.25f).background(Brand.SoftPeach)) {
             if (bmp != null) Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             else Box(Modifier.align(Alignment.Center)) { Icon(Ic.Image, Brand.Muted, 32.dp) }
@@ -412,7 +412,7 @@ private fun AssistantCard(store: ProjectStore, onOpen: (Project) -> Unit, onMess
     var busy by remember { mutableStateOf(false) }
     var last by remember { mutableStateOf<Project?>(null) }
     var reply by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Color.White).padding(12.dp)) {
+    Column(Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Brand.Surface).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Ic.Spark, Brand.SunnyOrange, 20.dp); Spacer(Modifier.width(6.dp))
             Text("مساعد ريشة", fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple)

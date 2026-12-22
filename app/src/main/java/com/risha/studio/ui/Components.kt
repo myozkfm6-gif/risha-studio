@@ -61,7 +61,7 @@ fun GradientButton(title: String, subtitle: String?, modifier: Modifier = Modifi
             if (subtitle != null) Text(subtitle, color = Color.White.copy(alpha = 0.92f), fontFamily = Poppins, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 14.sp)
         }
         Spacer(Modifier.width(18.dp))
-        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(Brand.Surface), contentAlignment = Alignment.Center) {
             Icon(Ic.Arrow, Brand.SunnyOrange, 24.dp)
         }
     }

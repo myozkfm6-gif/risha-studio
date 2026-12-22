@@ -1,6 +1,8 @@
 package com.risha.studio.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,15 +37,19 @@ import androidx.compose.ui.window.PopupProperties
  * ضغطة مطولة = تلميح باسم الأداة ووظيفتها.
  */
 object Pro {
-    val Bg = Color(0xFF1E1F22)
-    val Bar = Color(0xFF26272B)
-    val Bar2 = Color(0xFF2B2C30)
-    val Stage = Color(0xFF17181A)
-    val Hover = Color(0xFF34353A)
-    val Selected = Color(0xFF3B3C42)
-    val Line = Color(0xFF3A3B40)
-    val Text = Color(0xFFE6E6E8)
-    val Dim = Color(0xFF9A9BA1)
+    // الواجهة الاحترافية تتبع وضع الألوان: غامقة بالغامق، رمادية فاتحة بالفاتح
+    private val d get() = Brand.dark || light.not()
+    /** المستخدم يكدر يخلي مساحة العمل غامقة دائماً حتى لو التطبيق فاتح (مثل برامج الرسم). */
+    var light by androidx.compose.runtime.mutableStateOf(false)
+    val Bg get() = if (d) Color(0xFF1E1F22) else Color(0xFFECEBEF)
+    val Bar get() = if (d) Color(0xFF26272B) else Color(0xFFF6F5F8)
+    val Bar2 get() = if (d) Color(0xFF2B2C30) else Color(0xFFEFEEF2)
+    val Stage get() = if (d) Color(0xFF17181A) else Color(0xFFDCDAE0)
+    val Hover get() = if (d) Color(0xFF34353A) else Color(0xFFE2E0E6)
+    val Selected get() = if (d) Color(0xFF3B3C42) else Color(0xFFD6D3DC)
+    val Line get() = if (d) Color(0xFF3A3B40) else Color(0xFFCFCCD5)
+    val Text get() = if (d) Color(0xFFE6E6E8) else Color(0xFF26222B)
+    val Dim get() = if (d) Color(0xFF9A9BA1) else Color(0xFF6E6977)
     val Accent = Color(0xFFE8933A) // برتقالي هادئ من هوية ريشة
     val ToolW = 54.dp
     val ToolH = 46.dp
@@ -59,7 +65,7 @@ fun ProTool(
     val pressed by src.collectIsPressedAsState()
     var tip by remember { mutableStateOf(false) }
     val bg = when { selected -> Pro.Selected; pressed -> Pro.Hover; else -> Color.Transparent }
-    val tint = if (selected) Color.White else Pro.Text
+    val tint = if (selected && (Brand.dark || !Pro.light)) Color.White else Pro.Text
     Box {
         Column(
             Modifier.padding(horizontal = 1.dp).width(width).height(Pro.ToolH).clip(RoundedCornerShape(3.dp)).background(bg)

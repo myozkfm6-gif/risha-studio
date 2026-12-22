@@ -26,13 +26,13 @@ import androidx.compose.foundation.gestures.detectDragGestures
 
 /** ألوان مساحة العمل الداكنة بالعرضي (هوية ريشة على خلفية داكنة). */
 object Ws {
-    val Bg = Pro.Bg
-    val Bar = Pro.Bar
-    val Bar2 = Pro.Bar2
-    val Stage = Pro.Stage
-    val Btn = Pro.Selected
-    val Text = Pro.Text
-    val Dim = Pro.Dim
+    val Bg get() = Pro.Bg
+    val Bar get() = Pro.Bar
+    val Bar2 get() = Pro.Bar2
+    val Stage get() = Pro.Stage
+    val Btn get() = Pro.Selected
+    val Text get() = Pro.Text
+    val Dim get() = Pro.Dim
 }
 
 @Composable

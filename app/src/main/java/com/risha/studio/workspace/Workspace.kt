@@ -118,7 +118,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             if (st.mode != Mode.Draw) JoystickOverlay(st)
             // شريط الأدوات الجانبي
             if (!wide) Column(Modifier.align(Alignment.CenterStart).padding(8.dp).shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
-                .background(Color.White).padding(4.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                .background(Brand.Surface).padding(4.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 when (st.mode) {
                     Mode.Draw -> {
                         ToolButton(Ic.Brush, "فرشاة", st.tool == Tool.Brush) { st.tool = Tool.Brush }
@@ -168,11 +168,11 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                     .clickable { panel = if (panel == "color") null else "color" })
                 Spacer(Modifier.width(8.dp))
                 Text("${(st.view.scale * 100).toInt()}٪", fontSize = 12.sp, color = Brand.DeepPurple, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { st.viewInit = false; st.touch() }.padding(horizontal = 10.dp, vertical = 6.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Brand.Surface).clickable { st.viewInit = false; st.touch() }.padding(horizontal = 10.dp, vertical = 6.dp))
             }
             // شريط إجراءات التحديد
             if (st.selIds.isNotEmpty()) Row(Modifier.align(Alignment.TopCenter).padding(top = 56.dp).shadow(6.dp, RoundedCornerShape(16.dp))
-                .clip(RoundedCornerShape(16.dp)).background(Color.White).padding(4.dp)) {
+                .clip(RoundedCornerShape(16.dp)).background(Brand.Surface).padding(4.dp)) {
                 Text("${st.selIds.size} محدد", modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = 8.dp), fontSize = 12.sp, color = Brand.Muted)
                 ToolButton(Ic.Redo, "تدوير 15°") { st.rotateSelection(15f) }
                 ToolButton(Ic.Undo, "تدوير -15°") { st.rotateSelection(-15f) }
@@ -248,7 +248,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
 
 @Composable
 private fun ModeBar(st: WorkState) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(4.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Brand.Surface).padding(4.dp)) {
         Mode.entries.forEach { m ->
             val sel = st.mode == m
             Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (sel) Brand.buttonGradient else androidx.compose.ui.graphics.SolidColor(Color.Transparent))
@@ -598,7 +598,7 @@ private fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, F
     val s = st.project.summary
     // نافذة مضغوطة تنسحب لفوق وجوه، حتى بالعرضي (الشاشة قصيرة) يبين الفيديو والدقة
     androidx.compose.ui.window.Dialog({ if (progress == null) onDismiss() }) {
-        Surface(shape = RoundedCornerShape(24.dp), color = Color(0xFFF3EEF6)) {
+        Surface(shape = RoundedCornerShape(24.dp), color = Brand.Card) {
             Column(Modifier.widthIn(max = 560.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.92f).dp).padding(18.dp)) {
                 Text("تصدير", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple)
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
@@ -658,7 +658,7 @@ fun DarkPanel(content: @Composable () -> Unit) {
 /** خيارات أدوات تعديل الخط والتعبئة الذكية. */
 @Composable
 fun LineToolBar(st: WorkState) {
-    Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().background(Brand.Surface).padding(horizontal = 12.dp, vertical = 4.dp)) {
         when (st.tool) {
             Tool.Bucket -> LabeledSlider("سد الفجوات", st.fillGap, 0f..40f, "${st.fillGap.toInt()} بكسل") { st.fillGap = it }
             Tool.Cut -> Text("المس الخط بالمكان الي تريد تقصّه منه", fontSize = 12.sp, color = Color(0xFF6B6470))

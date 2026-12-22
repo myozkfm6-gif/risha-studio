@@ -6,6 +6,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -20,23 +22,28 @@ import com.risha.studio.R
 
 /** لوحة ألوان هوية ريشة (من لوحة الهوية المرفقة). */
 object Brand {
+    /** وضع الألوان الحالي (فاتح أو غامق): يتغير من الإعدادات وكل الشاشات تتلون من جديد. */
+    var dark by androidx.compose.runtime.mutableStateOf(false)
+
     val SunnyOrange = Color(0xFFFF8A1E)
     val RoosterRed = Color(0xFFF43D4E)
-    val DeepPurple = Color(0xFF5B124F)
-    val VividPurple = Color(0xFF9B2C7A)
+    val DeepPurple get() = if (dark) Color(0xFFE6A6D6) else Color(0xFF5B124F)
+    val VividPurple get() = if (dark) Color(0xFFC75BA8) else Color(0xFF9B2C7A)
     val SkyBlue = Color(0xFF2EA8E6)
-    val SoftPeach = Color(0xFFFFE8D6)
-    val Charcoal = Color(0xFF2B2333)
+    val SoftPeach get() = if (dark) Color(0xFF3A2C36) else Color(0xFFFFE8D6)
+    val Charcoal get() = if (dark) Color(0xFFF1E9EF) else Color(0xFF2B2333)
 
-    val Cream = Color(0xFFFDF3EA)
-    val Card = Color(0xFFFFFBF7)
-    val Line = Color(0x1F5B124F)
-    val Muted = Color(0xFF7A6478)
+    val Cream get() = if (dark) Color(0xFF17141A) else Color(0xFFFDF3EA)
+    val Card get() = if (dark) Color(0xFF242029) else Color(0xFFFFFBF7)
+    /** خلفية العناصر البيضاء (أزرار وبطاقات صغيرة). */
+    val Surface get() = if (dark) Color(0xFF2C2731) else Color.White
+    val Line get() = if (dark) Color(0x33FFFFFF) else Color(0x1F5B124F)
+    val Muted get() = if (dark) Color(0xFFB3A3B0) else Color(0xFF7A6478)
 
     val buttonGradient = Brush.horizontalGradient(listOf(Color(0xFFFF9A2E), Color(0xFFFF5F3C)))
-    val titleGradient = Brush.horizontalGradient(listOf(SunnyOrange, RoosterRed, VividPurple))
-    val logoGradient = Brush.horizontalGradient(listOf(DeepPurple, RoosterRed, SunnyOrange))
-    val bgGradient = Brush.verticalGradient(listOf(Color(0xFFFFF6EE), Color(0xFFFDEBDD)))
+    val titleGradient get() = Brush.horizontalGradient(listOf(SunnyOrange, RoosterRed, VividPurple))
+    val logoGradient get() = Brush.horizontalGradient(listOf(DeepPurple, RoosterRed, SunnyOrange))
+    val bgGradient get() = if (dark) Brush.verticalGradient(listOf(Color(0xFF1C1820), Color(0xFF141116))) else Brush.verticalGradient(listOf(Color(0xFFFFF6EE), Color(0xFFFDEBDD)))
 
     /** ألوان الأيقونات في لوحة الهوية (مربعات ملوّنة). */
     val iconTiles = listOf(SunnyOrange, VividPurple, RoosterRed, Color(0xFFFF6F91), SkyBlue, SunnyOrange, VividPurple, SkyBlue)
@@ -73,9 +80,27 @@ private val typography = Typography().let { t ->
     )
 }
 
+/** إعدادات النظام: وضع الألوان (0 = مثل الجوال، 1 = فاتح، 2 = غامق). */
+object ThemePrefs {
+    var mode by androidx.compose.runtime.mutableIntStateOf(0)
+    fun load(ctx: android.content.Context) { mode = ctx.getSharedPreferences("risha", 0).getInt("theme_mode", 0) }
+    fun set(ctx: android.content.Context, m: Int) { mode = m; ctx.getSharedPreferences("risha", 0).edit().putInt("theme_mode", m).apply() }
+}
+
 @Composable
 fun RishaTheme(content: @Composable () -> Unit) {
-    val scheme = lightColorScheme(
+    val sys = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = when (ThemePrefs.mode) { 1 -> false; 2 -> true; else -> sys }
+    Brand.dark = dark
+    val scheme = if (dark) androidx.compose.material3.darkColorScheme(
+        primary = Brand.SunnyOrange, onPrimary = Color.White,
+        secondary = Brand.VividPurple, onSecondary = Color.White,
+        tertiary = Brand.SkyBlue, error = Brand.RoosterRed,
+        background = Brand.Cream, onBackground = Brand.Charcoal,
+        surface = Brand.Card, onSurface = Brand.Charcoal,
+        surfaceVariant = Brand.SoftPeach, onSurfaceVariant = Brand.DeepPurple,
+        outline = Brand.Line,
+    ) else lightColorScheme(
         primary = Brand.SunnyOrange, onPrimary = Color.White,
         secondary = Brand.VividPurple, onSecondary = Color.White,
         tertiary = Brand.SkyBlue,

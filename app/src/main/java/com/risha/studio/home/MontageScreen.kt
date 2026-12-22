@@ -54,7 +54,7 @@ fun MontageScreen(store: ProjectStore, onClose: () -> Unit) {
         }
     }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Color(0xFFF7F3FA)) {
+        Surface(Modifier.fillMaxSize(), color = Brand.Cream) {
             Column(Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("محرّر الفيديو", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = Brand.DeepPurple, modifier = Modifier.weight(1f))
@@ -77,7 +77,7 @@ fun MontageScreen(store: ProjectStore, onClose: () -> Unit) {
                 if (m.music != null) Slider(m.musicVolume, { update(m.copy(musicVolume = it)) }, valueRange = 0f..1f)
                 LazyColumn(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(m.items) { i, it ->
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).clickable { open = if (open == i) -1 else i }.padding(10.dp)) {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brand.Surface).clickable { open = if (open == i) -1 else i }.padding(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("${i + 1}. " + if (it.kind == "card") "بطاقة: ${it.title}" else "مشهد: ${it.title}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
                                 Text("${"%.1f".format(it.outFrames(m.fps) / m.fps.toFloat())}ث", fontSize = 11.sp, color = Brand.Muted)
