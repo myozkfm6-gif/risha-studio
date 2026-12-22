@@ -341,6 +341,49 @@ impl Engine {
                 if n > 0 { self.exec(Command::ReplaceTracks { tracks })?; }
                 Ok(json!(n))
             }
+            "lipsync" => {
+                // مزامنة الفم: amps = علو الصوت لكل إطار (0..1). عظمة: يكبر طولها العمودي (sy). طبقة صورة: تتبدّل صورة الفم حسب العلو.
+                let amps: Vec<f32> = serde_json::from_value(a.get("amps").cloned().ok_or("amps مطلوب")?).map_err(|e| format!("{e}"))?;
+                if amps.is_empty() { return Err("الصوت فاضي".into()); }
+                let start = a.get("start").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let gate = a.get("gate").and_then(|v| v.as_f64()).unwrap_or(0.08) as f32;
+                let (target, channel, map): (Target, Channel, Box<dyn Fn(f32) -> f32>) = if let Some(b) = a.get("bone").and_then(|v| v.as_u64()) {
+                    let bone = self.doc.bone(b).ok_or("العظمة غير موجودة")?;
+                    let rest = bone.sy;
+                    let amount = a.get("amount").and_then(|v| v.as_f64()).unwrap_or(1.2) as f32;
+                    (Target::Bone(b), Channel::Sy, Box::new(move |x| rest * (1.0 + amount * x)))
+                } else {
+                    let lid = u(a, "layer")?;
+                    let l = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?;
+                    let n = l.image.as_ref().map(|i| i.regions.len()).unwrap_or(0);
+                    if n < 2 { return Err("طبقة الفم لازم تكون صورة بيها أكثر من شكل (مسكّر، نص، مفتوح)".into()); }
+                    (Target::Layer(lid), Channel::Frame, Box::new(move |x| ((x * n as f32).floor()).min(n as f32 - 1.0)))
+                };
+                // تنعيم خفيف وبوابة للصمت
+                let mut sm = vec![0.0f32; amps.len()];
+                for i in 0..amps.len() { let v = if amps[i] < gate { 0.0 } else { amps[i] }; sm[i] = if i == 0 { v } else { sm[i - 1] * 0.35 + v * 0.65 }; }
+                let mut tracks: Vec<Track> = self.doc.tracks.iter().filter(|t| !(t.target == target && t.channel == channel)).cloned().collect();
+                let step = if channel == Channel::Frame { Interp::Step } else { Interp::Ease };
+                let end = start + amps.len() as f32;
+                let mut keys: Vec<Key> = self.doc.tracks.iter().find(|t| t.target == target && t.channel == channel)
+                    .map(|t| t.keys.iter().filter(|k| k.frame < start || k.frame > end).cloned().collect()).unwrap_or_default();
+                let mut last: Option<f32> = None;
+                for (i, v) in sm.iter().enumerate() {
+                    let val = map(v.clamp(0.0, 1.0));
+                    if last.map_or(true, |l| (l - val).abs() > 1e-3) || i + 1 == sm.len() {
+                        // مفتاح بالإطار السابق بنفس القيمة القديمة حتى الثبات ما يتحول لحركة بطيئة
+                        if let (Some(l), true) = (last, i > 0) { if keys.last().map_or(true, |k| k.frame < start + i as f32 - 1.0) { keys.push(Key { frame: start + i as f32 - 1.0, value: l, interp: step }); } }
+                        keys.push(Key { frame: start + i as f32, value: val, interp: step }); last = Some(val);
+                    }
+                }
+                keys.push(Key { frame: end, value: map(0.0), interp: step });
+                keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+                keys.dedup_by(|a, b| (a.frame - b.frame).abs() < 1e-4);
+                let n = keys.len();
+                tracks.push(Track { target, channel, keys });
+                self.exec(Command::ReplaceTracks { tracks })?;
+                Ok(json!(n))
+            }
             "set_interp_at" => {
                 // يغيّر نوع التنعيم لكل مفتاح بهذا الإطار (أو لعظمة وحدة): الحركة من هذا المفتاح للي بعده
                 let fr = f(a, "frame")?.round();

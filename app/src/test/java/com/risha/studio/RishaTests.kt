@@ -389,4 +389,20 @@ class RishaTests {
         p.close()
     }
 
+
+    /** علو الصوت لكل إطار: الصمت 0 والصوت العالي 1، ومزامنة الفم تحطه مفاتيح على العظمة. */
+    @Test fun audioEnvelopeDrivesLipsync() {
+        val rate = com.risha.studio.export.AudioMix.RATE
+        val pcm = ShortArray(rate) { i -> if (i in rate / 2 until rate * 3 / 4) (kotlin.math.sin(i * 0.2) * 20000).toInt().toShort() else 0 }
+        val env = com.risha.studio.export.AudioMix.envelope(pcm, 10, 0f)
+        assertEquals(10, env.size)
+        assertEquals(0f, env[2], 0.01f)
+        assertEquals(1f, env.slice(5..6).maxOrNull()!!, 0.05f)
+        val p = Project.create("ف", 200, 200, 10, 10, null)
+        val bone = (p.call("add_bone_world", JSONObject().put("x0", 100).put("y0", 100).put("x1", 120).put("y1", 100)) as JSONObject).getLong("id")
+        val n = p.call("lipsync", JSONObject().put("bone", bone).put("amps", JSONArray(env.map { it.toDouble() })).put("start", 0)) as Number
+        assertTrue(n.toInt() >= 3)
+        p.close()
+    }
+
 }

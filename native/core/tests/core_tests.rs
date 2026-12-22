@@ -757,3 +757,18 @@ fn inbetween_drawings_between_two_keys() {
     assert_eq!(e.doc.layers[0].cells.len(), 2);
     assert!(e.call("inbetween", &json!({"layer": layer, "from": 0, "to": 1})).is_err());
 }
+
+/// مزامنة الفم: الصوت العالي يفتح الفم (sy يكبر)، والصمت يسكّره، والتراجع يرجّع.
+#[test]
+fn lipsync_opens_mouth_with_loudness() {
+    let mut e = Engine::new(Document::new("t", 200, 200, 24, 48));
+    let b = e.call("add_bone_world", &json!({"x0": 100, "y0": 100, "x1": 120, "y1": 100})).unwrap()["id"].as_u64().unwrap();
+    let amps: Vec<f32> = (0..24).map(|i| if (6..12).contains(&i) { 1.0 } else { 0.0 }).collect();
+    e.call("lipsync", &json!({"bone": b, "amps": amps, "start": 0})).unwrap();
+    let sy = |e: &Engine, f: f32| anim::evaluate(&e.doc, f).locals[e.doc.bone_index(b).unwrap()].sy;
+    assert!((sy(&e, 2.0) - 1.0).abs() < 0.05, "صمت = فم مسكّر");
+    assert!(sy(&e, 10.0) > 1.8, "صوت عالي = فم مفتوح: {}", sy(&e, 10.0));
+    assert!((sy(&e, 20.0) - 1.0).abs() < 0.1);
+    e.call("undo", &json!({})).unwrap();
+    assert!((sy(&e, 10.0) - 1.0).abs() < 1e-4);
+}

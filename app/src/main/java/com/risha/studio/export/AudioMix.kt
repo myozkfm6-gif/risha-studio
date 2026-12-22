@@ -129,6 +129,32 @@ object AudioMix {
         return if (dec.isEmpty()) null else mixClips(dec, s.frames, s.fps)
     }
 
+    /** علو الصوت لكل إطار (0..1، مطبّع على أعلى قيمة) لمقطع واحد بمكانه بالخط الزمني. */
+    fun envelope(pcm: ShortArray, fps: Int, trim: Float): FloatArray {
+        val per = (RATE / fps.coerceAtLeast(1)).coerceAtLeast(1)
+        val skip = (trim * RATE).toInt().coerceAtLeast(0)
+        val n = ((pcm.size - skip) / per).coerceAtLeast(0)
+        val e = FloatArray(n) { f ->
+            var acc = 0.0; val a = skip + f * per
+            for (i in a until minOf(a + per, pcm.size)) { val v = pcm[i] / 32768.0; acc += v * v }
+            kotlin.math.sqrt(acc / per).toFloat()
+        }
+        val mx = e.maxOrNull()?.takeIf { it > 1e-6 } ?: return e
+        for (i in e.indices) e[i] = (e[i] / mx).coerceIn(0f, 1f)
+        return e
+    }
+
+    fun clipEnvelope(ctx: Context, p: Project, c: AudioClip): FloatArray =
+        envelope(decode(tempFile(ctx, p, c.asset)), p.summary.fps, c.trim)
+
+    /** مزامنة الفم من مقطع صوت: على العظمة المختارة (يتمدد عمودياً) أو على طبقة صورة بيها أشكال فم. */
+    fun lipsync(ctx: Context, p: Project, c: AudioClip, bone: Long?, layer: Long?): Int {
+        val env = clipEnvelope(ctx, p, c)
+        val a = JSONObject().put("amps", JSONArray(env.map { it.toDouble() })).put("start", c.start.toDouble())
+        if (bone != null) a.put("bone", bone) else a.put("layer", layer)
+        return (p.call("lipsync", a) as Number).toInt()
+    }
+
     /** تشغيل المعاينة: كل مقطع بمشغّل، يبدي من مكانه حسب الإطار الحالي. */
     class Preview(private val ctx: Context, private val p: Project) {
         private val players = ArrayList<Pair<AudioClip, MediaPlayer>>()

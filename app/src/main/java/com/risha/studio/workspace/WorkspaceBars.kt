@@ -252,6 +252,21 @@ fun AudioPanelContent(st: WorkState) {
                     AssistChip({ update(c.copy(muted = !c.muted)) }, { Text(if (c.muted) "شغّل" else "كتم") })
                     AssistChip({ st.run { com.risha.studio.export.AudioMix.set(st.project, clips.filter { it.id != c.id }) }; st.audioRev++ }, { Text("حذف") })
                 }
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val env by produceState<FloatArray?>(null, c.asset, c.trim) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.risha.studio.export.AudioMix.clipEnvelope(ctx, st.project, c) }.getOrNull() }
+                }
+                env?.let { e -> androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF2B2333))) {
+                    val n = e.size.coerceAtLeast(1); val w = size.width / n
+                    for (i in e.indices) { val h = e[i] * size.height * 0.9f; drawRect(Color(0xFFE8933A), androidx.compose.ui.geometry.Offset(i * w, (size.height - h) / 2), androidx.compose.ui.geometry.Size(w.coerceAtLeast(1f), h.coerceAtLeast(1f))) }
+                    val ph = (st.frame - c.start) / n * size.width
+                    if (ph in 0f..size.width) drawLine(Color.White, androidx.compose.ui.geometry.Offset(ph, 0f), androidx.compose.ui.geometry.Offset(ph, size.height), 2f)
+                } }
+                AssistChip({
+                    val bone = st.selBone; val layer = st.layer?.takeIf { it.kind == "image" }?.id
+                    if (bone == null && layer == null) st.message = "اختار عظمة الفم (أو طبقة صورة بيها أشكال فم) أولاً"
+                    else st.run { val n = com.risha.studio.export.AudioMix.lipsync(ctx, st.project, c, bone, layer); st.message = "انعملت مزامنة الفم: $n مفتاح" }
+                }, { Text("مزامنة الفم ويا هالصوت") })
                 Text("مستوى الصوت ${(c.volume * 100).roundToInt()}٪", fontSize = 12.sp, color = Color(0xFF6B6470))
                 var v by remember(c.id, c.volume) { mutableStateOf(c.volume) }
                 Slider(v, { v = it }, valueRange = 0f..2f, onValueChangeFinished = { update(c.copy(volume = v)) })
