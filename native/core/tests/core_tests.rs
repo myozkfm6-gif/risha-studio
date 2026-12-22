@@ -833,3 +833,21 @@ fn stretch_to_and_copy_location_constraints() {
     let (o, _) = w(&e, f);
     assert!((o.0 - 100.0).abs() < 0.5 && (o.1 - 240.0).abs() < 0.5, "لازم يلحق الهدف: {o:?}");
 }
+
+/// تكرار الحركة: بعد آخر مفتاح الحركة تعيد من أولها، والتراجع يوقفها، وتنحفظ بالملف.
+#[test]
+fn cycle_repeats_motion_after_last_key() {
+    let mut e = Engine::new(Document::new("t", 200, 200, 24, 100));
+    let b = e.call("add_bone_world", &json!({"x0": 100, "y0": 100, "x1": 140, "y1": 100})).unwrap()["id"].as_u64().unwrap();
+    for (f, v) in [(0.0, 0.0), (5.0, 1.0), (10.0, 0.0)] {
+        e.exec(Command::SetKey { target: Target::Bone(b), channel: Channel::Rot, frame: f, value: v, interp: Interp::Linear }).unwrap();
+    }
+    let rot = |e: &Engine, f: f32| anim::evaluate_keys(&e.doc, f).locals[e.doc.bone_index(b).unwrap()].rot;
+    assert!(rot(&e, 25.0).abs() < 1e-4, "بدون تكرار يبقى على آخر قيمة");
+    e.exec(Command::SetCycle { target: Target::Bone(b), on: true }).unwrap();
+    assert!((rot(&e, 25.0) - 1.0).abs() < 1e-4 && (rot(&e, 95.0) - 1.0).abs() < 1e-4);
+    let saved: Document = serde_json::from_str(&serde_json::to_string(&e.doc).unwrap()).unwrap();
+    assert_eq!(saved.cycles.len(), 1);
+    e.call("undo", &json!({})).unwrap();
+    assert!(rot(&e, 25.0).abs() < 1e-4);
+}

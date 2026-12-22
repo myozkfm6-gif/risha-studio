@@ -245,6 +245,19 @@ class WorkState(val project: Project) {
         (0 until l.length()).map { l.getJSONObject(it) }
     }.getOrDefault(emptyList())
 
+    /** تكرار حركة العظمة المختارة (أو كل العظام المتحركة إذا ماكو مختارة) لحد نهاية المشهد. */
+    fun toggleCycle() = run {
+        val cur = project.call("cycles", JSONObject()) as JSONArray
+        val on = (0 until cur.length()).map { cur.getJSONObject(it).optLong("id") }.toSet()
+        val bones = selBone?.let { listOf(it) } ?: project.summary.tracks.filter { it.targetType == "bone" }.map { it.targetId }.distinct()
+        if (bones.isEmpty()) throw EngineError("ماكو حركة حتى تتكرر: حط مفاتيح أول")
+        val enable = bones.any { it !in on }
+        if (bones.size > 1) project.begin()
+        bones.forEach { project.exec(cmd("set_cycle", "target" to JSONObject().put("type", "bone").put("id", it), "on" to enable)) }
+        if (bones.size > 1) project.commit()
+        message = if (enable) "الحركة صارت تتكرر لنهاية المشهد" else "انطفى التكرار"
+    }
+
     fun newCell(copy: Boolean) = run { project.exec(cmd("add_cell", "layer" to layerId, "frame" to frame, "copy" to copy)) }
     fun removeCell() = run {
         val l = layer ?: return@run

@@ -33,6 +33,8 @@ pub enum Command {
     MoveLayer { id: Id, to: usize },
     /// يبدّل قائمة مقاطع الصوت كلها (العكس: القائمة القديمة).
     SetAudio { clips: Vec<AudioClip> },
+    /// يشغّل/يطفي تكرار حركة هدف.
+    SetCycle { target: Target, on: bool },
     ReplaceLayer { layer: Layer },
     SetLayer {
         id: Id,
@@ -220,6 +222,12 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
             }
             let old = std::mem::replace(&mut doc.audio, clips);
             Ok(Outcome { inverse: SetAudio { clips: old }, result: json!(doc.audio) })
+        }
+        SetCycle { target, on } => {
+            let was = doc.cycles.contains(&target);
+            doc.cycles.retain(|t| *t != target);
+            if on { doc.cycles.push(target); }
+            Ok(Outcome { inverse: SetCycle { target, on: was }, result: Value::Null })
         }
         MoveLayer { id, to } => {
             let from = doc.layer_index(id).ok_or("الطبقة غير موجودة")?;

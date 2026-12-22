@@ -52,6 +52,18 @@ fn bounce_out(t: f32) -> f32 {
 }
 
 /// قيمة المسار عند إطار (قد يكون كسرياً). `None` إذا لا توجد مفاتيح.
+/// إذا الهدف مكرر: نرجّع الإطار لداخل مدى مفاتيح مساره (كل الهدف بنفس المدى حتى تبقى القنوات متزامنة).
+pub fn cycle_frame(doc: &Document, t: &Track, frame: f32) -> f32 {
+    if doc.cycles.is_empty() || !doc.cycles.contains(&t.target) { return frame; }
+    let (mut a, mut b) = (f32::MAX, f32::MIN);
+    for tr in doc.tracks.iter().filter(|x| x.target == t.target) {
+        if let (Some(f), Some(l)) = (tr.keys.first(), tr.keys.last()) { a = a.min(f.frame); b = b.max(l.frame); }
+    }
+    let len = b - a;
+    if len < 1.0 || frame <= b { return frame; }
+    a + (frame - a).rem_euclid(len)
+}
+
 pub fn sample(keys: &[Key], frame: f32, angular: bool) -> Option<f32> {
     let first = keys.first()?;
     if frame <= first.frame {
@@ -128,9 +140,10 @@ pub fn evaluate(doc: &Document, frame: f32) -> Pose {
 }
 
 /// وضع الإطار من المفاتيح ووحدات التحكم فقط (بدون الفيزياء).
-pub fn evaluate_keys(doc: &Document, frame: f32) -> Pose {
+pub fn evaluate_keys(doc: &Document, frame0: f32) -> Pose {
     let mut pose = Pose::rest(doc);
     for t in &doc.tracks {
+        let frame = cycle_frame(doc, t, frame0);
         match t.target {
             Target::Bone(id) => {
                 let Some(bi) = doc.bone_index(id) else { continue };

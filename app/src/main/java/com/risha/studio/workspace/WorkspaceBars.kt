@@ -106,6 +106,7 @@ fun WideBars(
                 }
                 WBtn(Ic.Key, "حذف المفاتيح", text = true) { st.clearKeys() }
                 EasingMenu(st) { open -> WBtn(Ic.MotionPath, "التنعيم", text = true, onClick = open) }
+                WBtn(Ic.Turn, "تكرار", text = true) { st.toggleCycle() }
             }
         }
         Sep()

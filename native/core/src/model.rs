@@ -46,6 +46,9 @@ pub struct Document {
     /// مقاطع الصوت على الخط الزمني (الملف الصوتي محفوظ كأصل داخل المشروع).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub audio: Vec<AudioClip>,
+    /// أهداف حركتها تتكرر (مثل Cycles ببلندر): بعد آخر مفتاح ترجع تعيد من أول مفتاح.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cycles: Vec<Target>,
 }
 
 /// مقطع صوت: يبدي بإطار معيّن، بمستوى صوت، ويمكن قصّ بدايته.
@@ -483,6 +486,7 @@ impl Document {
             fx: vec![],
             camera: None,
             audio: vec![],
+            cycles: vec![],
         };
         let id = d.alloc();
         d.layers.push(Layer::new_draw(id, "طبقة 1"));

@@ -340,6 +340,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
             } else {
                 ToolButton(Ic.Key, "حذف مفاتيح الإطار", tint = Brand.RoosterRed) { st.clearKeys() }
                 EasingMenu(st) { open -> ToolButton(Ic.MotionPath, "التنعيم", onClick = open) }
+                ToolButton(Ic.Turn, "تكرار الحركة لنهاية المشهد") { st.toggleCycle() }
             }
         }
         val state = androidx.compose.foundation.lazy.rememberLazyListState()

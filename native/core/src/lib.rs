@@ -467,6 +467,7 @@ impl Engine {
                 self.exec(Command::ReplaceTracks { tracks })?;
                 Ok(json!(n))
             }
+            "cycles" => Ok(json!(self.doc.cycles)),
             "set_effects" => {
                 // مؤثرات الطبقة: {layer, effects: [{kind: shadow|glow|blur|adjust, ...}]}
                 let lid = u(a, "layer")?;
