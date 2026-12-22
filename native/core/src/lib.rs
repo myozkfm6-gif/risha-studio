@@ -658,11 +658,72 @@ impl Engine {
                 self.exec(Command::ReplaceLayer { layer: l })?;
                 Ok(Value::Null)
             }
+            "hooks" => {
+                // خطافات طبقة بإطار: [{id, name, x, y, keyed}] + الطبقة مربوطة بيا خطاف
+                let l = self.doc.layer(u(&a, "layer")?).ok_or("الطبقة غير موجودة")?;
+                let fr = f(&a, "frame").unwrap_or(0.0);
+                let list: Vec<Value> = l.hooks.iter().filter_map(|h| h.at(fr).map(|(x, y)| json!({"id": h.id, "name": h.name, "x": x, "y": y,
+                    "keyed": h.keys.iter().any(|k| (k[0] - fr.round()).abs() < 1e-4)}))).collect();
+                Ok(json!({"hooks": list, "hook_to": l.hook_to}))
+            }
+            "hook_add" | "hook_set" => {
+                // hook_add: خطاف جديد بمفتاح بهالإطار. hook_set: يحط/يحرك مفتاح الخطاف بهالإطار.
+                let lid = u(&a, "layer")?;
+                let (fr, x, y) = (f(&a, "frame")?, f(&a, "x")?, f(&a, "y")?);
+                let mut l = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?.clone();
+                let id = if method == "hook_add" {
+                    let id = self.doc.alloc();
+                    let name = a.get("name").and_then(|v| v.as_str()).map(String::from).unwrap_or_else(|| format!("خطاف {}", l.hooks.len() + 1));
+                    let mut h = model::Hook { id, name, keys: vec![] }; h.set(fr, x, y); l.hooks.push(h); id
+                } else {
+                    let hid = u(&a, "hook")?;
+                    l.hooks.iter_mut().find(|h| h.id == hid).ok_or("الخطاف غير موجود")?.set(fr, x, y); hid
+                };
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(json!({"id": id}))
+            }
+            "hook_remove" => {
+                let lid = u(&a, "layer")?; let hid = u(&a, "hook")?;
+                let mut l = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?.clone();
+                if let Some(fr) = f(&a, "frame").ok() {
+                    // يشيل مفتاح هالإطار بس (يبقى خطاف بمفتاح واحد على الأقل)
+                    let h = l.hooks.iter_mut().find(|h| h.id == hid).ok_or("الخطاف غير موجود")?;
+                    if h.keys.len() <= 1 { return Err("هذا آخر مفتاح؛ شيل الخطاف كله".into()); }
+                    h.keys.retain(|k| (k[0] - fr.round()).abs() > 1e-4);
+                } else {
+                    l.hooks.retain(|h| h.id != hid);
+                }
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(Value::Null)
+            }
+            "hook_attach" => {
+                // يربط طبقة بخطاف طبقة ثانية: {layer, to_layer, hook, frame}. to_layer = null يفك الربط.
+                let lid = u(&a, "layer")?;
+                let mut l = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?.clone();
+                l.hook_to = match a.get("to_layer").and_then(|v| v.as_u64()) {
+                    None => None,
+                    Some(to) => {
+                        if to == lid { return Err("ما تنربط الطبقة بنفسها".into()); }
+                        let hid = u(&a, "hook")?;
+                        let pl = self.doc.layer(to).ok_or("طبقة الخطاف غير موجودة")?;
+                        if !pl.hooks.iter().any(|h| h.id == hid) { return Err("الخطاف غير موجود".into()); }
+                        // منع الحلقة: الطبقة الأب ما لازم تكون مربوطة (بسلسلة) بهالطبقة
+                        let mut cur = pl.hook_to; let mut n = 0;
+                        while let Some(h) = cur { if h.layer == lid || n > 16 { return Err("هذا الربط يسوي حلقة".into()); } cur = self.doc.layer(h.layer).and_then(|x| x.hook_to); n += 1; }
+                        Some(model::HookLink { layer: to, hook: hid, ref_frame: f(&a, "frame").unwrap_or(0.0).round() })
+                    }
+                };
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(Value::Null)
+            }
             "set_effects" => {
                 // مؤثرات الطبقة: {layer, effects: [{kind: shadow|glow|blur|adjust, ...}]}
                 let lid = u(a, "layer")?;
                 let effects: Vec<LayerFx> = serde_json::from_value(a.get("effects").cloned().unwrap_or(json!([]))).map_err(|e| format!("مؤثر غير صحيح: {e}"))?;
                 let mut l = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?.clone();
+                l.effects_off = a.get("off").and_then(|v| v.as_array()).map(|v| v.iter().map(|b| b.as_bool().unwrap_or(false)).collect()).unwrap_or_default();
+                l.effects_off.resize(effects.len(), false);
+                if l.effects_off.iter().all(|b| !b) { l.effects_off.clear(); }
                 l.effects = effects;
                 self.exec(Command::ReplaceLayer { layer: l })?;
                 Ok(Value::Null)
@@ -835,6 +896,32 @@ impl Engine {
         let mode = a.get("mode").and_then(|v| v.as_str()).unwrap_or("smooth");
         let k = a.get("strength").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
         let (dx, dy) = (a.get("dx").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32, a.get("dy").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32);
+        if mode == "smudge" {
+            // الإصبع: يسحب الخطوط تحت الإصبع ويخلط ألوانها ويا لون الي بالنص (مثل الإصبع على الألوان)
+            let d2 = |p: &Pt| (p.x - x).powi(2) + (p.y - y).powi(2);
+            let near: Vec<(&Stroke, f32)> = strokes.iter().filter_map(|s| {
+                let m = s.points.iter().map(d2).fold(f32::MAX, f32::min).sqrt();
+                (m < r + s.width * 0.5).then(|| (s, (1.0 - m / (r + s.width * 0.5)).clamp(0.0, 1.0)))
+            }).collect();
+            if near.is_empty() { return Ok(json!(0)); }
+            let mut acc = [0.0f32; 4]; let mut tw = 0.0;
+            for (s, w) in &near {
+                let c = s.fill.unwrap_or(s.color);
+                for k in 0..4 { acc[k] += ((c >> (k * 8)) & 0xFF) as f32 * w; }
+                tw += w;
+            }
+            let avg: u32 = (0..4).map(|k| (((acc[k] / tw.max(1e-6)).round().clamp(0.0, 255.0)) as u32) << (k * 8)).sum();
+            let mix = |c: u32, t: f32| -> u32 { (0..4).map(|k| { let a = ((c >> (k * 8)) & 0xFF) as f32; let b = ((avg >> (k * 8)) & 0xFF) as f32; (((a + (b - a) * t).round().clamp(0.0, 255.0)) as u32) << (k * 8) }).sum() };
+            let mut changed = vec![];
+            for (s, w) in near {
+                let t = (k * w * 0.35).clamp(0.0, 1.0);
+                let points = strokeops::magnet(&s.points, x, y, r, dx * k, dy * k).unwrap_or_else(|| s.points.clone());
+                changed.push(Stroke { points, color: if s.width > 0.0 { mix(s.color, t) } else { s.color }, fill: s.fill.map(|f| mix(f, t)), ..s.clone() });
+            }
+            let n = changed.len();
+            self.exec(Command::SetStrokes { layer, strokes: changed })?;
+            return Ok(json!(n));
+        }
         let mut changed = vec![];
         for s in strokes {
             let np = match mode {

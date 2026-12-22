@@ -144,8 +144,10 @@ pub fn layer_shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Op
     match layer.kind {
         LayerKind::Draw => {
             let Some(ci) = Document::cell_index_at(layer, fi) else { return out };
+            let ho = if layer.hook_to.is_some() { doc.hook_offset(layer, fi as f32) } else { (0.0, 0.0) };
             for s in &layer.cells[ci].strokes {
-                let pts = posed_points(doc, ctx, layer, s);
+                let mut pts = posed_points(doc, ctx, layer, s);
+                for p in pts.iter_mut() { p.0 += ho.0; p.1 += ho.1; }
                 if s.fill.is_some() && pts.len() >= 3 {
                     out.push(pts.iter().map(|p| tr(p.0, p.1)).collect());
                 }
@@ -209,9 +211,12 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
         }
         out.extend_from_slice(&[ITEM_LAYER, li as f32, lop, blend]);
         count += 1;
+        let hook_off = if layer.hook_to.is_some() { doc.hook_offset(layer, frame.max(0.0)) } else { (0.0, 0.0) };
         if !layer.effects.is_empty() {
             out.extend_from_slice(&[ITEM_FX, layer.effects.len() as f32]);
-            for e in &layer.effects { out.extend_from_slice(&e.encode_at(frame.max(0.0))); }
+            for (k, e) in layer.effects.iter().enumerate() {
+                if layer.effects_off.get(k).copied().unwrap_or(false) { out.extend_from_slice(&[0.0; 7]); } else { out.extend_from_slice(&e.encode_at(frame.max(0.0))); }
+            }
             count += 1;
         }
         if let Some(mi) = layer.clip.and_then(|c| doc.layer_index(c)) {
@@ -236,6 +241,7 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                         let offs = lt.offsets_at(frame.max(0.0));
                         for p in pts.iter_mut() { let (x, y) = lt.deform(&offs, p.0, p.1); p.0 = x; p.1 = y; }
                     }
+                    if hook_off != (0.0, 0.0) { for p in pts.iter_mut() { p.0 += hook_off.0; p.1 += hook_off.1; } }
                     let alpha = s.opacity;
                     if let Some(fill) = s.fill {
                         if pts.len() >= 3 {
@@ -244,12 +250,18 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                                 let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
                                 for (x, y) in &vp { x0 = x0.min(*x); y0 = y0.min(*y); x1 = x1.max(*x); y1 = y1.max(*y); }
                                 let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-                                let (a, b) = if g.radial { ((cx, cy), (cx + ((x1 - x0).max(y1 - y0)) / 2.0, cy)) } else {
+                                let (a, b) = if g.pattern > 0 {
+                                    let (dx, dy) = (g.angle.to_radians().cos(), g.angle.to_radians().sin());
+                                    let o = pts[0];
+                                    let o2 = (o.0 + dx * g.size.max(1.0), o.1 + dy * g.size.max(1.0));
+                                    let m = |q: (f32, f32)| view.map_or(q, |v| v.apply(q.0, q.1));
+                                    (m((o.0, o.1)), m(o2))
+                                } else if g.radial { ((cx, cy), (cx + ((x1 - x0).max(y1 - y0)) / 2.0, cy)) } else {
                                     let (dx, dy) = (g.angle.to_radians().cos(), g.angle.to_radians().sin());
                                     let r = ((x1 - x0) * dx.abs() + (y1 - y0) * dy.abs()) / 2.0;
                                     ((cx - dx * r, cy - dy * r), (cx + dx * r, cy + dy * r))
                                 };
-                                out.push(ITEM_GRAD); out.push(if g.radial { 1.0 } else { 0.0 });
+                                out.push(ITEM_GRAD); out.push(if g.pattern > 0 { 1.0 + g.pattern as f32 } else if g.radial { 1.0 } else { 0.0 });
                                 push_color(&mut out, g.color2);
                                 out.extend_from_slice(&[a.0, a.1, b.0, b.1]);
                                 count += 1;
@@ -302,6 +314,7 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                     continue;
                 }
                 let m = image_matrix(doc, &ctx, layer, img, r);
+                let m = if hook_off != (0.0, 0.0) { Affine::translate(hook_off.0, hook_off.1).mul(&m) } else { m };
                 let m = view.map_or(m, |v| v.mul(&m));
                 out.extend_from_slice(&[ITEM_IMAGE, li as f32, img.asset as f32, 1.0, blend, r[0], r[1], r[2], r[3]]);
                 out.extend_from_slice(&m.to_array());

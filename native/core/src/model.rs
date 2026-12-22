@@ -259,6 +259,70 @@ pub struct Layer {
     /// شبكة تشويه (Lattice): قفص نقاط حول الرسمة، تسحب نقاطه فتنثني الرسمة؛ كل سحبة مفتاح بإطار.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lattice: Option<Lattice>,
+    /// محرر العقد: مؤثر مطفي (نفس ترتيب effects). الناقص يعتبر شغّال.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects_off: Vec<bool>,
+    /// خطافات (Hooks): نقاط على الرسمة لكل إطار، طبقات ثانية تربط بيها وتتبعها.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hooks: Vec<Hook>,
+    /// هالطبقة مربوطة بخطاف بطبقة ثانية (تمشي ويا حركته).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hook_to: Option<HookLink>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Hook {
+    pub id: Id,
+    pub name: String,
+    /// مفاتيح [إطار, x, y] مرتبة بالإطار؛ بين المفتاحين خطي.
+    pub keys: Vec<[f32; 3]>,
+}
+
+impl Hook {
+    pub fn at(&self, f: f32) -> Option<(f32, f32)> {
+        let k = &self.keys;
+        if k.is_empty() { return None; }
+        if f <= k[0][0] { return Some((k[0][1], k[0][2])); }
+        for w in k.windows(2) {
+            if f <= w[1][0] {
+                let t = ((f - w[0][0]) / (w[1][0] - w[0][0]).max(1e-6)).clamp(0.0, 1.0);
+                return Some((w[0][1] + (w[1][1] - w[0][1]) * t, w[0][2] + (w[1][2] - w[0][2]) * t));
+            }
+        }
+        let l = k[k.len() - 1];
+        Some((l[1], l[2]))
+    }
+    pub fn set(&mut self, f: f32, x: f32, y: f32) {
+        let f = f.round();
+        if let Some(k) = self.keys.iter_mut().find(|k| (k[0] - f).abs() < 1e-4) { k[1] = x; k[2] = y; } else { self.keys.push([f, x, y]); }
+        self.keys.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct HookLink {
+    pub layer: Id,
+    pub hook: Id,
+    /// الإطار الي انربطت بيه: الإزاحة = مكان الخطاف الآن − مكانه بهذا الإطار.
+    #[serde(default)]
+    pub ref_frame: f32,
+}
+
+impl Document {
+    /// إزاحة الطبقة من الخطاف الي مربوطة بيه (ويا خطاف أبوه إذا هو هم مربوط).
+    pub fn hook_offset(&self, layer: &Layer, frame: f32) -> (f32, f32) {
+        let (mut ox, mut oy) = (0.0, 0.0);
+        let mut cur = layer.hook_to;
+        for _ in 0..8 {
+            let Some(h) = cur else { break };
+            let Some(pl) = self.layer(h.layer) else { break };
+            let Some(hk) = pl.hooks.iter().find(|k| k.id == h.hook) else { break };
+            if let (Some(a), Some(b)) = (hk.at(frame), hk.at(h.ref_frame)) { ox += a.0 - b.0; oy += a.1 - b.1; }
+            if pl.id == layer.id { break; }
+            cur = pl.hook_to;
+        }
+        (ox, oy)
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -325,6 +389,10 @@ pub enum LineMod {
     Boil { amount: f32, #[serde(default = "two")] every: u32 },
     /// أطراف الخط ترفع تدريجياً (نسبة طول الخط من كل طرف).
     Taper { amount: f32 },
+    /// قلم خط عربي/حبر: السُمك حسب اتجاه الخط عن زاوية رأس القلم. ratio = أرفع جزء.
+    Calligraphy { angle: f32, ratio: f32 },
+    /// فرشاة صينية: الخط ينتفخ بالنص ويرفع بالأطراف، ويه تموّج طبيعي بالسُمك.
+    InkBrush { amount: f32 },
 }
 
 fn two() -> u32 { 2 }
@@ -348,6 +416,34 @@ pub fn apply_line_mods(mods: &[LineMod], frame: u32, stroke_id: Id, pts: &mut Ve
                 for i in 0..n {
                     let d = (i as f32).min((n - 1 - i) as f32);
                     if d < k { mul[i] *= (d / k).max(0.05); }
+                }
+            }
+            LineMod::Calligraphy { angle, ratio } => {
+                let n = pts.len();
+                if n < 2 { continue; }
+                if mul.len() != n { *mul = vec![1.0; n]; }
+                let nib = angle.to_radians();
+                let r = ratio.clamp(0.02, 1.0);
+                for i in 0..n {
+                    let (a, b) = (pts[i.saturating_sub(1)], pts[(i + 1).min(n - 1)]);
+                    let dir = (b.1 - a.1).atan2(b.0 - a.0);
+                    mul[i] *= r + (1.0 - r) * (dir - nib).sin().abs();
+                }
+            }
+            LineMod::InkBrush { amount } => {
+                let n = pts.len();
+                if n < 2 { continue; }
+                if mul.len() != n { *mul = vec![1.0; n]; }
+                let a = amount.clamp(0.0, 1.0);
+                let seed = (stroke_id as u32).wrapping_mul(2654435761);
+                let h = |k: u32| { let mut x = seed ^ k.wrapping_mul(0x9E37_79B9); x ^= x >> 15; x = x.wrapping_mul(0x2C1B_3C6D); x ^= x >> 12; (x & 0xFFFF) as f32 / 65535.0 };
+                for i in 0..n {
+                    let t = i as f32 / (n - 1) as f32;
+                    // الحبر يبدي بضغطة (عريض شوية) ويخلص برفعة رفيعة
+                    let swell = (std::f32::consts::PI * t.powf(0.8)).sin().max(0.0).powf(0.6);
+                    let q = t * 5.0; let k = q.floor() as u32; let fr = q - q.floor(); let fr = fr * fr * (3.0 - 2.0 * fr);
+                    let noise = h(k) + (h(k + 1) - h(k)) * fr;
+                    mul[i] *= (1.0 - a) + a * (0.15 + 0.85 * swell) * (0.7 + 0.6 * noise);
                 }
             }
         }
@@ -542,6 +638,25 @@ pub struct Gradient {
     /// اتجاه الخطي بالدرجات (0 = من اليسار لليمين، 90 = من فوق لجوه).
     #[serde(default)]
     pub angle: f32,
+    /// نقش بدل التدرج: 0 تدرج، 1 خطوط، 2 نقاط، 3 شطرنج، 4 تشبيك. اللون الثاني لون النقش.
+    #[serde(default)]
+    pub pattern: u8,
+    /// حجم خلية النقش (بكسل المشهد).
+    #[serde(default = "pat_size")]
+    pub size: f32,
+}
+
+fn pat_size() -> f32 { 16.0 }
+
+/// لون النقش بنقطة (u, v) بوحدات الخلية: true = لون النقش.
+pub fn pattern_hit(kind: u8, u: f32, v: f32) -> bool {
+    let (fu, fv) = (u - u.floor(), v - v.floor());
+    match kind {
+        1 => fu < 0.5,
+        2 => (fu - 0.5).powi(2) + (fv - 0.5).powi(2) < 0.09,
+        3 => ((u.floor() + v.floor()) as i64).rem_euclid(2) == 1,
+        _ => (fu - 0.5).abs() < 0.12 || (fv - 0.5).abs() < 0.12,
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -797,6 +912,9 @@ impl Layer {
             effects: vec![],
             line_mods: vec![],
             lattice: None,
+            effects_off: vec![],
+            hooks: vec![],
+            hook_to: None,
         }
     }
 }

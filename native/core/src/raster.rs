@@ -528,6 +528,13 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
                     for y in 0..b.h { for x in 0..b.w {
                         let cov = m.c[y * b.w + x][3]; if cov <= 0.0 { continue; }
                         let (px, py) = (x as f32 + 0.5 - g[3], y as f32 + 0.5 - g[4]);
+                        if g[0] > 1.5 {
+                            let u = (px * dx + py * dy) / l2; let v = (py * dx - px * dy) / l2;
+                            let c = if crate::model::pattern_hit((g[0] - 1.0).round() as u8, u, v) { col2 } else { col };
+                            let a = c[3] * cov; let d = &mut b.c[y * b.w + x];
+                            for k in 0..3 { d[k] = c[k] * cov + d[k] * (1.0 - a); } d[3] = a + d[3] * (1.0 - a);
+                            continue;
+                        }
                         let t = if g[0] > 0.5 { ((px * px + py * py) / l2).sqrt() } else { (px * dx + py * dy) / l2 }.clamp(0.0, 1.0);
                         let c: [f32; 4] = std::array::from_fn(|k| col[k] + (col2[k] - col[k]) * t);
                         let a = c[3] * cov; let d = &mut b.c[y * b.w + x];

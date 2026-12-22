@@ -1198,3 +1198,101 @@ fn cleanup_scan_traces_centerlines() {
     let span = (horiz.points[0].x - horiz.points.last().unwrap().x).abs();
     assert!(span > 140.0, "{span}");
 }
+
+fn sline(id: u64, x0: f32, y0: f32, x1: f32, y1: f32, color: u32, w: f32) -> Stroke {
+    let pts: Vec<Pt> = (0..=20).map(|i| { let t = i as f32 / 20.0; Pt { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, p: 1.0 } }).collect();
+    Stroke { id, color, width: w, brush: Brush::Marker, opacity: 1.0, points: pts, fill: None, closed: false, skin: None, gradient: None }
+}
+
+/// الخطاف: الطبقة المربوطة تتبع حركة الخطاف من إطار الربط، والسلسلة تنجمع، والحلقة ممنوعة.
+#[test]
+fn hooks_carry_attached_layers() {
+    let mut e = Engine::new(Document::new("t", 300, 200, 24, 20));
+    let b = e.call("exec", &json!({"op": "add_layer", "name": "كوب"})).unwrap()["id"].as_u64().unwrap();
+    e.exec(Command::AddStrokes { layer: b, frame: 0, strokes: vec![sline(0, 10.0, 10.0, 20.0, 10.0, 0xFF000000, 4.0)] }).unwrap();
+    let h = e.call("hook_add", &json!({"layer": 1, "frame": 0, "x": 50, "y": 50})).unwrap()["id"].as_u64().unwrap();
+    e.call("hook_set", &json!({"layer": 1, "hook": h, "frame": 10, "x": 150, "y": 70})).unwrap();
+    e.call("hook_attach", &json!({"layer": b, "to_layer": 1, "hook": h, "frame": 0})).unwrap();
+    let off = |e: &Engine, f: f32| e.doc.hook_offset(e.doc.layer(b).unwrap(), f);
+    assert_eq!(off(&e, 0.0), (0.0, 0.0));
+    assert_eq!(off(&e, 5.0), (50.0, 10.0));
+    assert_eq!(off(&e, 15.0), (100.0, 20.0));
+    // يبين بالرسم: الخط انتقل 100 لليمين بالإطار 10
+    let list = render::draw_list(&e.doc, 10.0, Some(b));
+    let im = raster::rasterize(&e.doc, &list, &Default::default(), 1.0, false);
+    let at = |x: usize, y: usize| im.px[(y * 300 + x) * 4 + 3];
+    assert!(at(115, 30) > 128 && at(15, 10) == 0);
+    // حلقة ممنوعة
+    let h2 = e.call("hook_add", &json!({"layer": b, "frame": 0, "x": 15, "y": 10})).unwrap()["id"].as_u64().unwrap();
+    assert!(e.call("hook_attach", &json!({"layer": 1, "to_layer": b, "hook": h2, "frame": 0})).is_err());
+    let hs = e.call("hooks", &json!({"layer": 1, "frame": 10})).unwrap();
+    assert_eq!(hs["hooks"][0]["keyed"], true);
+    e.call("hook_attach", &json!({"layer": b, "to_layer": null})).unwrap();
+    assert_eq!(off(&e, 10.0), (0.0, 0.0));
+}
+
+/// النقوش: شطرنج ونقاط وخطوط تطلع لونين متناوبين بنفس الشكل.
+#[test]
+fn pattern_fills() {
+    let mut e = Engine::new(Document::new("t", 64, 64, 24, 1));
+    let sq = json!({"id":0,"color":0x00000000u32,"width":0,"brush":"marker","opacity":1,"closed":true,"fill":0xFFFFFFFFu32,
+        "points":[{"x":0,"y":0,"p":1},{"x":64,"y":0,"p":1},{"x":64,"y":64,"p":1},{"x":0,"y":64,"p":1}]});
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![serde_json::from_value(sq).unwrap()] }).unwrap();
+    let px = |e: &Engine, x: usize, y: usize| { let im = raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &Default::default(), 1.0, false); im.px[(y * 64 + x) * 4] };
+    e.call("set_gradient", &json!({"layer":1,"frame":0,"gradient":{"color2":0xFF000000u32,"pattern":3,"size":16}})).unwrap();
+    assert!(px(&e, 8, 8) > 200 && px(&e, 24, 8) < 50 && px(&e, 24, 24) > 200, "شطرنج");
+    e.call("set_gradient", &json!({"layer":1,"frame":0,"gradient":{"color2":0xFF000000u32,"pattern":1,"size":16}})).unwrap();
+    assert!(px(&e, 4, 30) < 50 && px(&e, 12, 30) > 200, "خطوط");
+    e.call("set_gradient", &json!({"layer":1,"frame":0,"gradient":{"color2":0xFF000000u32,"pattern":2,"size":16}})).unwrap();
+    assert!(px(&e, 8, 8) < 50 && px(&e, 1, 1) > 200, "نقاط");
+}
+
+/// الخط الفني: قلم الخط عريض عمودي على رأس القلم ورفيع بموازاته، والفرشاة الصينية أطرافها رفيعة.
+#[test]
+fn artistic_line_styles() {
+    let mut pts_h: Vec<(f32, f32, f32)> = (0..20).map(|i| (i as f32 * 5.0, 0.0, 1.0)).collect();
+    let mut pts_v: Vec<(f32, f32, f32)> = (0..20).map(|i| (0.0, i as f32 * 5.0, 1.0)).collect();
+    let mods = vec![LineMod::Calligraphy { angle: 0.0, ratio: 0.2 }];
+    let (mut w, mut mh, mut mv) = (10.0, vec![], vec![]);
+    apply_line_mods(&mods, 0, 1, &mut pts_h, &mut w, &mut mh);
+    apply_line_mods(&mods, 0, 1, &mut pts_v, &mut w, &mut mv);
+    assert!((mh[10] - 0.2).abs() < 0.01 && (mv[10] - 1.0).abs() < 0.01, "{} {}", mh[10], mv[10]);
+    let mut pts = pts_h.clone(); let mut mi = vec![];
+    apply_line_mods(&[LineMod::InkBrush { amount: 1.0 }], 0, 7, &mut pts, &mut w, &mut mi);
+    assert!(mi[0] < mi[10] * 0.5 && mi[19] < mi[10] * 0.5, "{:?}", mi);
+}
+
+/// الإصبع: يسحب الخطوط ويخلط ألوانها؛ والتراجع يرجّعها.
+#[test]
+fn smudge_drags_and_blends() {
+    let mut e = Engine::new(Document::new("t", 200, 100, 24, 1));
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 20.0, 50.0, 100.0, 50.0, 0xFFFF0000, 6.0), sline(0, 20.0, 58.0, 100.0, 58.0, 0xFF0000FF, 6.0)] }).unwrap();
+    let before = e.doc.layer(1).unwrap().cells[0].strokes.clone();
+    let n = e.call("sculpt", &json!({"layer": 1, "frame": 0, "x": 60, "y": 54, "r": 20, "mode": "smudge", "strength": 1.0, "dx": 0, "dy": 10})).unwrap();
+    assert_eq!(n, 2);
+    let after = &e.doc.layer(1).unwrap().cells[0].strokes;
+    let red = after[0].color; let blue = after[1].color;
+    assert!((red >> 16) & 0xFF < 255 && red & 0xFF > 0, "الأحمر صار بي أزرق: {red:08x}");
+    assert!(blue & 0xFF < 255 && (blue >> 16) & 0xFF > 0, "{blue:08x}");
+    assert!(after[0].points[10].y > 52.0, "انسحب لجوه");
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layer(1).unwrap().cells[0].strokes, before);
+}
+
+/// محرر العقد: المؤثر المطفي ما يأثر، وترجع تشغّله بدون ما تضيع إعداداته.
+#[test]
+fn node_fx_bypass() {
+    let mut e = Engine::new(Document::new("t", 80, 40, 24, 1));
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 10.0, 20.0, 70.0, 20.0, 0xFF000000, 6.0)] }).unwrap();
+    let img = |e: &Engine| raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &Default::default(), 1.0, false).px;
+    let plain = img(&e);
+    let fx = json!([{"kind":"blur","radius":4},{"kind":"posterize","levels":2}]);
+    e.call("set_effects", &json!({"layer": 1, "effects": fx})).unwrap();
+    let on = img(&e);
+    assert_ne!(on, plain);
+    e.call("set_effects", &json!({"layer": 1, "effects": fx, "off": [true, true]})).unwrap();
+    assert_eq!(img(&e), plain, "كلهن مطفيات = بدون مؤثر");
+    assert_eq!(e.doc.layer(1).unwrap().effects.len(), 2, "الإعدادات باقية");
+    e.call("set_effects", &json!({"layer": 1, "effects": fx, "off": [false, false]})).unwrap();
+    assert_eq!(img(&e), on);
+}
