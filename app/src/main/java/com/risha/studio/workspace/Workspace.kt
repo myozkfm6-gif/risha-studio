@@ -549,6 +549,12 @@ private fun SettingsPanel(st: WorkState, onClose: () -> Unit) {
             LabeledSlider("إطارات قبل", st.onionBefore.toFloat(), 0f..5f, "${st.onionBefore}") { st.onionBefore = it.toInt() }
             LabeledSlider("إطارات بعد", st.onionAfter.toFloat(), 0f..5f, "${st.onionAfter}") { st.onionAfter = it.toInt() }
             SwitchRow("بس الرسمات المفتاحية", st.onionKeysOnly) { st.onionKeysOnly = it }
+            Text("التتبّع بالإزاحة (يحرك رسمة البصل السابقة حتى ترسم فوقها بمكان جديد):", fontSize = 12.sp, color = Brand.Muted)
+            val sw = st.project.summary.width.toFloat(); val sh = st.project.summary.height.toFloat()
+            LabeledSlider("إزاحة أفقية", st.traceDx, -sw / 2..sw / 2, "${st.traceDx.toInt()}") { st.traceDx = it }
+            LabeledSlider("إزاحة عمودية", st.traceDy, -sh / 2..sh / 2, "${st.traceDy.toInt()}") { st.traceDy = it }
+            LabeledSlider("دوران", st.traceRot, -45f..45f, "${st.traceRot.toInt()}°") { st.traceRot = it }
+            TextButton({ st.traceDx = 0f; st.traceDy = 0f; st.traceRot = 0f }) { Text("رجّع البصل لمكانه") }
         }
         TextButton({ st.viewInit = false; st.touch() }) { Text("ملاءمة اللوحة للشاشة") }
     }

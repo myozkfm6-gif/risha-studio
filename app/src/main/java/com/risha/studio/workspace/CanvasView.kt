@@ -143,7 +143,10 @@ fun DocCanvas(
                 // قبل = أحمر، بعد = أزرق، والأبعد أخف
                 st.onionFrames().forEach { (sf, a) ->
                     val f = kotlin.math.abs(sf) - 1
+                    val shifted = sf < 0 && (st.traceDx != 0f || st.traceDy != 0f || st.traceRot != 0f)
+                    if (shifted) { c.save(); c.translate(st.traceDx, st.traceDy); c.rotate(st.traceRot, s.width / 2f, s.height / 2f) }
                     renderer.draw(c, st.project.drawList(f.toFloat()), st.project::bitmap, if (sf < 0) 0xFFF43D4E.toInt() else 0xFF2EA8E6.toInt(), a)
+                    if (shifted) c.restore()
                 }
             }
             renderer.draw(c, st.project.drawList(fr), st.project::bitmap)

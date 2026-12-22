@@ -64,6 +64,10 @@ class WorkState(val project: Project) {
     var onionBefore by mutableStateOf(1)
     var onionAfter by mutableStateOf(1)
     var onionKeysOnly by mutableStateOf(false)
+    /** التتبّع بالإزاحة: إزاحة ودوران رسمة البصل السابقة حتى ترسم فوقها بمكان جديد. */
+    var traceDx by mutableStateOf(0f)
+    var traceDy by mutableStateOf(0f)
+    var traceRot by mutableStateOf(0f)
     /** مكان الكتابة المنتظر (يفتح نافذة النص). */
     var textAt by mutableStateOf<Pair<Float, Float>?>(null)
     /** قوة أدوات تعديل الخط. */
