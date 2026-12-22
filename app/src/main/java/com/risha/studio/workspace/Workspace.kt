@@ -326,6 +326,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
             if (st.mode == Mode.Draw) {
                 ToolButton(Ic.Plus, "خلية رسم جديدة") { st.newCell(false) }
                 ToolButton(Ic.Copy, "نسخ الخلية") { st.newCell(true) }
+                ToolButton(Ic.Frames, "رسومات وسيطة بين الرسمتين") { st.inbetween(1) }
                 ToolButton(Ic.Trash, "حذف الخلية", tint = Brand.RoosterRed) { st.removeCell() }
             } else {
                 ToolButton(Ic.Key, "حذف مفاتيح الإطار", tint = Brand.RoosterRed) { st.clearKeys() }

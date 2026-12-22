@@ -737,3 +737,23 @@ fn back_bounce_elastic_easings_and_set_interp() {
     e.call("undo", &json!({})).unwrap();
     assert!((y(&e, 7.0) - 35.0).abs() < 0.5);
 }
+
+/// الرسومات الوسيطة: خط بالإطار 0 وخط مقلوب الاتجاه بالإطار 10 يطلع بينهم 9 رسومات بنص الطريق، والتراجع يمسحهن.
+#[test]
+fn inbetween_drawings_between_two_keys() {
+    let mut e = Engine::new(Document::new("t", 400, 400, 24, 24));
+    let layer = e.doc.layers[0].id;
+    e.exec(Command::AddStrokes { layer, frame: 0, strokes: vec![line_stroke(&[(0.0, 0.0), (100.0, 0.0)], false)] }).unwrap();
+    e.exec(Command::AddCell { layer, frame: 10, copy: false }).unwrap();
+    e.exec(Command::AddStrokes { layer, frame: 10, strokes: vec![line_stroke(&[(100.0, 200.0), (50.0, 200.0), (0.0, 200.0)], false)] }).unwrap();
+    let n = e.call("inbetween", &json!({"layer": layer, "from": 0, "to": 10})).unwrap();
+    assert_eq!(n, json!(9));
+    let l = &e.doc.layers[0];
+    assert_eq!(l.cells.len(), 11);
+    let mid = &l.cells.iter().find(|c| c.frame == 5).unwrap().strokes[0];
+    assert!((mid.points[0].x - 0.0).abs() < 1.0 && (mid.points[0].y - 100.0).abs() < 1.0, "البداية تطابق البداية رغم القلب: {:?}", mid.points[0]);
+    assert!((mid.points.last().unwrap().x - 100.0).abs() < 1.0);
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layers[0].cells.len(), 2);
+    assert!(e.call("inbetween", &json!({"layer": layer, "from": 0, "to": 1})).is_err());
+}

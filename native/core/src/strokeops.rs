@@ -235,3 +235,64 @@ fn trace(m: &Mask) -> Option<Vec<(f32, f32)>> {
     }
     Some(out)
 }
+
+/// يعيد أخذ عينات الخط بعدد نقاط ثابت على مسافات متساوية (للمطابقة بين رسمتين).
+pub fn resample(pts: &[Pt], n: usize) -> Vec<Pt> {
+    if pts.is_empty() || n == 0 { return vec![]; }
+    if pts.len() == 1 { return vec![pts[0]; n]; }
+    let mut cum = vec![0.0f32];
+    for w in pts.windows(2) { cum.push(cum.last().unwrap() + ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt()); }
+    let total = *cum.last().unwrap();
+    let mut out = Vec::with_capacity(n);
+    let mut j = 0;
+    for i in 0..n {
+        let d = if n == 1 { 0.0 } else { total * i as f32 / (n - 1) as f32 };
+        while j + 1 < cum.len() - 1 && cum[j + 1] < d { j += 1; }
+        let seg = (cum[j + 1] - cum[j]).max(1e-6);
+        let t = ((d - cum[j]) / seg).clamp(0.0, 1.0);
+        let (a, b) = (pts[j], pts[j + 1]);
+        out.push(Pt { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, p: a.p + (b.p - a.p) * t });
+    }
+    out
+}
+
+/// إذا الخط الثاني مرسوم بالاتجاه المعاكس نقلبه حتى تتطابق البدايات.
+pub fn align_direction(a: &[Pt], b: &[Pt]) -> Vec<Pt> {
+    if a.is_empty() || b.is_empty() { return b.to_vec(); }
+    let d = |p: &Pt, q: &Pt| (p.x - q.x).powi(2) + (p.y - q.y).powi(2);
+    let same = d(&a[0], &b[0]) + d(&a[a.len() - 1], &b[b.len() - 1]);
+    let rev = d(&a[0], &b[b.len() - 1]) + d(&a[a.len() - 1], &b[0]);
+    if rev < same { b.iter().rev().copied().collect() } else { b.to_vec() }
+}
+
+fn lerp_u32_color(a: u32, b: u32, t: f32) -> u32 {
+    let ch = |c: u32, s: u32| ((c >> s) & 0xFF) as f32;
+    let mut out = 0u32;
+    for s in [0, 8, 16, 24] { out |= ((ch(a, s) + (ch(b, s) - ch(a, s)) * t).round().clamp(0.0, 255.0) as u32) << s; }
+    out
+}
+
+/// الرسمة الوسيطة بين خليتين عند نسبة t (0..1). الخطوط تتطابق بالترتيب؛ الزايدة تختفي تدريجياً.
+pub fn inbetween(a: &[crate::model::Stroke], b: &[crate::model::Stroke], t: f32, ease: impl Fn(f32) -> f32) -> Vec<crate::model::Stroke> {
+    use crate::model::Stroke;
+    let k = ease(t.clamp(0.0, 1.0));
+    let mut out = vec![];
+    for i in 0..a.len().max(b.len()) {
+        match (a.get(i), b.get(i)) {
+            (Some(sa), Some(sb)) => {
+                let n = sa.points.len().max(sb.points.len()).clamp(2, 400);
+                let pa = resample(&sa.points, n);
+                let pb = resample(&align_direction(&sa.points, &sb.points), n);
+                let points = pa.iter().zip(&pb).map(|(p, q)| Pt { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, p: p.p + (q.p - p.p) * k }).collect();
+                out.push(Stroke { id: 0, points, width: sa.width + (sb.width - sa.width) * k, color: lerp_u32_color(sa.color, sb.color, k),
+                    fill: match (sa.fill, sb.fill) { (Some(x), Some(y)) => Some(lerp_u32_color(x, y, k)), (x, y) => if k < 0.5 { x } else { y } },
+                    opacity: sa.opacity + (sb.opacity - sa.opacity) * k, closed: if k < 0.5 { sa.closed } else { sb.closed }, skin: None, ..sa.clone() });
+            }
+            (Some(s), None) => out.push(Stroke { id: 0, opacity: s.opacity * (1.0 - k), skin: None, ..s.clone() }),
+            (None, Some(s)) => out.push(Stroke { id: 0, opacity: s.opacity * k, skin: None, ..s.clone() }),
+            _ => {}
+        }
+    }
+    out.retain(|s| s.opacity > 0.01);
+    out
+}

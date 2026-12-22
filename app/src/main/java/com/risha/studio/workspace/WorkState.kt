@@ -200,6 +200,15 @@ class WorkState(val project: Project) {
     }
 
     // ───── الإطارات والمفاتيح ─────
+    /** رسومات وسيطة بين الرسمة الي قبل الإطار الحالي والرسمة الي بعده. */
+    fun inbetween(step: Int = 1) = run {
+        val l = layer ?: throw EngineError("اختار طبقة رسم")
+        val a = l.cells.filter { it.frame <= frame }.maxByOrNull { it.frame } ?: throw EngineError("ارسم رسمة قبل هذا الإطار")
+        val b = l.cells.filter { it.frame > frame }.minByOrNull { it.frame } ?: throw EngineError("ارسم رسمة ثانية بعد هذا الإطار (خلية جديدة)")
+        val n = project.call("inbetween", obj("layer" to layerId, "from" to a.frame, "to" to b.frame, "step" to step))
+        message = "انرسمت $n رسمة وسيطة بين الإطار ${a.frame + 1} والإطار ${b.frame + 1}"
+    }
+
     fun newCell(copy: Boolean) = run { project.exec(cmd("add_cell", "layer" to layerId, "frame" to frame, "copy" to copy)) }
     fun removeCell() = run {
         val l = layer ?: return@run

@@ -180,6 +180,34 @@ impl Engine {
                 })
             }
             "sculpt" => self.sculpt(a),
+            "inbetween" => {
+                // رسومات وسيطة بين خليتين مرسومتين (from وto) بكل إطار بينهم أو كل step إطار
+                let layer = u(a, "layer")?;
+                let (fa, fb) = (u(a, "from")? as u32, u(a, "to")? as u32);
+                if fb <= fa + 1 { return Err("لازم يكون بين الرسمتين إطار فارغ واحد على الأقل".into()); }
+                let step = a.get("step").and_then(|v| v.as_u64()).unwrap_or(1).max(1) as u32;
+                let ease: Interp = a.get("ease").cloned().map(serde_json::from_value).transpose().map_err(|e| format!("{e}"))?.unwrap_or(Interp::Linear);
+                let l = self.doc.layer(layer).ok_or("الطبقة غير موجودة")?;
+                if l.locked { return Err("الطبقة مقفلة".into()); }
+                let ca = l.cells.iter().find(|c| c.frame == fa).ok_or("ماكو رسمة بإطار البداية")?.strokes.clone();
+                let cb = l.cells.iter().find(|c| c.frame == fb).ok_or("ماكو رسمة بإطار النهاية")?.strokes.clone();
+                if ca.is_empty() || cb.is_empty() { return Err("الرسمتين لازم بيهن خطوط".into()); }
+                let mut nl = l.clone();
+                nl.cells.retain(|c| c.frame <= fa || c.frame >= fb);
+                let mut f = fa + step;
+                let mut made = 0;
+                while f < fb {
+                    let t = (f - fa) as f32 / (fb - fa) as f32;
+                    let mut strokes = strokeops::inbetween(&ca, &cb, t, |x| anim::shape(ease, x));
+                    for s in strokes.iter_mut() { s.id = self.doc.alloc(); }
+                    nl.cells.push(Cell { frame: f, strokes });
+                    made += 1;
+                    f += step;
+                }
+                nl.cells.sort_by_key(|c| c.frame);
+                self.exec(Command::ReplaceLayer { layer: nl })?;
+                Ok(json!(made))
+            }
             "cut_stroke" => self.cut_stroke(a),
             "bucket_fill" => self.bucket_fill(a),
             "erase" => self.erase(u(a, "layer")?, f(a, "frame")?, f(a, "x")?, f(a, "y")?, f(a, "r")?),
