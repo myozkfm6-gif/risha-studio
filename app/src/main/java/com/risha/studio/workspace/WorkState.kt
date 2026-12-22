@@ -47,6 +47,8 @@ class WorkState(val project: Project) {
     var stabilizer by mutableFloatStateOf(0.35f)
     /** أكبر فتحة تنسد بالتعبئة الذكية (بكسل). */
     var fillGap by mutableFloatStateOf(8f)
+    /** الرسم المتناظر: 0 بدون، 1 عمودي، 2 أفقي، 3 الاثنين، 4+ دوراني بعدد النسخ. */
+    var symmetry by mutableStateOf(0)
     /** قوة أدوات تعديل الخط. */
     var sculptStrength by mutableFloatStateOf(0.5f)
     var layerId by mutableLongStateOf(project.summary.layers.lastOrNull { it.kind == "draw" }?.id ?: project.summary.layers.lastOrNull()?.id ?: 0L)

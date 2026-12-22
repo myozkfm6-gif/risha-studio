@@ -120,16 +120,21 @@ class ToolController(private val st: WorkState) : CanvasInput {
             Action.Stroke -> {
                 if (pts.size == 3) pts += listOf(pts[0] + 0.01f, pts[1], pts[2])
                 val b = st.brushPreset
-                if (b == null) addStroke(pts.chunked(3), closed = false, fill = null)
-                else st.run {
-                    val list = Brushes.strokes(b, pts.chunked(3), st.color, st.size / b.size, st.opacity / b.opacity, (pts.size * 7919 + st.frame))
-                    if (list.isNotEmpty()) st.project.exec(cmd("add_strokes", "layer" to st.layerId, "frame" to st.frame, "strokes" to JSONArray(list)))
+                val variants = symmetric(pts.chunked(3))
+                if (variants.size > 1) st.run { st.project.begin() }
+                variants.forEach { v ->
+                    if (b == null) addStroke(v, closed = false, fill = null)
+                    else st.run {
+                        val list = Brushes.strokes(b, v, st.color, st.size / b.size, st.opacity / b.opacity, (pts.size * 7919 + st.frame))
+                        if (list.isNotEmpty()) st.project.exec(cmd("add_strokes", "layer" to st.layerId, "frame" to st.frame, "strokes" to JSONArray(list)))
+                    }
                 }
+                if (variants.size > 1) st.run { st.project.commit() }
                 st.rememberColor()
             }
             Action.Erase, Action.Sculpt -> commit()
-            Action.Lasso -> if (pts.size >= 9) addStroke(pts.chunked(3), closed = true, fill = st.color, width = 1f, brush = "marker")
-            Action.Shape -> if (abs(lx - sx) + abs(ly - sy) > tol(4f)) addStroke(shapePts(lx, ly).map { listOf(it.first, it.second, 1f) }, st.tool != Tool.Line, null)
+            Action.Lasso -> if (pts.size >= 9) symGroup(pts.chunked(3)) { addStroke(it, closed = true, fill = st.color, width = 1f, brush = "marker") }
+            Action.Shape -> if (abs(lx - sx) + abs(ly - sy) > tol(4f)) symGroup(shapePts(lx, ly).map { listOf(it.first, it.second, 1f) }) { addStroke(it, st.tool != Tool.Line, null) }
             Action.SelectLasso -> if (pts.size >= 9) st.run {
                 val poly = JSONArray(pts.chunked(3).map { JSONArray(listOf(it[0], it[1])) })
                 val r = st.project.query("lasso", obj("frame" to st.frame.toFloat(), "layer" to st.layerId, "poly" to poly)) as JSONArray
@@ -174,6 +179,29 @@ class ToolController(private val st: WorkState) : CanvasInput {
         if (st.tool == Tool.Magnet && mx == 0f && my == 0f) return@run
         st.project.call("sculpt", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to cx, "y" to cy, "r" to st.size * 2f,
             "mode" to mode, "dx" to mx, "dy" to my, "strength" to st.sculptStrength * 0.6f))
+    }
+
+    /** نسخ الخط حسب التناظر حول نص اللوحة. */
+    private fun symmetric(p: List<List<Float>>): List<List<List<Float>>> {
+        val cx = st.project.summary.width / 2f; val cy = st.project.summary.height / 2f
+        fun map(f: (Float, Float) -> Pair<Float, Float>) = p.map { val (x, y) = f(it[0], it[1]); listOf(x, y, it[2]) }
+        return when (val m = st.symmetry) {
+            0 -> listOf(p)
+            1 -> listOf(p, map { x, y -> 2 * cx - x to y })
+            2 -> listOf(p, map { x, y -> x to 2 * cy - y })
+            3 -> listOf(p, map { x, y -> 2 * cx - x to y }, map { x, y -> x to 2 * cy - y }, map { x, y -> 2 * cx - x to 2 * cy - y })
+            else -> (0 until m).map { k ->
+                val a = 2 * PI * k / m; val c = cos(a).toFloat(); val s = sin(a).toFloat()
+                map { x, y -> cx + (x - cx) * c - (y - cy) * s to cy + (x - cx) * s + (y - cy) * c }
+            }
+        }
+    }
+
+    private fun symGroup(p: List<List<Float>>, add: (List<List<Float>>) -> Unit) {
+        val v = symmetric(p)
+        if (v.size > 1) st.run { st.project.begin() }
+        v.forEach(add)
+        if (v.size > 1) st.run { st.project.commit() }
     }
 
     private fun flat(): FloatArray = FloatArray(pts.size / 3 * 2).also { o -> for (i in 0 until pts.size / 3) { o[2 * i] = pts[3 * i]; o[2 * i + 1] = pts[3 * i + 1] } }

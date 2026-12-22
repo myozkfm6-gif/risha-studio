@@ -252,6 +252,12 @@ private fun ModeBar(st: WorkState) {
 @Composable
 private fun BrushBar(st: WorkState) {
     Column(Modifier.fillMaxWidth().background(panelBg()).padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("تناظر:", fontSize = 12.sp, color = Color(0xFF6B6470))
+            listOf(0 to "بدون", 1 to "↔", 2 to "↕", 3 to "✚", 6 to "✲ 6", 8 to "✲ 8").forEach { (m, l) ->
+                FilterChip(st.symmetry == m, { st.symmetry = m }, { Text(l, fontSize = 12.sp) })
+            }
+        }
         if (st.tool == Tool.Brush) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(st.brushPreset != null, { st.brushLibrary = !st.brushLibrary }, { Text(st.brushPreset?.name ?: "مكتبة الفرش (${Brushes.all.size})", fontSize = 12.sp) },
                 leadingIcon = { Icon(Ic.Brush, Brand.SunnyOrange, 16.dp) })
