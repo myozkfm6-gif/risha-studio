@@ -97,6 +97,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         // ───── الشريط العلوي ─────
         if (!wide) Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ToolButton(Ic.Back, "رجوع") { save { onClose() } }
+            com.risha.studio.ui.BlinkingR(30.dp)
             Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                 Text(s.name, fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (saving) "جارٍ الحفظ…" else if (s.dirty) "تغييرات غير محفوظة" else "محفوظ ✓", fontSize = 11.sp, color = Brand.Muted)
@@ -145,6 +146,8 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                             ToolButton(when (m) { PoseMode.Rotate -> Ic.Rig; PoseMode.Ik -> Ic.Ik; PoseMode.Move -> Ic.Move }, m.label, st.poseMode == m) { st.poseMode = m }
                         }
                         KeyingMenu(st) { open -> ToolButton(Ic.Key, "شنو يتسجّل", false, onClick = open) }
+                        val track = rememberVideoTracker(st)
+                        ToolButton(Ic.Track, "تتبّع نقطة بفيديو") { track() }
                         ToolButton(Ic.Joystick, "إظهار العصي", st.showControllers) { st.showControllers = !st.showControllers }
                         ToolButton(Ic.Turn, "الاتجاهات 360°", panel == "views") { panel = if (panel == "views") null else "views" }
                         ToolButton(Ic.Wind, "الفيزياء والمؤثرات", panel == "fx") { panel = if (panel == "fx") null else "fx" }
@@ -226,6 +229,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             done()
             r.onSuccess { (f, uri) ->
                 st.message = if (uri != null) "تم الحفظ في ${if (fmt == Format.Mp4) "الأفلام" else if (fmt == Format.Png || fmt == Format.Gif) "الصور" else "التنزيلات"}/Risha:\n${f.name}" else "تم التصدير: ${f.name}"
+                Exporter.lastNote?.let { st.message = st.message + "\n" + it }
                 shareFile(ctx, f, fmt.mime)
             }.onFailure { st.message = "فشل التصدير: ${it.message}" }
         }
@@ -373,6 +377,9 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).then(if (compact) Modifier.height(34.dp) else Modifier), verticalAlignment = Alignment.CenterVertically) {
             ToolButton(if (st.playing) Ic.Pause else Ic.Play, if (st.playing) "إيقاف" else "تشغيل") { st.playing = !st.playing }
             ToolButton(Ic.Onion, "قشر البصل", st.onion) { st.onion = !st.onion }
+            var quick by remember { mutableStateOf(false) }
+            ToolButton(Ic.Viewer, "العارض السريع") { st.playing = false; quick = true }
+            if (quick) QuickViewer(st) { quick = false }
             Text("${st.frame + 1} / ${s.frames}", fontWeight = FontWeight.Bold, color = if (compact) Ws.Text else Brand.DeepPurple, fontSize = 13.sp,
                 modifier = Modifier.clickable { timing = true }.padding(horizontal = 6.dp))
             Text("${s.fps} إ/ث", fontSize = 11.sp, color = Brand.Muted, modifier = Modifier.clickable { timing = true })
@@ -596,7 +603,17 @@ private fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, F
                 }
             }
             if (fmt != Format.Risha) {
-                LabeledSlider("الدقة", scale, 0.25f..1f, "${(s.width * scale).toInt()}×${(s.height * scale).toInt()}") { scale = (it * 4).toInt() / 4f }
+                // الدقة: المحرك يعيد رسم الخطوط بالحجم المطلوب (فكتور)، فالدقة العالية حادة مو تكبير صورة
+                val short = minOf(s.width, s.height).coerceAtLeast(1)
+                Text("الدقة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(0 to "حجم المشروع", 720 to "720p", 1080 to "1080p", 1440 to "2K", 2160 to "4K").forEach { (t, l) ->
+                        val v = if (t == 0) 1f else t / short.toFloat()
+                        FilterChip(kotlin.math.abs(scale - v) < 0.001f, { scale = v }, { Text(l, fontSize = 12.sp) }, enabled = progress == null)
+                    }
+                }
+                LabeledSlider("مخصص", scale, 0.25f..4f, "${(s.width * scale).toInt()}×${(s.height * scale).toInt()}") { scale = (it * 20).toInt() / 20f }
+                if (scale > 1.5f && fmt == Format.Gif) Text("ملف GIF بهالدقة راح يطلع كبير كلش", fontSize = 11.sp, color = Brand.RoosterRed)
                 if (fmt == Format.Png || fmt == Format.PngSeq) SwitchRow("خلفية شفافة", transparent) { transparent = it }
             }
             progress?.let { LinearProgressIndicator({ it }, Modifier.fillMaxWidth().padding(top = 8.dp), color = Brand.SunnyOrange) }

@@ -67,7 +67,7 @@ class Mp4Writer(private val file: File, val width: Int, val height: Int, private
         file.parentFile?.mkdirs(); file.delete()
         val fmt = MediaFormat.createVideoFormat(mime, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-            setInteger(MediaFormat.KEY_BIT_RATE, bitrate.coerceIn(1_000_000, 40_000_000))
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrate.coerceIn(1_000_000, 80_000_000))
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         }

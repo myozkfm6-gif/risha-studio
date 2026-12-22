@@ -23,6 +23,24 @@ enum class Format(val label: String, val ext: String, val mime: String) {
 
 /** التصدير الحقيقي: نفس الراسم المستخدم في المعاينة، يُحفظ في معرض/تنزيلات الجهاز. */
 object Exporter {
+    /** ملاحظة لآخر تصدير (مثلاً: الجهاز ما يدعم 4K فنزّلنا الدقة). */
+    @Volatile var lastNote: String? = null
+
+    /** أكبر مقاس يقبله مرمّز H.264 بالجهاز بنفس النسبة (يرجع نفس المقاس إذا مدعوم). */
+    fun fitEncoder(w0: Int, h0: Int): Pair<Int, Int> {
+        val caps = runCatching {
+            android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder && it.supportedTypes.any { t -> t.equals("video/avc", true) } }
+                .map { it.getCapabilitiesForType("video/avc").videoCapabilities }
+        }.getOrDefault(emptyList())
+        if (caps.isEmpty()) return w0 to h0
+        var w = w0 / 2 * 2; var h = h0 / 2 * 2
+        repeat(40) {
+            if (caps.any { c -> runCatching { c.isSizeSupported(w, h) }.getOrDefault(false) }) return w to h
+            w = (w * 0.9f).toInt() / 2 * 2; h = (h * 0.9f).toInt() / 2 * 2
+        }
+        return w0 / 2 * 2 to h0 / 2 * 2
+    }
+
     /**
      * حقوق ريشة: شارة صغيرة مرتبة بأسفل كل صورة وفيديو يطلع من التطبيق (أيقونة الديك + «صُنع بريشة»).
      * مرسومة على نسخة من الإطار، والمشروع نفسه ما يتغير.
@@ -32,14 +50,14 @@ object Exporter {
         val b = if (src.isMutable) src else src.copy(Bitmap.Config.ARGB_8888, true).also { src.recycle() }
         val c = android.graphics.Canvas(b)
         val unit = minOf(b.width, b.height).toFloat()
-        val h = (unit * 0.085f).coerceIn(22f, 120f)
+        val h = (unit * 0.085f).coerceAtLeast(22f)
         val margin = h * 0.28f
         val tp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xE6FFFFFF.toInt(); textSize = h * 0.24f; typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             textAlign = android.graphics.Paint.Align.CENTER; setShadowLayer(h * 0.05f, 0f, h * 0.02f, 0x80000000.toInt())
         }
         runCatching {
-            val d = androidx.core.content.ContextCompat.getDrawable(ctx, com.risha.studio.R.drawable.r_open)!!
+            val d = androidx.core.content.ContextCompat.getDrawable(ctx, com.risha.studio.R.drawable.r_open_hd)!!
             val w = h * d.intrinsicWidth / d.intrinsicHeight.coerceAtLeast(1)
             val x1 = b.width - margin; val x0 = x1 - w
             val ty = b.height - margin
@@ -75,14 +93,16 @@ object Exporter {
             }
             Format.Mp4 -> {
                 // المرمّز يحتاج أبعاداً زوجية
-                val w = ((s.width * scale).toInt() / 2 * 2).coerceAtLeast(2)
-                val h = ((s.height * scale).toInt() / 2 * 2).coerceAtLeast(2)
-                val m = Mp4Writer(file, w, h, s.fps)
+                val (w, h) = fitEncoder(((s.width * scale).toInt() / 2 * 2).coerceAtLeast(2), ((s.height * scale).toInt() / 2 * 2).coerceAtLeast(2))
+                lastNote = if (w < (s.width * scale).toInt() / 2 * 2) "جهازك ما يدعم هالدقة بالفيديو، فطلع بأعلى دقة يقدر عليها: ${w}×$h" else null
+                val drawScale = scale * w / ((s.width * scale).toInt() / 2 * 2).coerceAtLeast(2)
+                // معدل بت عالي حتى الخطوط تبقى حادة (≈0.3 بت لكل بكسل بالإطار)
+                val m = Mp4Writer(file, w, h, s.fps, bitrate = (w.toLong() * h * s.fps * 3 / 10).toInt().coerceIn(4_000_000, 80_000_000))
                 try {
                     runCatching { AudioMix.mix(ctx, p) }.getOrNull()?.let { m.setAudio(it, AudioMix.RATE) }
                     m.start()
                     for (i in 0 until s.frames) {
-                        val b0 = r.renderFrame(p, i.toFloat(), scale)
+                        val b0 = r.renderFrame(p, i.toFloat(), drawScale)
                         val b = watermark(ctx, if (b0.width != w || b0.height != h) Bitmap.createScaledBitmap(b0, w, h, true).also { b0.recycle() } else b0)
                         m.frame(b); b.recycle(); progress((i + 1f) / s.frames)
                     }

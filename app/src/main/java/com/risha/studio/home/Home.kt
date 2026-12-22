@@ -114,6 +114,8 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                 Image(painterResource(R.drawable.brand_icon), null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).clickable { about = true })
                 Spacer(Modifier.width(10.dp))
                 BrandWordmark(24)
+                Spacer(Modifier.width(8.dp))
+                com.risha.studio.ui.BlinkingR(30.dp)
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White).clickable { batchOpen = true }, contentAlignment = Alignment.Center) { Icon(Ic.Export, Brand.DeepPurple, 22.dp) }
                 Spacer(Modifier.width(8.dp))
@@ -159,6 +161,18 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                 }
                 Icon(Ic.Arrow, Color.White, 20.dp)
             }
+            Spacer(Modifier.height(10.dp))
+            var montage by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().shadow(4.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Color.White).clickable { montage = true }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ic.Film, Brand.DeepPurple, 26.dp); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("محرّر الفيديو", color = Brand.DeepPurple, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                    Text("اجمع مشاهدك بفيلم واحد: انتقالات ونصوص وموسيقى، لحد 4K", color = Brand.Muted, fontSize = 11.sp)
+                }
+                Icon(Ic.Arrow, Brand.DeepPurple, 20.dp)
+            }
+            if (montage) MontageScreen(store) { montage = false }
             if (agentsRoom) com.risha.studio.agents.AgentsRoom(store, onOpen = { p -> agentsRoom = false; reload(); onOpen(p) }, onClose = { agentsRoom = false; reload() })
             Spacer(Modifier.height(14.dp))
             // بطاقة رئيسية

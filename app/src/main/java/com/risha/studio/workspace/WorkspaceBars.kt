@@ -63,7 +63,7 @@ fun WideBars(
     // ── الشريط 1 ──
     Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         WBtn(Ic.Back, "رجوع", onClick = onBack)
-        Image(androidx.compose.ui.res.painterResource(com.risha.studio.R.drawable.r_open), null, Modifier.padding(horizontal = 6.dp).size(30.dp))
+        Box(Modifier.padding(horizontal = 6.dp)) { com.risha.studio.ui.BlinkingR(28.dp, dark = true) }
         Column(Modifier.widthIn(max = 220.dp)) {
             Text(s.name, color = Ws.Text, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("مشروع رقم $number · " + if (saving) "جارٍ الحفظ…" else if (s.dirty) "غير محفوظ" else "محفوظ ✓", color = Ws.Dim, fontSize = 10.sp, maxLines = 1)
@@ -110,6 +110,8 @@ fun WideBars(
                 WBtn(Ic.Key, "حذف المفاتيح", text = true) { st.clearKeys() }
                 EasingMenu(st) { open -> WBtn(Ic.MotionPath, "التنعيم", text = true, onClick = open) }
                 KeyingMenu(st) { open -> WBtn(Ic.Key, "شنو يتسجّل", text = true, onClick = open) }
+                val track = rememberVideoTracker(st)
+                WBtn(Ic.Track, "تتبّع فيديو", text = true) { track() }
                 WBtn(Ic.Turn, "تكرار", text = true) { st.toggleCycle() }
             }
         }
