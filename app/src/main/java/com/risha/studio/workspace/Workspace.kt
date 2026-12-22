@@ -336,6 +336,8 @@ private fun RigHint(st: WorkState, modifier: Modifier) {
 private fun Timeline(st: WorkState, compact: Boolean = false) {
     val s = st.project.summary
     var timing by remember { mutableStateOf(false) }
+    var markEdit by remember { mutableStateOf(false) }
+    val markers = remember(st.tick, s) { runCatching { (st.project.call("markers", org.json.JSONObject()) as org.json.JSONObject).let { o -> o.keys().asSequence().associate { it.toInt() to o.getString(it) } } }.getOrDefault(emptyMap()) }
     val keys = remember(st.tick, st.selBone) { st.selBone?.let { s.keyFramesOf(it) } ?: s.keyFrames }
     val cells = remember(st.tick, st.layerId) { st.layer?.cells?.map { it.frame }?.toSet() ?: emptySet() }
     Column(Modifier.fillMaxWidth().background(if (compact) Ws.Bar else Color.White).padding(bottom = 4.dp)) {
@@ -345,7 +347,9 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
             Text("${st.frame + 1} / ${s.frames}", fontWeight = FontWeight.Bold, color = if (compact) Ws.Text else Brand.DeepPurple, fontSize = 13.sp,
                 modifier = Modifier.clickable { timing = true }.padding(horizontal = 6.dp))
             Text("${s.fps} إ/ث", fontSize = 11.sp, color = Brand.Muted, modifier = Modifier.clickable { timing = true })
+            markers[st.frame]?.let { Text("⚑ $it", fontSize = 11.sp, color = Brand.RoosterRed, maxLines = 1, modifier = Modifier.padding(start = 6.dp).widthIn(max = 140.dp).clickable { markEdit = true }) }
             Spacer(Modifier.weight(1f))
+            ToolButton(Ic.Key, "علامة على هالإطار", markers.containsKey(st.frame), tint = Brand.RoosterRed) { markEdit = true }
             if (st.mode == Mode.Draw) {
                 ToolButton(Ic.Plus, "خلية رسم جديدة") { st.newCell(false) }
                 ToolButton(Ic.Copy, "نسخ الخلية") { st.newCell(true) }
@@ -369,9 +373,17 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
                     if (i in keys) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(8.dp).clip(RoundedCornerShape(2.dp))
                         .background(if (sel) Color.White else Brand.VividPurple))
                     if (i in cells) Box(Modifier.align(Alignment.CenterStart).width(3.dp).fillMaxHeight(0.5f).background(Brand.RoosterRed))
+                    if (i in markers) Text("⚑", fontSize = 9.sp, color = Brand.RoosterRed, modifier = Modifier.align(Alignment.TopEnd))
                 }
             }
         }
+    }
+    if (markEdit) {
+        var t by remember { mutableStateOf(markers[st.frame] ?: "") }
+        AlertDialog(onDismissRequest = { markEdit = false }, title = { Text("علامة على الإطار ${st.frame + 1}") },
+            text = { OutlinedTextField(t, { t = it }, singleLine = true, placeholder = { Text("مثلاً: هنا يبدي يركض") }) },
+            confirmButton = { TextButton({ st.run { st.project.call("set_marker", org.json.JSONObject().put("frame", st.frame).put("text", t)) }; st.touch(); markEdit = false }) { Text("حفظ") } },
+            dismissButton = { TextButton({ st.run { st.project.call("set_marker", org.json.JSONObject().put("frame", st.frame).put("text", "")) }; st.touch(); markEdit = false }) { Text("شيل العلامة") } })
     }
     if (timing) {
         var fps by remember { mutableStateOf(s.fps.toString()) }

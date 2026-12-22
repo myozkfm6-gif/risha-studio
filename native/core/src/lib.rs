@@ -468,6 +468,18 @@ impl Engine {
                 Ok(json!(n))
             }
             "cycles" => Ok(json!(self.doc.cycles)),
+            "markers" => Ok(Value::Object(self.library_map("markers"))),
+            "set_marker" => {
+                // علامات الخط الزمني: ملاحظة على إطار (نص فاضي يشيلها)
+                let fr = u(a, "frame")?;
+                if fr >= self.doc.frames as u64 { return Err("الإطار برا المشهد".into()); }
+                let text = a.get("text").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                let mut m = self.library_map("markers");
+                if text.is_empty() { m.remove(&fr.to_string()); } else { m.insert(fr.to_string(), json!(text)); }
+                self.doc.meta.insert("markers".into(), Value::Object(m).to_string());
+                self.revision += 1;
+                Ok(Value::Null)
+            }
             "shift_cells" => {
                 // ورقة التعريض (X-Sheet): نطوّل أو نقصّر مدة الرسمة بإزاحة كل الرسمات من إطار معيّن
                 let lid = u(a, "layer")?;
@@ -822,6 +834,9 @@ fn put_key(tracks: &mut Vec<Track>, target: Target, ch: Channel, frame: f32, val
 
 impl Engine {
     fn library(&self, key: &str) -> Vec<Value> {
+        self.doc.meta.get(key).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default()
+    }
+    fn library_map(&self, key: &str) -> serde_json::Map<String, Value> {
         self.doc.meta.get(key).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default()
     }
     fn set_library(&mut self, key: &str, v: &[Value]) {

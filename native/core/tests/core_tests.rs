@@ -868,3 +868,17 @@ fn xsheet_shift_cells_hold_longer_and_shorter() {
     e.call("undo", &json!({})).unwrap();
     assert_eq!(frames(&e), vec![0, 6, 10]);
 }
+
+/// علامات الخط الزمني تنحفظ بالملف وتنشال بنص فاضي.
+#[test]
+fn timeline_markers() {
+    let mut e = Engine::new(Document::new("t", 100, 100, 24, 30));
+    e.call("set_marker", &json!({"frame": 12, "text": "يضحك هنا"})).unwrap();
+    assert_eq!(e.call("markers", &json!({})).unwrap()["12"], "يضحك هنا");
+    let d: Document = serde_json::from_str(&serde_json::to_string(&e.doc).unwrap()).unwrap();
+    let mut e2 = Engine::new(d);
+    assert_eq!(e2.call("markers", &json!({})).unwrap()["12"], "يضحك هنا");
+    e.call("set_marker", &json!({"frame": 12, "text": ""})).unwrap();
+    assert!(e.call("markers", &json!({})).unwrap().as_object().unwrap().is_empty());
+    assert!(e.call("set_marker", &json!({"frame": 40, "text": "x"})).is_err());
+}
