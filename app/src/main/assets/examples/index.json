@@ -1579,5 +1579,122 @@
 "credit": "Noto Animated Emoji © Google",
 "license": "CC BY 4.0",
 "thumb": "thumbs/noto_1f4af.png"
+},
+{
+"file": "noto_1f42c.risha",
+"title": "الدلفين",
+"kind": "anim",
+"group": "حيوانات",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1f42c.png"
+},
+{
+"file": "noto_1f9a7.risha",
+"title": "إنسان الغاب",
+"kind": "anim",
+"group": "حيوانات",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1f9a7.png"
+},
+{
+"file": "noto_1f31d.risha",
+"title": "القمر المكتمل",
+"kind": "anim",
+"group": "طبيعة وطقس",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1f31d.png"
+},
+{
+"file": "noto_1f307.risha",
+"title": "غروب على المدينة",
+"kind": "anim",
+"group": "طبيعة وطقس",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1f307.png"
+},
+{
+"file": "noto_1f341.risha",
+"title": "ورقة القيقب",
+"kind": "anim",
+"group": "طبيعة وطقس",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1f341.png"
+},
+{
+"file": "noto_1fae0.risha",
+"title": "يذوب",
+"kind": "anim",
+"group": "وجوه وتعابير",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1fae0.png"
+},
+{
+"file": "noto_1f36a.risha",
+"title": "الكوكيز",
+"kind": "anim",
+"group": "أكل",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1f36a.png"
+},
+{
+"file": "noto_1f35c.risha",
+"title": "الشوربة",
+"kind": "anim",
+"group": "أكل",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1f35c.png"
+},
+{
+"file": "noto_1f382.risha",
+"title": "كعكة عيد الميلاد",
+"kind": "anim",
+"group": "أكل",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1f382.png"
+},
+{
+"file": "noto_1f389.risha",
+"title": "الحفلة",
+"kind": "anim",
+"group": "احتفالات وألعاب",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1f389.png"
+},
+{
+"file": "noto_1f386.risha",
+"title": "الألعاب النارية",
+"kind": "anim",
+"group": "احتفالات وألعاب",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1f386.png"
+},
+{
+"file": "noto_1f3a2.risha",
+"title": "القطار السريع",
+"kind": "anim",
+"group": "احتفالات وألعاب",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1f3a2.png"
+},
+{
+"file": "noto_1f44f.risha",
+"title": "تصفيق",
+"kind": "anim",
+"group": "إيدين وإشارات",
+"credit": "Noto Animated Emoji © Google",
+"license": "CC BY 4.0",
+"thumb": "thumbs/noto_1f44f.png"
 }
 ]

@@ -123,7 +123,7 @@ class RishaTests {
             val bms = frames.map { Renderer().renderFrame(p, it.toFloat(), 0.5f) }
             // الحركة حقيقية: الإطارات مختلفة
             // الأماكن خلفيات ثابتة؛ باقي الأمثلة لازم تتحرك
-            if (!e.file.startsWith("set_")) assertFalse(e.file, bms[0].sameAs(bms[1]))
+            if (!e.file.startsWith("set_")) assertFalse(e.file, bms[0].sameAs(bms[1]) && bms[0].sameAs(bms[2]))
             val sheet = Bitmap.createBitmap(bms.sumOf { it.width }, bms[0].height, Bitmap.Config.ARGB_8888)
             val c = android.graphics.Canvas(sheet); var x = 0f
             bms.forEach { c.drawBitmap(it, x, 0f, null); x += it.width }

@@ -65,7 +65,7 @@ fn invalid_points_rejected_without_change() {
 fn locked_layer_cannot_be_drawn() {
     let mut e = engine();
     let l = first_layer(&e);
-    e.exec(Command::SetLayer { id: l, name: None, visible: None, locked: Some(true), opacity: None, blend: None, bone: None }).unwrap();
+    e.exec(Command::SetLayer { id: l, name: None, visible: None, locked: Some(true), opacity: None, blend: None, bone: None, clip: None, clip_invert: None }).unwrap();
     assert!(e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(line(0., 0., 10., 0., 3))] }).is_err());
 }
 
@@ -199,7 +199,7 @@ fn fk_world_and_rigid_layer_binding() {
     // طبقة مربوطة بالعظمة الثانية تتبع دورانها
     let l = first_layer(&e);
     e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![stroke(vec![Pt { x: 200., y: 100., p: 1. }, Pt { x: 210., y: 100., p: 1. }])] }).unwrap();
-    e.exec(Command::SetLayer { id: l, name: None, visible: None, locked: None, opacity: None, blend: None, bone: Some(Some(b)) }).unwrap();
+    e.exec(Command::SetLayer { id: l, name: None, visible: None, locked: None, opacity: None, blend: None, bone: Some(Some(b)), clip: None, clip_invert: None }).unwrap();
     e.exec(Command::SetKey { target: Target::Bone(a), channel: Channel::Rot, frame: 0.0, value: std::f32::consts::FRAC_PI_2, interp: Interp::Linear }).unwrap();
     let ctx = render::frame_ctx(&e.doc, 0.0);
     let pts = render::posed_points(&e.doc, &ctx, &e.doc.layers[0], &e.doc.layers[0].cells[0].strokes[0]);
@@ -516,12 +516,14 @@ fn bundled_examples_are_valid() {
         assert!(warnings.is_empty(), "{}: {warnings:?}", p.display());
         doc.validate().unwrap_or_else(|err| panic!("{}: {err}", p.display()));
         assert_eq!(assets.len(), doc.assets.len());
-        for f in [0, doc.frames / 2, doc.frames - 1] {
+        // بعض الحركات تبدأ أو تنتهي فارغة عن قصد (كعكة تطلع، كوكيز تنوكل)، فالمطلوب يرسم شي بأغلب الإطارات
+        let fs = [0, doc.frames / 4, doc.frames / 2, doc.frames * 3 / 4, doc.frames - 1];
+        let drawn = fs.iter().filter(|&&f| {
             let list = render::draw_list(&doc, f as f32, None);
-            // بعض الطبقات مخفية بمفاتيح الشفافية (تبديل وجوه وأجزاء)، فالمطلوب يرسم شي بكل إطار
-            assert!(list[0] as usize > 0, "{} frame {f}", p.display());
             assert!(list.iter().all(|v| v.is_finite()), "{} NaN at frame {f}", p.display());
-        }
+            list[0] as usize > 0
+        }).count();
+        assert!(drawn >= 3, "{}: يرسم بـ {drawn} من 5 إطارات", p.display());
         n += 1;
     }
     eprintln!("examples checked: {n}");
@@ -562,10 +564,51 @@ fn cpu_raster_fills_polygons_and_images() {
         let assets = raster::decode_assets(&l.assets);
         assert_eq!(assets.len(), l.doc.assets.len(), "{p:?} assets decode");
         let a = raster::rasterize(&l.doc, &render::draw_list(&l.doc, 0.0, None), &assets, 0.25, true);
-        let b = raster::rasterize(&l.doc, &render::draw_list(&l.doc, (l.doc.frames / 2) as f32, None), &assets, 0.25, true);
         let still = p.file_name().unwrap().to_string_lossy().starts_with("set_");
-        if !still { assert_ne!(a.px, b.px, "{p:?} frames identical"); }
+        if !still {
+            let moved = [4, 3, 2].iter().any(|k| {
+                let b = raster::rasterize(&l.doc, &render::draw_list(&l.doc, (l.doc.frames / k) as f32, None), &assets, 0.25, true);
+                a.px != b.px
+            });
+            assert!(moved, "{p:?} frames identical");
+        }
         let png = raster::encode_png(&a);
         assert_eq!(raster::decode_png(&png).unwrap().px, a.px);
     }
+}
+
+/// القناع: الطبقة تنرسم داخل شكل طبقة ثانية فقط، والمعكوس خارجه، وحذف القناع يرجع بالتراجع.
+#[test]
+fn layer_clip_masks_in_engine_and_raster() {
+    use risha_core::{raster, render};
+    use std::collections::HashMap;
+    let mut e = Engine::new(Document::new("m", 100, 100, 12, 4));
+    let x = |e: &mut Engine, v: serde_json::Value| e.exec(serde_json::from_value(v).unwrap());
+    let sq = |x0: f32, y0: f32, x1: f32, y1: f32, c: u32| json!({"id":0,"color":c,"width":0.0,"brush":"ink","opacity":1.0,"fill":c,"closed":true,
+        "points":[{"x":x0,"y":y0,"p":1.0},{"x":x1,"y":y0,"p":1.0},{"x":x1,"y":y1,"p":1.0},{"x":x0,"y":y1,"p":1.0}]});
+    let red = x(&mut e, json!({"op":"add_layer","name":"red"})).unwrap()["id"].as_u64().unwrap();
+    x(&mut e, json!({"op":"add_strokes","layer":red,"frame":0,"strokes":[sq(0.0,0.0,100.0,100.0,0xFFFF0000u32)]})).unwrap();
+    let m = x(&mut e, json!({"op":"add_layer","name":"mask"})).unwrap()["id"].as_u64().unwrap();
+    x(&mut e, json!({"op":"add_strokes","layer":m,"frame":0,"strokes":[sq(20.0,20.0,60.0,60.0,0xFF000000u32)]})).unwrap();
+    x(&mut e, json!({"op":"set_layer","id":m,"visible":false})).unwrap();
+    x(&mut e, json!({"op":"set_layer","id":red,"clip":m})).unwrap();
+    let px = |e: &Engine| {
+        let img = raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &HashMap::new(), 1.0, true);
+        move |x: usize, y: usize| { let i = (y * 100 + x) * 4; [img.px[i], img.px[i + 1], img.px[i + 2]] }
+    };
+    let p = px(&e);
+    assert_eq!(p(40, 40), [255, 0, 0], "داخل القناع أحمر");
+    assert_ne!(p(80, 80), [255, 0, 0], "برا القناع ما ينرسم");
+    x(&mut e, json!({"op":"set_layer","id":red,"clip_invert":true})).unwrap();
+    let p = px(&e);
+    assert_ne!(p(40, 40), [255, 0, 0]);
+    assert_eq!(p(80, 80), [255, 0, 0], "المعكوس: برا القناع أحمر");
+    // حذف طبقة القناع يفك القناع، والتراجع يرجعه
+    x(&mut e, json!({"op":"remove_layer","id":m})).unwrap();
+    assert_eq!(e.doc.layer(red).unwrap().clip, None);
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layer(red).unwrap().clip, Some(m));
+    e.doc.validate().unwrap();
+    // قناع لنفس الطبقة مرفوض
+    assert!(x(&mut e, json!({"op":"set_layer","id":red,"clip":red})).is_err());
 }

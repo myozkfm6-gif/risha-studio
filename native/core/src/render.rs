@@ -10,6 +10,9 @@ pub const ITEM_POLY: f32 = 0.0;
 pub const ITEM_IMAGE: f32 = 1.0;
 /// بداية طبقة: [2, layer_index, opacity, blend] — الواجهة تركّب الطبقة كوحدة (شفافية ودمج صحيحان).
 pub const ITEM_LAYER: f32 = 2.0;
+/// قناع الطبقة الحالية: [3, layer_index, invert, n_polys, (count, x, y...)×n] — يجي مباشرة بعد بداية الطبقة،
+/// والطبقة تنرسم داخل اتحاد المضلعات فقط (أو خارجها إذا invert = 1).
+pub const ITEM_MASK: f32 = 3.0;
 
 fn blend_code(b: Blend) -> f32 {
     match b {
@@ -99,6 +102,43 @@ pub fn draw_order(pose: &Pose) -> Vec<usize> {
     idx
 }
 
+/// مضلعات طبقة (تعبئات + حدود الخطوط) بإحداثيات المشهد، تُستعمل شكلاً للقناع.
+pub fn layer_shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Option<Affine>) -> Vec<Vec<(f32, f32)>> {
+    let layer = &doc.layers[li];
+    let mut out = vec![];
+    if ctx.pose.layer_opacity[li] <= 0.0 {
+        return out;
+    }
+    let tr = |x: f32, y: f32| view.map_or((x, y), |v| v.apply(x, y));
+    match layer.kind {
+        LayerKind::Draw => {
+            let Some(ci) = Document::cell_index_at(layer, fi) else { return out };
+            for s in &layer.cells[ci].strokes {
+                let pts = posed_points(doc, ctx, layer, s);
+                if s.fill.is_some() && pts.len() >= 3 {
+                    out.push(pts.iter().map(|p| tr(p.0, p.1)).collect());
+                }
+                if s.width > 0.05 && ((s.color >> 24) & 0xFF) > 0 {
+                    let mut pts = pts;
+                    if s.closed && pts.len() > 2 {
+                        pts.push(pts[0]);
+                    }
+                    out.push(stroke::outline(s.brush, s.width, &pts).into_iter().map(|(x, y)| tr(x, y)).collect());
+                }
+            }
+        }
+        LayerKind::Image => {
+            if let Some(img) = &layer.image {
+                if let Some(r) = region_of(img, ctx.pose.layer_region[li]) {
+                    let m = image_matrix(doc, ctx, layer, img, r);
+                    out.push([(0.0, 0.0), (r[2], 0.0), (r[2], r[3]), (0.0, r[3])].iter().map(|&(x, y)| { let (x, y) = m.apply(x, y); tr(x, y) }).collect());
+                }
+            }
+        }
+    }
+    out
+}
+
 /// قائمة الرسم المضغوطة. `only_layer`: لرسم طبقة واحدة (مثلاً للمعاينة).
 pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32> {
     let ctx = frame_ctx(doc, frame);
@@ -138,6 +178,19 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
         }
         out.extend_from_slice(&[ITEM_LAYER, li as f32, lop, blend]);
         count += 1;
+        if let Some(mi) = layer.clip.and_then(|c| doc.layer_index(c)) {
+            let mview = crate::fx::view_matrix(doc, cam, crate::fx::depth_of(doc, doc.layers[mi].id));
+            let polys = layer_shapes(doc, &ctx, mi, fi, mview);
+            out.extend_from_slice(&[ITEM_MASK, li as f32, if layer.clip_invert { 1.0 } else { 0.0 }, polys.len() as f32]);
+            for p in polys {
+                out.push(p.len() as f32);
+                for (x, y) in p {
+                    out.push(x);
+                    out.push(y);
+                }
+            }
+            count += 1;
+        }
         match layer.kind {
             LayerKind::Draw => {
                 let Some(ci) = Document::cell_index_at(layer, fi) else { continue };

@@ -54,6 +54,25 @@ class Renderer {
                     }
                     i += 4
                 }
+                3 -> { // قناع الطبقة الحالية: نقص الرسم بشكل طبقة ثانية
+                    val inv = list[i + 2] > 0.5f
+                    val np = list[i + 3].toInt()
+                    path.rewind()
+                    var k = i + 4
+                    repeat(np) {
+                        val cnt = list[k].toInt(); k++
+                        if (cnt > 0) {
+                            path.moveTo(list[k], list[k + 1])
+                            for (p in 1 until cnt) path.lineTo(list[k + p * 2], list[k + p * 2 + 1])
+                            path.close()
+                        }
+                        k += cnt * 2
+                    }
+                    if (saved < 0) saved = canvas.save()
+                    if (inv) { if (np > 0) { path.fillType = Path.FillType.INVERSE_WINDING; canvas.clipPath(path) } }
+                    else { path.fillType = Path.FillType.WINDING; if (np > 0) canvas.clipPath(path) else canvas.clipRect(0f, 0f, 0f, 0f) }
+                    i = k
+                }
                 0 -> {
                     val color = (list[i + 3].toInt() shl 16) or (list[i + 4].toInt() and 0xFFFF)
                     val a = list[i + 5]

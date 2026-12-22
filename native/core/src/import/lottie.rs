@@ -280,7 +280,9 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
         let _ = (ax, ay);
     }
     // الطبقات المرسومة من الأسفل للأعلى
-    for (l, bid) in made.iter().rev() {
+    // رقم الطبقة بملف Lottie ← طبقة ريشة (للأقنعة والـmatte)
+    let mut lid_at: Vec<Option<Id>> = vec![None; made.len()];
+    for (ai, (l, bid)) in made.iter().enumerate().rev() {
         let st = num(&l["st"]);
         let lip = num(&l["ip"]); let lop = num(&l["op"]);
         let ty = l["ty"].as_i64().unwrap_or(-1);
@@ -366,7 +368,45 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
             _ => None,
         };
         if let Some(lid) = lid_opt {
+            lid_at[ai] = Some(lid);
             *count += 1;
+            // أقنعة الطبقة (masksProperties): طبقة شكل مخفية تنقص الطبقة
+            if let Some(masks) = l["masksProperties"].as_array().filter(|m| !m.is_empty()) {
+                let (_, _, _, _, _, ax, ay, _) = transform(&l["ks"], tmap(ip));
+                let m0 = Affine::translate(-ax, -ay);
+                let add: Vec<&Value> = masks.iter().filter(|m| matches!(m["mode"].as_str(), Some("a") | Some("i") | None)).collect();
+                let sub: Vec<&Value> = masks.iter().filter(|m| m["mode"].as_str() == Some("s")).collect();
+                let (use_m, invert) = if !add.is_empty() { (add, false) } else { (sub, true) };
+                let invert = invert ^ use_m.first().map(|m| m["inv"].as_bool() == Some(true)).unwrap_or(false);
+                if !use_m.is_empty() {
+                    let anim = use_m.iter().any(|m| is_animated(&m["pt"]));
+                    let mid = im.doc.alloc();
+                    let mut ml = Layer::new_draw(mid, &format!("قناع: {name}"));
+                    ml.bone = Some(*bid);
+                    ml.visible = false;
+                    ml.cells.clear();
+                    let times: Vec<u32> = if anim { (0..frames.min(600)).collect() } else { vec![0] };
+                    let mut last: Option<String> = None;
+                    for f in times {
+                        let t = tmap(ip + f as f32 * im.step);
+                        let mut strokes = vec![];
+                        for m in &use_m {
+                            if let Some((pts, _)) = bez(&path_at(&m["pt"], t), m0) {
+                                if pts.len() >= 3 {
+                                    let sid = im.doc.alloc();
+                                    strokes.push(stroke(sid, &pts, 0xFF000000, 0.0, Some(0xFF000000), true, 1.0));
+                                }
+                            }
+                        }
+                        // خلية جديدة فقط إذا تغيّر الشكل
+                        let sig = format!("{:?}", strokes.iter().map(|s: &crate::model::Stroke| s.points.iter().map(|p| ((p.x * 2.0) as i32, (p.y * 2.0) as i32)).collect::<Vec<_>>()).collect::<Vec<_>>());
+                        if last.as_ref() != Some(&sig) { ml.cells.push(Cell { frame: f, strokes }); last = Some(sig); }
+                    }
+                    if ml.cells.is_empty() { ml.cells.push(Cell { frame: 0, strokes: vec![] }); }
+                    im.doc.layers.push(ml);
+                    if let Some(cl) = im.doc.layer_mut(lid) { cl.clip = Some(mid); cl.clip_invert = invert; }
+                }
+            }
             // ظهور الطبقة بمدتها + شفافيتها
             let mut keys = vec![];
             let mut prev: Option<f32> = None;
@@ -382,5 +422,37 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
             }
         }
     }
+    // track matte: طبقة td=1 هي قناع الطبقة الي بعدها (أو الي تشير إلها بـ tp)
+    for (ai, (l, _)) in made.iter().enumerate() {
+        let tt = l["tt"].as_i64().unwrap_or(0);
+        if tt == 0 { continue; }
+        let src = match l["tp"].as_i64() {
+            Some(tp) => made.iter().position(|(x, _)| x["ind"].as_i64() == Some(tp)),
+            None => if ai > 0 && made[ai - 1].0["td"].as_i64().unwrap_or(0) != 0 { Some(ai - 1) } else { None },
+        };
+        let (Some(src), Some(lid)) = (src, lid_at[ai]) else { continue };
+        let Some(mid) = lid_at[src] else { continue };
+        if let Some(cl) = im.doc.layer_mut(lid) {
+            // مو مقنوعة بقناع طبقتها: الـmatte أولى
+            cl.clip = Some(mid);
+            cl.clip_invert = tt == 2 || tt == 4;
+        }
+        if let Some(ml) = im.doc.layer_mut(mid) { ml.visible = false; }
+        if tt >= 3 && !im.notes.iter().any(|n| n.contains("luma")) { im.notes.push("قناع الإضاءة (luma) انحسب كقناع شكل".into()); }
+    }
+    // طبقات td الي محد يستعملها تبقى مخفية مثل Lottie
+    for (ai, (l, _)) in made.iter().enumerate() {
+        if l["td"].as_i64().unwrap_or(0) != 0 { if let Some(m) = lid_at[ai].and_then(|id| im.doc.layer_mut(id)) { m.visible = false; } }
+    }
     Ok(())
+}
+
+/// شكل مسار (ثابت أو متحرك) بزمن معيّن: أقرب إطار مفتاحي سابق.
+fn path_at(k: &Value, t: f32) -> Value {
+    if k.get("a").and_then(|a| a.as_i64()) == Some(1) || matches!(&k["k"], Value::Array(_)) {
+        let keys = k["k"].as_array().cloned().unwrap_or_default();
+        let mut cur = keys.first().and_then(|f| f["s"].as_array().and_then(|s| s.first()).cloned()).unwrap_or(Value::Null);
+        for f in &keys { if num(&f["t"]) <= t { if let Some(s) = f["s"].as_array().and_then(|s| s.first()) { cur = s.clone(); } } }
+        cur
+    } else { k["k"].clone() }
 }

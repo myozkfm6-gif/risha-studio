@@ -195,6 +195,11 @@ pub struct Layer {
     /// مجموعة/مجلد الطبقة (مسار بأسماء مفصولة بـ /).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// قناع: الطبقة تنقص بشكل طبقة ثانية (تظهر داخلها فقط، أو خارجها إذا `clip_invert`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<Id>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clip_invert: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -462,6 +467,11 @@ impl Document {
                     return Err(format!("الطبقة {} مربوطة بعظمة غير موجودة", l.name));
                 }
             }
+            if let Some(c) = l.clip {
+                if c == l.id || !self.layers.iter().any(|x| x.id == c) {
+                    return Err(format!("الطبقة {} قناعها طبقة غير موجودة", l.name));
+                }
+            }
             if let Some(img) = &l.image {
                 if !self.assets.iter().any(|a| a.id == img.asset) {
                     return Err(format!("الطبقة {} تشير لصورة مفقودة", l.name));
@@ -527,6 +537,8 @@ impl Layer {
             view: None,
             pivot: None,
             group: None,
+            clip: None,
+            clip_invert: false,
         }
     }
 }

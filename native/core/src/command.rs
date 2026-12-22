@@ -47,6 +47,11 @@ pub enum Command {
         /// null يفك الربط، رقم يربط بعظمة.
         #[serde(default, with = "double_option")]
         bone: Option<Option<Id>>,
+        /// null يشيل القناع، رقم يخلي طبقة ثانية قناعاً لهاي الطبقة.
+        #[serde(default, with = "double_option")]
+        clip: Option<Option<Id>>,
+        #[serde(default)]
+        clip_invert: Option<bool>,
     },
     /// يضيف خطوطاً إلى الخلية المعروضة عند `frame` (تنشأ خلية عند 0 إن لم توجد).
     AddStrokes { layer: Id, frame: u32, strokes: Vec<Stroke> },
@@ -184,6 +189,11 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
             let layer = doc.layers.remove(idx);
             doc.tracks.retain(|t| t.target != Target::Layer(id));
             let mut inv = vec![InsertLayer { index: idx, layer }];
+            // الطبقات المقنوعة بهاي الطبقة ترجع بلا قناع (والتراجع يرجّعه)
+            for l in doc.layers.iter_mut().filter(|l| l.clip == Some(id)) {
+                l.clip = None;
+                inv.push(SetLayer { id: l.id, name: None, visible: None, locked: None, opacity: None, blend: None, bone: None, clip: Some(Some(id)), clip_invert: None });
+            }
             if old_tracks.len() != doc.tracks.len() {
                 inv.push(ReplaceTracks { tracks: old_tracks });
             }
@@ -210,10 +220,15 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
             let old = std::mem::replace(&mut doc.layers[idx], layer);
             Ok(Outcome { inverse: ReplaceLayer { layer: old }, result: Value::Null })
         }
-        SetLayer { id, name, visible, locked, opacity, blend, bone } => {
+        SetLayer { id, name, visible, locked, opacity, blend, bone, clip, clip_invert } => {
             if let Some(Some(b)) = bone {
                 if doc.bone(b).is_none() {
                     return err("العظمة غير موجودة");
+                }
+            }
+            if let Some(Some(c)) = clip {
+                if c == id || doc.layer(c).is_none() {
+                    return err("طبقة القناع غير موجودة");
                 }
             }
             let l = doc.layer_mut(id).ok_or("الطبقة غير موجودة")?;
@@ -225,6 +240,8 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
                 opacity: opacity.map(|_| l.opacity),
                 blend: blend.map(|_| l.blend),
                 bone: bone.map(|_| l.bone),
+                clip: clip.map(|_| l.clip),
+                clip_invert: clip_invert.map(|_| l.clip_invert),
             };
             if let Some(v) = name {
                 l.name = v.chars().take(80).collect();
@@ -243,6 +260,12 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
             }
             if let Some(v) = bone {
                 l.bone = v;
+            }
+            if let Some(v) = clip {
+                l.clip = v;
+            }
+            if let Some(v) = clip_invert {
+                l.clip_invert = v;
             }
             Ok(Outcome { inverse, result: Value::Null })
         }

@@ -231,12 +231,23 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
         }
     }
     let mut layer: Option<(Buf, f32, u32)> = None;
+    // قناع الطبقة الحالية: تغطية (0..1) لكل بكسل، ومعكوس أو لا
+    let mut mask: Option<(Buf, bool)> = None;
     let n = list.first().copied().unwrap_or(0.0) as usize;
     let mut i = 1usize;
-    let flush = |canvas: &mut Buf, layer: &mut Option<(Buf, f32, u32)>| {
-        if let Some((b, op, bl)) = layer.take() {
+    let flush = |canvas: &mut Buf, layer: &mut Option<(Buf, f32, u32)>, mask: &mut Option<(Buf, bool)>| {
+        if let Some((mut b, op, bl)) = layer.take() {
+            if let Some((m, inv)) = mask.take() {
+                for (p, c) in b.c.iter_mut().zip(&m.c) {
+                    let k = if inv { 1.0 - c[3].clamp(0.0, 1.0) } else { c[3].clamp(0.0, 1.0) };
+                    for v in p.iter_mut() {
+                        *v *= k;
+                    }
+                }
+            }
             composite(canvas, &b, op, bl);
         }
+        *mask = None;
     };
     for _ in 0..n {
         if i >= list.len() {
@@ -244,7 +255,7 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
         }
         let kind = list[i];
         if kind == ITEM_LAYER {
-            flush(&mut canvas, &mut layer);
+            flush(&mut canvas, &mut layer, &mut mask);
             layer = Some((Buf::new(w, h), list[i + 2], list[i + 3] as u32));
             i += 4;
         } else if kind == ITEM_POLY {
@@ -255,6 +266,19 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
                 fill_poly(b, &pts, col);
             }
             i += 8 + cnt * 2;
+        } else if kind == crate::render::ITEM_MASK {
+            let inv = list[i + 2] > 0.5;
+            let np = list[i + 3] as usize;
+            let mut m = Buf::new(w, h);
+            let mut k = i + 4;
+            for _ in 0..np {
+                let cnt = list[k] as usize;
+                let pts: Vec<(f32, f32)> = (0..cnt).map(|j| (list[k + 1 + j * 2] * scale, list[k + 2 + j * 2] * scale)).collect();
+                fill_poly(&mut m, &pts, [1.0, 1.0, 1.0, 1.0]);
+                k += 1 + cnt * 2;
+            }
+            mask = Some((m, inv));
+            i = k;
         } else if kind == ITEM_IMAGE {
             let asset = list[i + 2] as u64;
             let r = [list[i + 5], list[i + 6], list[i + 7], list[i + 8]];
@@ -271,7 +295,7 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
             break;
         }
     }
-    flush(&mut canvas, &mut layer);
+    flush(&mut canvas, &mut layer, &mut mask);
     let mut px = Vec::with_capacity(w * h * 4);
     for p in &canvas.c {
         let a = p[3].clamp(0.0, 1.0);
