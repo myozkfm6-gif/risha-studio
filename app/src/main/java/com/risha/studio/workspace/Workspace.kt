@@ -676,10 +676,10 @@ private fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, F
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
                     Text("الصيغة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                     // الفيديو أول شي
-                    val order = listOf(Format.Mp4, Format.Gif, Format.Png, Format.PngSeq, Format.Risha)
+                    val order = listOf(Format.Mp4, Format.Gif, Format.Png, Format.PngSeq, Format.Sprite, Format.Risha)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         order.forEach { f ->
-                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Risha -> "ملف المشروع" }
+                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Sprite -> "ورقة إطارات للألعاب"; Format.Risha -> "ملف المشروع" }
                             FilterChip(fmt == f, { fmt = f }, { Text(l, fontSize = 13.sp) }, enabled = progress == null)
                         }
                     }

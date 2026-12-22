@@ -16,6 +16,7 @@ import java.util.zip.ZipOutputStream
 enum class Format(val label: String, val ext: String, val mime: String) {
     Png("صورة PNG للإطار الحالي", "png", "image/png"),
     PngSeq("تسلسل PNG (ملف ZIP)", "zip", "application/zip"),
+    Sprite("ورقة إطارات للألعاب (PNG)", "png", "image/png"),
     Gif("GIF متحرك", "gif", "image/gif"),
     Mp4("فيديو MP4", "mp4", "video/mp4"),
     Risha("ملف مشروع .risha", "risha", "application/octet-stream"),
@@ -73,8 +74,9 @@ object Exporter {
         val s = p.summary
         val out = File(ctx.cacheDir, "export").apply { mkdirs() }
         val base = s.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "risha" }
-        val file = File(out, "$base.${f.ext}")
+        val file = File(out, if (f == Format.Sprite) "${base}_sheet.png" else "$base.${f.ext}")
         val r = Renderer()
+        lastNote = null
         when (f) {
             Format.Png -> watermark(ctx, r.renderFrame(p, frame.toFloat(), scale, transparent)).also { b -> file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; b.recycle() }
             Format.PngSeq -> ZipOutputStream(file.outputStream()).use { z ->
@@ -84,6 +86,26 @@ object Exporter {
                     b.compress(Bitmap.CompressFormat.PNG, 100, z); z.closeEntry(); b.recycle()
                     progress((i + 1f) / s.frames)
                 }
+            }
+            Format.Sprite -> {
+                // ورقة إطارات (Sprite Sheet): كل الإطارات بشبكة بصورة وحدة بخلفية شفافة، مثل brainIMATE
+                val n = s.frames
+                val cols = kotlin.math.ceil(kotlin.math.sqrt(n.toDouble())).toInt().coerceAtLeast(1)
+                val rows = (n + cols - 1) / cols
+                // ما نعبر 8192 بكسل بأي جهة (حد أغلب كروت الشاشة والمحركات)
+                val fit = minOf(1f, 8192f / (s.width * scale * cols), 8192f / (s.height * scale * rows))
+                val fs = scale * fit
+                val cw = maxOf(1, (s.width * fs).toInt()); val ch = maxOf(1, (s.height * fs).toInt())
+                val sheet = Bitmap.createBitmap(cw * cols, ch * rows, Bitmap.Config.ARGB_8888)
+                val c = android.graphics.Canvas(sheet)
+                for (i in 0 until n) {
+                    val b = r.renderFrame(p, i.toFloat(), fs, true)
+                    c.drawBitmap(b, null, android.graphics.Rect((i % cols) * cw, (i / cols) * ch, (i % cols + 1) * cw, (i / cols + 1) * ch), null)
+                    b.recycle(); progress((i + 1f) / n)
+                }
+                file.outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                sheet.recycle()
+                lastNote = "الورقة: $n إطار بشبكة ${cols}×$rows، كل إطار ${cw}×$ch بكسل، بسرعة ${s.fps} إطار بالثانية"
             }
             Format.Gif -> {
                 val g = GifWriter(file, (100 / s.fps).coerceAtLeast(2))
