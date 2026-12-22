@@ -595,6 +595,12 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                             ToolButton(Ic.Pen, "تسمية") { rename = l.id }
                             ToolButton(Ic.Trash, "حذف", tint = Brand.RoosterRed) { del = l.id }
                         }
+                        if (l.kind != "image") Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (idx > 0 && s.layers[idx - 1].kind != "image") AssistChip({ st.mergeDown(l.id) }, { Text("ادمج ويا الي تحت", fontSize = 11.sp) })
+                            AssistChip({ st.drawAboveOnly(l.id) }, { Text("ارسم فوقها بس", fontSize = 11.sp) })
+                            AssistChip({ st.clearLayer(l.id, false) }, { Text("فرّغ هالإطار", fontSize = 11.sp) })
+                            AssistChip({ st.clearLayer(l.id, true) }, { Text("فرّغ كل الرسمات", fontSize = 11.sp) })
+                        }
                         if (st.mode == Mode.Animate) Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("ترتيب متحرك:", fontSize = 11.sp, color = Brand.Muted)
                             TextButton({ st.layerOrderKey(l.id, 1.5f) }) { Text("قدّم من هذا الإطار", fontSize = 11.sp) }

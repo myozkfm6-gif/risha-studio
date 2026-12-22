@@ -837,6 +837,45 @@ impl Engine {
                 self.exec(Command::Batch { cmds })?;
                 Ok(json!(n))
             }
+            "merge_down" => {
+                // دمج الطبقة ويا الي تحتها (مثل ibisPaint): لكل بداية رسمة بأي طبقتين، الرسمة الجديدة = الي تحت + الي فوق
+                let id = u(a, "layer")?;
+                let i = self.doc.layers.iter().position(|l| l.id == id).ok_or("الطبقة مو موجودة")?;
+                if i == 0 { return Err("ماكو طبقة تحتها".into()); }
+                let (top, below) = (self.doc.layers[i].clone(), self.doc.layers[i - 1].clone());
+                if top.kind != LayerKind::Draw || below.kind != LayerKind::Draw { return Err("الدمج يشتغل على طبقات الرسم بس (مو الصور)".into()); }
+                if top.symbol_of.is_some() || below.symbol_of.is_some() { return Err("فكّ نسخة الرمز أول".into()); }
+                if top.bone != below.bone || top.clip.is_some() != below.clip.is_some() { return Err("الطبقتين مربوطات بشكل مختلف (عظمة أو قص)، ما ينفع ندمجهن بدون ما يتغير الشكل".into()); }
+                let moved = |l: &Layer| self.doc.tracks.iter().any(|t| t.target == Target::Layer(l.id) && !t.keys.is_empty());
+                if moved(&top) || moved(&below) { return Err("وحدة من الطبقتين بيها حركة طبقة؛ الدمج يغيّر الحركة، فما سويناه".into()); }
+                let mut starts: Vec<u32> = top.cells.iter().chain(below.cells.iter()).map(|c| c.frame).collect();
+                starts.sort(); starts.dedup();
+                let k = if below.opacity > 0.0 { top.opacity / below.opacity } else { 1.0 };
+                let mut merged = below.clone();
+                merged.cells = vec![];
+                for f in starts {
+                    let mut strokes = vec![];
+                    if let Some(ci) = Document::cell_index_at(&below, f) { for s in &below.cells[ci].strokes { strokes.push(Stroke { id: self.doc.alloc(), ..s.clone() }); } }
+                    if let Some(ci) = Document::cell_index_at(&top, f) { for s in &top.cells[ci].strokes { strokes.push(Stroke { id: self.doc.alloc(), opacity: (s.opacity * k).clamp(0.0, 1.0), ..s.clone() }); } }
+                    merged.cells.push(Cell { frame: f, strokes });
+                }
+                self.exec(Command::Batch { cmds: vec![Command::ReplaceLayer { layer: merged }, Command::RemoveLayer { id }] })?;
+                Ok(json!(below.id))
+            }
+            "clear_layer" => {
+                // تفريغ رسمة الإطار الحالي (أو كل الرسمات) بدون ما تنحذف الطبقة
+                let id = u(a, "layer")?;
+                let all = a.get("all").and_then(|v| v.as_bool()).unwrap_or(false);
+                let l = self.doc.layer(id).ok_or("الطبقة مو موجودة")?;
+                let ids: Vec<Id> = if all { l.cells.iter().flat_map(|c| c.strokes.iter().map(|s| s.id)).collect() } else {
+                    let fr = f(a, "frame")? as u32;
+                    Document::cell_index_at(l, fr).map(|ci| l.cells[ci].strokes.iter().map(|s| s.id).collect()).unwrap_or_default()
+                };
+                if ids.is_empty() { return Ok(json!(0)); }
+                let n = ids.len();
+                self.exec(Command::RemoveStrokes { layer: id, ids })?;
+                Ok(json!(n))
+            }
             "duplicate_symbol" => {
                 // المكرّر (Mograph Duplicator): نسخ رمز بشبكة أو دائرة أو خط
                 let lid = u(a, "layer")?;

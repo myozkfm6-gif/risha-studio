@@ -1627,3 +1627,25 @@ fn psd_layers_import() {
     assert!(inside[1] > 200 && inside[0] < 60 && inside[3] > 200, "{inside:?}");
     assert!(outside[3] < 20, "{outside:?}");
 }
+
+/// دمج للأسفل: الرسمات تنضم حسب التوقيت والطبقة العليا تنحذف، والتراجع يرجّع كلشي. والتفريغ يمسح رسمة الإطار بس.
+#[test]
+fn merge_down_and_clear_layer() {
+    let mut e = Engine::new(Document::new("t", 200, 200, 24, 24));
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 10.0, 10.0, 50.0, 10.0, 0xFF000000, 3.0)] }).unwrap();
+    let top = e.call("exec", &json!({"op": "add_layer", "name": "فوق"})).unwrap();
+    let _ = top;
+    let tid = e.doc.layers[1].id;
+    e.exec(Command::AddStrokes { layer: tid, frame: 0, strokes: vec![sline(0, 10.0, 50.0, 50.0, 50.0, 0xFFFF0000, 3.0)] }).unwrap();
+    e.exec(Command::AddCell { layer: tid, frame: 12, copy: false }).unwrap();
+    e.exec(Command::AddStrokes { layer: tid, frame: 12, strokes: vec![sline(0, 10.0, 90.0, 50.0, 90.0, 0xFFFF0000, 3.0)] }).unwrap();
+    assert_eq!(e.call("merge_down", &json!({"layer": tid})).unwrap(), 1);
+    assert_eq!(e.doc.layers.len(), 1);
+    let l = &e.doc.layers[0];
+    assert_eq!(l.cells.iter().map(|c| (c.frame, c.strokes.len())).collect::<Vec<_>>(), vec![(0, 2), (12, 2)]);
+    let mut ids: Vec<u64> = l.cells.iter().flat_map(|c| c.strokes.iter().map(|s| s.id)).collect(); let n = ids.len(); ids.sort(); ids.dedup(); assert_eq!(ids.len(), n);
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layers.len(), 2);
+    assert_eq!(e.call("clear_layer", &json!({"layer": tid, "frame": 14})).unwrap(), 1);
+    assert_eq!(e.doc.layer(tid).unwrap().cells.iter().map(|c| c.strokes.len()).collect::<Vec<_>>(), vec![1, 0]);
+}

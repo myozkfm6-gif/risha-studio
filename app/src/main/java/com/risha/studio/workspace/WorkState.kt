@@ -224,6 +224,31 @@ class WorkState(val project: Project) {
             ?: run { layerId = project.summary.layers.lastOrNull()?.id ?: layerId }
     }
 
+    /** دمج الطبقة ويا الي تحتها. */
+    fun mergeDown(id: Long) = run {
+        val below = project.call("merge_down", obj("layer" to id))
+        (below as? Number)?.toLong()?.let { layerId = it }
+        message = "اندمجت ويا الطبقة الي تحتها"
+    }
+    /** تفريغ رسمة الإطار الحالي أو كل الرسمات. */
+    fun clearLayer(id: Long, all: Boolean) = run {
+        val n = project.call("clear_layer", obj("layer" to id, "frame" to frame, "all" to all))
+        message = if ((n as? Number)?.toInt() == 0) "الطبقة فارغة أصلاً" else "انمسح $n خط"
+    }
+    /** طبقة جديدة فوقها مقصوصة عليها: الرسم يطلع داخل حدود الرسمة الي تحت بس (مثل ibisPaint). */
+    fun drawAboveOnly(id: Long) = run {
+        val idx = project.summary.layers.indexOfFirst { it.id == id }
+        project.begin()
+        try {
+            val r = project.exec(cmd("add_layer", "name" to "تلوين فوق ${project.summary.layers.getOrNull(idx)?.name ?: ""}")) as? JSONObject
+            val nid = r?.optLong("id")?.takeIf { it > 0 } ?: project.summary.layers.last().id
+            project.exec(cmd("move_layer", "id" to nid, "to" to idx + 1))
+            project.exec(cmd("set_layer", "id" to nid, "clip" to id))
+            layerId = nid
+        } finally { project.commit() }
+        message = "ارسم هسه: الرسم يطلع داخل الرسمة الي تحت بس"
+    }
+
     /** صورة من معرض الجوال تصير طبقة صورة بنص اللوحة (تتحرك وتنربط بعظمة مثل أي طبقة). */
     fun addImageLayer(name: String, src: android.graphics.Bitmap) = run {
         val k = (2048f / maxOf(src.width, src.height)).coerceAtMost(1f)
