@@ -92,6 +92,35 @@ fn adjust_buf(b: &mut Buf, br: f32, ct: f32, sat: f32, hue: f32) {
     }
 }
 
+fn motion_blur(b: &mut Buf, angle: f32, len: f32) {
+    let n = (len.abs().round() as i32).clamp(1, 200);
+    if n < 2 { return; }
+    let (dx, dy) = (angle.to_radians().cos(), angle.to_radians().sin());
+    let src = b.c.clone();
+    let (w, h) = (b.w as i32, b.h as i32);
+    for y in 0..h { for x in 0..w {
+        let mut acc = [0.0f32; 4];
+        for k in 0..n {
+            let t = k as f32 - (n - 1) as f32 / 2.0;
+            let sx = (x as f32 + dx * t).round() as i32; let sy = (y as f32 + dy * t).round() as i32;
+            if sx < 0 || sy < 0 || sx >= w || sy >= h { continue; }
+            let v = src[(sy * w + sx) as usize]; for i in 0..4 { acc[i] += v[i]; }
+        }
+        let d = n as f32; b.c[(y * w + x) as usize] = [acc[0] / d, acc[1] / d, acc[2] / d, acc[3] / d];
+    } }
+}
+
+fn pixelate(b: &mut Buf, size: f32) {
+    let s = (size.round() as usize).max(1);
+    if s < 2 { return; }
+    for by in (0..b.h).step_by(s) { for bx in (0..b.w).step_by(s) {
+        let mut acc = [0.0f32; 4]; let mut n = 0.0;
+        for y in by..(by + s).min(b.h) { for x in bx..(bx + s).min(b.w) { let v = b.c[y * b.w + x]; for i in 0..4 { acc[i] += v[i]; } n += 1.0; } }
+        let v = [acc[0] / n, acc[1] / n, acc[2] / n, acc[3] / n];
+        for y in by..(by + s).min(b.h) { for x in bx..(bx + s).min(b.w) { b.c[y * b.w + x] = v; } }
+    } }
+}
+
 fn apply_fx(b: &mut Buf, fx: &[f32], scale: f32) {
     for e in fx.chunks(7) {
         match e[0] as i32 {
@@ -99,6 +128,8 @@ fn apply_fx(b: &mut Buf, fx: &[f32], scale: f32) {
             2 => under_glow(b, 0.0, 0.0, e[1] * scale, argb(e[4], e[5], 1.0), e[2] * 2.0),
             3 => blur_buf(b, e[1] * scale),
             4 => adjust_buf(b, e[1], e[2], e[3], e[4]),
+            5 => motion_blur(b, e[1], e[2] * scale),
+            6 => pixelate(b, e[1] * scale),
             _ => {}
         }
     }

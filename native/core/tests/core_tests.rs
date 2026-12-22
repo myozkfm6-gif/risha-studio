@@ -882,3 +882,20 @@ fn timeline_markers() {
     assert!(e.call("markers", &json!({})).unwrap().as_object().unwrap().is_empty());
     assert!(e.call("set_marker", &json!({"frame": 40, "text": "x"})).is_err());
 }
+
+/// ضبابية الحركة تمد الرسمة باتجاهها، والبكسلة تخلي مربعات بلون واحد.
+#[test]
+fn motion_blur_and_pixelate_effects() {
+    let mut e = Engine::new(Document::new("t", 100, 100, 24, 1));
+    let sq = json!({"id":0,"color":0xFFFF0000u32,"width":1,"brush":"marker","opacity":1,"closed":true,"fill":0xFFFF0000u32,
+        "points":[{"x":40,"y":40,"p":1},{"x":60,"y":40,"p":1},{"x":60,"y":60,"p":1},{"x":40,"y":60,"p":1}]});
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![serde_json::from_value(sq).unwrap()] }).unwrap();
+    let img = |e: &Engine| raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &Default::default(), 1.0, false);
+    let a = |im: &raster::Rgba, x: usize, y: usize| im.px[(y * 100 + x) * 4 + 3];
+    assert_eq!(a(&img(&e), 66, 50), 0);
+    e.call("set_effects", &json!({"layer": 1, "effects": [{"kind":"motion_blur","angle":0,"length":20}]})).unwrap();
+    let m = img(&e); assert!(a(&m, 66, 50) > 30 && a(&m, 50, 30) < 5, "تمتد أفقياً بس");
+    e.call("set_effects", &json!({"layer": 1, "effects": [{"kind":"pixelate","size":16}]})).unwrap();
+    let p = img(&e); let k = |x: usize, y: usize| p.px[(y * 100 + x) * 4 + 3];
+    assert_eq!(k(48, 48), k(63, 63)); assert_eq!(k(33, 33), k(46, 46)); assert_ne!(k(47, 47), k(48, 48));
+}

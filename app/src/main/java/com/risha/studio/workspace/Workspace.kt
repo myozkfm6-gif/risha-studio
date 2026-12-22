@@ -624,6 +624,8 @@ fun LayerFxEditor(st: WorkState, layer: Long) {
         FilterChip(has("shadow"), { put("shadow", if (has("shadow")) null else org.json.JSONObject().put("dx", 8).put("dy", 10).put("blur", 6).put("color", 0x80000000L)) }, { Text("ظل", fontSize = 12.sp) })
         FilterChip(has("glow"), { put("glow", if (has("glow")) null else org.json.JSONObject().put("radius", 10).put("color", yellow).put("strength", 1)) }, { Text("توهج", fontSize = 12.sp) })
         FilterChip(has("blur"), { put("blur", if (has("blur")) null else org.json.JSONObject().put("radius", 4)) }, { Text("ضبابية", fontSize = 12.sp) })
+        FilterChip(has("motion_blur"), { put("motion_blur", if (has("motion_blur")) null else org.json.JSONObject().put("angle", 0).put("length", 16)) }, { Text("ضبابية حركة", fontSize = 12.sp) })
+        FilterChip(has("pixelate"), { put("pixelate", if (has("pixelate")) null else org.json.JSONObject().put("size", 8)) }, { Text("بكسلة", fontSize = 12.sp) })
         FilterChip(has("adjust"), { put("adjust", if (has("adjust")) null else org.json.JSONObject().put("brightness", 0).put("contrast", 0).put("saturation", 0).put("hue", 0)) }, { Text("ألوان", fontSize = 12.sp) })
     }
     get("shadow")?.let { o ->
@@ -639,6 +641,11 @@ fun LayerFxEditor(st: WorkState, layer: Long) {
         }
     }
     get("blur")?.let { o -> LabeledSlider("قوة الضبابية", o.optDouble("radius", 4.0).toFloat(), 1f..40f, "${o.optInt("radius")}") { put("blur", o.put("radius", it)) } }
+    get("motion_blur")?.let { o ->
+        LabeledSlider("طول الحركة", o.optDouble("length", 16.0).toFloat(), 2f..80f, "${o.optInt("length")}") { put("motion_blur", o.put("length", it)) }
+        LabeledSlider("اتجاه الحركة", o.optDouble("angle").toFloat(), -180f..180f, "${o.optInt("angle")}°") { put("motion_blur", o.put("angle", it)) }
+    }
+    get("pixelate")?.let { o -> LabeledSlider("حجم البكسل", o.optDouble("size", 8.0).toFloat(), 2f..64f, "${o.optInt("size")}") { put("pixelate", o.put("size", it)) } }
     get("adjust")?.let { o ->
         LabeledSlider("السطوع", o.optDouble("brightness").toFloat(), -0.5f..0.5f, "${(o.optDouble("brightness") * 100).toInt()}") { put("adjust", o.put("brightness", it)) }
         LabeledSlider("التباين", o.optDouble("contrast").toFloat(), -0.8f..1f, "${(o.optDouble("contrast") * 100).toInt()}") { put("adjust", o.put("contrast", it)) }

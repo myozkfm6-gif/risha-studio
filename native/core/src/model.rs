@@ -240,6 +240,10 @@ pub enum LayerFx {
     Glow { radius: f32, color: u32, #[serde(default = "one_f")] strength: f32 },
     /// ضبابية للطبقة كلها.
     Blur { radius: f32 },
+    /// ضبابية حركة باتجاه (درجات) وطول (بكسل).
+    MotionBlur { angle: f32, length: f32 },
+    /// بكسلة: مربعات بحجم size.
+    Pixelate { size: f32 },
     /// سطوع وتباين وتشبع (0 = بدون تغيير) ودوران اللون بالدرجات.
     Adjust { #[serde(default)] brightness: f32, #[serde(default)] contrast: f32, #[serde(default)] saturation: f32, #[serde(default)] hue: f32 },
 }
@@ -255,6 +259,8 @@ impl LayerFx {
             LayerFx::Glow { radius, color, strength } => { let k = c(color); [2.0, radius, strength, 0.0, k[0], k[1], 0.0] }
             LayerFx::Blur { radius } => [3.0, radius, 0.0, 0.0, 0.0, 0.0, 0.0],
             LayerFx::Adjust { brightness, contrast, saturation, hue } => [4.0, brightness, contrast, saturation, hue, 0.0, 0.0],
+            LayerFx::MotionBlur { angle, length } => [5.0, angle, length, 0.0, 0.0, 0.0, 0.0],
+            LayerFx::Pixelate { size } => [6.0, size, 0.0, 0.0, 0.0, 0.0, 0.0],
         }
     }
 }

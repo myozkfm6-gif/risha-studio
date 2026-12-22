@@ -182,6 +182,25 @@ class Renderer {
                         b.eraseColor(0); Canvas(b).drawBitmap(big, 0f, 0f, null); small.recycle(); if (big != small) big.recycle()
                     }
                 }
+                5 -> { // ضبابية حركة: نسخ مزاحة على طول الاتجاه
+                    val n = (e[2] * sc).toInt().coerceIn(1, 200)
+                    if (n >= 2) {
+                        val a = Math.toRadians(e[1].toDouble()); val dx = kotlin.math.cos(a).toFloat(); val dy = kotlin.math.sin(a).toFloat()
+                        val copy = b.copy(Bitmap.Config.ARGB_8888, false); b.eraseColor(0)
+                        val c = Canvas(b); val p = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+                        val steps = n.coerceAtMost(48); p.alpha = (255f / steps).toInt().coerceAtLeast(1)
+                        for (k in 0 until steps) { val t = (k - (steps - 1) / 2f) * n / steps; c.drawBitmap(copy, dx * t, dy * t, p) }
+                        copy.recycle()
+                    }
+                }
+                6 -> { // بكسلة
+                    val s2 = (e[1] * sc).coerceAtLeast(1f)
+                    if (s2 >= 2f) {
+                        val small = Bitmap.createScaledBitmap(b, (b.width / s2).toInt().coerceAtLeast(1), (b.height / s2).toInt().coerceAtLeast(1), true)
+                        val big = Bitmap.createScaledBitmap(small, b.width, b.height, false)
+                        b.eraseColor(0); Canvas(b).drawBitmap(big, 0f, 0f, null); small.recycle(); if (big != small) big.recycle()
+                    }
+                }
                 4 -> {
                     val br = e[1]; val ct = e[2]; val sat = e[3]; val hue = Math.toRadians(e[4].toDouble())
                     val cs = kotlin.math.cos(hue).toFloat(); val sn = kotlin.math.sin(hue).toFloat()
