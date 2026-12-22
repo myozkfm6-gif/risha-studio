@@ -49,7 +49,32 @@ pub struct Document {
     /// أهداف حركتها تتكرر (مثل Cycles ببلندر): بعد آخر مفتاح ترجع تعيد من أول مفتاح.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cycles: Vec<Target>,
+    /// طبقات الحركة (NLA): حركات محفوظة تنحط على الخط الزمني فوق المفاتيح بدون ما تغيّرها.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub strips: Vec<Strip>,
 }
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Strip {
+    pub id: Id,
+    pub name: String,
+    pub start: f32,
+    pub length: f32,
+    #[serde(default = "one_u")]
+    pub repeat: u32,
+    #[serde(default = "one_f")]
+    pub speed: f32,
+    #[serde(default = "one_f")]
+    pub influence: f32,
+    /// add: تنضاف فوق الحركة الموجودة (مثل تنفّس فوق مشي)، وإلا تحل محلها.
+    #[serde(default)]
+    pub additive: bool,
+    #[serde(default)]
+    pub muted: bool,
+    pub tracks: Vec<Track>,
+}
+
+fn one_u() -> u32 { 1 }
 
 /// مقطع صوت: يبدي بإطار معيّن، بمستوى صوت، ويمكن قصّ بدايته.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -535,6 +560,7 @@ impl Document {
             camera: None,
             audio: vec![],
             cycles: vec![],
+            strips: vec![],
         };
         let id = d.alloc();
         d.layers.push(Layer::new_draw(id, "طبقة 1"));

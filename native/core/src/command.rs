@@ -35,6 +35,8 @@ pub enum Command {
     SetAudio { clips: Vec<AudioClip> },
     /// يشغّل/يطفي تكرار حركة هدف.
     SetCycle { target: Target, on: bool },
+    /// يبدّل قائمة طبقات الحركة كلها (إضافة/تعديل/حذف شريط = أمر وحد ينرجع).
+    SetStrips { strips: Vec<Strip> },
     ReplaceLayer { layer: Layer },
     SetLayer {
         id: Id,
@@ -222,6 +224,10 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
             }
             let old = std::mem::replace(&mut doc.audio, clips);
             Ok(Outcome { inverse: SetAudio { clips: old }, result: json!(doc.audio) })
+        }
+        SetStrips { strips } => {
+            let old = std::mem::replace(&mut doc.strips, strips);
+            Ok(Outcome { inverse: SetStrips { strips: old }, result: Value::Null })
         }
         SetCycle { target, on } => {
             let was = doc.cycles.contains(&target);

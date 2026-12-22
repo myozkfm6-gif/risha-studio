@@ -720,11 +720,33 @@ fun PoseLibraryContent(st: WorkState) {
         actions.forEachIndexed { i, o ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${o.optString("name")} · ${o.optDouble("length").toInt()} إطار", Modifier.weight(1f))
-                TextButton({ st.run { st.project.call("apply_action", org.json.JSONObject().put("index", i).put("frame", st.frame).put("repeat", repeat.toInt())); st.message = "انلصقت الحركة من الإطار ${st.frame + 1}" } }) { Text("الصق هنا") }
+                TextButton({ st.run { st.project.call("apply_action", org.json.JSONObject().put("index", i).put("frame", st.frame).put("repeat", repeat.toInt())); st.message = "انلصقت الحركة من الإطار ${st.frame + 1}" } }) { Text("الصق") }
+                TextButton({ st.run { st.project.call("add_strip", org.json.JSONObject().put("index", i).put("start", st.frame).put("repeat", repeat.toInt())); tick++; st.message = "صار شريط حركة من الإطار ${st.frame + 1} (المفاتيح ما تغيّرت)" } }) { Text("كشريط") }
                 ToolButton(Ic.Trash, "حذف", tint = Brand.RoosterRed) { st.run { st.project.call("delete_library_item", org.json.JSONObject().put("kind", "action").put("index", i)); tick++ } }
             }
         }
-        Text("المكتبة تنحفظ داخل ملف المشروع.", fontSize = 12.sp, color = Color(0xFF6B6470))
+        HorizontalDivider(color = Brand.Line)
+        Text("طبقات الحركة (أشرطة فوق المفاتيح)", fontWeight = FontWeight.Bold)
+        val strips = remember(tick, st.project.summary) { runCatching { val a = st.project.call("strips", org.json.JSONObject(), touch = false) as org.json.JSONArray; (0 until a.length()).map { a.getJSONObject(it) } }.getOrDefault(emptyList()) }
+        if (strips.isEmpty()) Text("ماكو أشرطة. اختار حركة واضغط «كشريط» حتى تنحط بالإطار الحالي بدون ما تكتب مفاتيح.", fontSize = 12.sp, color = Color(0xFF6B6470))
+        val lastF = (st.project.summary.frames - 1).toFloat().coerceAtLeast(1f)
+        strips.forEach { o ->
+            val id = o.getLong("id")
+            fun upd(k: String, v: Any) = st.run { st.project.call("update_strip", org.json.JSONObject().put("id", id).put(k, v)); tick++ }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFFF6F0EA)).padding(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${o.optString("name")} · ${o.optDouble("length").toInt()} إطار × ${o.optInt("repeat")}", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    FilterChip(o.optBoolean("additive"), { upd("additive", !o.optBoolean("additive")) }, { Text("إضافي", fontSize = 11.sp) })
+                    ToolButton(if (o.optBoolean("muted")) Ic.EyeOff else Ic.Eye, "كتم", !o.optBoolean("muted")) { upd("muted", !o.optBoolean("muted")) }
+                    ToolButton(Ic.Trash, "حذف الشريط", tint = Brand.RoosterRed) { st.run { st.project.call("remove_strip", org.json.JSONObject().put("id", id)); tick++ } }
+                }
+                LabeledSlider("يبدي من إطار", o.optDouble("start").toFloat(), 0f..lastF, "${o.optInt("start") + 1}") { upd("start", it.toInt()) }
+                LabeledSlider("التكرار", o.optInt("repeat").toFloat(), 1f..20f, "${o.optInt("repeat")}") { upd("repeat", it.toInt()) }
+                LabeledSlider("السرعة", o.optDouble("speed", 1.0).toFloat(), 0.25f..4f, "×%.2f".format(o.optDouble("speed", 1.0))) { upd("speed", it.toDouble()) }
+                LabeledSlider("التأثير", o.optDouble("influence", 1.0).toFloat(), 0f..1f, "${(o.optDouble("influence", 1.0) * 100).toInt()}٪") { upd("influence", it.toDouble()) }
+            }
+        }
+        Text("المكتبة والأشرطة تنحفظ داخل ملف المشروع.", fontSize = 12.sp, color = Color(0xFF6B6470))
     }
 }
 

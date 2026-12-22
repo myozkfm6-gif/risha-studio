@@ -1018,3 +1018,36 @@ fn image_mesh_bends_with_bones_and_rigidity() {
     e.call("mesh_clear", &json!({"layer": lid})).unwrap();
     assert!(e.doc.layer(lid).unwrap().image.as_ref().unwrap().mesh.is_none());
 }
+
+/// طبقات الحركة: حركة محفوظة تنحط شريط بإطار 10 وتتكرر مرتين، والمفاتيح الأصلية ما تتغير؛ والإضافية تنجمع فوق؛ والكتم يطفيها.
+#[test]
+fn nla_strips_place_repeat_blend() {
+    let mut e = Engine::new(Document::new("t", 200, 200, 24, 60));
+    let b = e.call("add_bone_world", &json!({"x0": 50, "y0": 50, "x1": 90, "y1": 50})).unwrap()["id"].as_u64().unwrap();
+    for (fr, v) in [(0.0, 0.0), (4.0, 1.0)] {
+        e.exec(Command::SetKey { target: Target::Bone(b), channel: Channel::Rot, frame: fr, value: v, interp: Interp::Linear }).unwrap();
+    }
+    e.call("save_action", &json!({"name": "لفّة", "from": 0, "to": 4})).unwrap();
+    e.doc.tracks.clear();
+    let rot = |e: &Engine, f: f32| anim::evaluate(&e.doc, f).locals[e.doc.bone_index(b).unwrap()].rot;
+    let id = e.call("add_strip", &json!({"index": 0, "start": 10, "repeat": 2})).unwrap()["id"].as_u64().unwrap();
+    assert!(e.doc.tracks.is_empty(), "ما يكتب مفاتيح");
+    assert!(rot(&e, 5.0).abs() < 1e-4, "قبل الشريط وضع الراحة");
+    assert!((rot(&e, 12.0) - 0.5).abs() < 1e-3);
+    assert!((rot(&e, 16.0) - 0.5).abs() < 1e-3, "التكرار الثاني");
+    assert!(rot(&e, 30.0).abs() < 1e-4, "بعد الشريط يرجع");
+    e.call("update_strip", &json!({"id": id, "influence": 0.5})).unwrap();
+    assert!((rot(&e, 12.0) - 0.25).abs() < 1e-3, "نص التأثير");
+    e.call("update_strip", &json!({"id": id, "influence": 1.0, "additive": true})).unwrap();
+    e.exec(Command::SetKey { target: Target::Bone(b), channel: Channel::Rot, frame: 0.0, value: 0.3, interp: Interp::Linear }).unwrap();
+    assert!((rot(&e, 12.0) - 0.8).abs() < 1e-3, "إضافي فوق المفتاح {}", rot(&e, 12.0));
+    e.call("update_strip", &json!({"id": id, "muted": true})).unwrap();
+    assert!((rot(&e, 12.0) - 0.3).abs() < 1e-3, "مكتوم");
+    e.call("remove_strip", &json!({"id": id})).unwrap();
+    assert!(e.doc.strips.is_empty());
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.strips.len(), 1, "يرجع بالتراجع");
+    let bytes = e.save_bytes().unwrap();
+    let (e2, _) = Engine::from_bytes(&bytes).unwrap();
+    assert_eq!(e2.doc.strips.len(), 1, "ينحفظ بالملف");
+}

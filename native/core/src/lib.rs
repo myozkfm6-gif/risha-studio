@@ -405,6 +405,42 @@ impl Engine {
                 self.set_library("pose_library", &lib);
                 Ok(json!(lib.len() - 1))
             }
+            "strips" => Ok(json!(self.doc.strips.iter().map(|s| json!({"id": s.id, "name": s.name, "start": s.start, "length": s.length,
+                "repeat": s.repeat, "speed": s.speed, "influence": s.influence, "additive": s.additive, "muted": s.muted})).collect::<Vec<_>>())),
+            "add_strip" => {
+                // ياخذ حركة من المكتبة ويحطها شريط على الخط الزمني (نسخة مستقلة داخل المشروع)
+                let lib = self.library("action_library");
+                let item = lib.get(u(a, "index")? as usize).ok_or("الحركة غير موجودة بالمكتبة")?.clone();
+                let tracks: Vec<Track> = serde_json::from_value(item["tracks"].clone()).map_err(|e| e.to_string())?;
+                let id = self.doc.strips.iter().map(|s| s.id).max().unwrap_or(0) + 1;
+                let mut strips = self.doc.strips.clone();
+                strips.push(Strip { id, name: item["name"].as_str().unwrap_or("حركة").into(), start: f(a, "start").unwrap_or(0.0),
+                    length: item["length"].as_f64().unwrap_or(1.0) as f32, repeat: a.get("repeat").and_then(|v| v.as_u64()).unwrap_or(1).max(1) as u32,
+                    speed: 1.0, influence: 1.0, additive: a.get("additive").and_then(|v| v.as_bool()).unwrap_or(false), muted: false, tracks });
+                self.exec(Command::SetStrips { strips })?;
+                Ok(json!({"id": id}))
+            }
+            "update_strip" => {
+                let id = u(a, "id")?;
+                let mut strips = self.doc.strips.clone();
+                let s = strips.iter_mut().find(|s| s.id == id).ok_or("الشريط غير موجود")?;
+                if let Some(v) = a.get("start").and_then(|v| v.as_f64()) { s.start = v as f32; }
+                if let Some(v) = a.get("repeat").and_then(|v| v.as_u64()) { s.repeat = (v as u32).max(1); }
+                if let Some(v) = a.get("speed").and_then(|v| v.as_f64()) { s.speed = (v as f32).clamp(0.05, 10.0); }
+                if let Some(v) = a.get("influence").and_then(|v| v.as_f64()) { s.influence = (v as f32).clamp(0.0, 1.0); }
+                if let Some(v) = a.get("additive").and_then(|v| v.as_bool()) { s.additive = v; }
+                if let Some(v) = a.get("muted").and_then(|v| v.as_bool()) { s.muted = v; }
+                self.exec(Command::SetStrips { strips })?;
+                Ok(Value::Null)
+            }
+            "remove_strip" => {
+                let id = u(a, "id")?;
+                let mut strips = self.doc.strips.clone();
+                let n = strips.len(); strips.retain(|s| s.id != id);
+                if strips.len() == n { return Err("الشريط غير موجود".into()); }
+                self.exec(Command::SetStrips { strips })?;
+                Ok(Value::Null)
+            }
             "save_action" => {
                 // مكتبة الحركات: مفاتيح العظام بين إطارين، بإطار نسبي
                 let name = a.get("name").and_then(|v| v.as_str()).unwrap_or("حركة").to_string();

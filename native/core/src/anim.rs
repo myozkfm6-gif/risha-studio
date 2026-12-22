@@ -206,8 +206,46 @@ pub fn evaluate_keys(doc: &Document, frame0: f32) -> Pose {
             }
         }
     }
+    apply_strips(doc, frame0, &mut pose);
     crate::control::apply(doc, &mut pose);
     pose
+}
+
+/// الإطار داخل الشريط (أو None إذا الشريط مو شغّال بهالإطار).
+pub fn strip_time(s: &Strip, frame: f32) -> Option<f32> {
+    if s.muted || s.length <= 0.0 { return None; }
+    let t = (frame - s.start) * s.speed.max(0.01);
+    let total = s.length * s.repeat.max(1) as f32;
+    if t < 0.0 || t > total + 1e-4 { return None; }
+    if t >= total - 1e-4 { return Some(s.length); }
+    Some(t % s.length)
+}
+
+fn apply_strips(doc: &Document, frame: f32, pose: &mut Pose) {
+    for s in &doc.strips {
+        let Some(tt) = strip_time(s, frame) else { continue };
+        let k = s.influence.clamp(0.0, 1.0);
+        for t in &s.tracks {
+            let Target::Bone(id) = t.target else { continue };
+            let Some(bi) = doc.bone_index(id) else { continue };
+            let angular = t.channel == Channel::Rot;
+            let Some(v) = sample(&t.keys, tt, angular) else { continue };
+            let rest = &doc.bones[bi];
+            let l = &mut pose.locals[bi];
+            let (cur, base) = match t.channel {
+                Channel::X => (&mut l.x, rest.x), Channel::Y => (&mut l.y, rest.y), Channel::Rot => (&mut l.rot, rest.rot),
+                Channel::Sx => (&mut l.sx, rest.sx), Channel::Sy => (&mut l.sy, rest.sy), _ => continue,
+            };
+            let scale = matches!(t.channel, Channel::Sx | Channel::Sy);
+            *cur = if s.additive {
+                if scale { *cur * (1.0 + (v / base.max(1e-4) - 1.0) * k) } else { *cur + (v - base) * k }
+            } else if angular {
+                *cur + crate::geom::wrap_angle(v - *cur) * k
+            } else {
+                *cur + (v - *cur) * k
+            };
+        }
+    }
 }
 
 fn sample_step(keys: &[Key], frame: f32) -> Option<f32> {
