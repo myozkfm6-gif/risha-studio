@@ -1175,3 +1175,26 @@ fn stop_motion_frame_visible_only_on_its_frame() {
     let op = |f: f32| anim::evaluate(&e.doc, f).layer_opacity[li];
     assert_eq!((op(2.0), op(3.0), op(3.9), op(4.0), op(8.0)), (0.0, 1.0, 1.0, 0.0, 0.0));
 }
+
+/// تنظيف رسم ممسوح: خطين غامقين على ورق رمادي فاتح → خطين فكتور بمكانهم وبعرض قريب.
+#[test]
+fn cleanup_scan_traces_centerlines() {
+    let (w, h) = (200usize, 120usize);
+    let mut px = vec![235u8; w * h * 4];
+    for i in 0..w * h { px[i * 4 + 3] = 255; }
+    let mut ink = |x0: usize, x1: usize, y0: usize, y1: usize| for y in y0..y1 { for x in x0..x1 { let o = (y * w + x) * 4; px[o] = 30; px[o + 1] = 30; px[o + 2] = 30; } };
+    ink(20, 180, 28, 34);   // خط أفقي سمكه 6
+    ink(97, 103, 50, 110);  // خط عمودي سمكه 6
+    let png = raster::encode_png(&raster::Rgba { w: w as u32, h: h as u32, px });
+    let mut e = Engine::new(Document::new("t", 200, 120, 24, 1));
+    let asset = e.add_asset("مسح", "image/png", w as u32, h as u32, png);
+    let id = e.call("add_image_layer", &json!({"asset": asset, "scale": 1.0, "x": 100, "y": 60})).unwrap()["id"].as_u64().unwrap();
+    let r = e.call("cleanup_scan", &json!({"layer": id, "min_len": 10})).unwrap();
+    assert_eq!(r["strokes"].as_u64().unwrap(), 2, "{r}");
+    let l = e.doc.layer(r["layer"].as_u64().unwrap()).unwrap();
+    let ss = &l.cells[0].strokes;
+    let horiz = ss.iter().find(|s| (s.points[0].y - s.points.last().unwrap().y).abs() < 3.0).expect("أفقي");
+    assert!((horiz.points[0].y - 31.0).abs() < 2.0 && (horiz.width - 6.0).abs() < 2.5, "y={} w={}", horiz.points[0].y, horiz.width);
+    let span = (horiz.points[0].x - horiz.points.last().unwrap().x).abs();
+    assert!(span > 140.0, "{span}");
+}

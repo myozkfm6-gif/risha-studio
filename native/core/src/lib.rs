@@ -2,6 +2,7 @@
 //! الواجهة (Kotlin) تتعامل معها عبر واجهة ضيقة: `call(method, json)` + دوال قوائم الرسم.
 pub mod anim;
 pub mod autorig;
+pub mod cleanup;
 pub mod character;
 pub mod command;
 pub mod control;
@@ -246,6 +247,53 @@ impl Engine {
                 lt.keys.retain(|k| (k.frame - frame).abs() > 1e-4);
                 self.exec(Command::ReplaceLayer { layer: l })?;
                 Ok(Value::Null)
+            }
+            "cleanup_scan" => {
+                // صورة رسم ممسوح (طبقة صورة) → خطوط فكتور نظيفة بطبقة رسم جديدة فوقها.
+                let src = u(&a, "layer")?;
+                let thr = f(&a, "threshold").unwrap_or(0.55).clamp(0.05, 0.95);
+                let min_len = f(&a, "min_len").unwrap_or(6.0).max(1.0);
+                let color = a.get("color").and_then(|v| v.as_u64()).map(|v| v as u32).unwrap_or(0xFF1E1A22);
+                let frame = f(&a, "frame").unwrap_or(0.0).max(0.0).round() as u32;
+                let l = self.doc.layer(src).ok_or("الطبقة غير موجودة")?.clone();
+                let img = l.image.as_ref().ok_or("اختار طبقة صورة (الرسم الممسوح)")?;
+                let bytes = self.assets.get(&img.asset).ok_or("الصورة غير موجودة")?;
+                let rgba = raster::decode_png(bytes).ok_or("ما كدرت أقرا الصورة")?;
+                let reg = img.regions.get(img.region as usize).copied().unwrap_or([0.0, 0.0, rgba.w as f32, rgba.h as f32]);
+                let (rx, ry, rw, rh) = (reg[0].max(0.0) as usize, reg[1].max(0.0) as usize, reg[2] as usize, reg[3] as usize);
+                let k = ((rw.max(rh) as f32 / 1200.0).ceil() as usize).max(1);
+                let (w, h) = (rw / k, rh / k);
+                if w < 4 || h < 4 { return Err("الصورة صغيرة كلش".into()); }
+                let mut ink = vec![false; w * h];
+                for y in 0..h { for x in 0..w {
+                    let (mut lum, mut n) = (0.0f32, 0.0f32);
+                    for yy in 0..k { for xx in 0..k {
+                        let (px, py) = (rx + x * k + xx, ry + y * k + yy);
+                        if px >= rgba.w as usize || py >= rgba.h as usize { continue; }
+                        let o = (py * rgba.w as usize + px) * 4;
+                        let al = rgba.px[o + 3] as f32 / 255.0;
+                        let v = (0.299 * rgba.px[o] as f32 + 0.587 * rgba.px[o + 1] as f32 + 0.114 * rgba.px[o + 2] as f32) / 255.0;
+                        lum += v * al + (1.0 - al); n += 1.0;
+                    } }
+                    ink[y * w + x] = n > 0.0 && lum / n < thr;
+                } }
+                let paths = cleanup::centerlines(&ink, w, h, min_len / k as f32);
+                if paths.is_empty() { return Err("ما لكيت خطوط: جرّب ترفع العتبة".into()); }
+                // من بكسل الصورة لإحداثيات المشهد (مكان الصورة وحجمها ودورانها)
+                let (c, sn) = (img.rot.cos(), img.rot.sin());
+                let to_doc = |px: f32, py: f32| {
+                    let (lx, ly) = ((px * k as f32 - rw as f32 / 2.0) * img.sx, (py * k as f32 - rh as f32 / 2.0) * img.sy);
+                    (img.x + lx * c - ly * sn, img.y + lx * sn + ly * c)
+                };
+                let scale = (k as f32) * (img.sx.abs() + img.sy.abs()) / 2.0;
+                let strokes: Vec<Stroke> = paths.iter().map(|(p, wd)| Stroke { id: 0, color, width: (wd * scale).max(1.0), brush: Brush::Marker, opacity: 1.0,
+                    points: p.iter().map(|&(x, y)| { let (dx, dy) = to_doc(x, y); Pt { x: dx, y: dy, p: 1.0 } }).collect(), fill: None, closed: false, skin: None, gradient: None }).collect();
+                let n = strokes.len();
+                let idx = self.doc.layer_index(src).map(|i| i + 1).unwrap_or(self.doc.layers.len());
+                let id = self.doc.alloc();
+                let nl = Layer::new_draw(id, &format!("{} (منظّف)", l.name));
+                self.exec(Command::Batch { cmds: vec![Command::InsertLayer { index: idx, layer: nl }, Command::AddStrokes { layer: id, frame, strokes }] })?;
+                Ok(json!({"layer": id, "strokes": n}))
             }
             "set_line_mods" => {
                 let id = u(&a, "layer")?;
