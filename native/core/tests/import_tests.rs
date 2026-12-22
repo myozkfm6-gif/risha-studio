@@ -93,3 +93,95 @@ fn lottie_layer_start_and_stretch_follow_comp_time() {
     let b1 = xs("b1");
     assert!((at(&b1, 20.0) - 50.0).abs() < 3.0 && (at(&b1, 40.0) - 100.0).abs() < 0.5, "{b1:?}");
 }
+
+fn png(w: u32, h: u32, c: [u8; 4]) -> Vec<u8> {
+    risha_core::raster::encode_png(&risha_core::raster::Rgba { w, h, px: c.iter().copied().cycle().take((w * h * 4) as usize).collect() })
+}
+
+fn zip_of(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    use std::io::Write;
+    let mut buf = std::io::Cursor::new(Vec::new());
+    {
+        let mut z = zip::ZipWriter::new(&mut buf);
+        for (n, b) in files {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b).unwrap();
+        }
+        z.finish().unwrap();
+    }
+    buf.into_inner()
+}
+
+/// Spine: عظام + قطع من أطلس (بيها قطعة مدوّرة) + حركة دوران + IK بعظمتين ينحسب مفاتيح.
+#[test]
+fn spine_bones_atlas_animation_and_ik() {
+    use risha_core::model::*;
+    let json = br#"{"skeleton":{"spine":"4.2.0","fps":30},
+      "bones":[{"name":"root"},{"name":"hip","parent":"root","y":100},
+        {"name":"thigh","parent":"hip","length":50,"rotation":-90},{"name":"shin","parent":"thigh","x":50,"length":50},
+        {"name":"target","parent":"root","x":30,"y":20}],
+      "slots":[{"name":"body","bone":"hip","attachment":"body"},{"name":"leg","bone":"thigh","attachment":"leg"}],
+      "skins":[{"name":"default","attachments":{"body":{"body":{"width":40,"height":20}},"leg":{"leg":{"x":25,"width":50,"height":10}}}}],
+      "ik":[{"name":"leg-ik","bones":["thigh","shin"],"target":"target"}],
+      "animations":{"wave":{"bones":{"hip":{"rotate":[{"time":0,"value":0},{"time":1,"value":30}]}}}}}"#;
+    let atlas = b"page.png\nsize: 64,64\nfilter: Linear,Linear\nbody\n  rotate: false\n  xy: 0, 0\n  size: 40, 20\n  orig: 40, 20\n  offset: 0, 0\n  index: -1\nleg\n  rotate: true\n  xy: 0, 24\n  size: 50, 10\n  orig: 50, 10\n  offset: 0, 0\n  index: -1\n".to_vec();
+    let z = zip_of(&[("hero.json", json.to_vec()), ("hero.atlas", atlas), ("page.png", png(64, 64, [200, 30, 30, 255]))]);
+    let (b, fmt, notes) = import_any("hero.zip", &z).unwrap();
+    assert_eq!(fmt, "Spine");
+    let d = open(&b);
+    assert_eq!(d.bones.len(), 5);
+    assert_eq!(d.layers.len(), 2);
+    // القطعة المدوّرة رجعت لحجمها الأصلي 50×10
+    let leg = d.layers.iter().find(|l| l.name.starts_with("leg")).unwrap();
+    let a = d.assets.iter().find(|x| x.id == leg.image.as_ref().unwrap().asset).unwrap();
+    assert_eq!((a.width, a.height), (50, 10));
+    assert!(d.meta.get("anim.wave").is_some());
+    // الدوران مقلوب (Spine محور y لفوق): 30° تصير -30°
+    let hip = d.bones.iter().find(|b| b.name == "hip").unwrap().id;
+    let rot = d.tracks.iter().find(|t| t.target == Target::Bone(hip) && t.channel == Channel::Rot).unwrap();
+    assert!((rot.keys.iter().map(|k| k.value).fold(0f32, |m, v| m.min(v)) + 30f32.to_radians()).abs() < 0.02);
+    // IK انحسب: طرف الساق يوصل للهدف
+    assert!(notes.iter().any(|n| n.contains("IK")));
+    let pose = risha_core::anim::evaluate(&d, 0.0);
+    let w = risha_core::rig::world(&d, &pose.locals);
+    let si = d.bones.iter().position(|b| b.name == "shin").unwrap();
+    let ti = d.bones.iter().position(|b| b.name == "target").unwrap();
+    let tip = w[si].apply(50.0, 0.0);
+    assert!((tip.0 - w[ti].tx).hypot(tip.1 - w[ti].ty) < 2.0, "tip {:?} target {:?}", tip, (w[ti].tx, w[ti].ty));
+}
+
+/// DragonBones: الهيكل الرئيسي، أطلس ‎_tex‎، تبديل القطع بالحركة، واللوحة تلم كل الإطارات.
+#[test]
+fn dragonbones_armature_texture_and_slot_switch() {
+    use risha_core::model::*;
+    let ske = br#"{"frameRate":24,"armature":[
+      {"name":"tiny","bone":[{"name":"r"}],"slot":[],"skin":[]},
+      {"name":"bot","frameRate":24,"bone":[{"name":"root"},{"name":"arm","parent":"root","length":40,"transform":{"x":10,"y":-20}}],
+       "slot":[{"name":"hand","parent":"arm","displayIndex":0}],
+       "skin":[{"slot":[{"name":"hand","display":[{"name":"open","transform":{"x":20}},{"name":"fist","transform":{"x":20}}]}]}],
+       "animation":[{"name":"punch","duration":24,
+         "bone":[{"name":"arm","translateFrame":[{"duration":12,"tweenEasing":0,"x":0},{"duration":12,"tweenEasing":0,"x":300},{"duration":0,"x":0}]}],
+         "slot":[{"name":"hand","displayFrame":[{"duration":12,"value":0},{"duration":12,"value":1}]}]}]}]}"#;
+    let tex = br#"{"imagePath":"bot_tex.png","SubTexture":[{"name":"open","x":0,"y":0,"width":16,"height":16},{"name":"fist","x":16,"y":0,"width":12,"height":12}]}"#;
+    let z = zip_of(&[("bot_ske.json", ske.to_vec()), ("bot_tex.json", tex.to_vec()), ("bot_tex.png", png(32, 16, [20, 120, 220, 255]))]);
+    let (b, fmt, _) = import_any("bot.zip", &z).unwrap();
+    assert_eq!(fmt, "DragonBones");
+    let d = open(&b);
+    assert_eq!(d.name, "bot");
+    assert_eq!(d.layers.len(), 2);
+    let fist = d.layers.iter().find(|l| l.name.ends_with("fist")).unwrap();
+    assert_eq!(fist.opacity, 0.0);
+    let op = d.tracks.iter().find(|t| t.target == Target::Layer(fist.id) && t.channel == Channel::Opacity).unwrap();
+    assert!(op.keys.iter().any(|k| k.frame >= 12.0 && k.value > 0.9));
+    // اللوحة كبرت حتى الذراع الي تتحرك 300 تبقى داخلها
+    let ctx = risha_core::render::frame_ctx(&d, 24.0);
+    let ai = d.bones.iter().position(|b| b.name == "arm").unwrap();
+    assert!(ctx.world[ai].tx > 0.0 && ctx.world[ai].tx < d.width as f32, "x={} w={}", ctx.world[ai].tx, d.width);
+}
+
+#[test]
+fn spine_without_images_explains_what_to_do() {
+    let j = br#"{"skeleton":{"spine":"4.2"},"bones":[{"name":"root"}],"slots":[{"name":"a","bone":"root","attachment":"a"}],"skins":[{"name":"default","attachments":{"a":{"a":{"width":10,"height":10}}}}]}"#;
+    let e = import_any("x.json", j).err().unwrap();
+    assert!(e.contains("zip"), "{e}");
+}

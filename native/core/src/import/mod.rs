@@ -9,6 +9,7 @@ pub mod raster;
 pub mod svg;
 pub mod lottie;
 pub mod synfig;
+pub mod skeletal;
 
 /// نتيجة الاستيراد: المستند + بيانات الصور + اسم الصيغة + ملاحظات صادقة عن أي تقريب.
 pub struct Imported {
@@ -75,6 +76,8 @@ fn unsupported(name: &str, b: &[u8]) -> Option<String> {
         "aep" => Some(msg("After Effects", "من After Effects صدّر Lottie (JSON) عبر Bodymovin وافتحه هنا.")),
         "kra" => Some(msg("Krita", "من Krita احفظ بصيغة OpenRaster ‎.ora‎ وافتحه هنا (الطبقات تبقى طبقات).")),
         "clip" => Some(msg("Clip Studio", "من Clip Studio صدّر PSD أو PNG/GIF وافتحه هنا.")),
+        "skel" => Some(msg("Spine (ثنائي)", "من Spine صدّر بصيغة JSON ويا الأطلس، حطهم بملف zip وافتحه هنا.")),
+        "dbbin" => Some(msg("DragonBones (ثنائي)", "من DragonBones صدّر JSON ويا ‎_tex.json‎ و‎_tex.png‎ بملف zip وافتحه هنا.")),
         "mp4" | "mov" | "webm" | "mkv" | "avi" => Some("ملفات الفيديو مو مشروع رسم. صدّرها GIF أو حوّلها لإطارات PNG وافتحها هنا.".into()),
         _ => None,
     }
@@ -122,15 +125,12 @@ pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<Stri
         if v.get("layers").is_some() && v.get("fr").is_some() && v.get("op").is_some() {
             return lottie::import(title, &v)?.finish();
         }
-        if v.get("skeleton").is_some() && v.get("bones").is_some() {
-            return Err("ملف Spine: استيراده لسه قيد البناء بريشة".into());
+        if skeletal::is_spine(&v) || skeletal::is_dragonbones(&v) {
+            return skeletal::import(title, &v, &HashMap::new())?.finish();
         }
-        if v.get("armature").is_some() {
-            return Err("ملف DragonBones: استيراده لسه قيد البناء بريشة".into());
-        }
-        return Err("ملف JSON ما تعرفنا على صيغته (المدعوم حالياً: Lottie)".into());
+        return Err("ملف JSON ما تعرفنا على صيغته (المدعوم: Lottie، Spine، DragonBones)".into());
     }
-    Err(format!("ما تعرفنا على صيغة الملف «{name}». المدعوم: SVG، Lottie، OpenRaster (ora)، GIF، PNG، JPG، WebP، وملفات zip تجمعها."))
+    Err(format!("ما تعرفنا على صيغة الملف «{name}». المدعوم: SVG، Lottie، Spine، DragonBones، OpenRaster (ora)، GIF، PNG، JPG، WebP، وملفات zip تجمعها."))
 }
 
 /// zip: إما OpenRaster، أو حزمة (Spine/DragonBones + صورها، أو إطارات PNG مرقمة).
@@ -152,6 +152,15 @@ fn import_zip(name: &str, title: &str, bytes: &[u8]) -> Result<(Vec<u8>, String,
     }
     if files.get("mimetype").map(|m| m.starts_with(b"image/openraster")).unwrap_or(false) || files.contains_key("stack.xml") {
         return raster::ora(title, &files)?.finish();
+    }
+    for (k, v) in &files {
+        if k.ends_with(".json") {
+            if let Ok(j) = serde_json::from_slice::<serde_json::Value>(v) {
+                if skeletal::is_spine(&j) || skeletal::is_dragonbones(&j) {
+                    return skeletal::import(title, &j, &files)?.finish();
+                }
+            }
+        }
     }
     for (k, v) in &files {
         if k.ends_with(".json") {
