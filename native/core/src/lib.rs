@@ -180,6 +180,7 @@ impl Engine {
                     None => Value::Null,
                 })
             }
+            "set_gradient" => self.set_gradient(&a),
             "sculpt" => self.sculpt(a),
             "inbetween" => {
                 // رسومات وسيطة بين خليتين مرسومتين (from وto) بكل إطار بينهم أو كل step إطار
@@ -607,6 +608,21 @@ impl Engine {
         Ok((l.cells[ci].frame, l.cells[ci].strokes.clone()))
     }
 
+    /// تدرّج لتعبئة الأشكال: ids (فارغة = كل الأشكال المعبّاة بالخلية)، gradient = null يشيله.
+    fn set_gradient(&mut self, a: &Value) -> Result<Value, String> {
+        let layer = u(a, "layer")?;
+        let (_, strokes) = self.edit_cell(layer, f(a, "frame")?)?;
+        let ids: Vec<u64> = a.get("ids").and_then(|v| v.as_array()).map(|v| v.iter().filter_map(|x| x.as_u64()).collect()).unwrap_or_default();
+        let g: Option<model::Gradient> = match a.get("gradient") { None | Some(Value::Null) => None, Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| e.to_string())?) };
+        let changed: Vec<Stroke> = strokes.into_iter()
+            .filter(|s| s.fill.is_some() && (ids.is_empty() || ids.contains(&(s.id as u64))))
+            .map(|s| Stroke { gradient: g, ..s }).collect();
+        let n = changed.len();
+        if n == 0 { return Err("ماكو شكل معبّى بهالخلية (التدرّج يحتاج شكل مسكّر بتعبئة)".into()); }
+        self.exec(Command::SetStrokes { layer, strokes: changed })?;
+        Ok(json!(n))
+    }
+
     /// أدوات الخطوط بالفرشاة: smooth (كيّ)، magnet (مغناطيس، dx/dy)، thicken، thin.
     fn sculpt(&mut self, a: &Value) -> Result<Value, String> {
         let layer = u(a, "layer")?;
@@ -673,7 +689,7 @@ impl Engine {
         let poly = strokeops::smart_fill(&[], &lines, self.doc.width as f32, self.doc.height as f32, (f(a, "x")?, f(a, "y")?), gap)?;
         let color = a.get("color").and_then(|v| v.as_u64()).map(|v| v as u32).ok_or("اللون مطلوب")?;
         let id = self.doc.alloc();
-        let st = Stroke { id, color, width: 1.0, brush: Brush::Marker, opacity: 1.0, points: poly.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(), fill: Some(color), closed: true, skin: None };
+        let st = Stroke { id, color, width: 1.0, brush: Brush::Marker, opacity: 1.0, points: poly.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(), fill: Some(color), closed: true, skin: None, gradient: None };
         // فوق التعبئات السابقة (حتى العين تبين فوق الوجه) وتحت كل الخطوط
         let at = strokes.iter().take_while(|s| s.fill.is_some() && s.width <= 1.5).count();
         self.exec(Command::RestoreStrokes { layer, items: vec![(cf, at, st)] })?;

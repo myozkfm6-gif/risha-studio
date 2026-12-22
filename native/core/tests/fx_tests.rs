@@ -118,7 +118,7 @@ fn particles_camera_parallax_render() {
     let sky = d.layers[0].id;
     let sid = d.alloc();
     d.layers[0].cells[0].strokes.push(Stroke { id: sid, color: 0, width: 0.0, brush: Brush::Pen, opacity: 1.0,
-        points: vec![Pt { x: 10.0, y: 10.0, p: 1.0 }, Pt { x: 50.0, y: 10.0, p: 1.0 }, Pt { x: 50.0, y: 50.0, p: 1.0 }], fill: Some(0xFF3366CC), closed: true, skin: None });
+        points: vec![Pt { x: 10.0, y: 10.0, p: 1.0 }, Pt { x: 50.0, y: 10.0, p: 1.0 }, Pt { x: 50.0, y: 50.0, p: 1.0 }], fill: Some(0xFF3366CC), closed: true, skin: None, gradient: None });
     for preset in risha_core::fx::PRESETS {
         let mut s = d.clone();
         s.fx.push(Fx::Particles(Particles { id: 0, preset: preset.into(), layer: None, bone: None, area: [0.0; 4], rate: 0.0, size: 1.0, speed: 1.0, color: 0, seed: 1, range: [0.0, 0.0] }));

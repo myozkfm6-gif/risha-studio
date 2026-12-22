@@ -13,7 +13,7 @@ fn line(x0: f32, y0: f32, x1: f32, y1: f32, n: usize) -> Vec<Pt> {
 }
 
 fn stroke(pts: Vec<Pt>) -> Stroke {
-    Stroke { id: 0, color: 0xFF000000, width: 6.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: None, closed: false, skin: None }
+    Stroke { id: 0, color: 0xFF000000, width: 6.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: None, closed: false, skin: None, gradient: None }
 }
 
 fn bone(id: Id, parent: Option<Id>, x: f32, y: f32, rot: f32, len: f32) -> Bone {
@@ -659,7 +659,7 @@ fn audio_clips_saved_inside_project_and_undoable() {
 }
 
 fn line_stroke(pts: &[(f32, f32)], closed: bool) -> Stroke {
-    Stroke { id: 0, color: 0xFF000000, width: 4.0, brush: Brush::Pen, opacity: 1.0, points: pts.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(), fill: None, closed, skin: None }
+    Stroke { id: 0, color: 0xFF000000, width: 4.0, brush: Brush::Pen, opacity: 1.0, points: pts.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(), fill: None, closed, skin: None, gradient: None }
 }
 
 /// أدوات الخطوط: الكيّ ينعّم، المغناطيس يسحب، التثخين يغيّر الضغط، القص يقسم، وكلها تتراجع.
@@ -956,4 +956,27 @@ fn wave_noise_chroma_effects() {
     assert!(diff > 10, "ضجيج {diff}");
     assert_ne!(px(&n0, 30, 50), px(&n1, 30, 50), "يتغير كل إطار");
     assert_eq!(px(&n0, 50, 50)[3], 0, "ما يضيف ضجيج للفراغ");
+}
+
+/// التدرّج: الخطي يتغير من لون للون على عرض الشكل، والدائري من النص للأطراف، ويرجع بالتراجع.
+#[test]
+fn gradient_fill_linear_and_radial() {
+    let mut e = Engine::new(Document::new("t", 100, 100, 24, 1));
+    let sq: Stroke = serde_json::from_value(json!({"id":0,"color":0,"width":0,"brush":"marker","opacity":1,"closed":true,"fill":0xFFFF0000u32,
+        "points":[{"x":10,"y":10,"p":1},{"x":90,"y":10,"p":1},{"x":90,"y":90,"p":1},{"x":10,"y":90,"p":1}]})).unwrap();
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sq] }).unwrap();
+    let img = |e: &Engine| raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &Default::default(), 1.0, false);
+    let px = |im: &raster::Rgba, x: usize, y: usize| { let i = (y * 100 + x) * 4; [im.px[i], im.px[i + 1], im.px[i + 2], im.px[i + 3]] };
+    assert_eq!(e.call("set_gradient", &json!({"layer":1,"frame":0,"gradient":{"color2":0xFF0000FFu32,"angle":0}})).unwrap(), json!(1));
+    let g = img(&e);
+    let (l, m, r) = (px(&g, 12, 50), px(&g, 50, 50), px(&g, 88, 50));
+    assert!(l[0] > 220 && l[2] < 35, "يسار أحمر {l:?}");
+    assert!(r[2] > 220 && r[0] < 35, "يمين أزرق {r:?}");
+    assert!(m[0] > 90 && m[2] > 90, "النص خليط {m:?}");
+    assert_eq!(px(&g, 50, 12), px(&g, 50, 88), "خطي أفقي: فوق وجوه نفس اللون");
+    e.call("set_gradient", &json!({"layer":1,"frame":0,"gradient":{"radial":true,"color2":0xFF0000FFu32}})).unwrap();
+    let rd = img(&e);
+    assert!(px(&rd, 50, 50)[0] > 240 && px(&rd, 12, 12)[2] > 150);
+    e.call("undo", &json!({})).unwrap(); e.call("undo", &json!({})).unwrap();
+    assert_eq!(px(&img(&e), 88, 50)[0], 255, "رجع أحمر بالتراجع");
 }

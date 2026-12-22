@@ -275,6 +275,14 @@ private fun BrushBar(st: WorkState) {
                 FilterChip(st.symmetry == m, { st.symmetry = m }, { Text(l, fontSize = 12.sp) })
             }
         }
+        if (st.tool == Tool.Fill || st.tool == Tool.Rect || st.tool == Tool.Ellipse) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("تدرّج للأشكال:", fontSize = 12.sp, color = Color(0xFF6B6470))
+            Box(Modifier.size(22.dp).clip(CircleShape).background(Color(st.color)).border(1.dp, Color(0x33000000), CircleShape))
+            AssistChip({ st.setGradient(false, st.color, 0f) }, { Text("← خطي", fontSize = 12.sp) })
+            AssistChip({ st.setGradient(false, st.color, 90f) }, { Text("↓ خطي", fontSize = 12.sp) })
+            AssistChip({ st.setGradient(true, st.color) }, { Text("◎ دائري", fontSize = 12.sp) })
+            AssistChip({ st.setGradient(null, 0) }, { Text("بدون", fontSize = 12.sp) })
+        }
         if (st.tool == Tool.Brush) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(st.brushPreset != null, { st.brushLibrary = !st.brushLibrary }, { Text(st.brushPreset?.name ?: "مكتبة الفرش (${Brushes.all.size})", fontSize = 12.sp) },
                 leadingIcon = { Icon(Ic.Brush, Brand.SunnyOrange, 16.dp) })

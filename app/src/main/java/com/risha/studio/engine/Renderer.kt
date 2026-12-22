@@ -46,6 +46,7 @@ class Renderer {
         var fx: FloatArray? = null
         var fxOp = 1f; var fxBl = 0f
         var lastOp = 1f; var lastBl = 0f
+        var grad: FloatArray? = null
         fun flushFx() {
             val b = fxBmp ?: return
             applyFx(b, fx!!, matrixScale(root))
@@ -100,6 +101,10 @@ class Renderer {
                     else { path.fillType = Path.FillType.WINDING; if (np > 0) canvas.clipPath(path) else canvas.clipRect(0f, 0f, 0f, 0f) }
                     i = k
                 }
+                5 -> { // تدرّج للمضلع الجاي
+                    grad = floatArrayOf(list[i + 1], list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6], list[i + 7])
+                    i += 8
+                }
                 0 -> {
                     val color = (list[i + 3].toInt() shl 16) or (list[i + 4].toInt() and 0xFFFF)
                     val a = list[i + 5]
@@ -116,7 +121,15 @@ class Renderer {
                     val ca = ((base ushr 24) and 0xFF) * a
                     fill.color = base
                     fill.alpha = ca.toInt().coerceIn(0, 255)
+                    val g = grad; grad = null
+                    if (g != null && tint == 0) {
+                        val c2 = (g[1].toInt() shl 16) or (g[2].toInt() and 0xFFFF)
+                        fill.shader = if (g[0] > 0.5f) android.graphics.RadialGradient(g[3], g[4], kotlin.math.hypot(g[5] - g[3], g[6] - g[4]).coerceAtLeast(1f), base, c2, android.graphics.Shader.TileMode.CLAMP)
+                            else android.graphics.LinearGradient(g[3], g[4], g[5], g[6], base, c2, android.graphics.Shader.TileMode.CLAMP)
+                        fill.color = 0xFFFFFFFF.toInt(); fill.alpha = (255 * a).toInt().coerceIn(0, 255)
+                    }
                     canvas.drawPath(path, fill)
+                    fill.shader = null
                     i = i + 8 + cnt * 2
                 }
                 1 -> {

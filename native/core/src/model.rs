@@ -376,6 +376,20 @@ pub struct Stroke {
     /// أوزان الربط لكل نقطة (Linear Blend Skinning بعظمتين). الإحداثيات مخزّنة بوضع الراحة.
     #[serde(default)]
     pub skin: Option<Vec<SkinW>>,
+    /// تدرّج للتعبئة: من لون fill للون color2، على حدود الشكل (يمشي ويا الحركة).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gradient: Option<Gradient>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Gradient {
+    /// دائري من النص للأطراف، وإلا خطي.
+    #[serde(default)]
+    pub radial: bool,
+    pub color2: u32,
+    /// اتجاه الخطي بالدرجات (0 = من اليسار لليمين، 90 = من فوق لجوه).
+    #[serde(default)]
+    pub angle: f32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

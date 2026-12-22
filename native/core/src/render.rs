@@ -15,6 +15,8 @@ pub const ITEM_LAYER: f32 = 2.0;
 pub const ITEM_MASK: f32 = 3.0;
 /// مؤثرات الطبقة الحالية: [4, عدد، ثم لكل مؤثر 7 قيم].
 pub const ITEM_FX: f32 = 4.0;
+/// تدرّج للمضلع الجاي مباشرة: [5, radial, color2_hi, color2_lo, x0, y0, x1, y1] (إحداثيات الشاشة).
+pub const ITEM_GRAD: f32 = 5.0;
 
 fn blend_code(b: Blend) -> f32 {
     match b {
@@ -206,6 +208,21 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                     let alpha = s.opacity;
                     if let Some(fill) = s.fill {
                         if pts.len() >= 3 {
+                            if let Some(g) = s.gradient {
+                                let vp: Vec<(f32, f32)> = pts.iter().map(|(x, y, _)| view.map_or((*x, *y), |v| v.apply(*x, *y))).collect();
+                                let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+                                for (x, y) in &vp { x0 = x0.min(*x); y0 = y0.min(*y); x1 = x1.max(*x); y1 = y1.max(*y); }
+                                let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+                                let (a, b) = if g.radial { ((cx, cy), (cx + ((x1 - x0).max(y1 - y0)) / 2.0, cy)) } else {
+                                    let (dx, dy) = (g.angle.to_radians().cos(), g.angle.to_radians().sin());
+                                    let r = ((x1 - x0) * dx.abs() + (y1 - y0) * dy.abs()) / 2.0;
+                                    ((cx - dx * r, cy - dy * r), (cx + dx * r, cy + dy * r))
+                                };
+                                out.push(ITEM_GRAD); out.push(if g.radial { 1.0 } else { 0.0 });
+                                push_color(&mut out, g.color2);
+                                out.extend_from_slice(&[a.0, a.1, b.0, b.1]);
+                                count += 1;
+                            }
                             out.extend_from_slice(&[ITEM_POLY, li as f32, s.id as f32]);
                             push_color(&mut out, fill);
                             out.extend_from_slice(&[alpha, blend, pts.len() as f32]);

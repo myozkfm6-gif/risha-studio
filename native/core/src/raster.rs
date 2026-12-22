@@ -392,6 +392,7 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
         *mask = None;
         fx.clear();
     };
+    let mut grad: Option<[f32; 7]> = None;
     for _ in 0..n {
         if i >= list.len() {
             break;
@@ -401,12 +402,30 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
             flush(&mut canvas, &mut layer, &mut mask, &mut fx);
             layer = Some((Buf::new(w, h), list[i + 2], list[i + 3] as u32));
             i += 4;
+        } else if kind == crate::render::ITEM_GRAD {
+            grad = Some([list[i + 1], list[i + 2], list[i + 3], list[i + 4] * scale, list[i + 5] * scale, list[i + 6] * scale, list[i + 7] * scale]);
+            i += 8;
         } else if kind == ITEM_POLY {
             let col = argb(list[i + 3], list[i + 4], list[i + 5]);
             let cnt = list[i + 7] as usize;
             let pts: Vec<(f32, f32)> = (0..cnt).map(|k| (list[i + 8 + k * 2] * scale, list[i + 9 + k * 2] * scale)).collect();
             if let Some((b, _, _)) = layer.as_mut() {
-                fill_poly(b, &pts, col);
+                if let Some(g) = grad.take() {
+                    let col2 = argb(g[1], g[2], list[i + 5]);
+                    let mut m = Buf::new(b.w, b.h);
+                    fill_poly(&mut m, &pts, [1.0, 1.0, 1.0, 1.0]);
+                    let (dx, dy) = (g[5] - g[3], g[6] - g[4]); let l2 = (dx * dx + dy * dy).max(1e-3);
+                    for y in 0..b.h { for x in 0..b.w {
+                        let cov = m.c[y * b.w + x][3]; if cov <= 0.0 { continue; }
+                        let (px, py) = (x as f32 + 0.5 - g[3], y as f32 + 0.5 - g[4]);
+                        let t = if g[0] > 0.5 { ((px * px + py * py) / l2).sqrt() } else { (px * dx + py * dy) / l2 }.clamp(0.0, 1.0);
+                        let c: [f32; 4] = std::array::from_fn(|k| col[k] + (col2[k] - col[k]) * t);
+                        let a = c[3] * cov; let d = &mut b.c[y * b.w + x];
+                        for k in 0..3 { d[k] = c[k] * cov + d[k] * (1.0 - a); } d[3] = a + d[3] * (1.0 - a);
+                    } }
+                } else {
+                    fill_poly(b, &pts, col);
+                }
             }
             i += 8 + cnt * 2;
         } else if kind == crate::render::ITEM_FX {

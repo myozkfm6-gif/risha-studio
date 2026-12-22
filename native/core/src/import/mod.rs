@@ -206,6 +206,7 @@ pub fn stroke(id: Id, pts: &[(f32, f32)], color: u32, width: f32, fill: Option<u
         fill,
         closed,
         skin: None,
+        gradient: None,
     }
 }
 

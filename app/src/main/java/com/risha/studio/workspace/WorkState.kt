@@ -300,6 +300,13 @@ class WorkState(val project: Project) {
         project.exec(cmd("remove_cell", "layer" to layerId, "frame" to frame))
     }
     /** يغيّر طريقة الحركة من مفاتيح هذا الإطار للي بعدها (للعظمة المختارة أو للكل). */
+    /** تدرّج لكل الأشكال المعبّاة بالخلية الحالية (أو يشيله إذا null). */
+    fun setGradient(radial: Boolean?, color2: Int, angle: Float = 0f) = run {
+        val g: Any = if (radial == null) JSONObject.NULL else JSONObject().put("radial", radial).put("color2", color2.toLong() and 0xFFFFFFFFL).put("angle", angle.toDouble())
+        val n = project.call("set_gradient", obj("layer" to layerId, "frame" to frame, "gradient" to g))
+        message = if (radial == null) "انشال التدرّج" else "صار تدرّج على $n شكل"
+    }
+
     fun setInterp(kind: String, label: String) = setInterpObj(JSONObject().put("kind", kind), label)
     fun setInterpObj(interp: JSONObject, label: String) = run {
         val n = project.call("set_interp_at", obj("frame" to frame, "bone" to selBone, "interp" to interp))
