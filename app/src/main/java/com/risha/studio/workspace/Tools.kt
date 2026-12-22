@@ -72,7 +72,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                         "color" to (st.color.toLong() and 0xFFFFFFFFL))); st.rememberColor() }; return false }
                 Tool.Text -> { st.textAt = dx to dy; return false }
                 Tool.Cut -> { if (!drawableLayer()) return false; st.run {
-                    st.project.call("cut_stroke", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "tol" to tol(24f))) }; return false }
+                    st.project.call(if (st.trimMode) "trim_stroke" else "cut_stroke", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "tol" to tol(24f))) }; return false }
                 Tool.Hook -> {
                     // خطاف: المس قرب خطاف موجود حتى تحركه بهالإطار، أو بمكان فارغ حتى تسوي خطاف جديد
                     if (st.layer == null) return false

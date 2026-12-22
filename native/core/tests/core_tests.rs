@@ -1528,3 +1528,18 @@ fn bucket_fill_from_reference_layers() {
     let (mn, mx) = (xs.iter().cloned().fold(f32::MAX, f32::min), xs.iter().cloned().fold(f32::MIN, f32::max));
     assert!(mn > 45.0 && mx < 155.0 && mx - mn > 90.0, "{mn} {mx}");
 }
+
+/// قص الزايد: خط أفقي يتقاطع ويا خطين عموديين؛ نلمس النص فينمسح الجزء بينهم بس.
+#[test]
+fn vector_trim_between_intersections() {
+    let mut e = Engine::new(Document::new("t", 300, 200, 24, 1));
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![
+        sline(0, 0.0, 100.0, 300.0, 100.0, 0xFF000000, 3.0), sline(0, 100.0, 0.0, 100.0, 200.0, 0xFF000000, 3.0), sline(0, 200.0, 0.0, 200.0, 200.0, 0xFF000000, 3.0)] }).unwrap();
+    assert_eq!(e.call("trim_stroke", &json!({"layer": 1, "frame": 0, "x": 150, "y": 101})).unwrap(), 2);
+    let ss = &e.doc.layer(1).unwrap().cells[0].strokes;
+    let horiz: Vec<&Stroke> = ss.iter().filter(|s| (s.points[0].y - 100.0).abs() < 0.5 && (s.points.last().unwrap().y - 100.0).abs() < 0.5).collect();
+    assert_eq!(horiz.len(), 2);
+    let ends: Vec<(f32, f32)> = horiz.iter().map(|s| (s.points[0].x, s.points.last().unwrap().x)).collect();
+    assert!(ends.iter().any(|&(a, b)| a.abs() < 0.5 && (b - 100.0).abs() < 0.5), "{ends:?}");
+    assert!(ends.iter().any(|&(a, b)| (a - 200.0).abs() < 0.5 && (b - 300.0).abs() < 0.5), "{ends:?}");
+}

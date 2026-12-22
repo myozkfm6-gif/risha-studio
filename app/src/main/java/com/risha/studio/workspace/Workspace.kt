@@ -736,7 +736,10 @@ fun LineToolBar(st: WorkState) {
                 LabeledSlider("سد الفجوات", st.fillGap, 0f..40f, "${st.fillGap.toInt()} بكسل") { st.fillGap = it }
                 FilterChip(st.fillRefAll, { st.fillRefAll = !st.fillRefAll }, { Text("عبّي حسب خطوط كل الطبقات (التلوين بطبقة لوحده)", fontSize = 12.sp) })
             }
-            Tool.Cut -> Text("المس الخط بالمكان الي تريد تقصّه منه", fontSize = 12.sp, color = Color(0xFF6B6470))
+            Tool.Cut -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(!st.trimMode, { st.trimMode = false }, { Text("قص بنقطة", fontSize = 12.sp) })
+                FilterChip(st.trimMode, { st.trimMode = true }, { Text("امسح الزايد بين التقاطعات", fontSize = 12.sp) })
+            }
             Tool.Hook -> Text("المس حتى تحط خطاف (مثل اليد)، وبكل إطار اسحبه لمكانه. بعدين من الطبقات اربط بيه طبقة ثانية (مثل الكوب) فتمشي وياه.", fontSize = 12.sp, color = Color(0xFF6B6470))
             else -> {
                 LabeledSlider("حجم الفرشاة", st.size, 2f..120f, "${st.size.toInt()}") { st.size = it }

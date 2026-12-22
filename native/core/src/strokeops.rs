@@ -380,3 +380,45 @@ pub fn recognize_shape(pts: &[Pt]) -> Option<(&'static str, Vec<Pt>, bool)> {
     }
     None
 }
+
+/// تقاطع قطعتين: يرجع t على القطعة الأولى (0..1) إذا يتقاطعون.
+fn seg_hit(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32)) -> Option<f32> {
+    let (r, s) = ((b.0 - a.0, b.1 - a.1), (d.0 - c.0, d.1 - c.1));
+    let den = r.0 * s.1 - r.1 * s.0;
+    if den.abs() < 1e-9 { return None; }
+    let t = ((c.0 - a.0) * s.1 - (c.1 - a.1) * s.0) / den;
+    let u = ((c.0 - a.0) * r.1 - (c.1 - a.1) * r.0) / den;
+    if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) { Some(t) } else { None }
+}
+
+/// قص الخط الزايد (Vector Trim مثل Nemo): الجزء الملموس من الخط بين أقرب تقاطعين ويا الخطوط الثانية ينمسح.
+/// يرجع القطع الباقية (ممكن تكون صفر إذا الخط ما يتقاطع ويا شي، فينمسح كله).
+pub fn trim(pts: &[Pt], others: &[Vec<(f32, f32)>], x: f32, y: f32) -> Option<Vec<Vec<Pt>>> {
+    if pts.len() < 2 { return None; }
+    // موقع اللمسة على الخط كرقم مستمر (رقم القطعة + نسبة)
+    let mut best = (f32::MAX, 0.0f32);
+    for i in 0..pts.len() - 1 {
+        let (d, t) = crate::geom::seg_dist2(x, y, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
+        if d < best.0 { best = (d, i as f32 + t); }
+    }
+    let tap = best.1;
+    let mut hits: Vec<f32> = vec![];
+    for i in 0..pts.len() - 1 {
+        let (a, b) = ((pts[i].x, pts[i].y), (pts[i + 1].x, pts[i + 1].y));
+        for o in others { for w in o.windows(2) { if let Some(t) = seg_hit(a, b, w[0], w[1]) { hits.push(i as f32 + t); } } }
+    }
+    let lo = hits.iter().cloned().filter(|&h| h < tap - 1e-4).fold(f32::MIN, f32::max);
+    let hi = hits.iter().cloned().filter(|&h| h > tap + 1e-4).fold(f32::MAX, f32::min);
+    let at = |t: f32| { let i = (t.floor() as usize).min(pts.len() - 2); let k = t - i as f32; let (p, q) = (pts[i], pts[i + 1]);
+        Pt { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, p: p.p + (q.p - p.p) * k } };
+    let mut out = vec![];
+    if lo > f32::MIN {
+        let mut a: Vec<Pt> = pts[..=lo.floor() as usize].to_vec(); a.push(at(lo));
+        if a.len() >= 2 { out.push(a); }
+    }
+    if hi < f32::MAX {
+        let mut b = vec![at(hi)]; b.extend_from_slice(&pts[(hi.floor() as usize + 1).min(pts.len())..]);
+        if b.len() >= 2 { out.push(b); }
+    }
+    Some(out)
+}

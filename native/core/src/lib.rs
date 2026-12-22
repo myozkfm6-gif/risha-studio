@@ -334,6 +334,24 @@ impl Engine {
                 Ok(json!(made))
             }
             "cut_stroke" => self.cut_stroke(a),
+            "trim_stroke" => {
+                // قص الزايد: نلمس جزء خط بين تقاطعين فينمسح هذا الجزء بس
+                let layer = u(a, "layer")?;
+                let fr = f(a, "frame")?;
+                let (cf, strokes) = self.edit_cell(layer, fr)?;
+                let (x, y, tol) = (f(a, "x")?, f(a, "y")?, f(a, "tol").unwrap_or(12.0));
+                let cand = strokes.iter().filter(|s| s.skin.is_none() && s.fill.is_none() && s.points.len() >= 2)
+                    .map(|s| (s.points.windows(2).map(|w| geom::seg_dist2(x, y, w[0].x, w[0].y, w[1].x, w[1].y).0).fold(f32::MAX, f32::min), s))
+                    .filter(|(d, s)| d.sqrt() <= tol + s.width * 0.5).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, s)| s.clone());
+                let Some(s) = cand else { return Err("ماكو خط قريب من اللمسة".into()) };
+                let others: Vec<Vec<(f32, f32)>> = strokes.iter().filter(|o| o.id != s.id).map(|o| { let mut v: Vec<(f32, f32)> = o.points.iter().map(|p| (p.x, p.y)).collect(); if o.closed && v.len() > 2 { v.push(v[0]); } v }).collect();
+                let parts = strokeops::trim(&s.points, &others, x, y).ok_or("الخط قصير")?;
+                let idx = strokes.iter().position(|t| t.id == s.id).unwrap_or(0);
+                let items: Vec<(u32, usize, Stroke)> = parts.into_iter().enumerate().map(|(k, points)| (cf, idx + k, Stroke { id: self.doc.alloc(), points, closed: false, ..s.clone() })).collect();
+                let n = items.len();
+                self.exec(Command::Batch { cmds: vec![Command::RemoveStrokes { layer, ids: vec![s.id] }, Command::RestoreStrokes { layer, items }] })?;
+                Ok(json!(n))
+            }
             "shape_boolean" => self.shape_boolean(a),
             "speed_lines" => {
                 // خطوط السرعة والتركيز (مثل المانغا): radial = خطوط نحو نقطة، parallel = خطوط متوازية باتجاه
