@@ -657,3 +657,57 @@ fn audio_clips_saved_inside_project_and_undoable() {
     assert!(e.doc.audio.is_empty());
     assert!(e.call("add_audio", &json!({"asset": 999999})).is_err());
 }
+
+fn line_stroke(pts: &[(f32, f32)], closed: bool) -> Stroke {
+    Stroke { id: 0, color: 0xFF000000, width: 4.0, brush: Brush::Pen, opacity: 1.0, points: pts.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(), fill: None, closed, skin: None }
+}
+
+/// أدوات الخطوط: الكيّ ينعّم، المغناطيس يسحب، التثخين يغيّر الضغط، القص يقسم، وكلها تتراجع.
+#[test]
+fn stroke_tools_smooth_magnet_thicken_cut() {
+    let mut e = Engine::new(Document::new("t", 400, 400, 24, 24));
+    let layer = e.doc.layers[0].id;
+    let zig: Vec<(f32, f32)> = (0..21).map(|i| (100.0 + i as f32 * 10.0, 200.0 + if i % 2 == 0 { 8.0 } else { -8.0 })).collect();
+    e.exec(Command::AddStrokes { layer, frame: 0, strokes: vec![line_stroke(&zig, false)] }).unwrap();
+    let rough = |e: &Engine| { let p = &e.doc.layers[0].cells[0].strokes[0].points; p.windows(2).map(|w| (w[1].y - w[0].y).abs()).sum::<f32>() };
+    let r0 = rough(&e);
+    for _ in 0..5 { e.call("sculpt", &json!({"layer": layer, "frame": 0, "x": 200, "y": 200, "r": 80, "mode": "smooth", "strength": 1.0})).unwrap(); }
+    assert!(rough(&e) < r0 * 0.5, "الكيّ لازم ينعّم: {} -> {}", r0, rough(&e));
+    let before = e.doc.layers[0].cells[0].strokes[0].points[10];
+    e.call("sculpt", &json!({"layer": layer, "frame": 0, "x": before.x, "y": before.y, "r": 30, "mode": "magnet", "dx": 0, "dy": 40})).unwrap();
+    let after = e.doc.layers[0].cells[0].strokes[0].points[10];
+    assert!((after.y - before.y - 40.0).abs() < 0.5);
+    assert_eq!(e.doc.layers[0].cells[0].strokes[0].points[0].y, 208.0, "النقاط البعيدة ما تتحرك");
+    e.call("sculpt", &json!({"layer": layer, "frame": 0, "x": 300, "y": 200, "r": 15, "mode": "thin", "strength": 1.0})).unwrap();
+    assert!(e.doc.layers[0].cells[0].strokes[0].points[20].p < 1.0);
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layers[0].cells[0].strokes[0].points[20].p, 1.0);
+    let n = e.call("cut_stroke", &json!({"layer": layer, "frame": 0, "x": 205, "y": after.y, "tol": 20})).unwrap();
+    assert_eq!(n, json!(2));
+    assert_eq!(e.doc.layers[0].cells[0].strokes.len(), 2);
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layers[0].cells[0].strokes.len(), 1);
+    assert!(e.call("cut_stroke", &json!({"layer": layer, "frame": 0, "x": 10, "y": 10, "tol": 5})).is_err());
+}
+
+/// التعبئة الذكية: دائرة بيها فتحة 6 بكسل تتعبّى ويا سد الفجوات، وبدونه ترفض لأن المنطقة مفتوحة.
+#[test]
+fn bucket_fill_closes_small_gaps_and_goes_under_lines() {
+    let mut e = Engine::new(Document::new("t", 400, 400, 24, 24));
+    let layer = e.doc.layers[0].id;
+    let ring: Vec<(f32, f32)> = (0..=59).map(|i| { let t = i as f32 / 60.0 * std::f32::consts::TAU; (200.0 + 100.0 * t.cos(), 200.0 + 100.0 * t.sin()) }).collect();
+    e.exec(Command::AddStrokes { layer, frame: 0, strokes: vec![line_stroke(&ring, false)] }).unwrap();
+    let open = e.call("bucket_fill", &json!({"layer": layer, "frame": 0, "x": 200, "y": 200, "gap": 0, "color": 0xFFFF0000u32}));
+    assert!(open.is_err(), "بدون سد الفجوات لازم ترفض");
+    let r = e.call("bucket_fill", &json!({"layer": layer, "frame": 0, "x": 200, "y": 200, "gap": 16, "color": 0xFFFF0000u32})).unwrap();
+    let cell = &e.doc.layers[0].cells[0];
+    assert_eq!(cell.strokes.len(), 2);
+    assert_eq!(cell.strokes[0].id, r["id"].as_u64().unwrap(), "التعبئة تنحط تحت الخط");
+    let poly: Vec<(f32, f32)> = cell.strokes[0].points.iter().map(|p| (p.x, p.y)).collect();
+    assert!(geom::point_in_polygon(200.0, 200.0, &poly));
+    assert!(geom::point_in_polygon(200.0 + 97.0, 200.0, &poly), "التعبئة توصل للخط");
+    assert!(!geom::point_in_polygon(200.0 + 115.0, 200.0, &poly), "ما تطلع برّه الخط");
+    assert!(e.call("bucket_fill", &json!({"layer": layer, "frame": 0, "x": 300, "y": 200, "gap": 16, "color": 1})).is_err(), "فوق الخط ترفض");
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layers[0].cells[0].strokes.len(), 1);
+}

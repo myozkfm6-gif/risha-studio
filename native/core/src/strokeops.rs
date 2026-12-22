@@ -1,0 +1,237 @@
+//! أدوات تعديل الخطوط بعد رسمها (فكرة من OpenToonz وGrease Pencil، الكود مكتوب من الصفر):
+//! الكيّ (تنعيم)، المغناطيس (سحب ناعم)، التثخين/الترقيق، القص، والتعبئة الذكية ويا سد الفجوات.
+
+use crate::model::Pt;
+
+/// وزن ناعم حسب البعد عن مركز الفرشاة (1 بالمركز، 0 بالحافة).
+fn falloff(d: f32, r: f32) -> f32 {
+    if d >= r { 0.0 } else { let t = 1.0 - d / r; t * t * (3.0 - 2.0 * t) }
+}
+
+/// الكيّ: يقرّب كل نقطة داخل الدائرة من متوسط جيرانها. يرجّع None إذا ما تغيّر شي.
+pub fn smooth(pts: &[Pt], closed: bool, cx: f32, cy: f32, r: f32, strength: f32) -> Option<Vec<Pt>> {
+    let n = pts.len();
+    if n < 3 { return None; }
+    let mut out = pts.to_vec();
+    let mut changed = false;
+    for i in 0..n {
+        let (prev, next) = if closed { ((i + n - 1) % n, (i + 1) % n) } else if i == 0 || i == n - 1 { continue } else { (i - 1, i + 1) };
+        let w = falloff(((pts[i].x - cx).powi(2) + (pts[i].y - cy).powi(2)).sqrt(), r) * strength.clamp(0.0, 1.0);
+        if w <= 0.0 { continue; }
+        let mx = (pts[prev].x + pts[next].x) * 0.5;
+        let my = (pts[prev].y + pts[next].y) * 0.5;
+        out[i].x += (mx - pts[i].x) * w;
+        out[i].y += (my - pts[i].y) * w;
+        out[i].p += ((pts[prev].p + pts[next].p) * 0.5 - pts[i].p) * w;
+        changed = true;
+    }
+    changed.then_some(out)
+}
+
+/// المغناطيس: يسحب النقاط القريبة باتجاه حركة الإصبع، القريبة أكثر من البعيدة.
+pub fn magnet(pts: &[Pt], cx: f32, cy: f32, r: f32, dx: f32, dy: f32) -> Option<Vec<Pt>> {
+    let mut changed = false;
+    let out = pts.iter().map(|p| {
+        let w = falloff(((p.x - cx).powi(2) + (p.y - cy).powi(2)).sqrt(), r);
+        if w > 0.0 { changed = true; Pt { x: p.x + dx * w, y: p.y + dy * w, p: p.p } } else { *p }
+    }).collect();
+    changed.then_some(out)
+}
+
+/// التثخين (k>0) أو الترقيق (k<0): يغيّر ضغط النقاط فيتغيّر عرض الخط بذاك المكان.
+pub fn thickness(pts: &[Pt], cx: f32, cy: f32, r: f32, k: f32) -> Option<Vec<Pt>> {
+    let mut changed = false;
+    let out = pts.iter().map(|p| {
+        let w = falloff(((p.x - cx).powi(2) + (p.y - cy).powi(2)).sqrt(), r);
+        if w > 0.0 { changed = true; Pt { p: (p.p * (1.0 + k * w)).clamp(0.05, 1.0), ..*p } } else { *p }
+    }).collect();
+    changed.then_some(out)
+}
+
+/// القص: يلكه أقرب مقطع للنقطة ويقسم الخط هناك. للخط المسكّر يفتحه من نقطة القص.
+/// يرجّع (أجزاء الخط، موضع القص). القطعة الأقصر من نقطتين تنهمل.
+pub fn cut(pts: &[Pt], closed: bool, x: f32, y: f32, tol: f32) -> Option<Vec<Vec<Pt>>> {
+    let n = pts.len();
+    if n < 2 { return None; }
+    let segs = if closed { n } else { n - 1 };
+    let mut best = (f32::MAX, 0usize, 0.0f32);
+    for i in 0..segs {
+        let a = pts[i]; let b = pts[(i + 1) % n];
+        let (vx, vy) = (b.x - a.x, b.y - a.y);
+        let l2 = vx * vx + vy * vy;
+        let t = if l2 > 0.0 { (((x - a.x) * vx + (y - a.y) * vy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        let d = ((a.x + vx * t - x).powi(2) + (a.y + vy * t - y).powi(2)).sqrt();
+        if d < best.0 { best = (d, i, t); }
+    }
+    if best.0 > tol { return None; }
+    let (_, i, t) = best;
+    let a = pts[i]; let b = pts[(i + 1) % n];
+    let m = Pt { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, p: a.p + (b.p - a.p) * t };
+    if closed {
+        let mut ring = vec![m];
+        for k in 1..=n { ring.push(pts[(i + k) % n]); }
+        ring.push(m);
+        return Some(vec![ring]);
+    }
+    let mut first: Vec<Pt> = pts[..=i].to_vec(); first.push(m);
+    let mut second = vec![m]; second.extend_from_slice(&pts[i + 1..]);
+    let parts: Vec<Vec<Pt>> = [first, second].into_iter().filter(|p| p.len() >= 2 && path_len(p) > 0.5).collect();
+    if parts.is_empty() { None } else { Some(parts) }
+}
+
+fn path_len(p: &[Pt]) -> f32 { p.windows(2).map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt()).sum() }
+
+/// قناع ثنائي بسيط.
+struct Mask { w: usize, h: usize, d: Vec<bool> }
+
+impl Mask {
+    fn new(w: usize, h: usize) -> Mask { Mask { w, h, d: vec![false; w * h] } }
+    fn get(&self, x: i64, y: i64) -> bool { x >= 0 && y >= 0 && (x as usize) < self.w && (y as usize) < self.h && self.d[y as usize * self.w + x as usize] }
+    /// تعبئة مضلّع بقاعدة زوجي/فردي.
+    fn fill_poly(&mut self, poly: &[(f32, f32)]) {
+        if poly.len() < 3 { return; }
+        let ymin = poly.iter().map(|p| p.1).fold(f32::MAX, f32::min).floor().max(0.0) as usize;
+        let ymax = (poly.iter().map(|p| p.1).fold(f32::MIN, f32::max).ceil().max(0.0) as usize).min(self.h.saturating_sub(1));
+        let mut xs = Vec::new();
+        for y in ymin..=ymax {
+            let yc = y as f32 + 0.5;
+            xs.clear();
+            for k in 0..poly.len() {
+                let (a, b) = (poly[k], poly[(k + 1) % poly.len()]);
+                if (a.1 <= yc) != (b.1 <= yc) { xs.push(a.0 + (yc - a.1) / (b.1 - a.1) * (b.0 - a.0)); }
+            }
+            xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            for c in xs.chunks(2) {
+                if c.len() < 2 { break; }
+                let x0 = (c[0] - 0.5).ceil().max(0.0) as usize;
+                let x1 = ((c[1] - 0.5).floor().max(-1.0)) as i64;
+                for x in x0 as i64..=x1.min(self.w as i64 - 1) { self.d[y * self.w + x as usize] = true; }
+            }
+        }
+    }
+    /// خط سميك (نصف قطر r) بين نقطتين.
+    fn line(&mut self, a: (f32, f32), b: (f32, f32), r: f32) {
+        let len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+        let steps = (len / 0.5).ceil().max(1.0) as usize;
+        for s in 0..=steps {
+            let t = s as f32 / steps as f32;
+            self.disc(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, r);
+        }
+    }
+    fn disc(&mut self, cx: f32, cy: f32, r: f32) {
+        let r = r.max(0.5);
+        let (x0, x1) = ((cx - r).floor().max(0.0) as usize, ((cx + r).ceil().max(0.0) as usize).min(self.w.saturating_sub(1)));
+        let (y0, y1) = ((cy - r).floor().max(0.0) as usize, ((cy + r).ceil().max(0.0) as usize).min(self.h.saturating_sub(1)));
+        for y in y0..=y1 { for x in x0..=x1 {
+            if (x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2) <= r * r { self.d[y * self.w + x] = true; }
+        } }
+    }
+    /// توسيع بمسافة إقليدية تقريبية (تحويل مسافة بممرّين).
+    fn dilate(&self, r: f32) -> Mask {
+        if r <= 0.0 { return Mask { w: self.w, h: self.h, d: self.d.clone() }; }
+        let (w, h) = (self.w, self.h);
+        let inf = 1e9f32;
+        let mut dist: Vec<f32> = self.d.iter().map(|&v| if v { 0.0 } else { inf }).collect();
+        let (a, b) = (1.0f32, std::f32::consts::SQRT_2);
+        for y in 0..h { for x in 0..w {
+            let i = y * w + x; let mut v = dist[i];
+            if x > 0 { v = v.min(dist[i - 1] + a); }
+            if y > 0 { v = v.min(dist[i - w] + a); if x > 0 { v = v.min(dist[i - w - 1] + b); } if x + 1 < w { v = v.min(dist[i - w + 1] + b); } }
+            dist[i] = v;
+        } }
+        for y in (0..h).rev() { for x in (0..w).rev() {
+            let i = y * w + x; let mut v = dist[i];
+            if x + 1 < w { v = v.min(dist[i + 1] + a); }
+            if y + 1 < h { v = v.min(dist[i + w] + a); if x + 1 < w { v = v.min(dist[i + w + 1] + b); } if x > 0 { v = v.min(dist[i + w - 1] + b); } }
+            dist[i] = v;
+        } }
+        Mask { w, h, d: dist.iter().map(|&v| v <= r).collect() }
+    }
+}
+
+/// التعبئة الذكية: `walls` = مضلعات الخطوط (حدودها الخارجية) بإحداثيات اللوحة، و`seed` نقطة اللمس.
+/// `gap` = أكبر فتحة تنسد تلقائياً. يرجّع حدود المنطقة كمضلّع بإحداثيات اللوحة.
+pub fn smart_fill(walls: &[Vec<(f32, f32)>], lines: &[(Vec<(f32, f32)>, f32)], width: f32, height: f32, seed: (f32, f32), gap: f32) -> Result<Vec<(f32, f32)>, String> {
+    let s = (1024.0 / width.max(height)).min(2.0);
+    let (w, h) = ((width * s).ceil() as usize + 2, (height * s).ceil() as usize + 2);
+    let mut m = Mask::new(w, h);
+    for p in walls {
+        let q: Vec<(f32, f32)> = p.iter().map(|&(x, y)| (x * s + 1.0, y * s + 1.0)).collect();
+        m.fill_poly(&q);
+    }
+    for (l, r) in lines {
+        for k in 1..l.len() { m.line((l[k - 1].0 * s + 1.0, l[k - 1].1 * s + 1.0), (l[k].0 * s + 1.0, l[k].1 * s + 1.0), (r * s).max(0.6)); }
+    }
+    // سد الفجوات: كل طرف خط مفتوح ينربط بأقرب نقطة على خط ثاني (أو بعيدة على نفس الخط) إذا البعد أقل من gap
+    for (li, (l, r)) in lines.iter().enumerate() {
+        if l.len() < 2 || gap <= 0.0 { continue; }
+        let closed = l.len() > 2 && (l[0].0 - l[l.len() - 1].0).abs() + (l[0].1 - l[l.len() - 1].1).abs() < 0.01;
+        if closed { continue; }
+        for &(ei, e) in &[(0usize, l[0]), (l.len() - 1, l[l.len() - 1])] {
+            let mut best: Option<((f32, f32), f32)> = None;
+            for (lj, (m2, r2)) in lines.iter().enumerate() {
+                // البعد على طول نفس الخط: نتجاهل النقاط القريبة من الطرف حتى ما ينربط بنفسه
+                let mut along = 0.0f32;
+                let order: Vec<usize> = if lj == li && ei != 0 { (0..m2.len()).rev().collect() } else { (0..m2.len()).collect() };
+                let mut prev: Option<(f32, f32)> = None;
+                for k in order {
+                    let q = m2[k];
+                    if let Some(pq) = prev { along += ((q.0 - pq.0).powi(2) + (q.1 - pq.1).powi(2)).sqrt(); }
+                    prev = Some(q);
+                    if lj == li && along < gap * 2.0 + r * 4.0 { continue; }
+                    let d = ((q.0 - e.0).powi(2) + (q.1 - e.1).powi(2)).sqrt() - r - r2;
+                    if d <= gap && best.map_or(true, |b| d < b.1) { best = Some((q, d)); }
+                }
+            }
+            if let Some((q, _)) = best { m.line((e.0 * s + 1.0, e.1 * s + 1.0), (q.0 * s + 1.0, q.1 * s + 1.0), (r * s).max(0.8)); }
+        }
+    }
+    let wall = m;
+    let (sx, sy) = ((seed.0 * s + 1.0) as i64, (seed.1 * s + 1.0) as i64);
+    if !(sx > 0 && sy > 0 && (sx as usize) < w - 1 && (sy as usize) < h - 1) { return Err("المس داخل اللوحة".into()); }
+    if wall.get(sx, sy) { return Err("لمست فوق خط؛ المس داخل المنطقة الفارغة".into()); }
+    // تعبئة بالفيضان
+    let mut region = Mask::new(w, h);
+    let mut stack = vec![(sx, sy)];
+    region.d[sy as usize * w + sx as usize] = true;
+    while let Some((x, y)) = stack.pop() {
+        for (nx, ny) in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+            if nx <= 0 || ny <= 0 || nx as usize >= w - 1 || ny as usize >= h - 1 {
+                return Err("المنطقة مو مسكّرة: كبّر «سد الفجوات» أو سكّر الخط".into());
+            }
+            let i = ny as usize * w + nx as usize;
+            if !region.d[i] && !wall.d[i] { region.d[i] = true; stack.push((nx, ny)); }
+        }
+    }
+    // تمتد التعبئة لنص الخط تحته حتى ما يبقى فراغ أبيض بين اللون والخط
+    let maxr = lines.iter().map(|l| l.1).fold(1.0f32, f32::max) * s;
+    let grown = region.dilate(maxr);
+    let mut fin = Mask::new(w, h);
+    for i in 0..w * h { fin.d[i] = grown.d[i] && (region.d[i] || wall.d[i]); }
+    let c = trace(&fin).ok_or("ما لكيت حدود المنطقة")?;
+    let pts: Vec<Pt> = c.iter().map(|&(x, y)| Pt { x: (x - 1.0) / s, y: (y - 1.0) / s, p: 1.0 }).collect();
+    let simp = crate::stroke::simplify(&pts, 0.6 / s);
+    if simp.len() < 3 { return Err("المنطقة صغيرة كلش".into()); }
+    Ok(simp.iter().map(|p| (p.x, p.y)).collect())
+}
+
+/// تتبّع الحدود الخارجية للمنطقة (Moore) ويرجّع نقاط الزوايا.
+fn trace(m: &Mask) -> Option<Vec<(f32, f32)>> {
+    let start = (0..m.w * m.h).find(|&i| m.d[i])?;
+    let (sx, sy) = ((start % m.w) as i64, (start / m.w) as i64);
+    const DIRS: [(i64, i64); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
+    let mut out = vec![(sx as f32 + 0.5, sy as f32 + 0.5)];
+    let (mut cx, mut cy) = (sx, sy);
+    let mut dir = 6usize; // جينا من فوق
+    for _ in 0..(m.w * m.h * 4) {
+        let mut found = false;
+        for k in 0..8 {
+            let d = (dir + 6 + k) % 8;
+            let (nx, ny) = (cx + DIRS[d].0, cy + DIRS[d].1);
+            if m.get(nx, ny) { cx = nx; cy = ny; dir = d; found = true; break; }
+        }
+        if !found || (cx == sx && cy == sy) { break; }
+        out.push((cx as f32 + 0.5, cy as f32 + 0.5));
+    }
+    Some(out)
+}

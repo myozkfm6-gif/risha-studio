@@ -89,8 +89,7 @@ fun WideBars(
         when (st.mode) {
             Mode.Draw -> {
                 Tool.entries.forEach { t ->
-                    WBtn(when (t) { Tool.Brush -> Ic.Brush; Tool.Eraser -> Ic.Eraser; Tool.Fill -> Ic.Fill; Tool.Line -> Ic.Line; Tool.Rect -> Ic.Rect
-                        Tool.Ellipse -> Ic.Ellipse; Tool.Select -> Ic.Lasso; Tool.Picker -> Ic.Eyedropper }, t.label, st.tool == t) { st.tool = t }
+                    WBtn(toolIcon(t), t.label, st.tool == t) { st.tool = t }
                 }
             }
             Mode.Rig -> {
@@ -259,4 +258,10 @@ fun AudioPanelContent(st: WorkState) {
             }
         }
     }
+}
+
+fun toolIcon(t: Tool): Ic = when (t) {
+    Tool.Brush -> Ic.Brush; Tool.Eraser -> Ic.Eraser; Tool.Fill -> Ic.Fill; Tool.Line -> Ic.Line; Tool.Rect -> Ic.Rect
+    Tool.Ellipse -> Ic.Ellipse; Tool.Select -> Ic.Lasso; Tool.Picker -> Ic.Eyedropper
+    Tool.Bucket -> Ic.Bucket; Tool.Smooth -> Ic.Iron; Tool.Magnet -> Ic.Magnet; Tool.Thicken -> Ic.Thick; Tool.Thin -> Ic.Thin; Tool.Cut -> Ic.Scissors
 }

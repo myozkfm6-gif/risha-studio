@@ -16,7 +16,8 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 enum class Mode(val label: String) { Draw("رسم"), Rig("عظام"), Animate("تحريك") }
-enum class Tool(val label: String) { Brush("فرشاة"), Eraser("ممحاة"), Fill("تعبئة لاسو"), Line("خط"), Rect("مستطيل"), Ellipse("بيضوي"), Select("تحديد"), Picker("قطّارة") }
+enum class Tool(val label: String) { Brush("فرشاة"), Eraser("ممحاة"), Fill("تعبئة لاسو"), Line("خط"), Rect("مستطيل"), Ellipse("بيضوي"), Select("تحديد"), Picker("قطّارة"),
+    Bucket("تعبئة ذكية"), Smooth("كيّ الخط"), Magnet("مغناطيس"), Thicken("تثخين"), Thin("ترقيق"), Cut("قص الخط") }
 enum class BrushKind(val id: String, val label: String) { Pen("pen", "قلم"), Ink("ink", "حبر"), Pencil("pencil", "رصاص"), Marker("marker", "ماركر") }
 enum class RigTool(val label: String) { Add("إضافة عظمة"), Pose("تحريك العظمة") }
 enum class PoseMode(val id: String, val label: String) { Rotate("rotate", "دوران"), Ik("ik", "IK"), Move("move", "تحريك") }
@@ -44,6 +45,10 @@ class WorkState(val project: Project) {
     var size by mutableFloatStateOf(8f)
     var opacity by mutableFloatStateOf(1f)
     var stabilizer by mutableFloatStateOf(0.35f)
+    /** أكبر فتحة تنسد بالتعبئة الذكية (بكسل). */
+    var fillGap by mutableFloatStateOf(8f)
+    /** قوة أدوات تعديل الخط. */
+    var sculptStrength by mutableFloatStateOf(0.5f)
     var layerId by mutableLongStateOf(project.summary.layers.lastOrNull { it.kind == "draw" }?.id ?: project.summary.layers.lastOrNull()?.id ?: 0L)
     var onion by mutableStateOf(false)
     var playing by mutableStateOf(false)

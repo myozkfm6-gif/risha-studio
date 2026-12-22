@@ -19,6 +19,7 @@ pub mod rig;
 mod rig_api;
 pub mod weights;
 pub mod stroke;
+pub mod strokeops;
 
 use command::{Command, History};
 use model::*;
@@ -178,6 +179,9 @@ impl Engine {
                     None => Value::Null,
                 })
             }
+            "sculpt" => self.sculpt(a),
+            "cut_stroke" => self.cut_stroke(a),
+            "bucket_fill" => self.bucket_fill(a),
             "erase" => self.erase(u(a, "layer")?, f(a, "frame")?, f(a, "x")?, f(a, "y")?, f(a, "r")?),
             "pose" => self.pose(a),
             "auto_rig" => self.auto_rig(a),
@@ -384,6 +388,88 @@ impl Engine {
         }
         self.exec(Command::Batch { cmds })?;
         Ok(json!(n))
+    }
+
+    /// الخلية المعروضة بالإطار لطبقة رسم قابلة للتعديل.
+    fn edit_cell(&self, layer: Id, frame: f32) -> Result<(u32, Vec<Stroke>), String> {
+        let l = self.doc.layer(layer).ok_or("الطبقة غير موجودة")?;
+        if l.locked { return Err("الطبقة مقفلة".into()); }
+        if l.kind != LayerKind::Draw { return Err("هاي طبقة صورة، اختار طبقة رسم".into()); }
+        let Some(ci) = Document::cell_index_at(l, frame.max(0.0) as u32) else { return Ok((0, vec![])) };
+        Ok((l.cells[ci].frame, l.cells[ci].strokes.clone()))
+    }
+
+    /// أدوات الخطوط بالفرشاة: smooth (كيّ)، magnet (مغناطيس، dx/dy)، thicken، thin.
+    fn sculpt(&mut self, a: &Value) -> Result<Value, String> {
+        let layer = u(a, "layer")?;
+        let (_, strokes) = self.edit_cell(layer, f(a, "frame")?)?;
+        let (x, y, r) = (f(a, "x")?, f(a, "y")?, f(a, "r")?.max(1.0));
+        let mode = a.get("mode").and_then(|v| v.as_str()).unwrap_or("smooth");
+        let k = a.get("strength").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
+        let (dx, dy) = (a.get("dx").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32, a.get("dy").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32);
+        let mut changed = vec![];
+        for s in strokes {
+            let np = match mode {
+                "smooth" => strokeops::smooth(&s.points, s.closed, x, y, r, k),
+                "magnet" => strokeops::magnet(&s.points, x, y, r, dx, dy),
+                "thicken" => strokeops::thickness(&s.points, x, y, r, k * 0.3),
+                "thin" => strokeops::thickness(&s.points, x, y, r, -k * 0.3),
+                _ => return Err(format!("أداة غير معروفة: {mode}")),
+            };
+            if let Some(points) = np { changed.push(Stroke { points, ..s }); }
+        }
+        let n = changed.len();
+        if n > 0 { self.exec(Command::SetStrokes { layer, strokes: changed })?; }
+        Ok(json!(n))
+    }
+
+    /// القص: يقسم الخط الأقرب للمسة إلى خطين (أو يفتح الخط المسكّر).
+    fn cut_stroke(&mut self, a: &Value) -> Result<Value, String> {
+        let layer = u(a, "layer")?;
+        let (cf, strokes) = self.edit_cell(layer, f(a, "frame")?)?;
+        let (x, y, tol) = (f(a, "x")?, f(a, "y")?, f(a, "tol")?);
+        let mut best: Option<(f32, Stroke, Vec<Vec<Pt>>)> = None;
+        for s in strokes.iter().filter(|s| s.skin.is_none()) {
+            if let Some(parts) = strokeops::cut(&s.points, s.closed, x, y, tol + s.width * 0.5) {
+                let d = s.points.iter().map(|p| (p.x - x).powi(2) + (p.y - y).powi(2)).fold(f32::MAX, f32::min);
+                if best.as_ref().map_or(true, |b| d < b.0) { best = Some((d, s.clone(), parts)); }
+            }
+        }
+        let Some((_, s, parts)) = best else { return Err("ماكو خط قريب من اللمسة".into()) };
+        let idx = strokes.iter().position(|t| t.id == s.id).unwrap_or(0);
+        let items: Vec<(u32, usize, Stroke)> = parts.into_iter().enumerate()
+            .map(|(k, points)| (cf, idx + k, Stroke { id: self.doc.alloc(), points, closed: false, fill: None, ..s.clone() })).collect();
+        let n = items.len();
+        self.exec(Command::Batch { cmds: vec![Command::RemoveStrokes { layer, ids: vec![s.id] }, Command::RestoreStrokes { layer, items }] })?;
+        Ok(json!(n))
+    }
+
+    /// التعبئة الذكية ويا سد الفجوات: تنحط تحت الخطوط بنفس الخلية.
+    fn bucket_fill(&mut self, a: &Value) -> Result<Value, String> {
+        let layer = u(a, "layer")?;
+        let frame = f(a, "frame")?;
+        let (cf, strokes) = self.edit_cell(layer, frame)?;
+        let ctx = render::frame_ctx(&self.doc, frame);
+        let l = self.doc.layer(layer).ok_or("الطبقة غير موجودة")?;
+        let mut lines = vec![];
+        for s in &strokes {
+            if s.fill.is_some() && s.width <= 1.5 { continue; } // تعبئات سابقة ما تصير جدران
+            let posed = render::posed_points(&self.doc, &ctx, l, s);
+            let mut pts: Vec<(f32, f32)> = posed.iter().map(|(x, y, _)| (*x, *y)).collect();
+            if s.closed && pts.len() > 2 { pts.push(pts[0]); }
+            let avg_p = posed.iter().map(|p| p.2).sum::<f32>() / posed.len().max(1) as f32;
+            lines.push((pts, (stroke::point_width(s.brush, s.width, avg_p) * 0.5).max(0.5)));
+        }
+        if lines.is_empty() { return Err("ماكو خطوط بهالطبقة حتى أعبّي بينها".into()); }
+        let gap = a.get("gap").and_then(|v| v.as_f64()).unwrap_or(8.0) as f32;
+        let poly = strokeops::smart_fill(&[], &lines, self.doc.width as f32, self.doc.height as f32, (f(a, "x")?, f(a, "y")?), gap)?;
+        let color = a.get("color").and_then(|v| v.as_u64()).map(|v| v as u32).ok_or("اللون مطلوب")?;
+        let id = self.doc.alloc();
+        let st = Stroke { id, color, width: 1.0, brush: Brush::Marker, opacity: 1.0, points: poly.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(), fill: Some(color), closed: true, skin: None };
+        // فوق التعبئات السابقة (حتى العين تبين فوق الوجه) وتحت كل الخطوط
+        let at = strokes.iter().take_while(|s| s.fill.is_some() && s.width <= 1.5).count();
+        self.exec(Command::RestoreStrokes { layer, items: vec![(cf, at, st)] })?;
+        Ok(json!({"id": id, "points": poly.len()}))
     }
 
     /// تحريك عظمة مباشرة: rotate (يدور نحو الإصبع)، move (يحرّك الجذر)، ik (سلسلة).

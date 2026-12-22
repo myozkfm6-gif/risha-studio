@@ -126,6 +126,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         ToolButton(Ic.Ellipse, "بيضوي", st.tool == Tool.Ellipse) { st.tool = Tool.Ellipse }
                         ToolButton(Ic.Lasso, "تحديد", st.tool == Tool.Select) { st.tool = Tool.Select }
                         ToolButton(Ic.Eyedropper, "قطّارة", st.tool == Tool.Picker) { st.tool = Tool.Picker }
+                        listOf(Tool.Bucket, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut).forEach { t -> ToolButton(toolIcon(t), t.label, st.tool == t) { st.tool = t } }
                     }
                     Mode.Rig -> {
                         ToolButton(Ic.Plus, "إضافة عظمة", st.rigTool == RigTool.Add) { st.rigTool = RigTool.Add }
@@ -194,7 +195,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         if (wide && st.sidePanel) DarkPanel { Column(Modifier.width(230.dp).fillMaxHeight().background(Pro.Bar).border(width = 1.dp, color = Pro.Line).verticalScroll(rememberScrollState())) {
             Text(when (st.mode) { Mode.Draw -> "خصائص الأداة"; Mode.Rig -> "العظمة"; Mode.Animate -> "التحريك" }, fontWeight = FontWeight.Bold,
                 color = Pro.Text, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Pro.Bar2).padding(horizontal = 10.dp, vertical = 7.dp))
-            if (st.mode == Mode.Draw) BrushBar(st)
+            if (st.mode == Mode.Draw) { if (st.tool in setOf(Tool.Bucket, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut)) LineToolBar(st) else BrushBar(st) }
             if (st.mode == Mode.Rig) RigBar(st)
             if (st.mode != Mode.Draw) ControllerBar(st)
             if (st.mode != Mode.Draw) RigHint(st, Modifier.padding(8.dp))
@@ -203,6 +204,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         // ───── خيارات الأداة ─────
         if (!wide) {
             if (st.mode == Mode.Draw && st.tool in setOf(Tool.Brush, Tool.Eraser, Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Fill)) BrushBar(st)
+            if (st.mode == Mode.Draw && st.tool in setOf(Tool.Bucket, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut)) LineToolBar(st)
             if (st.mode == Mode.Rig) RigBar(st)
             if (st.mode == Mode.Animate || (st.mode == Mode.Rig && st.ctlEdit)) ControllerBar(st)
         }
@@ -525,5 +527,20 @@ fun DarkPanel(content: @Composable () -> Unit) {
         surfaceVariant = Pro.Selected, onSurfaceVariant = Pro.Text, outline = Pro.Line, secondaryContainer = Pro.Selected, onSecondaryContainer = Color.White, background = Pro.Bar)
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = Shapes(small = RoundedCornerShape(3.dp), extraSmall = RoundedCornerShape(3.dp), medium = RoundedCornerShape(4.dp))) {
         CompositionLocalProvider(LocalPanelDark provides true) { content() }
+    }
+}
+
+/** خيارات أدوات تعديل الخط والتعبئة الذكية. */
+@Composable
+fun LineToolBar(st: WorkState) {
+    Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 4.dp)) {
+        when (st.tool) {
+            Tool.Bucket -> LabeledSlider("سد الفجوات", st.fillGap, 0f..40f, "${st.fillGap.toInt()} بكسل") { st.fillGap = it }
+            Tool.Cut -> Text("المس الخط بالمكان الي تريد تقصّه منه", fontSize = 12.sp, color = Color(0xFF6B6470))
+            else -> {
+                LabeledSlider("حجم الفرشاة", st.size, 2f..120f, "${st.size.toInt()}") { st.size = it }
+                if (st.tool != Tool.Magnet) LabeledSlider("القوة", st.sculptStrength, 0.05f..1f, "${(st.sculptStrength * 100).toInt()}٪") { st.sculptStrength = it }
+            }
+        }
     }
 }

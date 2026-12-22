@@ -19,7 +19,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
     private var action = Action.None
     private var txn = false
 
-    private enum class Action { None, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose }
+    private enum class Action { None, Sculpt, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose }
 
     private fun doc(x: Float, y: Float) = st.view.toDoc(x, y)
     private fun tol(px: Float) = px / st.view.scale
@@ -50,6 +50,12 @@ class ToolController(private val st: WorkState) : CanvasInput {
                 Tool.Fill -> { if (!drawableLayer()) return false; action = Action.Lasso; pts += listOf(dx, dy, 1f) }
                 Tool.Line, Tool.Rect, Tool.Ellipse -> { if (!drawableLayer()) return false; action = Action.Shape }
                 Tool.Picker -> { st.color = st.sample(dx, dy); return false }
+                Tool.Bucket -> { if (!drawableLayer()) return false; st.run {
+                    st.project.call("bucket_fill", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "gap" to st.fillGap,
+                        "color" to (st.color.toLong() and 0xFFFFFFFFL))); st.rememberColor() }; return false }
+                Tool.Cut -> { if (!drawableLayer()) return false; st.run {
+                    st.project.call("cut_stroke", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "tol" to tol(24f))) }; return false }
+                Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin -> { if (!drawableLayer()) return false; action = Action.Sculpt; begin(); sculpt(dx, dy, 0f, 0f) }
                 Tool.Select -> {
                     val b = st.selBox
                     if (b != null && dx in b[0] - tol(20f)..b[2] + tol(20f) && dy in b[1] - tol(20f)..b[3] + tol(20f)) {
@@ -89,6 +95,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                 pts += listOf(nx, ny, p); updateStrokePreview()
             }
             Action.Erase -> erase(dx, dy)
+            Action.Sculpt -> { if (abs(dx - lx) + abs(dy - ly) < tol(1f)) return; sculpt(dx, dy, dx - lx, dy - ly) }
             Action.Lasso, Action.SelectLasso -> {
                 if (abs(dx - lx) + abs(dy - ly) < tol(2f)) return
                 pts += listOf(dx, dy, 1f)
@@ -120,7 +127,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                 }
                 st.rememberColor()
             }
-            Action.Erase -> commit()
+            Action.Erase, Action.Sculpt -> commit()
             Action.Lasso -> if (pts.size >= 9) addStroke(pts.chunked(3), closed = true, fill = st.color, width = 1f, brush = "marker")
             Action.Shape -> if (abs(lx - sx) + abs(ly - sy) > tol(4f)) addStroke(shapePts(lx, ly).map { listOf(it.first, it.second, 1f) }, st.tool != Tool.Line, null)
             Action.SelectLasso -> if (pts.size >= 9) st.run {
@@ -158,6 +165,15 @@ class ToolController(private val st: WorkState) : CanvasInput {
 
     private fun erase(x: Float, y: Float) = st.run {
         st.project.call("erase", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to x, "y" to y, "r" to st.size * 1.5f))
+    }
+
+    /** الكيّ يشتغل على مكان الإصبع الحالي، والمغناطيس يسحب من المكان السابق بمقدار الحركة. */
+    private fun sculpt(x: Float, y: Float, mx: Float, my: Float) = st.run {
+        val mode = when (st.tool) { Tool.Smooth -> "smooth"; Tool.Magnet -> "magnet"; Tool.Thicken -> "thicken"; else -> "thin" }
+        val (cx, cy) = if (st.tool == Tool.Magnet) (x - mx) to (y - my) else x to y
+        if (st.tool == Tool.Magnet && mx == 0f && my == 0f) return@run
+        st.project.call("sculpt", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to cx, "y" to cy, "r" to st.size * 2f,
+            "mode" to mode, "dx" to mx, "dy" to my, "strength" to st.sculptStrength * 0.6f))
     }
 
     private fun flat(): FloatArray = FloatArray(pts.size / 3 * 2).also { o -> for (i in 0 until pts.size / 3) { o[2 * i] = pts[3 * i]; o[2 * i + 1] = pts[3 * i + 1] } }
