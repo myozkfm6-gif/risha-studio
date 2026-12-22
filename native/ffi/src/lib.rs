@@ -142,7 +142,7 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nDrawList(mut env: JN
     let v = guard(vec![0.0], || {
         let Some(e) = engine(h) else { return vec![0.0] };
         let Ok(e) = e.lock() else { return vec![0.0] };
-        risha_core::render::draw_list(&e.doc, frame, if only_layer > 0 { Some(only_layer as u64) } else { None })
+        e.draw_list(frame, if only_layer > 0 { Some(only_layer as u64) } else { None })
     });
     floats(&mut env, &v)
 }

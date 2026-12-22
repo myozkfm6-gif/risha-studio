@@ -244,7 +244,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             val r = withContext(Dispatchers.Default) { runCatching { Exporter.exportTo(ctx, project, fmt, st.frame, scale, transparent, progress) } }
             done()
             r.onSuccess { (f, uri) ->
-                st.message = if (uri != null) "تم الحفظ في ${if (fmt == Format.Mp4) "الأفلام" else if (fmt == Format.Png || fmt == Format.Gif) "الصور" else "التنزيلات"}/Risha:\n${f.name}" else "تم التصدير: ${f.name}"
+                st.message = if (uri != null) "تم الحفظ في ${if (fmt.mime.startsWith("video")) "الأفلام" else if (fmt.mime.startsWith("image")) "الصور" else "التنزيلات"}/Risha:\n${f.name}" else "تم التصدير: ${f.name}"
                 Exporter.lastNote?.let { st.message = st.message + "\n" + it }
                 shareFile(ctx, f, fmt.mime)
             }.onFailure { st.message = "فشل التصدير: ${it.message}" }
@@ -704,10 +704,10 @@ private fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, F
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
                     Text("الصيغة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                     // الفيديو أول شي
-                    val order = listOf(Format.Mp4, Format.Gif, Format.Png, Format.PngSeq, Format.Sprite, Format.Risha)
+                    val order = listOf(Format.Mp4, Format.Gif, Format.Png, Format.PngSeq, Format.Sprite, Format.Timelapse, Format.Risha)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         order.forEach { f ->
-                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Sprite -> "ورقة إطارات للألعاب"; Format.Risha -> "ملف المشروع" }
+                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Sprite -> "ورقة إطارات للألعاب"; Format.Timelapse -> "🎞 فيديو طريقة الرسم"; Format.Risha -> "ملف المشروع" }
                             FilterChip(fmt == f, { fmt = f }, { Text(l, fontSize = 13.sp) }, enabled = progress == null)
                         }
                     }

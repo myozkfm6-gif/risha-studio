@@ -38,6 +38,8 @@ pub struct Engine {
     pub saved_revision: u64,
     /// حالة العصا قبل السحب الحي (القيمة + مساراتها) حتى يُسجَّل الإفلات كأمر واحد قابل للتراجع.
     pub(crate) drag_origin: Option<(Id, [f32; 2], Vec<Track>)>,
+    /// للفيديو المسرّع (تايم لابس): يعرض بس الخطوط الي رقمها ≤ هالرقم. مؤقت، ما ينحفظ.
+    pub reveal: Option<Id>,
 }
 
 fn f(v: &Value, k: &str) -> Result<f32, String> {
@@ -48,8 +50,20 @@ fn u(v: &Value, k: &str) -> Result<u64, String> {
 }
 
 impl Engine {
+    /// قائمة الرسم ويا مراعاة التايم لابس.
+    pub fn draw_list(&self, frame: f32, only: Option<Id>) -> Vec<f32> {
+        match self.reveal {
+            None => render::draw_list(&self.doc, frame, only),
+            Some(max) => {
+                let mut d = self.doc.clone();
+                for l in d.layers.iter_mut() { for c in l.cells.iter_mut() { c.strokes.retain(|s| s.id <= max); } }
+                render::draw_list(&d, frame, only)
+            }
+        }
+    }
+
     pub fn new(doc: Document) -> Engine {
-        Engine { doc, assets: HashMap::new(), history: History::default(), revision: 0, saved_revision: 0, drag_origin: None }
+        Engine { doc, assets: HashMap::new(), history: History::default(), revision: 0, saved_revision: 0, drag_origin: None, reveal: None }
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<(Engine, Vec<String>), String> {
@@ -837,6 +851,15 @@ impl Engine {
                 self.exec(Command::Batch { cmds })?;
                 Ok(json!(n))
             }
+            "timelapse_steps" => {
+                // أرقام الخطوط الظاهرة بهالإطار بترتيب رسمها (الرقم الأصغر انرسم أول)
+                let fr = f(a, "frame")? as u32;
+                let mut ids: Vec<Id> = vec![];
+                for l in &self.doc.layers { if let Some(ci) = Document::cell_index_at(l, fr) { ids.extend(l.cells[ci].strokes.iter().map(|s| s.id)); } }
+                ids.sort();
+                Ok(json!(ids))
+            }
+            "set_reveal" => { self.reveal = a.get("max").and_then(|v| v.as_u64()); Ok(Value::Null) }
             "merge_down" => {
                 // دمج الطبقة ويا الي تحتها (مثل ibisPaint): لكل بداية رسمة بأي طبقتين، الرسمة الجديدة = الي تحت + الي فوق
                 let id = u(a, "layer")?;

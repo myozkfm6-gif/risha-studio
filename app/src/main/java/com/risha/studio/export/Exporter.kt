@@ -17,6 +17,7 @@ enum class Format(val label: String, val ext: String, val mime: String) {
     Png("صورة PNG للإطار الحالي", "png", "image/png"),
     PngSeq("تسلسل PNG (ملف ZIP)", "zip", "application/zip"),
     Sprite("ورقة إطارات للألعاب (PNG)", "png", "image/png"),
+    Timelapse("فيديو مسرّع لطريقة الرسم (MP4)", "mp4", "video/mp4"),
     Gif("GIF متحرك", "gif", "image/gif"),
     Mp4("فيديو MP4", "mp4", "video/mp4"),
     Risha("ملف مشروع .risha", "risha", "application/octet-stream"),
@@ -74,7 +75,7 @@ object Exporter {
         val s = p.summary
         val out = File(ctx.cacheDir, "export").apply { mkdirs() }
         val base = s.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "risha" }
-        val file = File(out, if (f == Format.Sprite) "${base}_sheet.png" else "$base.${f.ext}")
+        val file = File(out, when (f) { Format.Sprite -> "${base}_sheet.png"; Format.Timelapse -> "${base}_timelapse.mp4"; else -> "$base.${f.ext}" })
         val r = Renderer()
         lastNote = null
         when (f) {
@@ -131,6 +132,29 @@ object Exporter {
                     m.finish()
                 } finally { m.release() }
             }
+            Format.Timelapse -> {
+                // تايم لابس: الإطار الحالي ينبني خط خط بترتيب الرسم، وبالأخير يوكف ثانيتين
+                val ids = (p.call("timelapse_steps", org.json.JSONObject().put("frame", frame), touch = false) as org.json.JSONArray).let { a -> (0 until a.length()).map { a.getLong(it) } }
+                if (ids.isEmpty()) throw IllegalStateException("هالإطار ما بيه رسم")
+                val (w, h) = fitEncoder(((s.width * scale).toInt() / 2 * 2).coerceAtLeast(2), ((s.height * scale).toInt() / 2 * 2).coerceAtLeast(2))
+                val drawScale = scale * w / ((s.width * scale).toInt() / 2 * 2).coerceAtLeast(2)
+                val fps = 24
+                val per = maxOf(1, (ids.size + 239) / 240) // أطول شي ~10 ثواني بناء
+                val steps = (ids.indices step per).map { ids[minOf(it + per - 1, ids.size - 1)] }
+                val m = Mp4Writer(file, w, h, fps, bitrate = (w.toLong() * h * fps * 3 / 10).toInt().coerceIn(4_000_000, 80_000_000))
+                try {
+                    m.start()
+                    val total = steps.size + fps * 2
+                    for (i in 0 until total) {
+                        p.call("set_reveal", org.json.JSONObject().put("max", steps[minOf(i, steps.size - 1)]), touch = false)
+                        val b0 = r.renderFrame(p, frame.toFloat(), drawScale)
+                        val b = watermark(ctx, if (b0.width != w || b0.height != h) Bitmap.createScaledBitmap(b0, w, h, true).also { b0.recycle() } else b0)
+                        m.frame(b); b.recycle(); progress((i + 1f) / total)
+                    }
+                    m.finish()
+                } finally { p.call("set_reveal", org.json.JSONObject(), touch = false); m.release() }
+                lastNote = "انبنى الرسم من ${ids.size} خط"
+            }
             Format.Risha -> file.writeBytes(p.saveBytes())
         }
         progress(1f)
@@ -141,8 +165,8 @@ object Exporter {
     private fun publish(ctx: Context, file: File, f: Format): Uri? {
         if (Build.VERSION.SDK_INT < 29) return null
         val (coll, dir) = when (f) {
-            Format.Png, Format.Gif -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_PICTURES
-            Format.Mp4 -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_MOVIES
+            Format.Png, Format.Gif, Format.Sprite -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_PICTURES
+            Format.Mp4, Format.Timelapse -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_MOVIES
             else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
         }
         val cv = ContentValues().apply {
