@@ -182,7 +182,7 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
         count += 1;
         if !layer.effects.is_empty() {
             out.extend_from_slice(&[ITEM_FX, layer.effects.len() as f32]);
-            for e in &layer.effects { out.extend_from_slice(&e.encode()); }
+            for e in &layer.effects { out.extend_from_slice(&e.encode_at(frame.max(0.0))); }
             count += 1;
         }
         if let Some(mi) = layer.clip.and_then(|c| doc.layer_index(c)) {

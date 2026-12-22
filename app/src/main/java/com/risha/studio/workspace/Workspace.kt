@@ -626,6 +626,9 @@ fun LayerFxEditor(st: WorkState, layer: Long) {
         FilterChip(has("blur"), { put("blur", if (has("blur")) null else org.json.JSONObject().put("radius", 4)) }, { Text("ضبابية", fontSize = 12.sp) })
         FilterChip(has("motion_blur"), { put("motion_blur", if (has("motion_blur")) null else org.json.JSONObject().put("angle", 0).put("length", 16)) }, { Text("ضبابية حركة", fontSize = 12.sp) })
         FilterChip(has("pixelate"), { put("pixelate", if (has("pixelate")) null else org.json.JSONObject().put("size", 8)) }, { Text("بكسلة", fontSize = 12.sp) })
+        FilterChip(has("wave"), { put("wave", if (has("wave")) null else org.json.JSONObject().put("amplitude", 6).put("wavelength", 30).put("speed", 0.05)) }, { Text("موجة", fontSize = 12.sp) })
+        FilterChip(has("noise"), { put("noise", if (has("noise")) null else org.json.JSONObject().put("amount", 0.15).put("mono", true).put("animated", true)) }, { Text("ضجيج", fontSize = 12.sp) })
+        FilterChip(has("chroma_key"), { put("chroma_key", if (has("chroma_key")) null else org.json.JSONObject().put("color", 0xFF00FF00L).put("tolerance", 0.25).put("softness", 0.1)) }, { Text("شيل الأخضر", fontSize = 12.sp) })
         FilterChip(has("adjust"), { put("adjust", if (has("adjust")) null else org.json.JSONObject().put("brightness", 0).put("contrast", 0).put("saturation", 0).put("hue", 0)) }, { Text("ألوان", fontSize = 12.sp) })
     }
     get("shadow")?.let { o ->
@@ -646,6 +649,20 @@ fun LayerFxEditor(st: WorkState, layer: Long) {
         LabeledSlider("اتجاه الحركة", o.optDouble("angle").toFloat(), -180f..180f, "${o.optInt("angle")}°") { put("motion_blur", o.put("angle", it)) }
     }
     get("pixelate")?.let { o -> LabeledSlider("حجم البكسل", o.optDouble("size", 8.0).toFloat(), 2f..64f, "${o.optInt("size")}") { put("pixelate", o.put("size", it)) } }
+    get("wave")?.let { o ->
+        LabeledSlider("قوة الموجة", o.optDouble("amplitude", 6.0).toFloat(), 1f..40f, "${o.optInt("amplitude")}") { put("wave", o.put("amplitude", it)) }
+        LabeledSlider("طول الموجة", o.optDouble("wavelength", 30.0).toFloat(), 4f..200f, "${o.optInt("wavelength")}") { put("wave", o.put("wavelength", it)) }
+        LabeledSlider("سرعة الموجة", o.optDouble("speed").toFloat(), 0f..0.3f, "%.2f".format(o.optDouble("speed"))) { put("wave", o.put("speed", it)) }
+    }
+    get("noise")?.let { o -> LabeledSlider("قوة الضجيج", o.optDouble("amount", 0.15).toFloat(), 0.02f..0.6f, "${(o.optDouble("amount") * 100).toInt()}%") { put("noise", o.put("amount", it)) } }
+    get("chroma_key")?.let { o ->
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("أخضر" to 0xFF00FF00L, "أزرق" to 0xFF0000FFL, "أبيض" to 0xFFFFFFFFL, "أسود" to 0xFF000000L).forEach { (n, c) ->
+                FilterChip(o.optLong("color") == c, { put("chroma_key", o.put("color", c)) }, { Text(n, fontSize = 11.sp) })
+            }
+        }
+        LabeledSlider("السماح", o.optDouble("tolerance", 0.25).toFloat(), 0f..0.8f, "${(o.optDouble("tolerance") * 100).toInt()}%") { put("chroma_key", o.put("tolerance", it)) }
+    }
     get("adjust")?.let { o ->
         LabeledSlider("السطوع", o.optDouble("brightness").toFloat(), -0.5f..0.5f, "${(o.optDouble("brightness") * 100).toInt()}") { put("adjust", o.put("brightness", it)) }
         LabeledSlider("التباين", o.optDouble("contrast").toFloat(), -0.8f..1f, "${(o.optDouble("contrast") * 100).toInt()}") { put("adjust", o.put("contrast", it)) }

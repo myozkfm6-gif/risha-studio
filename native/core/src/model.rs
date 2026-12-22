@@ -244,6 +244,12 @@ pub enum LayerFx {
     MotionBlur { angle: f32, length: f32 },
     /// بكسلة: مربعات بحجم size.
     Pixelate { size: f32 },
+    /// موجة/تموّج: إزاحة أفقية جيبية (ماء، حرارة، علم). speed = دورات بالإطار.
+    Wave { amplitude: f32, wavelength: f32, #[serde(default)] speed: f32 },
+    /// ضجيج حبيبي (فيلم قديم/تلفزيون)؛ يتغير كل إطار إذا animated.
+    Noise { amount: f32, #[serde(default)] mono: bool, #[serde(default = "yes")] animated: bool },
+    /// شيل لون (الخلفية الخضرة): color، والسماح tolerance (0..1)، والنعومة softness.
+    ChromaKey { color: u32, tolerance: f32, #[serde(default = "soft")] softness: f32 },
     /// سطوع وتباين وتشبع (0 = بدون تغيير) ودوران اللون بالدرجات.
     Adjust { #[serde(default)] brightness: f32, #[serde(default)] contrast: f32, #[serde(default)] saturation: f32, #[serde(default)] hue: f32 },
 }
@@ -252,7 +258,9 @@ fn one_f() -> f32 { 1.0 }
 
 impl LayerFx {
     /// ترميز ثابت لقائمة الرسم: نوع + 6 قيم.
-    pub fn encode(&self) -> [f32; 7] {
+    pub fn encode(&self) -> [f32; 7] { self.encode_at(0.0) }
+    /// مثل encode بس بإطار (للمؤثرات المتحركة: الموجة والضجيج).
+    pub fn encode_at(&self, frame: f32) -> [f32; 7] {
         let c = |v: u32| [(v >> 16) as f32, (v & 0xFFFF) as f32];
         match *self {
             LayerFx::Shadow { dx, dy, blur, color } => { let k = c(color); [1.0, dx, dy, blur, k[0], k[1], 0.0] }
@@ -261,6 +269,9 @@ impl LayerFx {
             LayerFx::Adjust { brightness, contrast, saturation, hue } => [4.0, brightness, contrast, saturation, hue, 0.0, 0.0],
             LayerFx::MotionBlur { angle, length } => [5.0, angle, length, 0.0, 0.0, 0.0, 0.0],
             LayerFx::Pixelate { size } => [6.0, size, 0.0, 0.0, 0.0, 0.0, 0.0],
+            LayerFx::Wave { amplitude, wavelength, speed } => [7.0, amplitude, wavelength, speed * frame, 0.0, 0.0, 0.0],
+            LayerFx::Noise { amount, mono, animated } => [8.0, amount, if mono { 1.0 } else { 0.0 }, if animated { frame.floor() } else { 0.0 }, 0.0, 0.0, 0.0],
+            LayerFx::ChromaKey { color, tolerance, softness } => { let k = c(color); [9.0, k[0], k[1], tolerance, softness, 0.0, 0.0] }
         }
     }
 }
@@ -620,3 +631,4 @@ impl Layer {
         }
     }
 }
+fn soft() -> f32 { 0.1 }

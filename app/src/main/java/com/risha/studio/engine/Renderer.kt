@@ -193,6 +193,43 @@ class Renderer {
                         copy.recycle()
                     }
                 }
+                7 -> { // موجة: كل سطر يتزاح أفقياً
+                    val amp = e[1] * sc; val len = (e[2] * sc).coerceAtLeast(2f); val ph = e[3]
+                    val copy = b.copy(Bitmap.Config.ARGB_8888, false); b.eraseColor(0); val c = Canvas(b)
+                    val band = 2
+                    var y = 0
+                    while (y < b.height) {
+                        val dx = amp * kotlin.math.sin(((y / len) + ph) * 2 * Math.PI).toFloat()
+                        val r = android.graphics.Rect(0, y, b.width, minOf(b.height, y + band))
+                        c.drawBitmap(copy, r, android.graphics.RectF(r.left + dx, r.top.toFloat(), r.right + dx, r.bottom.toFloat()), null)
+                        y += band
+                    }
+                    copy.recycle()
+                }
+                8 -> { // ضجيج
+                    val amt = (e[1] * 255).toInt(); val mono = e[2] > 0.5f; val rnd = java.util.Random(e[3].toLong() * 7919 + 13)
+                    val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+                    for (i in px.indices) {
+                        val c0 = px[i]; val a = c0 ushr 24; if (a == 0) continue
+                        val n = if (mono) rnd.nextInt(2 * amt + 1) - amt else 0
+                        fun ch(v: Int) = (v + (if (mono) n else rnd.nextInt(2 * amt + 1) - amt)).coerceIn(0, 255)
+                        px[i] = (a shl 24) or (ch((c0 shr 16) and 255) shl 16) or (ch((c0 shr 8) and 255) shl 8) or ch(c0 and 255)
+                    }
+                    b.setPixels(px, 0, b.width, 0, 0, b.width, b.height)
+                }
+                9 -> { // حذف لون
+                    val col = (e[1].toInt() shl 16) or (e[2].toInt() and 0xFFFF)
+                    val kr = (col shr 16) and 255; val kg = (col shr 8) and 255; val kb = col and 255
+                    val tol = e[3]; val soft = e[4].coerceAtLeast(1e-3f)
+                    val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+                    for (i in px.indices) {
+                        val c0 = px[i]; val a = c0 ushr 24; if (a == 0) continue
+                        val d = kotlin.math.sqrt(((((c0 shr 16) and 255) - kr) * (((c0 shr 16) and 255) - kr) + (((c0 shr 8) and 255) - kg) * (((c0 shr 8) and 255) - kg) + ((c0 and 255) - kb) * ((c0 and 255) - kb)).toFloat()) / (255f * 1.7320508f)
+                        val k = ((d - tol) / soft).coerceIn(0f, 1f)
+                        if (k < 1f) px[i] = ((a * k).toInt() shl 24) or (c0 and 0xFFFFFF)
+                    }
+                    b.setPixels(px, 0, b.width, 0, 0, b.width, b.height)
+                }
                 6 -> { // بكسلة
                     val s2 = (e[1] * sc).coerceAtLeast(1f)
                     if (s2 >= 2f) {

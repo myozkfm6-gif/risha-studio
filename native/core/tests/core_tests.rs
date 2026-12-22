@@ -931,3 +931,29 @@ fn bezier_curve_interp() {
     assert!(r < 0.1, "بداية بطيئة: {r}");
     assert!(e.save_bytes().is_ok());
 }
+
+/// الموجة تزيح الحواف، والضجيج يغيّر الألوان، وحذف اللون يشيل الأخضر ويخلي الأحمر.
+#[test]
+fn wave_noise_chroma_effects() {
+    let mut e = Engine::new(Document::new("t", 100, 100, 24, 4));
+    let rect = |x0: f32, col: u32| serde_json::from_value::<risha_core::model::Stroke>(json!({"id":0,"color":col,"width":1,"brush":"marker","opacity":1,"closed":true,"fill":col,
+        "points":[{"x":x0,"y":10,"p":1},{"x":x0+40.0,"y":10,"p":1},{"x":x0+40.0,"y":90,"p":1},{"x":x0,"y":90,"p":1}]})).unwrap();
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![rect(5.0, 0xFF00FF00), rect(55.0, 0xFFFF0000)] }).unwrap();
+    let img = |e: &Engine, f: f32| raster::rasterize(&e.doc, &render::draw_list(&e.doc, f, None), &Default::default(), 1.0, false);
+    let px = |im: &raster::Rgba, x: usize, y: usize| { let i = (y * 100 + x) * 4; [im.px[i], im.px[i + 1], im.px[i + 2], im.px[i + 3]] };
+    let base = img(&e, 0.0);
+    e.call("set_effects", &json!({"layer": 1, "effects": [{"kind":"chroma_key","color":0xFF00FF00u32,"tolerance":0.2}]})).unwrap();
+    let k = img(&e, 0.0);
+    assert_eq!(px(&k, 25, 50)[3], 0, "الأخضر انشال");
+    assert_eq!(px(&k, 75, 50), px(&base, 75, 50), "الأحمر باقي");
+    e.call("set_effects", &json!({"layer": 1, "effects": [{"kind":"wave","amplitude":6,"wavelength":20}]})).unwrap();
+    let w = img(&e, 0.0);
+    let edges: Vec<usize> = (10..90).map(|y| (0..100).find(|&x| px(&w, x, y)[3] > 128).unwrap_or(0)).collect();
+    assert!(edges.iter().max().unwrap() - edges.iter().min().unwrap() >= 8, "الحافة تتموج {edges:?}");
+    e.call("set_effects", &json!({"layer": 1, "effects": [{"kind":"noise","amount":0.3}]})).unwrap();
+    let (n0, n1) = (img(&e, 0.0), img(&e, 1.0));
+    let diff = (20..40).filter(|&x| px(&n0, x, 50) != px(&base, x, 50)).count();
+    assert!(diff > 10, "ضجيج {diff}");
+    assert_ne!(px(&n0, 30, 50), px(&n1, 30, 50), "يتغير كل إطار");
+    assert_eq!(px(&n0, 50, 50)[3], 0, "ما يضيف ضجيج للفراغ");
+}

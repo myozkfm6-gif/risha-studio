@@ -121,6 +121,37 @@ fn pixelate(b: &mut Buf, size: f32) {
     } }
 }
 
+fn wave(b: &mut Buf, amp: f32, len: f32, phase: f32) {
+    let len = len.max(2.0); let src = b.c.clone(); let w = b.w as i32;
+    for y in 0..b.h {
+        let dx = (amp * ((y as f32 / len + phase) * std::f32::consts::TAU).sin()).round() as i32;
+        for x in 0..w { let sx = x - dx; b.c[y * b.w + x as usize] = if sx >= 0 && sx < w { src[y * b.w + sx as usize] } else { [0.0; 4] }; }
+    }
+}
+
+fn noise(b: &mut Buf, amount: f32, mono: bool, seed: f32) {
+    let mut s = 0x9E3779B9u32 ^ (seed as u32).wrapping_mul(2654435761);
+    let mut rnd = || { s ^= s << 13; s ^= s >> 17; s ^= s << 5; (s as f32 / u32::MAX as f32) * 2.0 - 1.0 };
+    for p in b.c.iter_mut() {
+        if p[3] <= 0.0 { continue; }
+        let n = rnd() * amount * p[3];
+        if mono { for i in 0..3 { p[i] = (p[i] + n).clamp(0.0, p[3]); } } else { for i in 0..3 { p[i] = (p[i] + rnd() * amount * p[3]).clamp(0.0, p[3]); } }
+    }
+}
+
+fn chroma_key(b: &mut Buf, hi: f32, lo: f32, tol: f32, soft: f32) {
+    let c = ((hi as u32) << 16) | (lo as u32 & 0xFFFF);
+    let k = [((c >> 16) & 255) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0];
+    let (tol, soft) = (tol.max(0.0), soft.max(1e-3));
+    for p in b.c.iter_mut() {
+        if p[3] <= 0.0 { continue; }
+        let un = [p[0] / p[3], p[1] / p[3], p[2] / p[3]];
+        let d = ((un[0] - k[0]).powi(2) + (un[1] - k[1]).powi(2) + (un[2] - k[2]).powi(2)).sqrt() / 3f32.sqrt();
+        let a = ((d - tol) / soft).clamp(0.0, 1.0);
+        if a < 1.0 { for i in 0..4 { p[i] *= a; } }
+    }
+}
+
 fn apply_fx(b: &mut Buf, fx: &[f32], scale: f32) {
     for e in fx.chunks(7) {
         match e[0] as i32 {
@@ -130,6 +161,9 @@ fn apply_fx(b: &mut Buf, fx: &[f32], scale: f32) {
             4 => adjust_buf(b, e[1], e[2], e[3], e[4]),
             5 => motion_blur(b, e[1], e[2] * scale),
             6 => pixelate(b, e[1] * scale),
+            7 => wave(b, e[1] * scale, e[2] * scale, e[3]),
+            8 => noise(b, e[1], e[2] > 0.5, e[3]),
+            9 => chroma_key(b, e[1], e[2], e[3], e[4]),
             _ => {}
         }
     }
