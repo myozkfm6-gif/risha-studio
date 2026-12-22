@@ -25,6 +25,14 @@ enum class PoseMode(val id: String, val label: String) { Rotate("rotate", "دو�
 /** حالة مساحة العمل. كل التعديلات تمر بأوامر النواة (تراجع/إعادة). */
 class WorkState(val project: Project) {
     var view by mutableStateOf(View())
+    /** العرض الرمادي (فحص الضوء والظل) — للعرض بس، الرسمة ما تتغير. */
+    var grayView by mutableStateOf(false)
+    /** يقلب العرض يمين ↔ يسار (فحص المراية). */
+    fun toggleFlipView() {
+        val w = project.summary.width.toFloat()
+        // نقلب حول وسط الشاشة الحالي حتى الرسمة تبقى بمكانها
+        view = if (view.flipped) view.copy(flipW = 0f) else view.copy(flipW = w)
+    }
     var frame by mutableIntStateOf(0)
     var mode by mutableStateOf(Mode.Draw)
     var tool by mutableStateOf(Tool.Brush)

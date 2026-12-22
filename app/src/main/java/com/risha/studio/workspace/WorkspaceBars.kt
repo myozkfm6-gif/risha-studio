@@ -143,6 +143,8 @@ fun WideBars(
         }
         Sep()
         WBtn(Ic.Grid, "الشبكة", st.showGrid, text = true) { st.showGrid = !st.showGrid }
+        WBtn(Ic.Flip, "قلب العرض", st.view.flipped, text = true) { st.toggleFlipView() }
+        WBtn(Ic.Gray, "رمادي", st.grayView, text = true) { st.grayView = !st.grayView }
         WBtn(Ic.Bone, "العظام", st.showBones, text = true) { st.showBones = !st.showBones }
         WBtn(Ic.MotionPath, "المسارات", st.showPaths, text = true) { st.showPaths = !st.showPaths }
         WBtn(Ic.Onion, "بصل", st.onion, text = true) { st.onion = !st.onion }

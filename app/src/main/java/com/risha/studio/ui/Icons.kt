@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** أيقونات ريشة المرسومة يدوياً (خطوط دائرية الأطراف على شبكة 24×24) — بلا مكتبات أيقونات خارجية. */
-enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export, Wind, Music, Bucket, Iron, Magnet, Thick, Thin, Scissors, Finger, Hook, Nodes, Track, Viewer }
+enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export, Wind, Music, Bucket, Iron, Magnet, Thick, Thin, Scissors, Finger, Hook, Nodes, Track, Viewer, Flip, Gray, Speed, Clock, Symbol, Wave, Dash }
 
 @Composable
 fun Icon(ic: Ic, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
@@ -104,6 +104,13 @@ fun DrawScope.drawIc(ic: Ic, c: Color) {
         Ic.Thin -> { path { moveTo(4f, 16f); cubicTo(8f, 6f, 16f, 6f, 20f, 16f) }; circle(12f, 10f, 1f, true) }
         Ic.Scissors -> { circle(6f, 17f, 2.6f, false); circle(18f, 17f, 2.6f, false); line(8f, 15.5f, 17f, 4f); line(16f, 15.5f, 7f, 4f) }
         Ic.Key -> path(true) { moveTo(12f, 3f); lineTo(20f, 12f); lineTo(12f, 21f); lineTo(4f, 12f); close() }
+        Ic.Flip -> { line(12f, 3f, 12f, 21f); path(true) { moveTo(10f, 6f); lineTo(3f, 18f); lineTo(10f, 18f); close() }; path { moveTo(14f, 6f); lineTo(21f, 18f); lineTo(14f, 18f); close() } }
+        Ic.Gray -> { circle(12f, 12f, 8f); path(true) { moveTo(12f, 4f); cubicTo(16.5f, 4f, 20f, 7.5f, 20f, 12f); cubicTo(20f, 16.5f, 16.5f, 20f, 12f, 20f); close() } }
+        Ic.Speed -> { line(3f, 6f, 13f, 6f); line(6f, 12f, 21f, 12f); line(3f, 18f, 15f, 18f) }
+        Ic.Clock -> { circle(12f, 12f, 8.5f); path { moveTo(12f, 7f); lineTo(12f, 12f); lineTo(15.5f, 14f) } }
+        Ic.Symbol -> { path { moveTo(4f, 4f); lineTo(20f, 4f); lineTo(20f, 20f); lineTo(4f, 20f); close() }; path(true) { moveTo(12f, 7f); lineTo(13.6f, 10.6f); lineTo(17f, 11f); lineTo(14.4f, 13.4f); lineTo(15f, 17f); lineTo(12f, 15.2f); lineTo(9f, 17f); lineTo(9.6f, 13.4f); lineTo(7f, 11f); lineTo(10.4f, 10.6f); close() } }
+        Ic.Wave -> path { moveTo(3f, 12f); cubicTo(6f, 4f, 9f, 4f, 12f, 12f); cubicTo(15f, 20f, 18f, 20f, 21f, 12f) }
+        Ic.Dash -> { line(3f, 12f, 7f, 12f); line(10f, 12f, 14f, 12f); line(17f, 12f, 21f, 12f) }
     }
 }
 
