@@ -313,6 +313,20 @@ impl Engine {
                 if n > 0 { self.exec(Command::ReplaceTracks { tracks })?; }
                 Ok(json!(n))
             }
+            "set_interp_at" => {
+                // يغيّر نوع التنعيم لكل مفتاح بهذا الإطار (أو لعظمة وحدة): الحركة من هذا المفتاح للي بعده
+                let fr = f(a, "frame")?.round();
+                let only = a.get("bone").and_then(|v| v.as_u64());
+                let interp: Interp = serde_json::from_value(a.get("interp").cloned().ok_or("interp مطلوب")?).map_err(|e| format!("تنعيم غير صالح: {e}"))?;
+                let mut tracks = self.doc.tracks.clone();
+                let mut n = 0;
+                for t in tracks.iter_mut() {
+                    if let Some(b) = only { if t.target != Target::Bone(b) { continue; } }
+                    for k in t.keys.iter_mut() { if (k.frame - fr).abs() < 1e-4 { k.interp = interp; n += 1; } }
+                }
+                if n > 0 { self.exec(Command::ReplaceTracks { tracks })?; }
+                Ok(json!(n))
+            }
             "clear_keys_at" => {
                 let fr = f(a, "frame")?.round();
                 let only = a.get("bone").and_then(|v| v.as_u64());

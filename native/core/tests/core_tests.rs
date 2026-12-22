@@ -711,3 +711,29 @@ fn bucket_fill_closes_small_gaps_and_goes_under_lines() {
     e.call("undo", &json!({})).unwrap();
     assert_eq!(e.doc.layers[0].cells[0].strokes.len(), 1);
 }
+
+/// التنعيمات الجديدة: تبدي من 0 وتنتهي بـ1، والتجاوز يعبر الهدف، والارتداد يرجع، وتنغيّر بأمر واحد مع تراجع.
+#[test]
+fn back_bounce_elastic_easings_and_set_interp() {
+    for i in [Interp::Back { s: 1.70158 }, Interp::BackInOut { s: 1.70158 }, Interp::Bounce, Interp::Elastic] {
+        assert!(shape(i, 0.0).abs() < 1e-4, "{i:?} يبدي من 0");
+        assert!((shape(i, 1.0) - 1.0).abs() < 1e-4, "{i:?} ينتهي بـ1");
+    }
+    assert!((0..100).any(|k| shape(Interp::Back { s: 1.70158 }, k as f32 / 100.0) > 1.05), "Back يتجاوز");
+    assert!((0..100).any(|k| shape(Interp::Elastic, k as f32 / 100.0) > 1.1), "Elastic يهتز");
+    let b: Vec<f32> = (0..=100).map(|k| shape(Interp::Bounce, k as f32 / 100.0)).collect();
+    assert!(b.windows(2).any(|w| w[1] < w[0]), "Bounce يرجع لتحت (نطّة)");
+    assert!(b.iter().all(|v| *v <= 1.0 + 1e-4), "Bounce ما يعبر الهدف");
+
+    let mut e = Engine::new(Document::new("t", 200, 200, 24, 48));
+    let bone = e.call("add_bone_world", &json!({"x0": 100, "y0": 100, "x1": 150, "y1": 100})).unwrap()["id"].as_u64().unwrap();
+    e.exec(Command::SetKey { target: Target::Bone(bone), channel: Channel::Y, frame: 0.0, value: 0.0, interp: Interp::Linear }).unwrap();
+    e.exec(Command::SetKey { target: Target::Bone(bone), channel: Channel::Y, frame: 20.0, value: 100.0, interp: Interp::Linear }).unwrap();
+    let n = e.call("set_interp_at", &json!({"frame": 0, "interp": {"kind": "bounce"}})).unwrap();
+    assert_eq!(n, json!(1));
+    let y = |e: &Engine, f: f32| { let l = anim::evaluate(&e.doc, f).locals; l[e.doc.bone_index(bone).unwrap()].y };
+    let mid = y(&e, 7.0);
+    assert!((mid - 100.0 * shape(Interp::Bounce, 7.0 / 20.0)).abs() < 0.5, "{mid}");
+    e.call("undo", &json!({})).unwrap();
+    assert!((y(&e, 7.0) - 35.0).abs() < 0.5);
+}

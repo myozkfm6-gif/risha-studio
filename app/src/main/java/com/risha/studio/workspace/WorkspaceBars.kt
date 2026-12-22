@@ -105,6 +105,7 @@ fun WideBars(
                     WBtn(when (m) { PoseMode.Rotate -> Ic.Rig; PoseMode.Ik -> Ic.Ik; PoseMode.Move -> Ic.Move }, m.label, st.poseMode == m, text = true) { st.poseMode = m }
                 }
                 WBtn(Ic.Key, "حذف المفاتيح", text = true) { st.clearKeys() }
+                EasingMenu(st) { open -> WBtn(Ic.MotionPath, "التنعيم", text = true, onClick = open) }
             }
         }
         Sep()
@@ -264,4 +265,19 @@ fun toolIcon(t: Tool): Ic = when (t) {
     Tool.Brush -> Ic.Brush; Tool.Eraser -> Ic.Eraser; Tool.Fill -> Ic.Fill; Tool.Line -> Ic.Line; Tool.Rect -> Ic.Rect
     Tool.Ellipse -> Ic.Ellipse; Tool.Select -> Ic.Lasso; Tool.Picker -> Ic.Eyedropper
     Tool.Bucket -> Ic.Bucket; Tool.Smooth -> Ic.Iron; Tool.Magnet -> Ic.Magnet; Tool.Thicken -> Ic.Thick; Tool.Thin -> Ic.Thin; Tool.Cut -> Ic.Scissors
+}
+
+val EASINGS = listOf("linear" to "ثابتة", "ease" to "ناعمة", "ease_in" to "تتسارع", "ease_out" to "تتباطأ", "step" to "قفزة بدون حركة",
+    "back" to "تتجاوز وترجع", "back_in_out" to "تستعد وتتجاوز", "bounce" to "ارتداد (نطّة)", "elastic" to "مطاط")
+
+/** قائمة أنواع الحركة بين المفاتيح. */
+@Composable
+fun EasingMenu(st: WorkState, anchor: @Composable (() -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        anchor { open = true }
+        DropdownMenu(open, { open = false }) {
+            EASINGS.forEach { (k, label) -> DropdownMenuItem({ Text(label) }, { open = false; st.setInterp(k, label) }) }
+        }
+    }
 }

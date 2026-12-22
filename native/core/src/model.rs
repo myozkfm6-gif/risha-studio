@@ -391,7 +391,17 @@ pub enum Interp {
     EaseOut,
     /// منحنى الأس (متوافق مع easing Godot): c>1 تسارع، 0<c<1 تباطؤ، c<0 داخل-خارج.
     Pow { c: f32 },
+    /// يتجاوز الهدف شوية ويرجع (Back): s=1.70158 قياسي.
+    Back { #[serde(default = "back_s")] s: f32 },
+    /// ارتداد مثل كرة تنط عند الوصول.
+    Bounce,
+    /// مطاط: يهتز حول الهدف ويستقر.
+    Elastic,
+    /// بطيء بالبداية ويتجاوز بالنهاية (Anticipation + Overshoot).
+    BackInOut { #[serde(default = "back_s")] s: f32 },
 }
+
+fn back_s() -> f32 { 1.70158 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Key {

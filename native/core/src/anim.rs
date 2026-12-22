@@ -30,7 +30,25 @@ pub fn shape(interp: Interp, t: f32) -> f32 {
         Interp::EaseIn => t * t * t,
         Interp::EaseOut => 1.0 - (1.0 - t).powi(3),
         Interp::Pow { c } => godot_ease(t, c),
+        Interp::Back { s } => { let u = t - 1.0; 1.0 + (s + 1.0) * u * u * u + s * u * u }
+        Interp::BackInOut { s } => {
+            let s2 = s * 1.525;
+            if t < 0.5 { ((2.0 * t).powi(2) * ((s2 + 1.0) * 2.0 * t - s2)) / 2.0 }
+            else { ((2.0 * t - 2.0).powi(2) * ((s2 + 1.0) * (t * 2.0 - 2.0) + s2) + 2.0) / 2.0 }
+        }
+        Interp::Bounce => bounce_out(t),
+        Interp::Elastic => {
+            if t <= 0.0 || t >= 1.0 { t } else { 2f32.powf(-10.0 * t) * ((t * 10.0 - 0.75) * (2.0 * std::f32::consts::PI / 3.0)).sin() + 1.0 }
+        }
     }
+}
+
+fn bounce_out(t: f32) -> f32 {
+    let (n1, d1) = (7.5625, 2.75);
+    if t < 1.0 / d1 { n1 * t * t }
+    else if t < 2.0 / d1 { let u = t - 1.5 / d1; n1 * u * u + 0.75 }
+    else if t < 2.5 / d1 { let u = t - 2.25 / d1; n1 * u * u + 0.9375 }
+    else { let u = t - 2.625 / d1; n1 * u * u + 0.984375 }
 }
 
 /// قيمة المسار عند إطار (قد يكون كسرياً). `None` إذا لا توجد مفاتيح.

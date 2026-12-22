@@ -329,6 +329,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
                 ToolButton(Ic.Trash, "حذف الخلية", tint = Brand.RoosterRed) { st.removeCell() }
             } else {
                 ToolButton(Ic.Key, "حذف مفاتيح الإطار", tint = Brand.RoosterRed) { st.clearKeys() }
+                EasingMenu(st) { open -> ToolButton(Ic.MotionPath, "التنعيم", onClick = open) }
             }
         }
         val state = androidx.compose.foundation.lazy.rememberLazyListState()
