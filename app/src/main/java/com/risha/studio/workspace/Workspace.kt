@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -126,7 +127,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         ToolButton(Ic.Ellipse, "بيضوي", st.tool == Tool.Ellipse) { st.tool = Tool.Ellipse }
                         ToolButton(Ic.Lasso, "تحديد", st.tool == Tool.Select) { st.tool = Tool.Select }
                         ToolButton(Ic.Eyedropper, "قطّارة", st.tool == Tool.Picker) { st.tool = Tool.Picker }
-                        listOf(Tool.Bucket, Tool.Text, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut).forEach { t -> ToolButton(toolIcon(t), t.label, st.tool == t) { st.tool = t } }
+                        listOf(Tool.Bucket, Tool.Text, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook).forEach { t -> ToolButton(toolIcon(t), t.label, st.tool == t) { st.tool = t } }
                     }
                     Mode.Rig -> {
                         ToolButton(Ic.Plus, "إضافة عظمة", st.rigTool == RigTool.Add) { st.rigTool = RigTool.Add }
@@ -200,7 +201,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         if (wide && st.sidePanel) DarkPanel { Column(Modifier.width(230.dp).fillMaxHeight().background(Pro.Bar).border(width = 1.dp, color = Pro.Line).verticalScroll(rememberScrollState())) {
             Text(when (st.mode) { Mode.Draw -> "خصائص الأداة"; Mode.Rig -> "العظمة"; Mode.Animate -> "التحريك" }, fontWeight = FontWeight.Bold,
                 color = Pro.Text, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Pro.Bar2).padding(horizontal = 10.dp, vertical = 7.dp))
-            if (st.mode == Mode.Draw) { if (st.tool in setOf(Tool.Bucket, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut)) LineToolBar(st) else BrushBar(st) }
+            if (st.mode == Mode.Draw) { if (st.tool in setOf(Tool.Bucket, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)) LineToolBar(st) else BrushBar(st) }
             if (st.mode == Mode.Rig) RigBar(st)
             if (st.mode != Mode.Draw) ControllerBar(st)
             if (st.mode != Mode.Draw) RigHint(st, Modifier.padding(8.dp))
@@ -209,7 +210,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         // ───── خيارات الأداة ─────
         if (!wide) {
             if (st.mode == Mode.Draw && st.tool in setOf(Tool.Brush, Tool.Eraser, Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Fill)) BrushBar(st)
-            if (st.mode == Mode.Draw && st.tool in setOf(Tool.Bucket, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut)) LineToolBar(st)
+            if (st.mode == Mode.Draw && st.tool in setOf(Tool.Bucket, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)) LineToolBar(st)
             if (st.mode == Mode.Rig) RigBar(st)
             if (st.mode == Mode.Animate || (st.mode == Mode.Rig && st.ctlEdit)) ControllerBar(st)
         }
@@ -283,6 +284,14 @@ private fun BrushBar(st: WorkState) {
             AssistChip({ st.setGradient(false, st.color, 90f) }, { Text("↓ خطي", fontSize = 12.sp) })
             AssistChip({ st.setGradient(true, st.color) }, { Text("◎ دائري", fontSize = 12.sp) })
             AssistChip({ st.setGradient(null, 0) }, { Text("بدون", fontSize = 12.sp) })
+        }
+        if (st.tool == Tool.Fill || st.tool == Tool.Rect || st.tool == Tool.Ellipse) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("نقش:", fontSize = 12.sp, color = Color(0xFF6B6470))
+            listOf(1 to "خطوط", 2 to "نقاط", 3 to "شطرنج", 4 to "تشبيك").forEach { (k, n) -> AssistChip({ st.setPattern(k, st.color, st.patternSize, st.patternAngle) }, { Text(n, fontSize = 12.sp) }) }
+        }
+        if (st.tool == Tool.Fill || st.tool == Tool.Rect || st.tool == Tool.Ellipse) {
+            LabeledSlider("حجم النقش", st.patternSize, 4f..80f, "${st.patternSize.toInt()}") { st.patternSize = it }
+            LabeledSlider("ميلان النقش", st.patternAngle, -90f..90f, "${st.patternAngle.toInt()}°") { st.patternAngle = it }
         }
         if (st.tool == Tool.Brush) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(st.brushPreset != null, { st.brushLibrary = !st.brushLibrary }, { Text(st.brushPreset?.name ?: "مكتبة الفرش (${Brushes.all.size})", fontSize = 12.sp) },
@@ -477,6 +486,7 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                             AssistChip({ st.run { st.project.call("mesh_clear", org.json.JSONObject().put("layer", l.id)) } }, { Text("شيل الشبكة", fontSize = 11.sp) })
                         }
                         if (l.kind == "image") CleanupRow(st, l.id)
+                        HookAttachRow(st, l.id)
                         Row {
                             ToolButton(Ic.Up, "للأعلى", enabled = idx < s.layers.size - 1) { st.moveLayer(l.id, idx + 1) }
                             ToolButton(Ic.Down, "للأسفل", enabled = idx > 0) { st.moveLayer(l.id, idx - 1) }
@@ -619,6 +629,7 @@ fun LineToolBar(st: WorkState) {
         when (st.tool) {
             Tool.Bucket -> LabeledSlider("سد الفجوات", st.fillGap, 0f..40f, "${st.fillGap.toInt()} بكسل") { st.fillGap = it }
             Tool.Cut -> Text("المس الخط بالمكان الي تريد تقصّه منه", fontSize = 12.sp, color = Color(0xFF6B6470))
+            Tool.Hook -> Text("المس حتى تحط خطاف (مثل اليد)، وبكل إطار اسحبه لمكانه. بعدين من الطبقات اربط بيه طبقة ثانية (مثل الكوب) فتمشي وياه.", fontSize = 12.sp, color = Color(0xFF6B6470))
             else -> {
                 LabeledSlider("حجم الفرشاة", st.size, 2f..120f, "${st.size.toInt()}") { st.size = it }
                 if (st.tool != Tool.Magnet) LabeledSlider("القوة", st.sculptStrength, 0.05f..1f, "${(st.sculptStrength * 100).toInt()}٪") { st.sculptStrength = it }
@@ -650,12 +661,20 @@ fun LayerFxEditor(st: WorkState, layer: Long) {
     val fx = remember(layer, st.project.summary) { st.layerEffects(layer) }
     fun has(k: String) = fx.any { it.optString("kind") == k }
     fun get(k: String) = fx.firstOrNull { it.optString("kind") == k }
+    val offs = remember(layer, st.project.summary) { st.layerEffectsOff(layer) }
+    var nodes by remember(layer) { mutableStateOf(false) }
     fun put(k: String, o: org.json.JSONObject?) {
-        val list = fx.filter { it.optString("kind") != k }.toMutableList()
-        if (o != null) list += o.put("kind", k)
-        st.run { st.project.call("set_effects", org.json.JSONObject().put("layer", layer).put("effects", org.json.JSONArray(list))) }
+        val keep = fx.indices.filter { fx[it].optString("kind") != k }
+        val list = keep.map { fx[it] }.toMutableList(); val off = keep.map { offs.getOrElse(it) { false } }.toMutableList()
+        val at = fx.indexOfFirst { it.optString("kind") == k }
+        if (o != null) { o.put("kind", k); if (at >= 0) { list.add(at.coerceAtMost(list.size), o); off.add(at.coerceAtMost(off.size), offs.getOrElse(at) { false }) } else { list += o; off += false } }
+        st.setEffectChain(layer, list, off)
     }
-    FilterChip(open || fx.isNotEmpty(), { open = !open }, { Text(if (fx.isEmpty()) "المؤثرات" else "المؤثرات (${fx.size})", fontSize = 12.sp) })
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FilterChip(open || fx.isNotEmpty(), { open = !open }, { Text(if (fx.isEmpty()) "المؤثرات" else "المؤثرات (${fx.size})", fontSize = 12.sp) })
+        if (fx.isNotEmpty()) AssistChip({ nodes = true }, { Text("محرر العقد", fontSize = 12.sp) }, leadingIcon = { Icon(Ic.Nodes, Brand.DeepPurple, 16.dp) })
+    }
+    if (nodes) NodeFxDialog(st, layer, fx, offs) { nodes = false }
     if (!open) return
     val black = 0xFF000000L; val yellow = 0xFFFFD34DL
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -855,7 +874,14 @@ fun LineModsEditor(st: WorkState, layerId: Long) {
         FilterChip(get("thickness") != null, { put("thickness", if (get("thickness") != null) null else org.json.JSONObject().put("factor", 1.5)) }, { Text("سُمك", fontSize = 11.sp) })
         FilterChip(get("boil") != null, { put("boil", if (get("boil") != null) null else org.json.JSONObject().put("amount", 1.5).put("every", 2)) }, { Text("رجفة يدوية", fontSize = 11.sp) })
         FilterChip(get("taper") != null, { put("taper", if (get("taper") != null) null else org.json.JSONObject().put("amount", 0.3)) }, { Text("أطراف رفيعة", fontSize = 11.sp) })
+        FilterChip(get("calligraphy") != null, { put("calligraphy", if (get("calligraphy") != null) null else org.json.JSONObject().put("angle", 45).put("ratio", 0.2)) }, { Text("قلم حبر", fontSize = 11.sp) })
+        FilterChip(get("ink_brush") != null, { put("ink_brush", if (get("ink_brush") != null) null else org.json.JSONObject().put("amount", 0.8)) }, { Text("فرشاة صينية", fontSize = 11.sp) })
     }
+    get("calligraphy")?.let { o ->
+        LabeledSlider("زاوية رأس القلم", o.optDouble("angle", 45.0).toFloat(), -90f..90f, "${o.optInt("angle")}°") { put("calligraphy", o.put("angle", it.toDouble())) }
+        LabeledSlider("أرفع جزء", o.optDouble("ratio", 0.2).toFloat(), 0.05f..1f, "${(o.optDouble("ratio", 0.2) * 100).toInt()}٪") { put("calligraphy", o.put("ratio", it.toDouble())) }
+    }
+    get("ink_brush")?.let { o -> LabeledSlider("قوة الفرشاة", o.optDouble("amount", 0.8).toFloat(), 0.1f..1f, "${(o.optDouble("amount", 0.8) * 100).toInt()}٪") { put("ink_brush", o.put("amount", it.toDouble())) } }
     get("thickness")?.let { o -> LabeledSlider("مضاعف السُمك", o.optDouble("factor", 1.5).toFloat(), 0.2f..4f, "×%.1f".format(o.optDouble("factor", 1.5))) { put("thickness", o.put("factor", it.toDouble())) } }
     get("boil")?.let { o ->
         LabeledSlider("قوة الرجفة", o.optDouble("amount", 1.5).toFloat(), 0.3f..6f, "%.1f".format(o.optDouble("amount", 1.5))) { put("boil", o.put("amount", it.toDouble())) }
@@ -897,4 +923,94 @@ fun CleanupRow(st: WorkState, layerId: Long) {
         }, { Text("نظّفه لخطوط", fontSize = 11.sp) })
     }
     LabeledSlider("شكد غامق يعتبر حبر", thr, 0.2f..0.9f, "${(thr * 100).toInt()}٪") { thr = it }
+}
+
+
+private val fxNames = mapOf("shadow" to "ظل", "glow" to "توهج", "blur" to "ضبابية", "motion_blur" to "ضبابية حركة", "pixelate" to "بكسلة",
+    "crystallize" to "تبلور", "posterize" to "ملصق", "lens_flare" to "وهج عدسة", "rainbow" to "قوس قزح", "wave" to "موجة", "noise" to "ضجيج",
+    "chroma_key" to "شيل الأخضر", "adjust" to "ألوان")
+
+/** محرر المؤثرات بالعقد: الرسمة ← عقدة ← عقدة ← الناتج. كل عقدة تنطفي أو تتحرك قبل/بعد أو تنشال؛ الترتيب يغيّر النتيجة. */
+@Composable
+fun NodeFxDialog(st: WorkState, layer: Long, fx0: List<org.json.JSONObject>, off0: List<Boolean>, onClose: () -> Unit) {
+    var fx by remember { mutableStateOf(fx0) }
+    var off by remember { mutableStateOf(fx0.indices.map { off0.getOrElse(it) { false } }) }
+    var sel by remember { mutableStateOf(-1) }
+    fun save(nf: List<org.json.JSONObject>, no: List<Boolean>) { fx = nf; off = no; st.setEffectChain(layer, nf, no) }
+    fun swap(i: Int, j: Int) {
+        if (j !in fx.indices) return
+        val nf = fx.toMutableList(); val no = off.toMutableList()
+        nf[i] = fx[j]; nf[j] = fx[i]; no[i] = off[j]; no[j] = off[i]; sel = j; save(nf, no)
+    }
+    androidx.compose.ui.window.Dialog(onClose) {
+        Surface(shape = RoundedCornerShape(18.dp), color = Color.White) {
+            Column(Modifier.padding(14.dp).fillMaxWidth()) {
+                Text("محرر العقد", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Brand.DeepPurple)
+                Text("الصورة تمشي من الرسمة وتعبر كل عقدة بالترتيب. المس عقدة حتى تختارها.", fontSize = 11.sp, color = Brand.Muted)
+                Spacer(Modifier.height(10.dp))
+                val labels = listOf("الرسمة") + fx.map { fxNames[it.optString("kind")] ?: it.optString("kind") } + listOf("الناتج")
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height((labels.size * 46).dp).pointerInput(fx) {
+                    detectTapGestures { p -> val i = (p.y / (46.dp.toPx())).toInt() - 1; sel = if (i in fx.indices) i else -1 }
+                }) {
+                    val rowH = 46.dp.toPx(); val bw = size.width * 0.62f; val x0 = (size.width - bw) / 2f; val bh = 32.dp.toPx()
+                    val tp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 13.sp.toPx(); textAlign = android.graphics.Paint.Align.CENTER }
+                    labels.forEachIndexed { k, name ->
+                        val y = k * rowH + (rowH - bh) / 2f
+                        val isNode = k in 1..fx.size; val i = k - 1
+                        val muted = isNode && off.getOrElse(i) { false }
+                        val fill = when { !isNode -> Color(0xFFEDE7F3); i == sel -> Color(0xFFFFE7A8); muted -> Color(0xFFF1F1F1); else -> Color(0xFFE4F4FF) }
+                        drawRoundRect(fill, androidx.compose.ui.geometry.Offset(x0, y), androidx.compose.ui.geometry.Size(bw, bh), androidx.compose.ui.geometry.CornerRadius(12f, 12f))
+                        drawRoundRect(if (i == sel && isNode) Color(0xFFF59E0B) else Color(0xFF9B2C7A), androidx.compose.ui.geometry.Offset(x0, y), androidx.compose.ui.geometry.Size(bw, bh),
+                            androidx.compose.ui.geometry.CornerRadius(12f, 12f), style = androidx.compose.ui.graphics.drawscope.Stroke(2f, pathEffect = if (muted) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) else null))
+                        tp.color = if (muted) 0xFF9A9A9A.toInt() else 0xFF2B2333.toInt()
+                        drawContext.canvas.nativeCanvas.drawText(if (muted) "$name (مطفية)" else name, size.width / 2f, y + bh / 2f + tp.textSize / 3f, tp)
+                        if (k < labels.size - 1) {
+                            val cx = size.width / 2f; val ay = y + bh; val by = (k + 1) * rowH + (rowH - bh) / 2f
+                            drawLine(Color(0xFF9B2C7A), androidx.compose.ui.geometry.Offset(cx, ay), androidx.compose.ui.geometry.Offset(cx, by), 3f)
+                            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(cx - 8f, by - 10f); lineTo(cx + 8f, by - 10f); lineTo(cx, by); close() }, Color(0xFF9B2C7A))
+                        }
+                    }
+                }
+                if (fx.isEmpty()) Text("ماكو مؤثرات بعد: ضيفها من «المؤثرات».", fontSize = 12.sp, color = Brand.Muted)
+                if (sel in fx.indices) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AssistChip({ swap(sel, sel - 1) }, { Text("↑ قبل", fontSize = 12.sp) }, enabled = sel > 0)
+                    AssistChip({ swap(sel, sel + 1) }, { Text("↓ بعد", fontSize = 12.sp) }, enabled = sel < fx.size - 1)
+                    FilterChip(!off[sel], { save(fx, off.toMutableList().also { it[sel] = !it[sel] }) }, { Text(if (off[sel]) "شغّلها" else "شغّالة", fontSize = 12.sp) })
+                    AssistChip({ val i = sel; sel = -1; save(fx.filterIndexed { k, _ -> k != i }, off.filterIndexed { k, _ -> k != i }) }, { Text("شيلها", fontSize = 12.sp, color = Brand.RoosterRed) })
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClose) { Text("تمام") } }
+            }
+        }
+    }
+}
+
+
+/** الربط بخطاف: تختار خطاف من طبقة ثانية فهالطبقة تمشي ويا حركته من الإطار الحالي. */
+@Composable
+fun HookAttachRow(st: WorkState, layerId: Long) {
+    val s = st.project.summary
+    val info = remember(layerId, s, st.frame) {
+        runCatching {
+            val mine = st.project.call("hooks", org.json.JSONObject().put("layer", layerId).put("frame", st.frame), touch = false) as org.json.JSONObject
+            val to = mine.optJSONObject("hook_to")
+            val others = s.layers.filter { it.id != layerId }.flatMap { l ->
+                val h = (st.project.call("hooks", org.json.JSONObject().put("layer", l.id).put("frame", st.frame), touch = false) as org.json.JSONObject).getJSONArray("hooks")
+                (0 until h.length()).map { Triple(l.id, h.getJSONObject(it).getLong("id"), "${l.name} · ${h.getJSONObject(it).getString("name")}") }
+            }
+            Pair(to, others)
+        }.getOrNull()
+    } ?: return
+    val (to, others) = info
+    if (to == null && others.isEmpty()) return
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Ic.Hook, Brand.DeepPurple, 16.dp)
+        Text(if (to != null) "مربوطة بخطاف:" else "اربطها بخطاف:", fontSize = 11.sp, color = Brand.Muted)
+        others.forEach { (lid, hid, name) ->
+            val on = to != null && to.optLong("layer") == lid && to.optLong("hook") == hid
+            FilterChip(on, { st.run {
+                st.project.call("hook_attach", if (on) org.json.JSONObject().put("layer", layerId) else org.json.JSONObject().put("layer", layerId).put("to_layer", lid).put("hook", hid).put("frame", st.frame))
+                st.message = if (on) "انفك الربط" else "صارت الطبقة تمشي ويا «$name» من الإطار ${st.frame + 1}"
+            } }, { Text(name, fontSize = 11.sp) })
+        }
+    }
 }

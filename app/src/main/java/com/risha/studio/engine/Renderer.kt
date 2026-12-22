@@ -1,6 +1,7 @@
 package com.risha.studio.engine
 
 import android.graphics.Bitmap
+import kotlin.math.roundToInt
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -15,6 +16,35 @@ import android.graphics.RectF
  * وللتصدير (Canvas على Bitmap) حتى تتطابق النتيجة.
  */
 class Renderer {
+    private val patCache = HashMap<Long, Bitmap>()
+
+    /** نقش متكرر: خلية 32 بكسل نرسمها بنفس معادلة المحرك، وتنمط وتدور حسب (a→b) = اتجاه وحجم الخلية. */
+    private fun patternShader(kind: Int, c1: Int, c2: Int, ax: Float, ay: Float, bx: Float, by: Float): android.graphics.Shader {
+        val n = 32
+        val key = (kind.toLong() shl 56) xor (c1.toLong() and 0xFFFFFFFFL shl 24) xor (c2.toLong() and 0xFFFFFFFFL)
+        val tile = patCache.getOrPut(key) {
+            if (patCache.size > 32) patCache.clear()
+            val px = IntArray(n * n)
+            for (y in 0 until n) for (x in 0 until n) {
+                // خلية 2×2 حتى الشطرنج يتكرر صح
+                val u = (x + 0.5f) / n * 2f; val v = (y + 0.5f) / n * 2f
+                val fu = u - kotlin.math.floor(u); val fv = v - kotlin.math.floor(v)
+                val hit = when (kind) {
+                    1 -> fu < 0.5f
+                    2 -> (fu - 0.5f) * (fu - 0.5f) + (fv - 0.5f) * (fv - 0.5f) < 0.09f
+                    3 -> ((kotlin.math.floor(u) + kotlin.math.floor(v)).toInt() and 1) == 1
+                    else -> kotlin.math.abs(fu - 0.5f) < 0.12f || kotlin.math.abs(fv - 0.5f) < 0.12f
+                }
+                px[y * n + x] = if (hit) c2 else c1
+            }
+            Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
+        }
+        val dx = bx - ax; val dy = by - ay
+        val cell = kotlin.math.hypot(dx, dy).coerceAtLeast(1f)
+        val m = Matrix().apply { setScale(cell * 2f / n, cell * 2f / n); postRotate(Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble()).toFloat()); postTranslate(ax, ay) }
+        return android.graphics.BitmapShader(tile, android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT).apply { setLocalMatrix(m) }
+    }
+
     private val meshCache = HashMap<String, Bitmap>()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val img = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -124,7 +154,11 @@ class Renderer {
                     fill.color = base
                     fill.alpha = ca.toInt().coerceIn(0, 255)
                     val g = grad; grad = null
-                    if (g != null && tint == 0) {
+                    if (g != null && tint == 0 && g[0] > 1.5f) {
+                        val c2 = (g[1].toInt() shl 16) or (g[2].toInt() and 0xFFFF)
+                        fill.shader = patternShader((g[0] - 1f).roundToInt(), base, c2, g[3], g[4], g[5], g[6])
+                        fill.color = 0xFFFFFFFF.toInt(); fill.alpha = (255 * a).toInt().coerceIn(0, 255)
+                    } else if (g != null && tint == 0) {
                         val c2 = (g[1].toInt() shl 16) or (g[2].toInt() and 0xFFFF)
                         fill.shader = if (g[0] > 0.5f) android.graphics.RadialGradient(g[3], g[4], kotlin.math.hypot(g[5] - g[3], g[6] - g[4]).coerceAtLeast(1f), base, c2, android.graphics.Shader.TileMode.CLAMP)
                             else android.graphics.LinearGradient(g[3], g[4], g[5], g[6], base, c2, android.graphics.Shader.TileMode.CLAMP)

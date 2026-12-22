@@ -19,8 +19,9 @@ class ToolController(private val st: WorkState) : CanvasInput {
     private var action = Action.None
     private var txn = false
     private var latIdx = 0
+    private var hookId = 0L
 
-    private enum class Action { None, Sculpt, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose, MeshRigid, Lattice }
+    private enum class Action { None, Sculpt, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose, MeshRigid, Lattice, Hook }
 
     private fun doc(x: Float, y: Float) = st.view.toDoc(x, y)
     private fun tol(px: Float) = px / st.view.scale
@@ -72,7 +73,20 @@ class ToolController(private val st: WorkState) : CanvasInput {
                 Tool.Text -> { st.textAt = dx to dy; return false }
                 Tool.Cut -> { if (!drawableLayer()) return false; st.run {
                     st.project.call("cut_stroke", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "tol" to tol(24f))) }; return false }
-                Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin -> { if (!drawableLayer()) return false; action = Action.Sculpt; begin(); sculpt(dx, dy, 0f, 0f) }
+                Tool.Hook -> {
+                    // خطاف: المس قرب خطاف موجود حتى تحركه بهالإطار، أو بمكان فارغ حتى تسوي خطاف جديد
+                    if (st.layer == null) return false
+                    val o = st.project.call("hooks", obj("layer" to st.layerId, "frame" to st.frame), touch = false) as? JSONObject
+                    val a = o?.optJSONArray("hooks")
+                    var best = 0L; var bd = tol(30f)
+                    if (a != null) for (i in 0 until a.length()) { val h = a.getJSONObject(i); val d = st.dist(h.getDouble("x").toFloat(), h.getDouble("y").toFloat(), dx, dy); if (d < bd) { bd = d; best = h.getLong("id") } }
+                    begin()
+                    if (best == 0L) { st.run { best = (st.project.call("hook_add", obj("layer" to st.layerId, "frame" to st.frame, "x" to dx, "y" to dy)) as JSONObject).getLong("id") }
+                        st.message = "انعمل خطاف. حركه بكل إطار حسب الرسمة، واربط بيه طبقة ثانية من لوحة الطبقات" }
+                    else st.run { st.project.call("hook_set", obj("layer" to st.layerId, "hook" to best, "frame" to st.frame, "x" to dx, "y" to dy)) }
+                    hookId = best; action = Action.Hook
+                }
+                Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Smudge -> { if (!drawableLayer()) return false; action = Action.Sculpt; begin(); sculpt(dx, dy, 0f, 0f) }
                 Tool.Select -> {
                     val b = st.selBox
                     if (b != null && dx in b[0] - tol(20f)..b[2] + tol(20f) && dy in b[1] - tol(20f)..b[3] + tol(20f)) {
@@ -127,6 +141,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                     "mode" to st.poseMode.id, "setup" to (st.mode == Mode.Rig)))
             }
             Action.MeshRigid -> st.run { st.project.call("mesh_rigid", obj("layer" to st.layerId, "x" to dx, "y" to dy, "r" to tol(40f), "amount" to 0.25f)) }
+            Action.Hook -> st.run { st.project.call("hook_set", obj("layer" to st.layerId, "hook" to hookId, "frame" to st.frame, "x" to dx, "y" to dy)) }
             Action.Lattice -> st.run { st.project.call("lattice_move", obj("layer" to st.layerId, "frame" to st.frame, "index" to latIdx, "dx" to dx - lx, "dy" to dy - ly)) }
             Action.None -> {}
         }
@@ -173,7 +188,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                 val r = st.project.call("add_bone_world", obj("parent" to parent, "x0" to sx, "y0" to sy, "x1" to lx, "y1" to ly)) as? JSONObject
                 r?.optLong("id")?.takeIf { it > 0 }?.let { st.selBone = it }
             }
-            Action.BonePose, Action.MeshRigid, Action.Lattice -> commit()
+            Action.BonePose, Action.MeshRigid, Action.Lattice, Action.Hook -> commit()
             Action.None -> {}
         }
         pts.clear(); st.preview = null
@@ -193,9 +208,10 @@ class ToolController(private val st: WorkState) : CanvasInput {
 
     /** الكيّ يشتغل على مكان الإصبع الحالي، والمغناطيس يسحب من المكان السابق بمقدار الحركة. */
     private fun sculpt(x: Float, y: Float, mx: Float, my: Float) = st.run {
-        val mode = when (st.tool) { Tool.Smooth -> "smooth"; Tool.Magnet -> "magnet"; Tool.Thicken -> "thicken"; else -> "thin" }
-        val (cx, cy) = if (st.tool == Tool.Magnet) (x - mx) to (y - my) else x to y
-        if (st.tool == Tool.Magnet && mx == 0f && my == 0f) return@run
+        val mode = when (st.tool) { Tool.Smooth -> "smooth"; Tool.Magnet -> "magnet"; Tool.Thicken -> "thicken"; Tool.Smudge -> "smudge"; else -> "thin" }
+        val drag = st.tool == Tool.Magnet || st.tool == Tool.Smudge
+        val (cx, cy) = if (drag) (x - mx) to (y - my) else x to y
+        if (drag && mx == 0f && my == 0f) return@run
         st.project.call("sculpt", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to cx, "y" to cy, "r" to st.size * 2f,
             "mode" to mode, "dx" to mx, "dy" to my, "strength" to st.sculptStrength * 0.6f))
     }

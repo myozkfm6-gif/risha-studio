@@ -203,6 +203,18 @@ fun DocCanvas(
                 c.drawRect(b[0] + st.dragDx, b[1] + st.dragDy, b[2] + st.dragDx, b[3] + st.dragDy, line)
                 line.pathEffect = null
             }
+            // الخطافات: تبين ويا أداة الخطاف (الطبقة الحالية) — الأصفر عليه مفتاح بهالإطار
+            if (st.mode == Mode.Draw && st.tool == Tool.Hook) runCatching {
+                val o = st.project.call("hooks", org.json.JSONObject().put("layer", st.layerId).put("frame", st.frame), touch = false) as? org.json.JSONObject
+                val a = o?.optJSONArray("hooks")
+                if (a != null) for (i in 0 until a.length()) {
+                    val h = a.getJSONObject(i); val hx = h.getDouble("x").toFloat(); val hy = h.getDouble("y").toFloat(); val r = 9f / st.view.scale
+                    line.color = 0xFF9B2C7A.toInt(); line.alpha = 255; line.strokeWidth = 2f / st.view.scale
+                    fillP.color = if (h.optBoolean("keyed")) 0xFFFFC93C.toInt() else 0xFFFFFFFF.toInt(); fillP.alpha = 255
+                    c.drawCircle(hx, hy, r, fillP); c.drawCircle(hx, hy, r, line)
+                    c.drawLine(hx - r * 1.6f, hy, hx + r * 1.6f, hy, line); c.drawLine(hx, hy - r * 1.6f, hx, hy + r * 1.6f, line)
+                }
+            }
             // شبكة الثني
             if (st.latticeEdit) runCatching {
                 val o = st.project.call("lattice_points", org.json.JSONObject().put("layer", st.layerId).put("frame", st.frame), touch = false) as? org.json.JSONObject

@@ -17,7 +17,7 @@ import kotlin.math.sin
 
 enum class Mode(val label: String) { Draw("رسم"), Rig("عظام"), Animate("تحريك") }
 enum class Tool(val label: String) { Brush("فرشاة"), Eraser("ممحاة"), Fill("تعبئة لاسو"), Line("خط"), Rect("مستطيل"), Ellipse("بيضوي"), Select("تحديد"), Picker("قطّارة"),
-    Bucket("تعبئة ذكية"), Text("كتابة"), Smooth("كيّ الخط"), Magnet("مغناطيس"), Thicken("تثخين"), Thin("ترقيق"), Cut("قص الخط") }
+    Bucket("تعبئة ذكية"), Text("كتابة"), Smooth("كيّ الخط"), Magnet("مغناطيس"), Thicken("تثخين"), Thin("ترقيق"), Cut("قص الخط"), Smudge("إصبع"), Hook("خطاف") }
 enum class BrushKind(val id: String, val label: String) { Pen("pen", "قلم"), Ink("ink", "حبر"), Pencil("pencil", "رصاص"), Marker("marker", "ماركر") }
 enum class RigTool(val label: String) { Add("إضافة عظمة"), Pose("تحريك العظمة") }
 enum class PoseMode(val id: String, val label: String) { Rotate("rotate", "دوران"), Ik("ik", "IK"), Move("move", "تحريك") }
@@ -283,6 +283,17 @@ class WorkState(val project: Project) {
     }
 
     /** مؤثرات طبقة من ملف المشروع. */
+    /** المؤثرات المطفية بمحرر العقد (نفس ترتيب المؤثرات). */
+    fun layerEffectsOff(id: Long): List<Boolean> = runCatching {
+        val l = (project.call("layer", JSONObject().put("id", id), touch = false) as JSONObject).optJSONArray("effects_off") ?: return emptyList()
+        (0 until l.length()).map { l.optBoolean(it) }
+    }.getOrDefault(emptyList())
+
+    /** يحفظ سلسلة المؤثرات ويا حالة كل عقدة (شغّالة/مطفية) بأمر واحد ينرجع بالتراجع. */
+    fun setEffectChain(id: Long, fx: List<JSONObject>, off: List<Boolean>) = run {
+        project.call("set_effects", JSONObject().put("layer", id).put("effects", org.json.JSONArray(fx)).put("off", org.json.JSONArray(fx.indices.map { off.getOrElse(it) { false } })))
+    }
+
     fun layerEffects(id: Long): List<JSONObject> = runCatching {
         val l = (project.call("layer", JSONObject().put("id", id), touch = false) as JSONObject).optJSONArray("effects") ?: return emptyList()
         (0 until l.length()).map { l.getJSONObject(it) }
@@ -337,6 +348,15 @@ class WorkState(val project: Project) {
         val g: Any = if (radial == null) JSONObject.NULL else JSONObject().put("radial", radial).put("color2", color2.toLong() and 0xFFFFFFFFL).put("angle", angle.toDouble())
         val n = project.call("set_gradient", obj("layer" to layerId, "frame" to frame, "gradient" to g))
         message = if (radial == null) "انشال التدرّج" else "صار تدرّج على $n شكل"
+    }
+
+    var patternSize by mutableFloatStateOf(16f)
+    var patternAngle by mutableFloatStateOf(0f)
+    /** نقش للأشكال المعبّاة: لون التعبئة خلفية واللون الحالي لون النقش. */
+    fun setPattern(kind: Int, color2: Int, size: Float, angle: Float) = run {
+        val g = JSONObject().put("color2", color2.toLong() and 0xFFFFFFFFL).put("pattern", kind).put("size", size.toDouble()).put("angle", angle.toDouble())
+        val n = project.call("set_gradient", obj("layer" to layerId, "frame" to frame, "gradient" to g))
+        message = "صار نقش على $n شكل"
     }
 
     fun setInterp(kind: String, label: String) = setInterpObj(JSONObject().put("kind", kind), label)
