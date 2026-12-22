@@ -657,6 +657,9 @@ fun LayerFxEditor(st: WorkState, layer: Long) {
         FilterChip(has("pixelate"), { put("pixelate", if (has("pixelate")) null else org.json.JSONObject().put("size", 8)) }, { Text("بكسلة", fontSize = 12.sp) })
         FilterChip(has("crystallize"), { put("crystallize", if (has("crystallize")) null else org.json.JSONObject().put("size", 14)) }, { Text("تبلور", fontSize = 12.sp) })
         FilterChip(has("posterize"), { put("posterize", if (has("posterize")) null else org.json.JSONObject().put("levels", 4)) }, { Text("ملصق", fontSize = 12.sp) })
+        val sw = st.project.summary.width.toFloat(); val sh = st.project.summary.height.toFloat()
+        FilterChip(has("lens_flare"), { put("lens_flare", if (has("lens_flare")) null else org.json.JSONObject().put("x", sw * 0.2).put("y", sh * 0.2).put("size", minOf(sw, sh) * 0.25).put("strength", 1.0)) }, { Text("وهج عدسة", fontSize = 12.sp) })
+        FilterChip(has("rainbow"), { put("rainbow", if (has("rainbow")) null else org.json.JSONObject().put("x", sw * 0.5).put("y", sh).put("radius", sw * 0.45).put("width", sw * 0.08).put("opacity", 0.5)) }, { Text("قوس قزح", fontSize = 12.sp) })
         FilterChip(has("wave"), { put("wave", if (has("wave")) null else org.json.JSONObject().put("amplitude", 6).put("wavelength", 30).put("speed", 0.05)) }, { Text("موجة", fontSize = 12.sp) })
         FilterChip(has("noise"), { put("noise", if (has("noise")) null else org.json.JSONObject().put("amount", 0.15).put("mono", true).put("animated", true)) }, { Text("ضجيج", fontSize = 12.sp) })
         FilterChip(has("chroma_key"), { put("chroma_key", if (has("chroma_key")) null else org.json.JSONObject().put("color", 0xFF00FF00L).put("tolerance", 0.25).put("softness", 0.1)) }, { Text("شيل الأخضر", fontSize = 12.sp) })
@@ -681,6 +684,20 @@ fun LayerFxEditor(st: WorkState, layer: Long) {
     }
     get("pixelate")?.let { o -> LabeledSlider("حجم البكسل", o.optDouble("size", 8.0).toFloat(), 2f..64f, "${o.optInt("size")}") { put("pixelate", o.put("size", it)) } }
     get("crystallize")?.let { o -> LabeledSlider("حجم البلورة", o.optDouble("size", 14.0).toFloat(), 3f..80f, "${o.optInt("size")}") { put("crystallize", o.put("size", it)) } }
+    val sw2 = st.project.summary.width.toFloat(); val sh2 = st.project.summary.height.toFloat()
+    get("lens_flare")?.let { o ->
+        LabeledSlider("مكان الضوء أفقي", o.optDouble("x").toFloat(), 0f..sw2, "${o.optInt("x")}") { put("lens_flare", o.put("x", it)) }
+        LabeledSlider("مكان الضوء عمودي", o.optDouble("y").toFloat(), 0f..sh2, "${o.optInt("y")}") { put("lens_flare", o.put("y", it)) }
+        LabeledSlider("حجم الوهج", o.optDouble("size").toFloat(), 10f..maxOf(sw2, sh2), "${o.optInt("size")}") { put("lens_flare", o.put("size", it)) }
+        LabeledSlider("الشدة", o.optDouble("strength", 1.0).toFloat(), 0.1f..2f, "×%.1f".format(o.optDouble("strength", 1.0))) { put("lens_flare", o.put("strength", it)) }
+    }
+    get("rainbow")?.let { o ->
+        LabeledSlider("مركز أفقي", o.optDouble("x").toFloat(), 0f..sw2, "${o.optInt("x")}") { put("rainbow", o.put("x", it)) }
+        LabeledSlider("مركز عمودي", o.optDouble("y").toFloat(), 0f..sh2 * 1.5f, "${o.optInt("y")}") { put("rainbow", o.put("y", it)) }
+        LabeledSlider("نصف القطر", o.optDouble("radius").toFloat(), 10f..maxOf(sw2, sh2), "${o.optInt("radius")}") { put("rainbow", o.put("radius", it)) }
+        LabeledSlider("العرض", o.optDouble("width").toFloat(), 4f..sw2 * 0.3f, "${o.optInt("width")}") { put("rainbow", o.put("width", it)) }
+        LabeledSlider("الشفافية", o.optDouble("opacity", 0.5).toFloat(), 0.05f..1f, "${(o.optDouble("opacity", 0.5) * 100).toInt()}٪") { put("rainbow", o.put("opacity", it)) }
+    }
     get("posterize")?.let { o -> LabeledSlider("عدد الدرجات", o.optDouble("levels", 4.0).toFloat(), 2f..16f, "${o.optInt("levels")}") { put("posterize", o.put("levels", it.toInt())) } }
     get("wave")?.let { o ->
         LabeledSlider("قوة الموجة", o.optDouble("amplitude", 6.0).toFloat(), 1f..40f, "${o.optInt("amplitude")}") { put("wave", o.put("amplitude", it)) }

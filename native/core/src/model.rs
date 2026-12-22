@@ -378,11 +378,16 @@ pub enum LayerFx {
     Crystallize { size: f32 },
     /// تقليل الألوان (ملصق): كل قناة تصير levels درجات.
     Posterize { levels: f32 },
+    /// وهج العدسة: مصدر ضوء بنقطة (x,y) وحلقات على الخط المار بمنتصف الصورة.
+    LensFlare { x: f32, y: f32, size: f32, #[serde(default = "one_f")] strength: f32 },
+    /// قوس قزح: حلقة ألوان بمركز وقطر وعرض وشفافية.
+    Rainbow { x: f32, y: f32, radius: f32, width: f32, #[serde(default = "half")] opacity: f32 },
     /// سطوع وتباين وتشبع (0 = بدون تغيير) ودوران اللون بالدرجات.
     Adjust { #[serde(default)] brightness: f32, #[serde(default)] contrast: f32, #[serde(default)] saturation: f32, #[serde(default)] hue: f32 },
 }
 
 fn one_f() -> f32 { 1.0 }
+fn half() -> f32 { 0.5 }
 
 impl LayerFx {
     /// ترميز ثابت لقائمة الرسم: نوع + 6 قيم.
@@ -402,6 +407,8 @@ impl LayerFx {
             LayerFx::ChromaKey { color, tolerance, softness } => { let k = c(color); [9.0, k[0], k[1], tolerance, softness, 0.0, 0.0] }
             LayerFx::Crystallize { size } => [10.0, size, 0.0, 0.0, 0.0, 0.0, 0.0],
             LayerFx::Posterize { levels } => [11.0, levels, 0.0, 0.0, 0.0, 0.0, 0.0],
+            LayerFx::LensFlare { x, y, size, strength } => [12.0, x, y, size, strength, 0.0, 0.0],
+            LayerFx::Rainbow { x, y, radius, width, opacity } => [13.0, x, y, radius, width, opacity, 0.0],
         }
     }
 }

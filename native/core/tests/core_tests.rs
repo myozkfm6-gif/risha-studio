@@ -1138,3 +1138,25 @@ fn lattice_deforms_and_animates() {
     e.call("undo", &json!({})).unwrap();
     assert!(e.doc.layer(1).unwrap().lattice.as_ref().unwrap().keys.is_empty());
 }
+
+/// وهج العدسة يضوّي عند المصدر وعلى الخط المقابل، وقوس قزح يرسم حلقة ملونة بس بمكانها.
+#[test]
+fn lens_flare_and_rainbow() {
+    let mut e = Engine::new(Document::new("t", 200, 200, 24, 1));
+    let dot = json!({"id":0,"color":0xFF000000u32,"width":2,"brush":"marker","opacity":1,"closed":false,"fill":null,"points":[{"x":5,"y":5,"p":1},{"x":6,"y":5,"p":1}]});
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![serde_json::from_value(dot).unwrap()] }).unwrap();
+    let img = |e: &Engine| raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &Default::default(), 1.0, false);
+    let a = |im: &raster::Rgba, x: usize, y: usize| im.px[(y * 200 + x) * 4 + 3];
+    e.call("set_effects", &json!({"layer": 1, "effects": [{"kind":"lens_flare","x":40,"y":40,"size":60}]})).unwrap();
+    let f = img(&e);
+    assert!(a(&f, 40, 40) > 150, "المصدر يضوّي");
+    assert!(a(&f, 160, 160) > 10, "حلقة على الجهة المقابلة");
+    assert_eq!(a(&f, 180, 20), 0, "بعيد عن الخط");
+    e.call("set_effects", &json!({"layer": 1, "effects": [{"kind":"rainbow","x":100,"y":200,"radius":80,"width":30,"opacity":0.8}]})).unwrap();
+    let r = img(&e);
+    assert!(a(&r, 100, 120) > 150, "وسط الحلقة");
+    assert_eq!(a(&r, 100, 160), 0, "جوه الحلقة فارغ");
+    let px = |x: usize, y: usize| (r.px[(y * 200 + x) * 4], r.px[(y * 200 + x) * 4 + 2]);
+    let (outer, inner) = (px(100, 108), px(100, 132));
+    assert!(outer.0 > outer.1 && inner.1 > inner.0, "برّه أحمر وجوه بنفسجي {outer:?} {inner:?}");
+}

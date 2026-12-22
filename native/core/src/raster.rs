@@ -152,6 +152,57 @@ fn posterize(b: &mut Buf, levels: f32) {
     }
 }
 
+/// عناصر وهج العدسة: (موضع على الخط 0=المصدر 1=الجهة المقابلة، نسبة الحجم، الشدة، اللون). نفس القائمة بالعارض.
+pub const FLARE: [(f32, f32, f32, u32); 7] = [
+    (0.0, 1.0, 0.9, 0xFFFFF1C8), (0.0, 0.35, 1.0, 0xFFFFFFFF), (0.35, 0.18, 0.35, 0xFF8FD3FF),
+    (0.55, 0.10, 0.4, 0xFFFFC36B), (0.8, 0.28, 0.22, 0xFFB28CFF), (1.0, 0.16, 0.3, 0xFF7CFFB2), (1.25, 0.4, 0.15, 0xFFFF9A9A),
+];
+
+fn add_disc(b: &mut Buf, cx: f32, cy: f32, r: f32, col: u32, a: f32) {
+    if r < 0.5 { return; }
+    let c = [((col >> 16) & 255) as f32 / 255.0, ((col >> 8) & 255) as f32 / 255.0, (col & 255) as f32 / 255.0];
+    let (x0, x1) = (((cx - r).floor().max(0.0)) as usize, ((cx + r).ceil().max(0.0) as usize).min(b.w));
+    let (y0, y1) = (((cy - r).floor().max(0.0)) as usize, ((cy + r).ceil().max(0.0) as usize).min(b.h));
+    for y in y0..y1 { for x in x0..x1 {
+        let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt() / r;
+        if d >= 1.0 { continue; }
+        let k = a * (1.0 - d) * (1.0 - d);
+        let p = &mut b.c[y * b.w + x];
+        for i in 0..3 { p[i] = (p[i] + c[i] * k).min(1.0); }
+        p[3] = (p[3] + k).min(1.0);
+        for i in 0..3 { p[i] = p[i].min(p[3]); }
+    } }
+}
+
+fn lens_flare(b: &mut Buf, x: f32, y: f32, size: f32, strength: f32) {
+    let (cx, cy) = (b.w as f32 / 2.0, b.h as f32 / 2.0);
+    for (t, rk, a, col) in FLARE {
+        // النقطة على الخط من المصدر للجهة المقابلة من المنتصف
+        add_disc(b, x + 2.0 * (cx - x) * t, y + 2.0 * (cy - y) * t, size * rk, col, a * strength);
+    }
+}
+
+fn rainbow(b: &mut Buf, cx: f32, cy: f32, r: f32, w: f32, op: f32) {
+    let w = w.max(1.0);
+    for y in 0..b.h { for x in 0..b.w {
+        let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+        let t = (d - (r - w / 2.0)) / w;
+        if !(0.0..1.0).contains(&t) { continue; }
+        // من البنفسجي (جوه) للأحمر (برّه)
+        let hue = (1.0 - t) * 270.0;
+        let (rr, gg, bb) = hsv(hue, 0.85, 1.0);
+        let a = op * (std::f32::consts::PI * t).sin();
+        let p = &mut b.c[y * b.w + x];
+        p[0] = rr * a + p[0] * (1.0 - a); p[1] = gg * a + p[1] * (1.0 - a); p[2] = bb * a + p[2] * (1.0 - a); p[3] = a + p[3] * (1.0 - a);
+    } }
+}
+
+fn hsv(h: f32, s: f32, v: f32) -> (f32, f32, f32) {
+    let c = v * s; let hp = (h / 60.0) % 6.0; let x = c * (1.0 - ((hp % 2.0) - 1.0).abs()); let m = v - c;
+    let (r, g, b) = match hp as i32 { 0 => (c, x, 0.0), 1 => (x, c, 0.0), 2 => (0.0, c, x), 3 => (0.0, x, c), 4 => (x, 0.0, c), _ => (c, 0.0, x) };
+    (r + m, g + m, b + m)
+}
+
 fn wave(b: &mut Buf, amp: f32, len: f32, phase: f32) {
     let len = len.max(2.0); let src = b.c.clone(); let w = b.w as i32;
     for y in 0..b.h {
@@ -194,6 +245,8 @@ fn apply_fx(b: &mut Buf, fx: &[f32], scale: f32) {
             6 => pixelate(b, e[1] * scale),
             10 => crystallize(b, e[1] * scale),
             11 => posterize(b, e[1]),
+            12 => lens_flare(b, e[1] * scale, e[2] * scale, e[3] * scale, e[4]),
+            13 => rainbow(b, e[1] * scale, e[2] * scale, e[3] * scale, e[4] * scale, e[5]),
             7 => wave(b, e[1] * scale, e[2] * scale, e[3]),
             8 => noise(b, e[1], e[2] > 0.5, e[3]),
             9 => chroma_key(b, e[1], e[2], e[3], e[4]),

@@ -50,7 +50,8 @@ class Renderer {
         var grad: FloatArray? = null
         fun flushFx() {
             val b = fxBmp ?: return
-            applyFx(b, fx!!, matrixScale(root))
+            @Suppress("DEPRECATION") val mtx = android.graphics.Matrix(root.matrix)
+            applyFx(b, fx!!, matrixScale(root), mtx)
             root.save(); root.setMatrix(null)
             layerPaint.alpha = (fxOp.coerceIn(0f, 1f) * 255).toInt(); layerPaint.xfermode = xfer(fxBl)
             root.drawBitmap(b, 0f, 0f, layerPaint)
@@ -177,13 +178,20 @@ class Renderer {
         flushFx()
     }
 
+    /** نفس جدول FLARE بالمحرك: (موضع، نسبة حجم، شدة، لون). */
+    private val FLARE = listOf(
+        Quad(0f, 1f, 0.9f, 0xFFFFF1C8.toInt()), Quad(0f, 0.35f, 1f, 0xFFFFFFFF.toInt()), Quad(0.35f, 0.18f, 0.35f, 0xFF8FD3FF.toInt()),
+        Quad(0.55f, 0.10f, 0.4f, 0xFFFFC36B.toInt()), Quad(0.8f, 0.28f, 0.22f, 0xFFB28CFF.toInt()), Quad(1f, 0.16f, 0.3f, 0xFF7CFFB2.toInt()), Quad(1.25f, 0.4f, 0.15f, 0xFFFF9A9A.toInt()))
+    private data class Quad(val t: Float, val rk: Float, val a: Float, val col: Int)
+
     @Suppress("DEPRECATION")
     private fun matrixScale(c: Canvas): Float { val v = FloatArray(9); c.matrix.getValues(v); return kotlin.math.hypot(v[0], v[3]).coerceAtLeast(0.01f) }
 
     private fun argb(hi: Float, lo: Float): Int = (hi.toInt() shl 16) or (lo.toInt() and 0xFFFF)
 
     /** نفس مؤثرات النواة: ظل، توهج، ضبابية، ضبط ألوان (بالترتيب). */
-    private fun applyFx(b: Bitmap, fx: FloatArray, sc: Float) {
+    private fun applyFx(b: Bitmap, fx: FloatArray, sc: Float, mtx: android.graphics.Matrix = android.graphics.Matrix()) {
+        fun map(x: Float, y: Float): FloatArray { val p = floatArrayOf(x, y); mtx.mapPoints(p); return p }
         var k = 0
         while (k + 7 <= fx.size) {
             val e = fx.copyOfRange(k, k + 7); k += 7
@@ -261,6 +269,32 @@ class Renderer {
                         if (k < 1f) px[i] = ((a * k).toInt() shl 24) or (c0 and 0xFFFFFF)
                     }
                     b.setPixels(px, 0, b.width, 0, 0, b.width, b.height)
+                }
+                12 -> { // وهج العدسة (نفس عناصر المحرك FLARE)
+                    val l = map(e[1], e[2]); val size = e[3] * sc; val str = e[4]
+                    val cx = b.width / 2f; val cy = b.height / 2f
+                    val c = Canvas(b); val pt = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD) }
+                    FLARE.forEach { (t, rk, a, col) ->
+                        val x = l[0] + 2f * (cx - l[0]) * t; val y = l[1] + 2f * (cy - l[1]) * t; val r = size * rk
+                        if (r >= 0.5f) {
+                            val k = (a * str).coerceIn(0f, 1f); val base = col and 0xFFFFFF
+                            val stops = FloatArray(6) { it / 5f }
+                            val cols = IntArray(6) { i -> val f = 1f - stops[i]; ((k * f * f * 255).toInt().coerceIn(0, 255) shl 24) or base }
+                            pt.shader = android.graphics.RadialGradient(x, y, r, cols, stops, android.graphics.Shader.TileMode.CLAMP)
+                            c.drawCircle(x, y, r, pt)
+                        }
+                    }
+                }
+                13 -> { // قوس قزح: بنفسجي جوه → أحمر برّه
+                    val o = map(e[1], e[2]); val r = e[3] * sc; val w = (e[4] * sc).coerceAtLeast(1f); val op = e[5]
+                    val outer = r + w / 2f; val inner = (r - w / 2f).coerceAtLeast(0f)
+                    val n = 12; val cols = IntArray(n + 2); val pos = FloatArray(n + 2)
+                    cols[0] = 0; pos[0] = inner / outer
+                    for (i in 0 until n) { val t = (i + 0.5f) / n; val a = (op * kotlin.math.sin(Math.PI * t).toFloat() * 255).toInt().coerceIn(0, 255)
+                        cols[i + 1] = android.graphics.Color.HSVToColor(a, floatArrayOf((1f - t) * 270f, 0.85f, 1f)); pos[i + 1] = (inner + w * t) / outer }
+                    cols[n + 1] = 0; pos[n + 1] = 1f
+                    val pt = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = android.graphics.RadialGradient(o[0], o[1], outer, cols, pos, android.graphics.Shader.TileMode.CLAMP) }
+                    Canvas(b).drawCircle(o[0], o[1], outer, pt)
                 }
                 10 -> { // تبلور (نفس معادلة المحرك)
                     val sz = (e[1] * sc).coerceAtLeast(2f); val w = b.width; val h = b.height
