@@ -1296,3 +1296,28 @@ fn node_fx_bypass() {
     e.call("set_effects", &json!({"layer": 1, "effects": fx, "off": [false, false]})).unwrap();
     assert_eq!(img(&e), on);
 }
+
+#[test]
+fn blend_modes_match_standard_formulas() {
+    use risha_core::raster::blend_fn;
+    let s = [0.8, 0.2, 0.5]; let d = [0.5, 0.5, 0.25];
+    let close = |a: [f32; 3], b: [f32; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-4);
+    assert!(close(blend_fn(1, s, d), [0.4, 0.1, 0.125]));                 // ضرب
+    assert!(close(blend_fn(2, s, d), [0.9, 0.6, 0.625]));                 // شاشة
+    assert!(close(blend_fn(5, s, d), [0.5, 0.2, 0.25]));                  // تغميق
+    assert!(close(blend_fn(6, s, d), [0.8, 0.5, 0.5]));                   // تفتيح
+    assert!(close(blend_fn(11, s, d), [0.3, 0.3, 0.25]));                 // فرق
+    assert!(close(blend_fn(12, s, d), [0.5, 0.5, 0.5]));                  // استبعاد
+    assert!(close(blend_fn(4, s, d), [0.8, 0.2, 0.25]));                  // تراكب: الخلفية ≤ 0.5 ← 2·s·d
+    // إضاءة: يحافظ على لون الخلفية ويأخذ إضاءة الطبقة
+    let l = blend_fn(16, s, d);
+    let lum = |c: [f32; 3]| 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+    assert!((lum(l) - lum(s)).abs() < 1e-3);
+    // لون: يحافظ على إضاءة الخلفية
+    assert!((lum(blend_fn(15, s, d)) - lum(d)).abs() < 1e-3);
+    // كل الأنماط تنقرا وتنكتب بالملف
+    for name in ["overlay","darken","lighten","color_dodge","color_burn","hard_light","soft_light","difference","exclusion","hue","saturation","color","luminosity"] {
+        let b: risha_core::model::Blend = serde_json::from_str(&format!("\"{name}\"")).unwrap();
+        assert_eq!(serde_json::to_string(&b).unwrap(), format!("\"{name}\""));
+    }
+}

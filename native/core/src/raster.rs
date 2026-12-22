@@ -441,26 +441,72 @@ fn composite(dst: &mut Buf, src: &Buf, opacity: f32, blend: u32) {
         }
         let sc = [s[0] * opacity, s[1] * opacity, s[2] * opacity];
         let da = d[3];
-        for i in 0..3 {
-            // صيغ الدمج القياسية على قيم مضروبة مسبقاً (W3C compositing).
-            let mixed = match blend {
-                1 => sc[i] * d[i],                         // multiply
-                2 => sc[i] + d[i] - sc[i] * d[i],          // screen
-                3 => (sc[i] + d[i]).min(1.0),              // add
-                _ => sc[i],
-            };
-            d[i] = match blend {
-                1 => mixed + sc[i] * (1.0 - da) + d[i] * (1.0 - sa),
-                3 => mixed,
-                2 => mixed,
-                _ => sc[i] + d[i] * (1.0 - sa),
-            };
+        if blend == 3 {
+            // إضافة: يجمع ويقص
+            for i in 0..3 { d[i] = (sc[i] + d[i]).min(1.0); }
+            d[3] = (sa + da).min(1.0);
+            continue;
         }
-        d[3] = match blend {
-            3 => (sa + da).min(1.0),
-            _ => sa + da * (1.0 - sa),
-        };
+        if blend == 0 || da <= 0.0 {
+            for i in 0..3 { d[i] = sc[i] + d[i] * (1.0 - sa); }
+            d[3] = sa + da * (1.0 - sa);
+            continue;
+        }
+        // صيغة W3C: الناتج = (1-ad)·Cs·as + (1-as)·Cd·ad + as·ad·B(Cs, Cd) على ألوان غير مضروبة
+        let cs = [s[0] / s[3], s[1] / s[3], s[2] / s[3]];
+        let cd = [d[0] / da, d[1] / da, d[2] / da];
+        let bm = blend_fn(blend, cs, cd);
+        for i in 0..3 { d[i] = (1.0 - da) * sc[i] + (1.0 - sa) * d[i] + sa * da * bm[i].clamp(0.0, 1.0); }
+        d[3] = sa + da * (1.0 - sa);
     }
+}
+
+/// دوال الدمج القياسية (نفس معادلات W3C Compositing الي يستخدمها أندرويد).
+pub fn blend_fn(mode: u32, s: [f32; 3], d: [f32; 3]) -> [f32; 3] {
+    fn hard(s: f32, d: f32) -> f32 { if s <= 0.5 { d * 2.0 * s } else { let t = 2.0 * s - 1.0; d + t - d * t } }
+    fn soft(s: f32, d: f32) -> f32 {
+        if s <= 0.5 { d - (1.0 - 2.0 * s) * d * (1.0 - d) } else {
+            let dd = if d <= 0.25 { ((16.0 * d - 12.0) * d + 4.0) * d } else { d.sqrt() };
+            d + (2.0 * s - 1.0) * (dd - d)
+        }
+    }
+    let sep = |f: &dyn Fn(f32, f32) -> f32| [f(s[0], d[0]), f(s[1], d[1]), f(s[2], d[2])];
+    match mode {
+        1 => sep(&|s, d| s * d),
+        2 => sep(&|s, d| s + d - s * d),
+        4 => sep(&|s, d| hard(d, s)), // overlay = hard light مقلوب
+        5 => sep(&|s, d| s.min(d)),
+        6 => sep(&|s, d| s.max(d)),
+        7 => sep(&|s, d| if d <= 0.0 { 0.0 } else if s >= 1.0 { 1.0 } else { (d / (1.0 - s)).min(1.0) }),
+        8 => sep(&|s, d| if d >= 1.0 { 1.0 } else if s <= 0.0 { 0.0 } else { 1.0 - ((1.0 - d) / s).min(1.0) }),
+        9 => sep(&|s, d| hard(s, d)),
+        10 => sep(&|s, d| soft(s, d)),
+        11 => sep(&|s, d| (s - d).abs()),
+        12 => sep(&|s, d| s + d - 2.0 * s * d),
+        13 => set_lum(set_sat(s, sat(d)), lum(d)),
+        14 => set_lum(set_sat(d, sat(s)), lum(d)),
+        15 => set_lum(s, lum(d)),
+        16 => set_lum(d, lum(s)),
+        _ => s,
+    }
+}
+fn lum(c: [f32; 3]) -> f32 { 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] }
+fn clip_color(c: [f32; 3]) -> [f32; 3] {
+    let l = lum(c);
+    let n = c[0].min(c[1]).min(c[2]); let x = c[0].max(c[1]).max(c[2]);
+    let mut o = c;
+    if n < 0.0 { for v in o.iter_mut() { *v = l + (*v - l) * l / (l - n).max(1e-6); } }
+    if x > 1.0 { for v in o.iter_mut() { *v = l + (*v - l) * (1.0 - l) / (x - l).max(1e-6); } }
+    o
+}
+fn set_lum(c: [f32; 3], l: f32) -> [f32; 3] { let d = l - lum(c); clip_color([c[0] + d, c[1] + d, c[2] + d]) }
+fn sat(c: [f32; 3]) -> f32 { c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2]) }
+fn set_sat(c: [f32; 3], s: f32) -> [f32; 3] {
+    let mx = c[0].max(c[1]).max(c[2]); let mn = c[0].min(c[1]).min(c[2]);
+    if mx - mn <= 1e-6 { return [0.0; 3]; }
+    let mut o = [0.0; 3];
+    for i in 0..3 { o[i] = (c[i] - mn) * s / (mx - mn); }
+    o
 }
 
 fn argb(hi: f32, lo: f32, alpha: f32) -> [f32; 4] {

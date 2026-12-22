@@ -479,10 +479,21 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                     }
                     if (sel) {
                         LabeledSlider("الشفافية", l.opacity, 0f..1f, "${(l.opacity * 100).toInt()}٪") { st.setLayer(l.id, "opacity" to it.toDouble()) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf("normal" to "عادي", "multiply" to "ضرب", "screen" to "شاشة", "add" to "إضافة").forEach { (k, v) ->
+                        Text("نمط الدمج", fontSize = 12.sp, color = Brand.Muted)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            BLEND_MODES.forEach { (k, v) ->
                                 FilterChip(l.blend == k, { st.setLayer(l.id, "blend" to k) }, { Text(v, fontSize = 11.sp) })
                             }
+                        }
+                        // القص بالطبقة الي تحت (مثل آيبس بينت): الرسم يبين بس فوق رسمة الطبقة الي تحته
+                        val below = st.project.summary.layers.let { ls -> ls.getOrNull(ls.indexOfFirst { it.id == l.id } - 1) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("قص بالطبقة الي تحت", fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Switch(l.clip != null, { on -> st.setLayer(l.id, "clip" to if (on) below?.id else null) }, enabled = below != null || l.clip != null)
+                        }
+                        if (l.clip != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("اعكس القص (يبين برّه الرسمة)", fontSize = 12.sp, color = Brand.Muted, modifier = Modifier.weight(1f))
+                            Switch(l.clipInvert, { st.setLayer(l.id, "clip_invert" to it) })
                         }
                         LayerFxEditor(st, l.id)
                         if (l.kind == "draw") LineModsEditor(st, l.id)
@@ -1047,3 +1058,11 @@ fun HookAttachRow(st: WorkState, layerId: Long) {
         }
     }
 }
+
+/** أنماط دمج الطبقات (نفس أسماء آيبس بينت وفوتوشوب). */
+val BLEND_MODES = listOf(
+    "normal" to "عادي", "multiply" to "ضرب", "screen" to "شاشة", "overlay" to "تراكب", "add" to "إضافة",
+    "darken" to "تغميق", "lighten" to "تفتيح", "color_dodge" to "تفتيح لوني", "color_burn" to "حرق لوني",
+    "hard_light" to "ضوء قوي", "soft_light" to "ضوء ناعم", "difference" to "فرق", "exclusion" to "استبعاد",
+    "hue" to "تدرج اللون", "saturation" to "تشبّع", "color" to "لون", "luminosity" to "إضاءة",
+)

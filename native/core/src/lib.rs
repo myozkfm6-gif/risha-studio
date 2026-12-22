@@ -85,7 +85,7 @@ impl Engine {
             "can_redo": !self.history.redo.is_empty(),
             "layers": d.layers.iter().map(|l| json!({
                 "id": l.id, "name": l.name, "kind": l.kind, "visible": l.visible, "locked": l.locked,
-                "opacity": l.opacity, "blend": l.blend, "bone": l.bone,
+                "opacity": l.opacity, "blend": l.blend, "bone": l.bone, "clip": l.clip, "clip_invert": l.clip_invert,
                 "cells": l.cells.iter().map(|c| json!([c.frame, c.strokes.len()])).collect::<Vec<_>>(),
                 "asset": l.image.as_ref().map(|i| i.asset),
             })).collect::<Vec<_>>(),

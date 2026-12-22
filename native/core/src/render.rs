@@ -51,6 +51,19 @@ fn blend_code(b: Blend) -> f32 {
         Blend::Multiply => 1.0,
         Blend::Screen => 2.0,
         Blend::Add => 3.0,
+        Blend::Overlay => 4.0,
+        Blend::Darken => 5.0,
+        Blend::Lighten => 6.0,
+        Blend::ColorDodge => 7.0,
+        Blend::ColorBurn => 8.0,
+        Blend::HardLight => 9.0,
+        Blend::SoftLight => 10.0,
+        Blend::Difference => 11.0,
+        Blend::Exclusion => 12.0,
+        Blend::Hue => 13.0,
+        Blend::Saturation => 14.0,
+        Blend::Color => 15.0,
+        Blend::Luminosity => 16.0,
     }
 }
 

@@ -58,12 +58,25 @@ class Renderer {
     private val dst = RectF()
     private val mv = FloatArray(9)
 
-    private fun xfer(code: Float): PorterDuffXfermode? = when (code.toInt()) {
-        1 -> PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
-        2 -> PorterDuffXfermode(PorterDuff.Mode.SCREEN)
-        3 -> PorterDuffXfermode(PorterDuff.Mode.ADD)
-        else -> null
+    /** نمط دمج الطبقة: أندرويد 10 وفوق يدعم كل الأنماط؛ الأقدم يدعم 6 منها وبقيتها ترتسم عادي. */
+    private fun setBlend(p: Paint, code: Float) {
+        val c = code.toInt()
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            p.blendMode = when (c) {
+                1 -> android.graphics.BlendMode.MULTIPLY; 2 -> android.graphics.BlendMode.SCREEN; 3 -> android.graphics.BlendMode.PLUS
+                4 -> android.graphics.BlendMode.OVERLAY; 5 -> android.graphics.BlendMode.DARKEN; 6 -> android.graphics.BlendMode.LIGHTEN
+                7 -> android.graphics.BlendMode.COLOR_DODGE; 8 -> android.graphics.BlendMode.COLOR_BURN; 9 -> android.graphics.BlendMode.HARD_LIGHT
+                10 -> android.graphics.BlendMode.SOFT_LIGHT; 11 -> android.graphics.BlendMode.DIFFERENCE; 12 -> android.graphics.BlendMode.EXCLUSION
+                13 -> android.graphics.BlendMode.HUE; 14 -> android.graphics.BlendMode.SATURATION; 15 -> android.graphics.BlendMode.COLOR
+                16 -> android.graphics.BlendMode.LUMINOSITY; else -> null
+            }
+        } else p.xfermode = when (c) {
+            1 -> PorterDuffXfermode(PorterDuff.Mode.MULTIPLY); 2 -> PorterDuffXfermode(PorterDuff.Mode.SCREEN); 3 -> PorterDuffXfermode(PorterDuff.Mode.ADD)
+            4 -> PorterDuffXfermode(PorterDuff.Mode.OVERLAY); 5 -> PorterDuffXfermode(PorterDuff.Mode.DARKEN); 6 -> PorterDuffXfermode(PorterDuff.Mode.LIGHTEN)
+            else -> null
+        }
     }
+    private fun clearBlend(p: Paint) { if (android.os.Build.VERSION.SDK_INT >= 29) p.blendMode = null else p.xfermode = null }
 
     /**
      * @param tint لون يستبدل ألوان الخطوط (لطبقات البصل)، 0 بدون.
@@ -86,9 +99,9 @@ class Renderer {
             @Suppress("DEPRECATION") val mtx = android.graphics.Matrix(root.matrix)
             applyFx(b, fx!!, matrixScale(root), mtx)
             root.save(); root.setMatrix(null)
-            layerPaint.alpha = (fxOp.coerceIn(0f, 1f) * 255).toInt(); layerPaint.xfermode = xfer(fxBl)
+            layerPaint.alpha = (fxOp.coerceIn(0f, 1f) * 255).toInt(); setBlend(layerPaint, fxBl)
             root.drawBitmap(b, 0f, 0f, layerPaint)
-            root.restore(); layerPaint.xfermode = null
+            root.restore(); clearBlend(layerPaint)
             fxBmp = null; fx = null; canvas = root
         }
         repeat(n) {
@@ -102,7 +115,7 @@ class Renderer {
                     lastOp = op; lastBl = bl
                     if (op < 0.999f || bl != 0f) {
                         layerPaint.alpha = (op.coerceIn(0f, 1f) * 255).toInt()
-                        layerPaint.xfermode = xfer(bl)
+                        setBlend(layerPaint, bl)
                         saved = canvas.saveLayer(null, layerPaint)
                     }
                     i += 4

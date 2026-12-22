@@ -17,6 +17,7 @@ data class CellInfo(val frame: Int, val strokes: Int)
 data class LayerInfo(
     val id: Long, val name: String, val kind: String, val visible: Boolean, val locked: Boolean,
     val opacity: Float, val blend: String, val bone: Long?, val cells: List<CellInfo>, val asset: Long?,
+    val clip: Long? = null, val clipInvert: Boolean = false,
 )
 data class BoneInfo(val id: Long, val name: String, val parent: Long?, val length: Float, val color: Int)
 data class TrackInfo(val targetType: String, val targetId: Long, val channel: String, val keys: List<Float>)
@@ -156,7 +157,8 @@ class Project private constructor(private var handle: Long, var file: File?) {
                 val l = a.getJSONObject(i)
                 val cells = l.getJSONArray("cells").let { c -> (0 until c.length()).map { j -> c.getJSONArray(j).let { CellInfo(it.getInt(0), it.getInt(1)) } } }
                 LayerInfo(l.getLong("id"), l.getString("name"), l.getString("kind"), l.getBoolean("visible"), l.getBoolean("locked"),
-                    l.getDouble("opacity").toFloat(), l.getString("blend"), l.optLongOrNull("bone"), cells, l.optLongOrNull("asset"))
+                    l.getDouble("opacity").toFloat(), l.getString("blend"), l.optLongOrNull("bone"), cells, l.optLongOrNull("asset"),
+                    l.optLongOrNull("clip"), l.optBoolean("clip_invert", false))
             }
         }
         val bones = o.getJSONArray("bones").let { a ->
