@@ -1160,3 +1160,18 @@ fn lens_flare_and_rainbow() {
     let (outer, inner) = (px(100, 108), px(100, 132));
     assert!(outer.0 > outer.1 && inner.1 > inner.0, "برّه أحمر وجوه بنفسجي {outer:?} {inner:?}");
 }
+
+/// إيقاف الحركة: لقطة بشفافية خطوة تبين بس بإطارها (نفس مفاتيح التطبيق).
+#[test]
+fn stop_motion_frame_visible_only_on_its_frame() {
+    let mut e = Engine::new(Document::new("t", 100, 100, 24, 10));
+    let png = raster::encode_png(&raster::Rgba { w: 4, h: 4, px: vec![255; 64] });
+    let asset = e.add_asset("لقطة", "image/png", 4, 4, png);
+    let id = e.call("add_image_layer", &json!({"asset": asset, "name": "لقطة 1"})).unwrap()["id"].as_u64().unwrap();
+    for (f, v) in [(0.0, 0.0), (3.0, 1.0), (4.0, 0.0)] {
+        e.exec(Command::SetKey { target: Target::Layer(id), channel: Channel::Opacity, frame: f, value: v, interp: Interp::Step }).unwrap();
+    }
+    let li = e.doc.layer_index(id).unwrap();
+    let op = |f: f32| anim::evaluate(&e.doc, f).layer_opacity[li];
+    assert_eq!((op(2.0), op(3.0), op(3.9), op(4.0), op(8.0)), (0.0, 1.0, 1.0, 0.0, 0.0));
+}

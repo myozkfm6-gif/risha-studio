@@ -193,6 +193,30 @@ class WorkState(val project: Project) {
         message = "انضافت الصورة كطبقة. تكدر تحركها أو تربطها بعظمة من لوحة الطبقات."
     }
 
+    /** إيقاف الحركة: صورة الكاميرا تصير طبقة صورة تبين بس بهالإطار، وبعدها نروح للإطار الجاي. */
+    fun addStopMotionFrame(src: android.graphics.Bitmap) = run {
+        val f = frame
+        val n = project.summary.layers.count { it.name.startsWith("لقطة") } + 1
+        val s = project.summary
+        val k = minOf(s.width.toFloat() / src.width, s.height.toFloat() / src.height).coerceAtMost(1f)
+        val bmp = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(src, (src.width * k).toInt().coerceAtLeast(1), (src.height * k).toInt().coerceAtLeast(1), true) else src
+        project.begin()
+        try {
+            val asset = project.addImageAsset("لقطة $n", bmp)
+            val r = project.call("add_image_layer", JSONObject().put("asset", asset).put("name", "لقطة $n")) as? JSONObject
+            val id = r?.optLong("id")?.takeIf { it > 0 } ?: throw EngineError("ما انضافت اللقطة")
+            fun key(fr: Int, v: Float) = project.exec(cmd("set_key", "target" to JSONObject().put("type", "layer").put("id", id), "channel" to "opacity",
+                "frame" to fr.toFloat(), "value" to v, "interp" to JSONObject().put("kind", "step")))
+            if (f > 0) key(0, 0f)
+            key(f, 1f)
+            if (f + 1 < s.frames) key(f + 1, 0f)
+            layerId = id
+        } finally { project.commit() }
+        onion = true
+        if (f + 1 < project.summary.frames) frame = f + 1
+        message = "انحفظت اللقطة $n بالإطار ${f + 1}. قشر البصل شغّال حتى تطابق اللقطة الجاية."
+    }
+
     fun setLayer(id: Long, vararg kv: Pair<String, Any?>) = run { project.exec(cmd("set_layer", "id" to id, *kv)) }
 
     fun removeLayer(id: Long) = run {

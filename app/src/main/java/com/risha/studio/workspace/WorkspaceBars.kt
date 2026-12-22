@@ -58,6 +58,7 @@ fun WideBars(
     var menu by remember { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
     val imagePicker = rememberImageLayerPicker(st)
+    val stopMotion = rememberStopMotionCamera(st)
     val audioPicker = rememberAudioPicker(st)
     // ── الشريط 1 ──
     Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -129,6 +130,7 @@ fun WideBars(
             DropdownMenu(addMenu, { addMenu = false }) {
                 DropdownMenuItem({ Text("طبقة رسم") }, { addMenu = false; st.addLayer() })
                 DropdownMenuItem({ Text("صورة من المعرض") }, { addMenu = false; imagePicker() })
+                DropdownMenuItem({ Text("لقطة كاميرا (إيقاف الحركة)") }, { addMenu = false; stopMotion() })
                 DropdownMenuItem({ Text("صوت (يبدي من هذا الإطار)") }, { addMenu = false; audioPicker() })
                 DropdownMenuItem({ Text("خلية رسم بهذا الإطار") }, { addMenu = false; st.newCell(false) })
                 DropdownMenuItem({ Text("رسومات وسيطة (كل إطار)") }, { addMenu = false; st.inbetween(1) })
@@ -210,6 +212,28 @@ fun rememberImageLayerPicker(st: WorkState): () -> Unit {
         }
     }
     return { launcher.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+}
+
+/** إيقاف الحركة: يفتح كاميرا الجوال، والصورة تنحط بالإطار الحالي (بدون صلاحية كاميرا: تطبيق الكاميرا هو الي يصوّر). */
+@Composable
+fun rememberStopMotionCamera(st: WorkState): () -> Unit {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val file = remember { java.io.File(ctx.cacheDir, "share").apply { mkdirs() }.resolve("stopmotion.jpg") }
+    val uri = remember { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) scope.launch {
+            val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching {
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }; android.graphics.BitmapFactory.decodeFile(file.path, o)
+                var ss = 1; while (maxOf(o.outWidth, o.outHeight) / ss > 2400) ss *= 2
+                val b = android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = ss }) ?: return@runCatching null
+                val rot = when (android.media.ExifInterface(file.path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) { 6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f }
+                if (rot == 0f) b else android.graphics.Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(rot) }, true)
+            }.getOrNull() }
+            if (bmp == null) st.message = "ما كدرت أقرا الصورة" else st.addStopMotionFrame(bmp)
+        }
+    }
+    return { runCatching { launcher.launch(uri) }.onFailure { st.message = "ماكو تطبيق كاميرا بالجوال" } }
 }
 
 /** يختار ملف صوت من الجوال ويضيفه للمشروع يبدي من الإطار الحالي. */

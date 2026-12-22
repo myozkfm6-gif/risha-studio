@@ -437,9 +437,11 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
     var rename by remember { mutableStateOf<Long?>(null) }
     PanelBox("الطبقات", onClose) {
         val pickImage = rememberImageLayerPicker(st)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val stopMotion = rememberStopMotionCamera(st)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AssistChip({ st.addLayer() }, { Text("طبقة جديدة") }, leadingIcon = { Icon(Ic.Plus, Brand.SunnyOrange, 16.dp) })
             AssistChip({ pickImage() }, { Text("صورة من المعرض") }, leadingIcon = { Icon(Ic.Plus, Brand.SunnyOrange, 16.dp) })
+            AssistChip({ stopMotion() }, { Text("لقطة كاميرا") }, leadingIcon = { Icon(Ic.Plus, Brand.SunnyOrange, 16.dp) })
         }
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
             s.layers.withIndex().reversed().forEach { (idx, l) ->
