@@ -316,6 +316,10 @@ pub enum LayerFx {
     Noise { amount: f32, #[serde(default)] mono: bool, #[serde(default = "yes")] animated: bool },
     /// شيل لون (الخلفية الخضرة): color، والسماح tolerance (0..1)، والنعومة softness.
     ChromaKey { color: u32, tolerance: f32, #[serde(default = "soft")] softness: f32 },
+    /// تبلور: خلايا غير منتظمة (فورونوي) كل وحدة بلون مركزها.
+    Crystallize { size: f32 },
+    /// تقليل الألوان (ملصق): كل قناة تصير levels درجات.
+    Posterize { levels: f32 },
     /// سطوع وتباين وتشبع (0 = بدون تغيير) ودوران اللون بالدرجات.
     Adjust { #[serde(default)] brightness: f32, #[serde(default)] contrast: f32, #[serde(default)] saturation: f32, #[serde(default)] hue: f32 },
 }
@@ -338,6 +342,8 @@ impl LayerFx {
             LayerFx::Wave { amplitude, wavelength, speed } => [7.0, amplitude, wavelength, speed * frame, 0.0, 0.0, 0.0],
             LayerFx::Noise { amount, mono, animated } => [8.0, amount, if mono { 1.0 } else { 0.0 }, if animated { frame.floor() } else { 0.0 }, 0.0, 0.0, 0.0],
             LayerFx::ChromaKey { color, tolerance, softness } => { let k = c(color); [9.0, k[0], k[1], tolerance, softness, 0.0, 0.0] }
+            LayerFx::Crystallize { size } => [10.0, size, 0.0, 0.0, 0.0, 0.0, 0.0],
+            LayerFx::Posterize { levels } => [11.0, levels, 0.0, 0.0, 0.0, 0.0, 0.0],
         }
     }
 }

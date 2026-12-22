@@ -1074,3 +1074,22 @@ fn line_modifiers_non_destructive() {
     e.call("set_line_mods", &json!({"layer": 1, "mods": []})).unwrap();
     assert_eq!(area(&e, 0.0), base);
 }
+
+/// التبلور يخلي خلايا غير منتظمة بلون وحد، والملصق يقلل درجات التدرّج.
+#[test]
+fn crystallize_and_posterize_effects() {
+    let mut e = Engine::new(Document::new("t", 120, 60, 24, 1));
+    let sq = json!({"id":0,"color":0xFF000000u32,"width":1,"brush":"marker","opacity":1,"closed":true,"fill":0xFFFF0000u32,
+        "points":[{"x":0,"y":0,"p":1},{"x":120,"y":0,"p":1},{"x":120,"y":60,"p":1},{"x":0,"y":60,"p":1}]});
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![serde_json::from_value(sq).unwrap()] }).unwrap();
+    e.call("set_gradient", &json!({"layer":1,"frame":0,"gradient":{"color2":0xFF0000FFu32,"angle":0}})).unwrap();
+    let img = |e: &Engine| raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &Default::default(), 1.0, false);
+    let distinct = |im: &raster::Rgba| { let mut v: Vec<u32> = (0..120).map(|x| { let i = (30 * 120 + x) * 4; u32::from_le_bytes([im.px[i], im.px[i+1], im.px[i+2], 255]) }).collect(); v.dedup(); v.len() };
+    let base = distinct(&img(&e));
+    e.call("set_effects", &json!({"layer": 1, "effects": [{"kind":"posterize","levels":3}]})).unwrap();
+    let p = distinct(&img(&e));
+    assert!(p <= 6 && base > 30, "{base} → {p}");
+    e.call("set_effects", &json!({"layer": 1, "effects": [{"kind":"crystallize","size":16}]})).unwrap();
+    let c = distinct(&img(&e));
+    assert!(c < base / 3 && c >= 4, "{base} → {c}");
+}

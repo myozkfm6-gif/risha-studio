@@ -262,6 +262,36 @@ class Renderer {
                     }
                     b.setPixels(px, 0, b.width, 0, 0, b.width, b.height)
                 }
+                10 -> { // تبلور (نفس معادلة المحرك)
+                    val sz = (e[1] * sc).coerceAtLeast(2f); val w = b.width; val h = b.height
+                    val src = IntArray(w * h); b.getPixels(src, 0, w, 0, 0, w, h); val out = IntArray(w * h)
+                    fun seed(gx: Int, gy: Int): Long {
+                        var hh = (gx * 73856093) xor (gy * 19349663) xor 0x5bd1e995
+                        hh = hh xor (hh ushr 13); hh *= 0x5bd1e995; hh = hh xor (hh ushr 15)
+                        val fx = (hh and 0xFFFF) / 65535f; val fy = (hh ushr 16) / 65535f
+                        val cx = ((gx + 0.15f + 0.7f * fx) * sz).toInt().coerceIn(0, w - 1); val cy = ((gy + 0.15f + 0.7f * fy) * sz).toInt().coerceIn(0, h - 1)
+                        return (cx.toLong() shl 32) or cy.toLong()
+                    }
+                    for (y in 0 until h) for (x in 0 until w) {
+                        val gx = kotlin.math.floor(x / sz).toInt(); val gy = kotlin.math.floor(y / sz).toInt()
+                        var bd = Float.MAX_VALUE; var bi = 0
+                        for (oy in -1..1) for (ox in -1..1) {
+                            val sd = seed(gx + ox, gy + oy); val cx = (sd ushr 32).toInt(); val cy = (sd and 0xFFFFFFFFL).toInt()
+                            val d = ((cx - x) * (cx - x) + (cy - y) * (cy - y)).toFloat()
+                            if (d < bd) { bd = d; bi = cy * w + cx }
+                        }
+                        out[y * w + x] = src[bi]
+                    }
+                    b.setPixels(out, 0, w, 0, 0, w, h)
+                }
+                11 -> { // ملصق: تقليل الدرجات
+                    val n = e[1].coerceIn(2f, 64f).let { kotlin.math.round(it) } - 1f
+                    val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+                    fun q(v: Int) = (kotlin.math.round(v / 255f * n) / n * 255f).toInt()
+                    for (i in px.indices) { val c0 = px[i]; if (c0 ushr 24 == 0) continue
+                        px[i] = (c0 and 0xFF000000.toInt()) or (q((c0 shr 16) and 255) shl 16) or (q((c0 shr 8) and 255) shl 8) or q(c0 and 255) }
+                    b.setPixels(px, 0, b.width, 0, 0, b.width, b.height)
+                }
                 6 -> { // بكسلة
                     val s2 = (e[1] * sc).coerceAtLeast(1f)
                     if (s2 >= 2f) {

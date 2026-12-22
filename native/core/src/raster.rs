@@ -121,6 +121,37 @@ fn pixelate(b: &mut Buf, size: f32) {
     } }
 }
 
+/// مركز خلية التبلور (gx, gy): نقطة عشوائية ثابتة داخل مربع الشبكة. نفس المعادلة بالعارض.
+pub fn crystal_seed(gx: i32, gy: i32, s: f32) -> (f32, f32) {
+    let mut h = (gx as u32).wrapping_mul(73856093) ^ (gy as u32).wrapping_mul(19349663) ^ 0x5bd1e995;
+    h ^= h >> 13; h = h.wrapping_mul(0x5bd1e995); h ^= h >> 15;
+    let fx = (h & 0xFFFF) as f32 / 65535.0; let fy = (h >> 16) as f32 / 65535.0;
+    ((gx as f32 + 0.15 + 0.7 * fx) * s, (gy as f32 + 0.15 + 0.7 * fy) * s)
+}
+
+fn crystallize(b: &mut Buf, size: f32) {
+    let s = size.max(2.0); let src = b.c.clone(); let (w, h) = (b.w as i32, b.h as i32);
+    for y in 0..h { for x in 0..w {
+        let (gx, gy) = ((x as f32 / s).floor() as i32, (y as f32 / s).floor() as i32);
+        let mut best = (f32::MAX, 0.0, 0.0);
+        for oy in -1..=1 { for ox in -1..=1 {
+            let (cx, cy) = crystal_seed(gx + ox, gy + oy, s);
+            let d = (cx - x as f32).powi(2) + (cy - y as f32).powi(2);
+            if d < best.0 { best = (d, cx, cy); }
+        } }
+        let (sx, sy) = ((best.1 as i32).clamp(0, w - 1), (best.2 as i32).clamp(0, h - 1));
+        b.c[(y * w + x) as usize] = src[(sy * w + sx) as usize];
+    } }
+}
+
+fn posterize(b: &mut Buf, levels: f32) {
+    let n = levels.round().clamp(2.0, 64.0) - 1.0;
+    for p in b.c.iter_mut() {
+        if p[3] <= 0.0 { continue; }
+        for i in 0..3 { let v = (p[i] / p[3]).clamp(0.0, 1.0); p[i] = (v * n).round() / n * p[3]; }
+    }
+}
+
 fn wave(b: &mut Buf, amp: f32, len: f32, phase: f32) {
     let len = len.max(2.0); let src = b.c.clone(); let w = b.w as i32;
     for y in 0..b.h {
@@ -161,6 +192,8 @@ fn apply_fx(b: &mut Buf, fx: &[f32], scale: f32) {
             4 => adjust_buf(b, e[1], e[2], e[3], e[4]),
             5 => motion_blur(b, e[1], e[2] * scale),
             6 => pixelate(b, e[1] * scale),
+            10 => crystallize(b, e[1] * scale),
+            11 => posterize(b, e[1]),
             7 => wave(b, e[1] * scale, e[2] * scale, e[3]),
             8 => noise(b, e[1], e[2] > 0.5, e[3]),
             9 => chroma_key(b, e[1], e[2], e[3], e[4]),
