@@ -49,24 +49,32 @@ def _chat_real(system, user, max_tokens=700):
     base, model, key = llm_config()
     if not (base and model and key):
         raise TeamError("نموذج الوكلاء مو مضبوط على السيرفر (RISHA_LLM_*)")
-    url = base + ("/chat/completions" if base.endswith("/v1") or "/openai" in base else "/v1/chat/completions")
+    if base.endswith("/chat/completions"):
+        urls = [base]
+    else:
+        urls = [base + "/chat/completions", base + "/v1/chat/completions"] if not base.endswith("/v1") else [base + "/chat/completions"]
     body = json.dumps({"model": model, "temperature": 0.3, "max_tokens": max_tokens,
                        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}).encode()
-    req = urllib.request.Request(url, body, {"Content-Type": "application/json", "Authorization": "Bearer " + key,
-                                             "User-Agent": "RishaStudio/1.0 (agents)"})
     last = None
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(req, timeout=90) as r:
-                out = json.loads(r.read())
-            return out["choices"][0]["message"]["content"] or ""
-        except urllib.error.HTTPError as e:
-            last = f"HTTP {e.code}"
-            if e.code not in (429, 500, 502, 503, 504):
-                break
-        except Exception as e:
-            last = type(e).__name__
-        time.sleep(2 + attempt * 3)
+    for url in urls:
+        req = urllib.request.Request(url, body, {"Content-Type": "application/json", "Authorization": "Bearer " + key,
+                                                 "User-Agent": "RishaStudio/1.0 (agents)"})
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=90) as r:
+                    out = json.loads(r.read())
+                return out["choices"][0]["message"]["content"] or ""
+            except urllib.error.HTTPError as e:
+                last = f"HTTP {e.code}"
+                detail = e.read()[:200].decode("utf-8", "replace")
+                if e.code == 404:
+                    last += " " + detail.replace(key, "***")
+                    break   # نجرب الشكل الثاني للعنوان
+                if e.code not in (429, 500, 502, 503, 504):
+                    raise TeamError(f"النموذج رفض الطلب ({last})")
+            except Exception as e:
+                last = type(e).__name__
+            time.sleep(2 + attempt * 3)
     raise TeamError(f"النموذج ما رد ({last})")
 
 

@@ -131,6 +131,14 @@ jobs:
             $S 'bash -s' <<'REMOTE'
           D=/opt/risha-bot; cd $D
           systemctl is-active risha-agents; curl -s -m 5 http://127.0.0.1:8097/health; echo
+          # تشخيص: العنوان واسم النموذج (متغيرات عادية، مو أسرار) وأسماء النماذج المتاحة عند المزود
+          B=$(grep '^RISHA_LLM_BASE=' env | cut -d= -f2-); M=$(grep '^RISHA_LLM_MODEL=' env | cut -d= -f2-); K=$(grep '^RISHA_LLM_KEY=' env | cut -d= -f2-)
+          echo "base=$B model=$M"
+          for u in "$B/models" "$B/v1/models"; do echo "GET $u"; curl -s -m 20 -H "Authorization: Bearer $K" "$u" | python3 -c 'import sys,json
+          try:
+              d=json.load(sys.stdin); print([m.get("id") for m in d.get("data",[])][:40] or d)
+          except Exception as e: print("not json")'; done
+          sudo -u risha env $(grep LLM env | xargs) python3 risha_agents.py llm-check 2>&1 | tail -1
           for q in "خلي الثعلب يمشي من بداية اللوحة لنهايتها 5 ثواني" "خلي الماعز ينط 3 مرات وبعدين يوكف يتنفس"; do
             f=fox.risha; case "$q" in *الماعز*) f=goat.risha;; esac
             echo "=== $q"; sudo -u risha env $(grep LLM env | xargs) RISHA_AGENTS_DATA=/tmp/agt timeout 400 python3 risha_agents.py team examples/$f /tmp/agt-$f "$q" 2>&1 | tail -20
