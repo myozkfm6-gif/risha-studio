@@ -172,17 +172,31 @@ def motion_score(path, frames):
             imgs.append(p)
         if Image is None:
             sizes = [os.path.getsize(p) for p in imgs]
-            return {"moved": round(len(set(sizes)) / len(sizes), 3), "frames_checked": len(picks), "empty_frames": 0}
+            return {"moved": round(len(set(sizes)) / len(sizes), 3), "travel": 0.0, "frames_checked": len(picks), "empty_frames": 0}
         ims = [Image.open(p).convert("L") for p in imgs]
         moved, empty = 0.0, 0
+
+        # الخلفية = الوسيط لكل بكسل بين إطارات العينة (الأرض والسماء ثابتة، الشخصية تتحرك)؛ بشبكة مقارنات lighter/darker
+        srt = list(ims)
+        for i in range(len(srt)):
+            for j in range(len(srt) - 1 - i):
+                lo, hi = ImageChops.darker(srt[j], srt[j + 1]), ImageChops.lighter(srt[j], srt[j + 1])
+                srt[j], srt[j + 1] = lo, hi
+        median = srt[len(srt) // 2]
+
+        def center_x(im):
+            box = ImageChops.difference(im, median).point(lambda v: 255 if v > 24 else 0).getbbox()
+            return None if box is None else (box[0] + box[2]) / 2 / im.width
+        cs = [c for c in (center_x(im) for im in ims) if c is not None]
+        travel = round(max(cs) - min(cs), 3) if len(cs) >= 2 else 0.0
         for a, b in zip(ims, ims[1:]):
             d = ImageChops.difference(a, b).point(lambda v: 255 if v > 24 else 0)
             moved = max(moved, sum(d.histogram()[255:]) / (a.width * a.height))
         for im in ims:
             bg = im.getpixel((0, 0))
-            if sum(1 for v in im.getdata() if abs(v - bg) > 24) < im.width * im.height * 0.002:
+            if im.point(lambda v, bg=bg: 255 if abs(v - bg) > 24 else 0).histogram()[255] < im.width * im.height * 0.002:
                 empty += 1
-        return {"moved": round(moved, 4), "frames_checked": len(picks), "empty_frames": empty}
+        return {"moved": round(moved, 4), "travel": travel, "frames_checked": len(picks), "empty_frames": empty}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -197,7 +211,8 @@ DIRECTOR_SYS = """إنت «المخرج» بفريق استوديو ريشة ل�
 الحركات ما تتداخل بالوقت. إذا الطلب مو حركة (مثلاً رسم جديد) رجّع moves فارغة وبـsay اشرح شنو تكدر تسوي."""
 
 CRITIC_SYS = """إنت «الناقد» بفريق ريشة. توصلك قياسات حقيقية من المحرك للحركة الي انكتبت:
-moved = أكبر نسبة بكسلات تغيرت بين إطارات العينة (0 ماكو حركة، 0.02 حركة واضحة، أكثر من 0.4 مبالغة)،
+moved = أكبر نسبة بكسلات تغيرت بين إطارات العينة (0 ماكو حركة؛ شخصية صغيرة تتحرك زين تعطي 0.01-0.05؛ أكثر من 0.4 مبالغة)،
+travel = كم انتقل مركز الشخصية أفقياً كنسبة من عرض اللوحة (للمشي عبر اللوحة: أكثر من 0.4 يعني عبرت فعلاً)،
 empty_frames = إطارات الشخصية بيها ما تبين. حكم إذا النتيجة تلبي الطلب.
 رجّع JSON فقط: {"ok": true/false, "say": "رأيك بجملة أو جملتين بالعراقي", "strength_factor": رقم بين 0.5 و1.8 (إذا ok=false، لتعديل قوة الحركة)}"""
 
@@ -274,7 +289,8 @@ def run_team(src, request, out, say):
         say("animator", f"كتبت {len(moves)} حركة: {keys} مفتاح حركة على العظام، والمدة صارت {seconds} ثانية." if attempt == 0
             else f"عدلت قوة الحركة ×{factor:.2f} وكتبتها من جديد ({keys} مفتاح).")
         score = motion_score(out, seconds * info["fps"])
-        say("critic", f"رسمت {score['frames_checked']} إطارات بالمحرك وقست: الحركة {score['moved'] * 100:.1f}٪، إطارات فارغة {score['empty_frames']}.")
+        say("critic", f"رسمت {score['frames_checked']} إطارات بالمحرك وقست: تغيّر الإطارات {score['moved'] * 100:.1f}٪، "
+                      f"الانتقال عبر اللوحة {score['travel'] * 100:.0f}٪، إطارات فارغة {score['empty_frames']}.")
         verdict = ask_json(CRITIC_SYS, f"الطلب: {request}\nالخطة: {json.dumps(moves, ensure_ascii=False)}\nالقياس: {json.dumps(score)}", 300)
         say("critic", str(verdict.get("say", "")).strip() or ("مقبول." if verdict.get("ok") else "يحتاج تعديل."))
         if verdict.get("ok") or attempt == 1:

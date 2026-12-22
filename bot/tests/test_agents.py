@@ -36,6 +36,7 @@ class TeamTest(unittest.TestCase):
         self.assertTrue(s["changed"] and s["approved"])
         self.assertEqual([m["preset"] for m in s["moves"]], ["walk"], "الحركة الغير موجودة (fly) تنرفض")
         self.assertGreater(s["score"]["moved"], 0.005, "الناقد لازم يقيس حركة حقيقية")
+        self.assertGreater(s["score"]["travel"], 0.5, "المشي عبر اللوحة لازم ينقاس انتقال حقيقي")
         self.assertEqual({a for a, _ in lines}, {"director", "rigger", "animator", "critic"})
 
     def test_critic_retry_and_rig_from_scratch(self):
