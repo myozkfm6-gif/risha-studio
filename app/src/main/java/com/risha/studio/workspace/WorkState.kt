@@ -166,6 +166,21 @@ class WorkState(val project: Project) {
         transformSelection(floatArrayOf(-1f, 0f, 0f, 1f, 2 * cx, 0f))
     }
 
+    /** العمليات على الأشكال المحددة: union / subtract / intersect / exclude. */
+    fun booleanSelection(op: String) = run {
+        if (selIds.size < 2) throw EngineError("حدد شكلين أو أكثر (الأول هو الأساس)")
+        val n = project.call("shape_boolean", obj("layer" to layerId, "frame" to frame, "ids" to JSONArray(selIds), "op" to op))
+        clearSelection(); message = "صار $n شكل"
+    }
+    fun outlineSelection() = run {
+        val n = project.call("outline_stroke", obj("layer" to layerId, "frame" to frame, "ids" to JSONArray(selIds)))
+        clearSelection(); message = "تحوّل $n خط لشكل مملوء"
+    }
+    fun moveSelectionTo(target: Long) = run {
+        val n = project.call("move_strokes_to_layer", obj("layer" to layerId, "to" to target, "frame" to frame, "ids" to JSONArray(selIds)))
+        clearSelection(); layerId = target; message = "انتقل $n خط للطبقة"
+    }
+
     fun deleteSelection() = run {
         if (selIds.isEmpty()) return@run
         project.exec(cmd("remove_strokes", "layer" to layerId, "ids" to JSONArray(selIds)))

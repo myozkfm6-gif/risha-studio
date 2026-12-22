@@ -1415,3 +1415,65 @@ fn symbols_are_live_instances() {
     e.call("undo", &json!({})).unwrap(); e.call("undo", &json!({})).unwrap();
     assert!(e.doc.layer(inst).unwrap().symbol_of.is_some());
 }
+
+/// تحويل مربع لدائرة: بالنص الشكل ما يلتوي (كل النقاط قريبة من المركز بمسافة معقولة، وما في تقاطع للنص).
+#[test]
+fn shape_tween_square_to_circle_no_twist() {
+    use risha_core::strokeops::inbetween;
+    let sq: Vec<Pt> = [(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)].iter().map(|&(x, y)| Pt { x: x + 50.0, y: y + 50.0, p: 1.0 }).collect();
+    // دائرة تبدأ من نقطة ثانية وبالاتجاه المعاكس (أسوأ حالة)
+    let ci: Vec<Pt> = (0..40).map(|i| { let a = -(i as f32) / 40.0 * std::f32::consts::TAU + 2.0; Pt { x: 100.0 + 50.0 * a.cos(), y: 100.0 + 50.0 * a.sin(), p: 1.0 } }).collect();
+    let mk = |pts: Vec<Pt>| Stroke { id: 1, color: 0xFF000000, width: 2.0, brush: Brush::Marker, opacity: 1.0, points: pts, fill: Some(0xFFFF0000), closed: true, skin: None, gradient: None };
+    let mid = &inbetween(&[mk(sq)], &[mk(ci)], 0.5, |t| t)[0];
+    // كل نقطة بالنص بعيدة عن المركز بين 40 و72 (ما تنطوي على المركز)
+    for p in &mid.points { let r = ((p.x - 100.0).powi(2) + (p.y - 100.0).powi(2)).sqrt(); assert!(r > 40.0 && r < 72.0, "نقطة ملتوية r={r}"); }
+}
+
+/// العمليات على الأشكال: طرح مربع صغير من مربع كبير يخلّي فتحة، والتوحيد يجمعهم، والتقاطع يبقي المشترك.
+#[test]
+fn shape_boolean_ops_render_correctly() {
+    let sq = |x0: f32, y0: f32, s: f32| -> Stroke { let pts = vec![Pt { x: x0, y: y0, p: 1.0 }, Pt { x: x0 + s, y: y0, p: 1.0 }, Pt { x: x0 + s, y: y0 + s, p: 1.0 }, Pt { x: x0, y: y0 + s, p: 1.0 }];
+        Stroke { id: 0, color: 0xFF000000, width: 0.0, brush: Brush::Marker, opacity: 1.0, points: pts, fill: Some(0xFFFF0000), closed: true, skin: None, gradient: None } };
+    let alpha = |e: &Engine, x: usize, y: usize| { let im = raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &Default::default(), 1.0, false); im.px[(y * 200 + x) * 4 + 3] };
+    let setup = || { let mut e = Engine::new(Document::new("t", 200, 200, 24, 1));
+        let r = e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sq(20.0, 20.0, 120.0), sq(60.0, 60.0, 40.0)] }).unwrap();
+        let ids: Vec<u64> = serde_json::from_value(r["ids"].clone()).unwrap(); (e, ids) };
+    // طرح: فتحة بالنص
+    let (mut e, ids) = setup();
+    assert_eq!(e.call("shape_boolean", &json!({"layer": 1, "frame": 0, "ids": ids, "op": "subtract"})).unwrap(), 1);
+    assert!(alpha(&e, 30, 30) > 200, "الحافة مملوءة"); assert!(alpha(&e, 80, 80) < 30, "النص لازم فتحة");
+    // تقاطع: يبقى بس المربع الصغير
+    let (mut e, ids) = setup();
+    e.call("shape_boolean", &json!({"layer": 1, "frame": 0, "ids": ids, "op": "intersect"})).unwrap();
+    assert!(alpha(&e, 80, 80) > 200 && alpha(&e, 30, 30) < 30);
+    // توحيد مربعين منفصلين جزئياً: شكل واحد
+    let mut e = Engine::new(Document::new("t", 200, 200, 24, 1));
+    let r = e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sq(20.0, 20.0, 60.0), sq(60.0, 60.0, 60.0)] }).unwrap();
+    let ids: Vec<u64> = serde_json::from_value(r["ids"].clone()).unwrap();
+    assert_eq!(e.call("shape_boolean", &json!({"layer": 1, "frame": 0, "ids": ids, "op": "union"})).unwrap(), 1);
+    assert!(alpha(&e, 30, 30) > 200 && alpha(&e, 110, 110) > 200 && alpha(&e, 110, 30) < 30);
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layer(1).unwrap().cells[0].strokes.len(), 2);
+    // تحويل خط لشكل
+    let r = e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 10.0, 180.0, 190.0, 180.0, 0xFF0000FF, 10.0)] }).unwrap();
+    let id = r["ids"][0].as_u64().unwrap();
+    e.call("outline_stroke", &json!({"layer": 1, "frame": 0, "ids": [id]})).unwrap();
+    let s = e.doc.layer(1).unwrap().cells[0].strokes.last().unwrap().clone();
+    assert!(s.fill == Some(0xFF0000FF) && s.closed);
+    assert!(alpha(&e, 100, 180) > 200 && alpha(&e, 100, 190) < 30);
+}
+
+/// نقل المحدد لطبقة ثانية: يختفي من الأولى ويظهر بالثانية، والتراجع يرجعه.
+#[test]
+fn move_selection_to_other_layer() {
+    let mut e = Engine::new(Document::new("t", 100, 100, 24, 1));
+    let r = e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 1.0, 1.0, 9.0, 9.0, 0xFF000000, 2.0), sline(0, 20.0, 20.0, 30.0, 30.0, 0xFF000000, 2.0)] }).unwrap();
+    let ids: Vec<u64> = serde_json::from_value(r["ids"].clone()).unwrap();
+    let l2 = e.call("exec", &json!({"op": "add_layer", "name": "ب"})).unwrap()["id"].as_u64().unwrap();
+    e.call("move_strokes_to_layer", &json!({"layer": 1, "to": l2, "frame": 0, "ids": [ids[1]]})).unwrap();
+    assert_eq!(e.doc.layer(1).unwrap().cells[0].strokes.len(), 1);
+    assert_eq!(e.doc.layer(l2).unwrap().cells[0].strokes.len(), 1);
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layer(1).unwrap().cells[0].strokes.len(), 2);
+    assert_eq!(e.doc.layer(l2).unwrap().cells[0].strokes.len(), 0);
+}

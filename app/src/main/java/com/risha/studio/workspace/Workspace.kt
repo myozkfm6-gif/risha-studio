@@ -180,6 +180,20 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                 ToolButton(Ic.Zoom, "تصغير") { st.scaleSelection(1 / 1.1f) }
                 ToolButton(Ic.Copy, "قلب أفقي") { st.flipSelection() }
                 ToolButton(Ic.Palette, "تلوين باللون الحالي") { st.recolorSelection() }
+                // العمليات على الأشكال + تحويل الخط لشكل + النقل لطبقة
+                var shapeMenu by remember { mutableStateOf(false) }
+                Box {
+                    ToolButton(Ic.Shapes, "عمليات الأشكال") { shapeMenu = true }
+                    DropdownMenu(shapeMenu, { shapeMenu = false }) {
+                        listOf("union" to "توحيد", "subtract" to "طرح (الأول ناقص الباقي)", "intersect" to "تقاطع", "exclude" to "استبعاد (بدون المشترك)").forEach { (k, v) ->
+                            DropdownMenuItem({ Text(v) }, { shapeMenu = false; st.booleanSelection(k) })
+                        }
+                        DropdownMenuItem({ Text("تحويل الخط لشكل مملوء") }, { shapeMenu = false; st.outlineSelection() })
+                        st.project.summary.layers.filter { it.id != st.layerId && it.kind == "draw" && it.symbolOf == null && !it.locked }.forEach { l ->
+                            DropdownMenuItem({ Text("نقل لطبقة «${l.name}»") }, { shapeMenu = false; st.moveSelectionTo(l.id) })
+                        }
+                    }
+                }
                 ToolButton(Ic.Trash, "حذف", tint = Brand.RoosterRed) { st.deleteSelection() }
                 ToolButton(Ic.Close, "إلغاء التحديد") { st.clearSelection() }
             }

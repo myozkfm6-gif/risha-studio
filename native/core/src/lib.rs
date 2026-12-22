@@ -334,6 +334,30 @@ impl Engine {
                 Ok(json!(made))
             }
             "cut_stroke" => self.cut_stroke(a),
+            "shape_boolean" => self.shape_boolean(a),
+            "move_strokes_to_layer" => {
+                // تنقل الخطوط المحددة لطبقة ثانية بنفس الإطار (مثل Nemo)
+                let (from, to) = (u(a, "layer")?, u(a, "to")?);
+                if from == to { return Err("نفس الطبقة".into()); }
+                let fr = f(a, "frame")?;
+                let ids: Vec<Id> = serde_json::from_value(a.get("ids").cloned().unwrap_or(json!([]))).map_err(|e| e.to_string())?;
+                let (_, strokes) = self.edit_cell(from, fr)?;
+                let picked: Vec<Stroke> = strokes.into_iter().filter(|s| ids.contains(&s.id)).collect();
+                if picked.is_empty() { return Err("ماكو خطوط محددة".into()); }
+                let tl = self.doc.layer(to).ok_or("الطبقة الهدف غير موجودة")?;
+                if tl.locked || tl.kind != LayerKind::Draw || tl.symbol_of.is_some() { return Err("الطبقة الهدف لازم طبقة رسم مفتوحة".into()); }
+                let mut cmds = vec![Command::RemoveStrokes { layer: from, ids: picked.iter().map(|s| s.id).collect() }];
+                let tf = fr.max(0.0) as u32;
+                if Document::cell_index_at(tl, tf).map_or(true, |ci| tl.cells[ci].frame != tf) && !tl.cells.iter().any(|c| c.frame <= tf) {
+                    cmds.push(Command::AddCell { layer: to, frame: tf, copy: false });
+                }
+                let cell_frame = self.doc.layer(to).and_then(|l| Document::cell_index_at(l, tf).map(|ci| l.cells[ci].frame)).unwrap_or(tf);
+                cmds.push(Command::AddStrokes { layer: to, frame: cell_frame, strokes: picked.into_iter().map(|s| Stroke { id: 0, ..s }).collect() });
+                let n = ids.len();
+                self.exec(Command::Batch { cmds })?;
+                Ok(json!(n))
+            }
+            "outline_stroke" => self.outline_stroke(a),
             "bucket_fill" => self.bucket_fill(a),
             "erase" => self.erase(u(a, "layer")?, f(a, "frame")?, f(a, "x")?, f(a, "y")?, f(a, "r")?),
             "pose" => self.pose(a),
@@ -1114,6 +1138,85 @@ impl Engine {
             .map(|(k, points)| (cf, idx + k, Stroke { id: self.doc.alloc(), points, closed: false, fill: None, ..s.clone() })).collect();
         let n = items.len();
         self.exec(Command::Batch { cmds: vec![Command::RemoveStrokes { layer, ids: vec![s.id] }, Command::RestoreStrokes { layer, items }] })?;
+        Ok(json!(n))
+    }
+
+    /// شكل الخط كمضلّع: المغلق/المملوء نقاطه نفسها، والخط المفتوح حدوده بسُمكه.
+    fn stroke_polygon(s: &Stroke) -> Vec<[f64; 2]> {
+        if (s.closed || s.fill.is_some()) && s.points.len() >= 3 {
+            s.points.iter().map(|p| [p.x as f64, p.y as f64]).collect()
+        } else {
+            let pts: Vec<(f32, f32, f32)> = s.points.iter().map(|p| (p.x, p.y, p.p)).collect();
+            stroke::outline_mul(s.brush, s.width, &pts, &[]).into_iter().map(|(x, y)| [x as f64, y as f64]).collect()
+        }
+    }
+
+    /// شكل بفتحات (أول خط = الحدود، والباقي فتحات) → خط واحد مقفول: نربط كل فتحة بالحدود بجسر بعرض صفر.
+    fn bridge_holes(shape: &[Vec<[f64; 2]>]) -> Vec<Pt> {
+        let mut out: Vec<[f64; 2]> = shape.first().cloned().unwrap_or_default();
+        for hole in shape.iter().skip(1) {
+            if hole.is_empty() || out.is_empty() { continue; }
+            // أقرب نقطتين بين الحدود والفتحة
+            let (mut bi, mut bj, mut bd) = (0, 0, f64::MAX);
+            for (i, p) in out.iter().enumerate() { for (j, q) in hole.iter().enumerate() {
+                let d = (p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2); if d < bd { bd = d; bi = i; bj = j; } } }
+            let mut ins = vec![];
+            for k in 0..=hole.len() { ins.push(hole[(bj + k) % hole.len()]); }
+            ins.push(out[bi]);
+            out.splice(bi + 1..bi + 1, ins);
+        }
+        out.into_iter().map(|p| Pt { x: p[0] as f32, y: p[1] as f32, p: 1.0 }).collect()
+    }
+
+    /// العمليات على الأشكال (مثل Flare/brainIMATE): توحيد، طرح، تقاطع، استبعاد.
+    /// أول خط محدد هو الأساس، والباقي ينطبق عليه. النتيجة أشكال مملوءة بلون الأساس.
+    fn shape_boolean(&mut self, a: &Value) -> Result<Value, String> {
+        use i_overlay::core::fill_rule::FillRule;
+        use i_overlay::core::overlay_rule::OverlayRule;
+        use i_overlay::float::single::SingleFloatOverlay;
+        let layer = u(a, "layer")?;
+        let (cf, strokes) = self.edit_cell(layer, f(a, "frame")?)?;
+        let ids: Vec<Id> = serde_json::from_value(a.get("ids").cloned().unwrap_or(json!([]))).map_err(|e| e.to_string())?;
+        let sel: Vec<&Stroke> = ids.iter().filter_map(|id| strokes.iter().find(|s| s.id == *id)).collect();
+        if sel.len() < 2 { return Err("حدد شكلين على الأقل".into()); }
+        if sel.iter().any(|s| s.skin.is_some()) { return Err("الأشكال المربوطة بعظام ما تنقص: فكّ ربطها أول".into()); }
+        let rule = match a.get("op").and_then(|v| v.as_str()).unwrap_or("union") {
+            "union" => OverlayRule::Union, "subtract" => OverlayRule::Difference,
+            "intersect" => OverlayRule::Intersect, "exclude" => OverlayRule::Xor,
+            o => return Err(format!("عملية غير معروفة: {o}")),
+        };
+        let base = sel[0];
+        let mut acc: Vec<Vec<Vec<[f64; 2]>>> = vec![vec![Self::stroke_polygon(base)]];
+        for s in &sel[1..] {
+            let clip = vec![Self::stroke_polygon(s)];
+            let subj: Vec<Vec<[f64; 2]>> = acc.iter().flatten().cloned().collect();
+            acc = subj.overlay(&clip, rule, FillRule::NonZero);
+        }
+        let color = base.fill.unwrap_or(base.color);
+        let idx = strokes.iter().position(|t| t.id == base.id).unwrap_or(0);
+        let items: Vec<(u32, usize, Stroke)> = acc.iter().filter(|sh| sh.first().map_or(false, |c| c.len() >= 3)).enumerate()
+            .map(|(k, sh)| (cf, idx + k, Stroke { id: self.doc.alloc(), points: Self::bridge_holes(sh), closed: true, fill: Some(color), width: 0.0, gradient: base.gradient.clone(), ..base.clone() })).collect();
+        let n = items.len();
+        self.exec(Command::Batch { cmds: vec![Command::RemoveStrokes { layer, ids: sel.iter().map(|s| s.id).collect() }, Command::RestoreStrokes { layer, items }] })?;
+        Ok(json!(n))
+    }
+
+    /// تحويل الخط لشكل مملوء (Outline Stroke): الخط يصير شكل بلونه ينعدل مثل أي شكل.
+    fn outline_stroke(&mut self, a: &Value) -> Result<Value, String> {
+        let layer = u(a, "layer")?;
+        let (cf, strokes) = self.edit_cell(layer, f(a, "frame")?)?;
+        let ids: Vec<Id> = serde_json::from_value(a.get("ids").cloned().unwrap_or(json!([]))).map_err(|e| e.to_string())?;
+        let mut rm = vec![]; let mut items = vec![];
+        for (i, s) in strokes.iter().enumerate().filter(|(_, s)| ids.contains(&s.id) && s.fill.is_none() && s.skin.is_none() && s.points.len() >= 2) {
+            let pts: Vec<(f32, f32, f32)> = s.points.iter().map(|p| (p.x, p.y, p.p)).collect();
+            let poly: Vec<Pt> = stroke::outline_mul(s.brush, s.width, &pts, &[]).into_iter().map(|(x, y)| Pt { x, y, p: 1.0 }).collect();
+            if poly.len() < 3 { continue; }
+            rm.push(s.id);
+            items.push((cf, i, Stroke { id: self.doc.alloc(), points: poly, closed: true, fill: Some(s.color), width: 0.0, ..s.clone() }));
+        }
+        if rm.is_empty() { return Err("حدد خطوط مو مملوءة".into()); }
+        let n = rm.len();
+        self.exec(Command::Batch { cmds: vec![Command::RemoveStrokes { layer, ids: rm }, Command::RestoreStrokes { layer, items }] })?;
         Ok(json!(n))
     }
 

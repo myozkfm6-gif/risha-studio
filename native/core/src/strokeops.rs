@@ -265,6 +265,33 @@ pub fn align_direction(a: &[Pt], b: &[Pt]) -> Vec<Pt> {
     if rev < same { b.iter().rev().copied().collect() } else { b.to_vec() }
 }
 
+/// تحويل شكل مغلق لشكل مغلق (مثل مربع → دائرة): نقسّم الشكلين بنفس عدد النقاط حول المحيط،
+/// ونختار نقطة البداية والاتجاه الي يخلّي النقاط أقرب ما يكون، حتى الشكل ما يلتوي بالنص.
+pub fn match_closed(a: &[Pt], b: &[Pt], n: usize) -> (Vec<Pt>, Vec<Pt>) {
+    let close = |v: &[Pt]| { let mut v = v.to_vec(); if let Some(f) = v.first().copied() { v.push(f); } v };
+    let mut pa = resample(&close(a), n + 1); pa.pop();
+    let mut pb = resample(&close(b), n + 1); pb.pop();
+    if pa.len() != n || pb.len() != n || n < 3 { return (pa, pb); }
+    // نطابق المركزين حتى نقارن الشكل مو المكان
+    let c = |v: &[Pt]| { let (sx, sy) = v.iter().fold((0.0, 0.0), |s, p| (s.0 + p.x, s.1 + p.y)); (sx / v.len() as f32, sy / v.len() as f32) };
+    let (ca, cb) = (c(&pa), c(&pb));
+    let (mut best, mut bshift, mut brev) = (f32::MAX, 0usize, false);
+    for rev in [false, true] {
+        for sh in 0..n {
+            let mut d = 0.0;
+            for i in 0..n {
+                let j = if rev { (sh + n - i) % n } else { (sh + i) % n };
+                let (p, q) = (pa[i], pb[j]);
+                d += ((p.x - ca.0) - (q.x - cb.0)).powi(2) + ((p.y - ca.1) - (q.y - cb.1)).powi(2);
+                if d >= best { break; }
+            }
+            if d < best { best = d; bshift = sh; brev = rev; }
+        }
+    }
+    let out = (0..n).map(|i| pb[if brev { (bshift + n - i) % n } else { (bshift + i) % n }]).collect();
+    (pa, out)
+}
+
 fn lerp_u32_color(a: u32, b: u32, t: f32) -> u32 {
     let ch = |c: u32, s: u32| ((c >> s) & 0xFF) as f32;
     let mut out = 0u32;
@@ -281,8 +308,9 @@ pub fn inbetween(a: &[crate::model::Stroke], b: &[crate::model::Stroke], t: f32,
         match (a.get(i), b.get(i)) {
             (Some(sa), Some(sb)) => {
                 let n = sa.points.len().max(sb.points.len()).clamp(2, 400);
-                let pa = resample(&sa.points, n);
-                let pb = resample(&align_direction(&sa.points, &sb.points), n);
+                let closed_pair = (sa.closed || sa.fill.is_some()) && (sb.closed || sb.fill.is_some()) && sa.points.len() > 2 && sb.points.len() > 2;
+                let (pa, pb) = if closed_pair { match_closed(&sa.points, &sb.points, n.max(48)) }
+                    else { (resample(&sa.points, n), resample(&align_direction(&sa.points, &sb.points), n)) };
                 let points = pa.iter().zip(&pb).map(|(p, q)| Pt { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, p: p.p + (q.p - p.p) * k }).collect();
                 out.push(Stroke { id: 0, points, width: sa.width + (sb.width - sa.width) * k, color: lerp_u32_color(sa.color, sb.color, k),
                     fill: match (sa.fill, sb.fill) { (Some(x), Some(y)) => Some(lerp_u32_color(x, y, k)), (x, y) => if k < 0.5 { x } else { y } },
