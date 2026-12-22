@@ -60,6 +60,8 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
     var deleteFor by remember { mutableStateOf<ProjectEntry?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var batchOpen by remember { mutableStateOf(false) }
+    var batchStatus by remember { mutableStateOf<String?>(null) }
     var about by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
     var exAll by remember { mutableStateOf<String?>(null) }
@@ -113,6 +115,8 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                 Spacer(Modifier.width(10.dp))
                 BrandWordmark(24)
                 Spacer(Modifier.weight(1f))
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White).clickable { batchOpen = true }, contentAlignment = Alignment.Center) { Icon(Ic.Export, Brand.DeepPurple, 22.dp) }
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White).clickable { info = "settings" }, contentAlignment = Alignment.Center) { Icon(Ic.Settings, Brand.DeepPurple, 22.dp) }
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.size(46.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(Brand.buttonGradient).clickable { showNew = true },
@@ -259,6 +263,47 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                 MenuRow(Ic.Trash, "حذف", Brand.RoosterRed) { menuFor = null; deleteFor = e }
             }
         })
+    }
+    if (batchOpen) {
+        // التصدير بالدفعات: تختار مشاريع وصيغة، ويصدّرها وحدة ورا وحدة للمعرض
+        val picked = remember { mutableStateListOf<ProjectEntry>() }
+        var fmt by remember { mutableStateOf(com.risha.studio.export.Format.Mp4) }
+        AlertDialog(onDismissRequest = { if (batchStatus == null) batchOpen = false }, title = { Text("تصدير بالدفعات") }, text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(com.risha.studio.export.Format.Mp4, com.risha.studio.export.Format.Gif, com.risha.studio.export.Format.PngSeq).forEach { f ->
+                        FilterChip(fmt == f, { fmt = f }, { Text(f.ext.uppercase(), fontSize = 12.sp) })
+                    }
+                }
+                batchStatus?.let { Text(it, color = Brand.VividPurple, fontSize = 13.sp) }
+                TextButton({ if (picked.size == entries.size) picked.clear() else { picked.clear(); picked.addAll(entries) } }) { Text(if (picked.size == entries.size) "إلغاء الكل" else "اختيار الكل") }
+                entries.forEach { e ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { if (e in picked) picked.remove(e) else picked.add(e) }) {
+                        Checkbox(e in picked, { if (it) picked.add(e) else picked.remove(e) })
+                        Text("${e.number}. ${e.name}", maxLines = 1)
+                    }
+                }
+            }
+        }, confirmButton = {
+            TextButton({
+                val list = picked.toList(); val f = fmt
+                scope.launch {
+                    var ok = 0; val fails = ArrayList<String>()
+                    list.forEachIndexed { i, e ->
+                        batchStatus = "يصدّر ${i + 1} من ${list.size}: ${e.name}"
+                        val r = withContext(Dispatchers.Default) {
+                            runCatching {
+                                val (p, _) = Project.open(e.file)
+                                try { com.risha.studio.export.Exporter.exportTo(ctx, p, f, 0, 1f, false) { } } finally { p.close() }
+                            }
+                        }
+                        if (r.isSuccess) ok++ else fails += e.name
+                    }
+                    batchStatus = null; batchOpen = false
+                    message = "انصدّر $ok من ${list.size} للمعرض" + if (fails.isNotEmpty()) " · فشل: ${fails.joinToString("، ")}" else ""
+                }
+            }, enabled = picked.isNotEmpty() && batchStatus == null) { Text("صدّر (${picked.size})") }
+        }, dismissButton = { TextButton({ batchOpen = false }, enabled = batchStatus == null) { Text("إغلاق") } })
     }
     versionsFor?.let { e ->
         val vs = remember(e) { com.risha.studio.engine.Versions.list(e.file) }
