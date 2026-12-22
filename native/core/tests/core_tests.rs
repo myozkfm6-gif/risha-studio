@@ -1369,3 +1369,27 @@ fn retime_and_ping_pong() {
     assert_eq!(e.doc.layer(1).unwrap().cells.len(), 4);
     assert!(e.call("retime", &json!({"layer": 1, "hold": 12})).is_err(), "ما يكفي إطارات");
 }
+
+/// مسار الحركة المرسوم: الرسمة تلصق ببداية الخط وتوصل لنهايته، وبالنص تكون على الخط.
+#[test]
+fn follow_drawn_path() {
+    let mut e = Engine::new(Document::new("t", 400, 300, 24, 25));
+    // كرة صغيرة حول (50,50)
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 45.0, 50.0, 55.0, 50.0, 0xFF000000, 6.0)] }).unwrap();
+    let pl = e.call("exec", &json!({"op": "add_layer", "name": "مسار"})).unwrap()["id"].as_u64().unwrap();
+    // مسار على شكل L: من (100,200) يمين لـ(300,200) ثم فوق لـ(300,100)
+    let pts: Vec<Pt> = (0..=20).map(|i| Pt { x: 100.0 + i as f32 * 10.0, y: 200.0, p: 1.0 }).chain((1..=10).map(|i| Pt { x: 300.0, y: 200.0 - i as f32 * 10.0, p: 1.0 })).collect();
+    e.exec(Command::AddStrokes { layer: pl, frame: 0, strokes: vec![Stroke { id: 0, color: 0xFF0000FF, width: 2.0, brush: Brush::Marker, opacity: 1.0, points: pts, fill: None, closed: false, skin: None, gradient: None }] }).unwrap();
+    let r = e.call("follow_path", &json!({"layer": 1, "path_layer": pl, "from": 0, "to": 24, "orient": true})).unwrap();
+    assert_eq!(r["keys"], 25);
+    let center = |e: &Engine, f: f32| { let b = render::strokes_bbox(&e.doc, f, 1, &[]).unwrap(); let c = ((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0); render::layer_motion_at(&e.doc, f, 1).map_or(c, |m| m.apply(c.0, c.1)) };
+    let c0 = center(&e, 0.0); assert!((c0.0 - 100.0).abs() < 1.5 && (c0.1 - 200.0).abs() < 1.5, "{c0:?}");
+    let c24 = center(&e, 24.0); assert!((c24.0 - 300.0).abs() < 1.5 && (c24.1 - 100.0).abs() < 1.5, "{c24:?}");
+    let c8 = center(&e, 8.0); assert!((c8.1 - 200.0).abs() < 1.5 && c8.0 > 150.0 && c8.0 < 260.0, "{c8:?}");
+    // بالجزء العمودي الخط يلف 90 درجة فيصير عمودي (orient)
+    let m = render::layer_motion_at(&e.doc, 22.0, 1).unwrap();
+    let (a, b) = (m.apply(45.0, 50.0), m.apply(55.0, 50.0));
+    assert!((a.1 - b.1).abs() > (a.0 - b.0).abs(), "لازم يلف: {a:?} {b:?}");
+    e.call("undo", &json!({})).unwrap();
+    assert!(e.doc.layer(1).unwrap().pivot.is_none() && e.doc.tracks.iter().all(|t| t.target != Target::Layer(1)));
+}

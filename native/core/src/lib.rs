@@ -698,6 +698,64 @@ impl Engine {
                 self.exec(Command::ReplaceLayer { layer: l })?;
                 Ok(json!({"frames": next}))
             }
+            "follow_path" => {
+                // مسار الحركة المرسوم (مثل Flare/فلاش): ترسم خط بطبقة، والطبقة الثانية تمشي عليه من إطار لإطار.
+                // مركز الرسمة يلصق ببداية الخط ويمشي بسرعة ثابتة على طوله؛ مع orient تلف ويا اتجاه الخط.
+                let lid = u(a, "layer")?;
+                let pl = u(a, "path_layer")?;
+                let from = u(a, "from")? as u32;
+                let to = u(a, "to")? as u32;
+                if to <= from { return Err("إطار النهاية لازم بعد البداية".into()); }
+                if to >= self.doc.frames { return Err("إطار النهاية برا المشهد".into()); }
+                if lid == pl { return Err("اختار طبقة ثانية للمسار".into()); }
+                let orient = a.get("orient").and_then(|v| v.as_bool()).unwrap_or(false);
+                let path_l = self.doc.layer(pl).ok_or("طبقة المسار غير موجودة")?;
+                let ci = Document::cell_index_at(path_l, from).ok_or("ارسم خط المسار بطبقة المسار")?;
+                let st = match a.get("stroke").and_then(|v| v.as_u64()) {
+                    Some(id) => path_l.cells[ci].strokes.iter().find(|s| s.id == id),
+                    None => path_l.cells[ci].strokes.last(),
+                }.ok_or("ما لكيت خط المسار")?;
+                let pts: Vec<(f32, f32)> = st.points.iter().map(|p| (p.x, p.y)).collect();
+                if pts.len() < 2 { return Err("خط المسار قصير".into()); }
+                // أطوال تراكمية
+                let mut acc = vec![0.0f32];
+                for w in pts.windows(2) { let d = ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt(); acc.push(acc.last().unwrap() + d); }
+                let total = *acc.last().unwrap();
+                if total < 1.0 { return Err("خط المسار قصير".into()); }
+                let at = |d: f32| -> ((f32, f32), f32) {
+                    let i = acc.partition_point(|&v| v < d).clamp(1, pts.len() - 1);
+                    let (a0, b0) = (pts[i - 1], pts[i]);
+                    let seg = (acc[i] - acc[i - 1]).max(1e-6);
+                    let k = ((d - acc[i - 1]) / seg).clamp(0.0, 1.0);
+                    ((a0.0 + (b0.0 - a0.0) * k, a0.1 + (b0.1 - a0.1) * k), (b0.1 - a0.1).atan2(b0.0 - a0.0))
+                };
+                let layer = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?;
+                if layer.locked { return Err("الطبقة مقفولة".into()); }
+                let mut cmds = vec![];
+                // نقطة الطبقة: مركز رسمتها (إذا ما عندها نقطة)
+                let pivot = match layer.pivot {
+                    Some(p) => p,
+                    None => {
+                        let b = render::strokes_bbox(&self.doc, from as f32, lid, &[]).ok_or("الطبقة فاضية")?;
+                        let p = [(b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0];
+                        let mut l = layer.clone(); l.pivot = Some(p);
+                        cmds.push(Command::ReplaceLayer { layer: l });
+                        p
+                    }
+                };
+                let a0 = at(0.0).1;
+                for fr in from..=to {
+                    let t = (fr - from) as f32 / (to - from) as f32;
+                    let ((x, y), ang) = at(t * total);
+                    let tg = Target::Layer(lid);
+                    cmds.push(Command::SetKey { target: tg, channel: Channel::X, frame: fr as f32, value: x - pivot[0], interp: Interp::Linear });
+                    cmds.push(Command::SetKey { target: tg, channel: Channel::Y, frame: fr as f32, value: y - pivot[1], interp: Interp::Linear });
+                    if orient { cmds.push(Command::SetKey { target: tg, channel: Channel::Rot, frame: fr as f32, value: geom::wrap_angle(ang - a0), interp: Interp::Linear }); }
+                }
+                let n = to - from + 1;
+                self.exec(Command::Batch { cmds })?;
+                Ok(json!({"keys": n, "length": total}))
+            }
             "hooks" => {
                 // خطافات طبقة بإطار: [{id, name, x, y, keyed}] + الطبقة مربوطة بيا خطاف
                 let l = self.doc.layer(u(&a, "layer")?).ok_or("الطبقة غير موجودة")?;

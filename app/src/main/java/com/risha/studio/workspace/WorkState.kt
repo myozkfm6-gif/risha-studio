@@ -279,6 +279,13 @@ class WorkState(val project: Project) {
         val r = project.call("retime", obj("layer" to layerId, "hold" to hold)) as org.json.JSONObject
         message = "صارت الرسمات على ${listOf("", "الواحد", "الاثنين", "الثلاثة", "الأربعة")[hold.coerceIn(1, 4)]} — الحركة تخلص بالإطار ${r.optInt("frames")}"
     }
+    /** مسار الحركة المرسوم: الطبقة تمشي على آخر خط بطبقة المسار من الإطار الحالي لآخر المشهد. */
+    fun followPath(layer: Long, pathLayer: Long, orient: Boolean) = run {
+        val to = project.summary.frames - 1
+        if (frame >= to) throw EngineError("روح لإطار البداية قبل آخر المشهد")
+        val r = project.call("follow_path", obj("layer" to layer, "path_layer" to pathLayer, "from" to frame, "to" to to, "orient" to orient)) as org.json.JSONObject
+        message = "الطبقة تمشي على المسار من الإطار ${frame + 1} للإطار ${to + 1} (${r.optInt("keys")} مفتاح) — تكدر تخفي طبقة المسار"
+    }
     /** ذهاب وإياب: الحركة ترجع بالعكس لأولها. */
     fun pingPong() = run {
         val r = project.call("ping_pong", obj("layer" to layerId)) as org.json.JSONObject

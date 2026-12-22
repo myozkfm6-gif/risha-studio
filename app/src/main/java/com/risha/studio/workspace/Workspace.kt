@@ -499,6 +499,22 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                             Text("اعكس القص (يبين برّه الرسمة)", fontSize = 12.sp, color = Brand.Muted, modifier = Modifier.weight(1f))
                             Switch(l.clipInvert, { st.setLayer(l.id, "clip_invert" to it) })
                         }
+                        // مسار الحركة المرسوم: الطبقة تمشي على آخر خط بطبقة ثانية، من هذا الإطار لآخر المشهد
+                        val others = st.project.summary.layers.filter { it.id != l.id && it.kind == "draw" }
+                        if (others.isNotEmpty()) {
+                            var pathMenu by remember { mutableStateOf(false) }
+                            var orient by remember { mutableStateOf(true) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box {
+                                    TextButton({ pathMenu = true }) { Text("تمشي على مسار مرسوم…", fontSize = 12.sp) }
+                                    DropdownMenu(pathMenu, { pathMenu = false }) {
+                                        others.forEach { o -> DropdownMenuItem({ Text("آخر خط بـ«${o.name}»") }, { pathMenu = false; st.followPath(l.id, o.id, orient) }) }
+                                    }
+                                }
+                                Text("تلف ويا الخط", fontSize = 11.sp, color = Brand.Muted)
+                                Switch(orient, { orient = it })
+                            }
+                        }
                         LayerFxEditor(st, l.id)
                         if (l.kind == "draw") LineModsEditor(st, l.id)
                         if (l.kind == "draw") LatticeRow(st, l.id)

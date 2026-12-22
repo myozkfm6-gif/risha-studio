@@ -158,8 +158,10 @@ pub fn layer_shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Op
         LayerKind::Draw => {
             let Some(ci) = Document::cell_index_at(layer, fi) else { return out };
             let ho = if layer.hook_to.is_some() { doc.hook_offset(layer, fi as f32) } else { (0.0, 0.0) };
+            let lm = layer_motion(layer, ctx.pose.layer_move[li]);
             for s in &layer.cells[ci].strokes {
                 let mut pts = posed_points(doc, ctx, layer, s);
+                if let Some(m) = &lm { for p in pts.iter_mut() { let (x, y) = m.apply(p.0, p.1); p.0 = x; p.1 = y; } }
                 for p in pts.iter_mut() { p.0 += ho.0; p.1 += ho.1; }
                 if s.fill.is_some() && pts.len() >= 3 {
                     out.push(pts.iter().map(|p| tr(p.0, p.1)).collect());
@@ -186,6 +188,20 @@ pub fn layer_shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Op
 }
 
 /// قائمة الرسم المضغوطة. `only_layer`: لرسم طبقة واحدة (مثلاً للمعاينة).
+/// حركة الطبقة كلها (مسار الحركة): إزاحة ودوران حول نقطة الطبقة.
+fn layer_motion(layer: &Layer, mv: [f32; 3]) -> Option<Affine> {
+    if mv == [0.0; 3] { return None; }
+    let [px, py] = layer.pivot.unwrap_or([0.0, 0.0]);
+    Some(Affine::translate(px + mv[0], py + mv[1]).mul(&Affine::rotate(mv[2])).mul(&Affine::translate(-px, -py)))
+}
+
+/// حركة طبقة بإطار (من مسار الحركة)، حتى الأدوات تحوّل النقاط لمكانها الظاهر.
+pub fn layer_motion_at(doc: &Document, frame: f32, layer_id: Id) -> Option<Affine> {
+    let li = doc.layer_index(layer_id)?;
+    let ctx = frame_ctx(doc, frame);
+    layer_motion(&doc.layers[li], ctx.pose.layer_move[li])
+}
+
 pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32> {
     let ctx = frame_ctx(doc, frame);
     let fi = frame.max(0.0).floor() as u32;
@@ -225,6 +241,7 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
         out.extend_from_slice(&[ITEM_LAYER, li as f32, lop, blend]);
         count += 1;
         let hook_off = if layer.hook_to.is_some() { doc.hook_offset(layer, frame.max(0.0)) } else { (0.0, 0.0) };
+        let lmove = layer_motion(layer, ctx.pose.layer_move[li]);
         if !layer.effects.is_empty() {
             out.extend_from_slice(&[ITEM_FX, layer.effects.len() as f32]);
             for (k, e) in layer.effects.iter().enumerate() {
@@ -254,6 +271,7 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                         let offs = lt.offsets_at(frame.max(0.0));
                         for p in pts.iter_mut() { let (x, y) = lt.deform(&offs, p.0, p.1); p.0 = x; p.1 = y; }
                     }
+                    if let Some(m) = &lmove { for p in pts.iter_mut() { let (x, y) = m.apply(p.0, p.1); p.0 = x; p.1 = y; } }
                     if hook_off != (0.0, 0.0) { for p in pts.iter_mut() { p.0 += hook_off.0; p.1 += hook_off.1; } }
                     let alpha = s.opacity;
                     if let Some(fill) = s.fill {
@@ -333,6 +351,7 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                     continue;
                 }
                 let m = image_matrix(doc, &ctx, layer, img, r);
+                let m = if let Some(lm) = &lmove { lm.mul(&m) } else { m };
                 let m = if hook_off != (0.0, 0.0) { Affine::translate(hook_off.0, hook_off.1).mul(&m) } else { m };
                 let m = view.map_or(m, |v| v.mul(&m));
                 out.extend_from_slice(&[ITEM_IMAGE, li as f32, img.asset as f32, 1.0, blend, r[0], r[1], r[2], r[3]]);
