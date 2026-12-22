@@ -29,6 +29,81 @@ impl Buf {
 
 const SUB: usize = 4;
 
+/// ضبابية صندوقية مكررة 3 مرات (تقارب الغاوسية) على كل القنوات.
+fn blur_buf(b: &mut Buf, r: f32) {
+    let r = r.round() as isize;
+    if r < 1 { return; }
+    let (w, h) = (b.w as isize, b.h as isize);
+    let mut tmp = vec![[0.0f32; 4]; b.c.len()];
+    for _ in 0..3 {
+        for (pass, (n, m)) in [(w, h), (h, w)].into_iter().enumerate() {
+            for j in 0..m {
+                let idx = |i: isize| -> usize { if pass == 0 { (j * w + i) as usize } else { (i * w + j) as usize } };
+                let mut acc = [0.0f32; 4];
+                for i in -r..=r { let v = b.c[idx(i.clamp(0, n - 1))]; for k in 0..4 { acc[k] += v[k]; } }
+                let d = (2 * r + 1) as f32;
+                for i in 0..n {
+                    let t = &mut tmp[idx(i)]; for k in 0..4 { t[k] = acc[k] / d; }
+                    let add = b.c[idx((i + r + 1).min(n - 1))]; let sub = b.c[idx((i - r).max(0))];
+                    for k in 0..4 { acc[k] += add[k] - sub[k]; }
+                }
+            }
+            std::mem::swap(&mut b.c, &mut tmp);
+        }
+    }
+}
+
+/// ظل/توهج: يأخذ شفافية الطبقة، يزيحها ويضببها ويلوّنها، ثم يحط الطبقة فوقه.
+fn under_glow(b: &mut Buf, dx: f32, dy: f32, r: f32, col: [f32; 4], strength: f32) {
+    let mut g = Buf::new(b.w, b.h);
+    let (ox, oy) = (dx.round() as isize, dy.round() as isize);
+    for y in 0..b.h as isize { for x in 0..b.w as isize {
+        let (sx, sy) = (x - ox, y - oy);
+        if sx < 0 || sy < 0 || sx >= b.w as isize || sy >= b.h as isize { continue; }
+        let a = b.c[(sy as usize) * b.w + sx as usize][3];
+        g.c[(y as usize) * b.w + x as usize] = [a, a, a, a];
+    } }
+    blur_buf(&mut g, r);
+    for (d, s) in b.c.iter_mut().zip(&g.c) {
+        let ga = (s[3] * strength).min(1.0);
+        let k = 1.0 - d[3];
+        for i in 0..4 { d[i] += col[i] * ga * k; }
+    }
+}
+
+fn adjust_buf(b: &mut Buf, br: f32, ct: f32, sat: f32, hue: f32) {
+    let (c, s) = (hue.to_radians().cos(), hue.to_radians().sin());
+    // دوران اللون حول محور الرمادي
+    let m = [
+        [0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928],
+        [0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283],
+        [0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072],
+    ];
+    for p in b.c.iter_mut() {
+        let a = p[3]; if a <= 0.0 { continue; }
+        let mut v = [p[0] / a, p[1] / a, p[2] / a];
+        if hue != 0.0 { let o = v; for i in 0..3 { v[i] = m[i][0] * o[0] + m[i][1] * o[1] + m[i][2] * o[2]; } }
+        let l = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+        for i in 0..3 {
+            let mut x = l + (v[i] - l) * (1.0 + sat);
+            x = (x - 0.5) * (1.0 + ct) + 0.5 + br;
+            p[i] = x.clamp(0.0, 1.0) * a;
+        }
+    }
+}
+
+fn apply_fx(b: &mut Buf, fx: &[f32], scale: f32) {
+    for e in fx.chunks(7) {
+        match e[0] as i32 {
+            1 => under_glow(b, e[1] * scale, e[2] * scale, e[3] * scale, argb(e[4], e[5], 1.0), 1.0),
+            2 => under_glow(b, 0.0, 0.0, e[1] * scale, argb(e[4], e[5], 1.0), e[2] * 2.0),
+            3 => blur_buf(b, e[1] * scale),
+            4 => adjust_buf(b, e[1], e[2], e[3], e[4]),
+            _ => {}
+        }
+    }
+}
+
 /// تعبئة مضلع بتغطية منعّمة. `m` تحويل إلى البكسلات.
 fn fill_poly(buf: &mut Buf, pts: &[(f32, f32)], col: [f32; 4]) {
     if pts.len() < 3 {
@@ -231,12 +306,14 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
         }
     }
     let mut layer: Option<(Buf, f32, u32)> = None;
+    let mut fx: Vec<f32> = vec![];
     // قناع الطبقة الحالية: تغطية (0..1) لكل بكسل، ومعكوس أو لا
     let mut mask: Option<(Buf, bool)> = None;
     let n = list.first().copied().unwrap_or(0.0) as usize;
     let mut i = 1usize;
-    let flush = |canvas: &mut Buf, layer: &mut Option<(Buf, f32, u32)>, mask: &mut Option<(Buf, bool)>| {
+    let flush = |canvas: &mut Buf, layer: &mut Option<(Buf, f32, u32)>, mask: &mut Option<(Buf, bool)>, fx: &mut Vec<f32>| {
         if let Some((mut b, op, bl)) = layer.take() {
+            if !fx.is_empty() { apply_fx(&mut b, fx, scale); }
             if let Some((m, inv)) = mask.take() {
                 for (p, c) in b.c.iter_mut().zip(&m.c) {
                     let k = if inv { 1.0 - c[3].clamp(0.0, 1.0) } else { c[3].clamp(0.0, 1.0) };
@@ -248,6 +325,7 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
             composite(canvas, &b, op, bl);
         }
         *mask = None;
+        fx.clear();
     };
     for _ in 0..n {
         if i >= list.len() {
@@ -255,7 +333,7 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
         }
         let kind = list[i];
         if kind == ITEM_LAYER {
-            flush(&mut canvas, &mut layer, &mut mask);
+            flush(&mut canvas, &mut layer, &mut mask, &mut fx);
             layer = Some((Buf::new(w, h), list[i + 2], list[i + 3] as u32));
             i += 4;
         } else if kind == ITEM_POLY {
@@ -266,6 +344,10 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
                 fill_poly(b, &pts, col);
             }
             i += 8 + cnt * 2;
+        } else if kind == crate::render::ITEM_FX {
+            let n = list[i + 1] as usize;
+            fx.extend_from_slice(&list[i + 2..i + 2 + n * 7]);
+            i += 2 + n * 7;
         } else if kind == crate::render::ITEM_MASK {
             let inv = list[i + 2] > 0.5;
             let np = list[i + 3] as usize;
@@ -295,7 +377,7 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
             break;
         }
     }
-    flush(&mut canvas, &mut layer, &mut mask);
+    flush(&mut canvas, &mut layer, &mut mask, &mut fx);
     let mut px = Vec::with_capacity(w * h * 4);
     for p in &canvas.c {
         let a = p[3].clamp(0.0, 1.0);

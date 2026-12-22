@@ -222,6 +222,38 @@ pub struct Layer {
     pub clip: Option<Id>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub clip_invert: bool,
+    /// مؤثرات الطبقة (ظل، توهج، ضبابية، ضبط ألوان) تنطبق على الطبقة كلها وقت الرسم.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<LayerFx>,
+}
+
+/// مؤثر طبقة غير مدمّر (الرسم الأصلي ما يتغير).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LayerFx {
+    /// ظل مسقط: إزاحة + ضبابية + لون.
+    Shadow { dx: f32, dy: f32, blur: f32, color: u32 },
+    /// توهج حول الرسمة.
+    Glow { radius: f32, color: u32, #[serde(default = "one_f")] strength: f32 },
+    /// ضبابية للطبقة كلها.
+    Blur { radius: f32 },
+    /// سطوع وتباين وتشبع (0 = بدون تغيير) ودوران اللون بالدرجات.
+    Adjust { #[serde(default)] brightness: f32, #[serde(default)] contrast: f32, #[serde(default)] saturation: f32, #[serde(default)] hue: f32 },
+}
+
+fn one_f() -> f32 { 1.0 }
+
+impl LayerFx {
+    /// ترميز ثابت لقائمة الرسم: نوع + 6 قيم.
+    pub fn encode(&self) -> [f32; 7] {
+        let c = |v: u32| [(v >> 16) as f32, (v & 0xFFFF) as f32];
+        match *self {
+            LayerFx::Shadow { dx, dy, blur, color } => { let k = c(color); [1.0, dx, dy, blur, k[0], k[1], 0.0] }
+            LayerFx::Glow { radius, color, strength } => { let k = c(color); [2.0, radius, strength, 0.0, k[0], k[1], 0.0] }
+            LayerFx::Blur { radius } => [3.0, radius, 0.0, 0.0, 0.0, 0.0, 0.0],
+            LayerFx::Adjust { brightness, contrast, saturation, hue } => [4.0, brightness, contrast, saturation, hue, 0.0, 0.0],
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -572,6 +604,7 @@ impl Layer {
             group: None,
             clip: None,
             clip_invert: false,
+            effects: vec![],
         }
     }
 }

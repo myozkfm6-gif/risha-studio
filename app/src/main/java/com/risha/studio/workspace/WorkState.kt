@@ -239,6 +239,12 @@ class WorkState(val project: Project) {
         project.exec(cmd("add_strokes", "layer" to layerId, "frame" to frame, "strokes" to JSONArray(listOf(s))))
     }
 
+    /** مؤثرات طبقة من ملف المشروع. */
+    fun layerEffects(id: Long): List<JSONObject> = runCatching {
+        val l = (project.call("layer", JSONObject().put("id", id)) as JSONObject).optJSONArray("effects") ?: return emptyList()
+        (0 until l.length()).map { l.getJSONObject(it) }
+    }.getOrDefault(emptyList())
+
     fun newCell(copy: Boolean) = run { project.exec(cmd("add_cell", "layer" to layerId, "frame" to frame, "copy" to copy)) }
     fun removeCell() = run {
         val l = layer ?: return@run

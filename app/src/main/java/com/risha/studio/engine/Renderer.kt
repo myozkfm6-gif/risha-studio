@@ -35,24 +35,51 @@ class Renderer {
      * @param tint لون يستبدل ألوان الخطوط (لطبقات البصل)، 0 بدون.
      * @param alphaMul شفافية إضافية (للبصل).
      */
-    fun draw(canvas: Canvas, list: FloatArray, bitmap: (Long) -> Bitmap?, tint: Int = 0, alphaMul: Float = 1f) {
+    fun draw(root: Canvas, list: FloatArray, bitmap: (Long) -> Bitmap?, tint: Int = 0, alphaMul: Float = 1f) {
         if (list.isEmpty()) return
         val n = list[0].toInt()
         var i = 1
         var saved = -1
+        var canvas = root
+        // طبقة بيها مؤثرات: تنرسم على صورة جانبية، وبنهايتها تنطبق المؤثرات وتنحط على اللوحة
+        var fxBmp: Bitmap? = null
+        var fx: FloatArray? = null
+        var fxOp = 1f; var fxBl = 0f
+        var lastOp = 1f; var lastBl = 0f
+        fun flushFx() {
+            val b = fxBmp ?: return
+            applyFx(b, fx!!, matrixScale(root))
+            root.save(); root.setMatrix(null)
+            layerPaint.alpha = (fxOp.coerceIn(0f, 1f) * 255).toInt(); layerPaint.xfermode = xfer(fxBl)
+            root.drawBitmap(b, 0f, 0f, layerPaint)
+            root.restore(); layerPaint.xfermode = null
+            fxBmp = null; fx = null; canvas = root
+        }
         repeat(n) {
             if (i >= list.size) return@repeat
             when (list[i].toInt()) {
                 2 -> { // بداية طبقة
                     if (saved >= 0) { canvas.restoreToCount(saved); saved = -1 }
+                    flushFx()
                     val op = list[i + 2] * alphaMul
                     val bl = list[i + 3]
+                    lastOp = op; lastBl = bl
                     if (op < 0.999f || bl != 0f) {
                         layerPaint.alpha = (op.coerceIn(0f, 1f) * 255).toInt()
                         layerPaint.xfermode = xfer(bl)
                         saved = canvas.saveLayer(null, layerPaint)
                     }
                     i += 4
+                }
+                4 -> { // مؤثرات الطبقة الحالية
+                    val cnt = list[i + 1].toInt()
+                    fx = list.copyOfRange(i + 2, i + 2 + cnt * 7)
+                    if (saved >= 0) { canvas.restoreToCount(saved); saved = -1 }
+                    fxOp = lastOp; fxBl = lastBl
+                    val b = Bitmap.createBitmap(root.width.coerceAtLeast(1), root.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                    @Suppress("DEPRECATION") val c = Canvas(b).also { it.setMatrix(root.matrix) }
+                    fxBmp = b; canvas = c
+                    i += 2 + cnt * 7
                 }
                 3 -> { // قناع الطبقة الحالية: نقص الرسم بشكل طبقة ثانية
                     val inv = list[i + 2] > 0.5f
@@ -115,6 +142,63 @@ class Renderer {
             }
         }
         if (saved >= 0) canvas.restoreToCount(saved)
+        flushFx()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun matrixScale(c: Canvas): Float { val v = FloatArray(9); c.matrix.getValues(v); return kotlin.math.hypot(v[0], v[3]).coerceAtLeast(0.01f) }
+
+    private fun argb(hi: Float, lo: Float): Int = (hi.toInt() shl 16) or (lo.toInt() and 0xFFFF)
+
+    /** نفس مؤثرات النواة: ظل، توهج، ضبابية، ضبط ألوان (بالترتيب). */
+    private fun applyFx(b: Bitmap, fx: FloatArray, sc: Float) {
+        var k = 0
+        while (k + 7 <= fx.size) {
+            val e = fx.copyOfRange(k, k + 7); k += 7
+            when (e[0].toInt()) {
+                1, 2 -> {
+                    val r = (if (e[0].toInt() == 1) e[3] else e[1]) * sc
+                    val dx = if (e[0].toInt() == 1) e[1] * sc else 0f; val dy = if (e[0].toInt() == 1) e[2] * sc else 0f
+                    val strength = if (e[0].toInt() == 2) e[2] * 2f else 1f
+                    val bp = Paint().apply { if (r >= 1f) maskFilter = android.graphics.BlurMaskFilter(r, android.graphics.BlurMaskFilter.Blur.NORMAL) }
+                    val off = IntArray(2)
+                    val alpha = b.extractAlpha(bp, off)
+                    val out = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888)
+                    val c = Canvas(out)
+                    val col = argb(e[4], e[5])
+                    val gp = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = col }
+                    var left = strength
+                    while (left > 0f) { gp.alpha = (((col ushr 24) and 0xFF) * left.coerceAtMost(1f)).toInt(); c.drawBitmap(alpha, off[0] + dx, off[1] + dy, gp); left -= 1f }
+                    c.drawBitmap(b, 0f, 0f, null)
+                    alpha.recycle()
+                    b.eraseColor(0); Canvas(b).drawBitmap(out, 0f, 0f, null); out.recycle()
+                }
+                3 -> {
+                    val r = e[1] * sc
+                    if (r >= 1f) {
+                        val f = (r / 2f).coerceIn(1f, 32f)
+                        val small = Bitmap.createScaledBitmap(b, (b.width / f).toInt().coerceAtLeast(1), (b.height / f).toInt().coerceAtLeast(1), true)
+                        val big = Bitmap.createScaledBitmap(small, b.width, b.height, true)
+                        b.eraseColor(0); Canvas(b).drawBitmap(big, 0f, 0f, null); small.recycle(); if (big != small) big.recycle()
+                    }
+                }
+                4 -> {
+                    val br = e[1]; val ct = e[2]; val sat = e[3]; val hue = Math.toRadians(e[4].toDouble())
+                    val cs = kotlin.math.cos(hue).toFloat(); val sn = kotlin.math.sin(hue).toFloat()
+                    val h = android.graphics.ColorMatrix(floatArrayOf(
+                        0.213f + cs * 0.787f - sn * 0.213f, 0.715f - cs * 0.715f - sn * 0.715f, 0.072f - cs * 0.072f + sn * 0.928f, 0f, 0f,
+                        0.213f - cs * 0.213f + sn * 0.143f, 0.715f + cs * 0.285f + sn * 0.140f, 0.072f - cs * 0.072f - sn * 0.283f, 0f, 0f,
+                        0.213f - cs * 0.213f - sn * 0.787f, 0.715f - cs * 0.715f + sn * 0.715f, 0.072f + cs * 0.928f + sn * 0.072f, 0f, 0f,
+                        0f, 0f, 0f, 1f, 0f))
+                    val sm = android.graphics.ColorMatrix().apply { setSaturation(1f + sat) }
+                    val c1 = 1f + ct; val t = (0.5f * (1f - c1) + br) * 255f
+                    val cm = android.graphics.ColorMatrix(floatArrayOf(c1, 0f, 0f, 0f, t, 0f, c1, 0f, 0f, t, 0f, 0f, c1, 0f, t, 0f, 0f, 0f, 1f, 0f))
+                    val all = android.graphics.ColorMatrix(h); all.postConcat(sm); all.postConcat(cm)
+                    val copy = b.copy(Bitmap.Config.ARGB_8888, false)
+                    b.eraseColor(0); Canvas(b).drawBitmap(copy, 0f, 0f, Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(all) }); copy.recycle()
+                }
+            }
+        }
     }
 
     /** إطار كامل على Bitmap (للتصدير والصور المصغّرة). */

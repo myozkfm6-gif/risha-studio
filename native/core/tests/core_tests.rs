@@ -772,3 +772,23 @@ fn lipsync_opens_mouth_with_loudness() {
     e.call("undo", &json!({})).unwrap();
     assert!((sy(&e, 10.0) - 1.0).abs() < 1e-4);
 }
+
+/// مؤثرات الطبقة: الظل يطلع بالمكان المزاح، والضبط يغيّر اللون، والتراجع يشيلها.
+#[test]
+fn layer_effects_shadow_glow_adjust() {
+    let mut e = Engine::new(Document::new("t", 100, 100, 24, 1));
+    let sq = json!({"id":0,"color":0xFFFF0000u32,"width":1,"brush":"marker","opacity":1,"closed":true,"fill":0xFFFF0000u32,
+        "points":[{"x":30,"y":30,"p":1},{"x":50,"y":30,"p":1},{"x":50,"y":50,"p":1},{"x":30,"y":50,"p":1}]});
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![serde_json::from_value(sq).unwrap()] }).unwrap();
+    let px = |e: &Engine, x: usize, y: usize| { let im = raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &Default::default(), 1.0, false); let k = (y * 100 + x) * 4; [im.px[k], im.px[k+1], im.px[k+2], im.px[k+3]] };
+    assert_eq!(px(&e, 65, 65)[3], 0);
+    e.call("set_effects", &json!({"layer": 1, "effects": [{"kind":"shadow","dx":25,"dy":25,"blur":1,"color":0xFF000000u32}]})).unwrap();
+    let s = px(&e, 65, 65); assert!(s[3] > 200 && s[0] < 30, "الظل لازم يطلع: {s:?}");
+    assert!(px(&e, 40, 40)[0] > 240, "الرسمة فوق الظل");
+    e.call("set_effects", &json!({"layer": 1, "effects": [{"kind":"adjust","hue":120}]})).unwrap();
+    let h = px(&e, 40, 40); assert!(h[1] > h[0], "دوران اللون يخلي الأحمر أخضر: {h:?}");
+    e.call("set_effects", &json!({"layer": 1, "effects": [{"kind":"glow","radius":6,"color":0xFFFFFF00u32}]})).unwrap();
+    assert!(px(&e, 53, 40)[3] > 20, "التوهج حول الرسمة");
+    e.call("undo", &json!({})).unwrap(); e.call("undo", &json!({})).unwrap(); e.call("undo", &json!({})).unwrap();
+    assert_eq!(px(&e, 65, 65)[3], 0);
+}

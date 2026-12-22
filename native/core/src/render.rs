@@ -13,6 +13,8 @@ pub const ITEM_LAYER: f32 = 2.0;
 /// قناع الطبقة الحالية: [3, layer_index, invert, n_polys, (count, x, y...)×n] — يجي مباشرة بعد بداية الطبقة،
 /// والطبقة تنرسم داخل اتحاد المضلعات فقط (أو خارجها إذا invert = 1).
 pub const ITEM_MASK: f32 = 3.0;
+/// مؤثرات الطبقة الحالية: [4, عدد، ثم لكل مؤثر 7 قيم].
+pub const ITEM_FX: f32 = 4.0;
 
 fn blend_code(b: Blend) -> f32 {
     match b {
@@ -178,6 +180,11 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
         }
         out.extend_from_slice(&[ITEM_LAYER, li as f32, lop, blend]);
         count += 1;
+        if !layer.effects.is_empty() {
+            out.extend_from_slice(&[ITEM_FX, layer.effects.len() as f32]);
+            for e in &layer.effects { out.extend_from_slice(&e.encode()); }
+            count += 1;
+        }
         if let Some(mi) = layer.clip.and_then(|c| doc.layer_index(c)) {
             let mview = crate::fx::view_matrix(doc, cam, crate::fx::depth_of(doc, doc.layers[mi].id));
             let polys = layer_shapes(doc, &ctx, mi, fi, mview);

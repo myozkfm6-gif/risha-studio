@@ -154,6 +154,7 @@ impl Engine {
                 Ok(json!({"added": added}))
             }
             "doc" => serde_json::to_value(&self.doc).map_err(|e| e.to_string()),
+            "layer" => { let id = u(a, "id")?; serde_json::to_value(self.doc.layer(id).ok_or("الطبقة غير موجودة")?).map_err(|e| e.to_string()) }
             "strokes" => {
                 let layer = u(a, "layer")?;
                 let ids: Vec<Id> = serde_json::from_value(a.get("ids").cloned().unwrap_or(json!([]))).unwrap_or_default();
@@ -383,6 +384,15 @@ impl Engine {
                 tracks.push(Track { target, channel, keys });
                 self.exec(Command::ReplaceTracks { tracks })?;
                 Ok(json!(n))
+            }
+            "set_effects" => {
+                // مؤثرات الطبقة: {layer, effects: [{kind: shadow|glow|blur|adjust, ...}]}
+                let lid = u(a, "layer")?;
+                let effects: Vec<LayerFx> = serde_json::from_value(a.get("effects").cloned().unwrap_or(json!([]))).map_err(|e| format!("مؤثر غير صحيح: {e}"))?;
+                let mut l = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?.clone();
+                l.effects = effects;
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(Value::Null)
             }
             "set_interp_at" => {
                 // يغيّر نوع التنعيم لكل مفتاح بهذا الإطار (أو لعظمة وحدة): الحركة من هذا المفتاح للي بعده

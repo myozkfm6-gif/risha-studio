@@ -415,6 +415,7 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                                 FilterChip(l.blend == k, { st.setLayer(l.id, "blend" to k) }, { Text(v, fontSize = 11.sp) })
                             }
                         }
+                        LayerFxEditor(st, l.id)
                         Row {
                             ToolButton(Ic.Up, "للأعلى", enabled = idx < s.layers.size - 1) { st.moveLayer(l.id, idx + 1) }
                             ToolButton(Ic.Down, "للأسفل", enabled = idx > 0) { st.moveLayer(l.id, idx - 1) }
@@ -568,4 +569,46 @@ fun TextDialog(onDismiss: () -> Unit, onOk: (String, Float, Boolean) -> Unit) {
         } },
         confirmButton = { TextButton({ onOk(t, size, bold) }, enabled = t.isNotBlank()) { Text("إضافة") } },
         dismissButton = { TextButton(onDismiss) { Text("إلغاء") } })
+}
+
+/** مؤثرات الطبقة: ظل، توهج، ضبابية، ضبط ألوان. كل تغيير أمر واحد ينرجع بالتراجع. */
+@Composable
+fun LayerFxEditor(st: WorkState, layer: Long) {
+    var open by remember(layer) { mutableStateOf(false) }
+    val fx = remember(layer, st.project.summary) { st.layerEffects(layer) }
+    fun has(k: String) = fx.any { it.optString("kind") == k }
+    fun get(k: String) = fx.firstOrNull { it.optString("kind") == k }
+    fun put(k: String, o: org.json.JSONObject?) {
+        val list = fx.filter { it.optString("kind") != k }.toMutableList()
+        if (o != null) list += o.put("kind", k)
+        st.run { st.project.call("set_effects", org.json.JSONObject().put("layer", layer).put("effects", org.json.JSONArray(list))) }
+    }
+    FilterChip(open || fx.isNotEmpty(), { open = !open }, { Text(if (fx.isEmpty()) "المؤثرات" else "المؤثرات (${fx.size})", fontSize = 12.sp) })
+    if (!open) return
+    val black = 0xFF000000L; val yellow = 0xFFFFD34DL
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FilterChip(has("shadow"), { put("shadow", if (has("shadow")) null else org.json.JSONObject().put("dx", 8).put("dy", 10).put("blur", 6).put("color", 0x80000000L)) }, { Text("ظل", fontSize = 12.sp) })
+        FilterChip(has("glow"), { put("glow", if (has("glow")) null else org.json.JSONObject().put("radius", 10).put("color", yellow).put("strength", 1)) }, { Text("توهج", fontSize = 12.sp) })
+        FilterChip(has("blur"), { put("blur", if (has("blur")) null else org.json.JSONObject().put("radius", 4)) }, { Text("ضبابية", fontSize = 12.sp) })
+        FilterChip(has("adjust"), { put("adjust", if (has("adjust")) null else org.json.JSONObject().put("brightness", 0).put("contrast", 0).put("saturation", 0).put("hue", 0)) }, { Text("ألوان", fontSize = 12.sp) })
+    }
+    get("shadow")?.let { o ->
+        LabeledSlider("إزاحة الظل", o.optDouble("dy", 10.0).toFloat(), 0f..60f, "${o.optInt("dy")}") { put("shadow", o.put("dx", it * 0.8).put("dy", it)) }
+        LabeledSlider("نعومة الظل", o.optDouble("blur", 6.0).toFloat(), 0f..40f, "${o.optInt("blur")}") { put("shadow", o.put("blur", it)) }
+    }
+    get("glow")?.let { o ->
+        LabeledSlider("حجم التوهج", o.optDouble("radius", 10.0).toFloat(), 1f..60f, "${o.optInt("radius")}") { put("glow", o.put("radius", it)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(yellow to "أصفر", 0xFFFFFFFFL to "أبيض", 0xFF5AD1FFL to "أزرق", 0xFFFF5A8AL to "وردي", black to "أسود").forEach { (c, n) ->
+                FilterChip(o.optLong("color") == c, { put("glow", o.put("color", c)) }, { Text(n, fontSize = 11.sp) })
+            }
+        }
+    }
+    get("blur")?.let { o -> LabeledSlider("قوة الضبابية", o.optDouble("radius", 4.0).toFloat(), 1f..40f, "${o.optInt("radius")}") { put("blur", o.put("radius", it)) } }
+    get("adjust")?.let { o ->
+        LabeledSlider("السطوع", o.optDouble("brightness").toFloat(), -0.5f..0.5f, "${(o.optDouble("brightness") * 100).toInt()}") { put("adjust", o.put("brightness", it)) }
+        LabeledSlider("التباين", o.optDouble("contrast").toFloat(), -0.8f..1f, "${(o.optDouble("contrast") * 100).toInt()}") { put("adjust", o.put("contrast", it)) }
+        LabeledSlider("التشبع", o.optDouble("saturation").toFloat(), -1f..1f, "${(o.optDouble("saturation") * 100).toInt()}") { put("adjust", o.put("saturation", it)) }
+        LabeledSlider("دوران اللون", o.optDouble("hue").toFloat(), -180f..180f, "${o.optInt("hue")}°") { put("adjust", o.put("hue", it)) }
+    }
 }

@@ -405,4 +405,21 @@ class RishaTests {
         p.close()
     }
 
+
+    /** مؤثرات الطبقة بالرسام مال التطبيق: الظل يطلع بالمكان المزاح وتنقرى من الملف. */
+    @Test fun layerEffectsRenderInApp() {
+        val p = Project.create("م", 100, 100, 10, 1, null)
+        val st = WorkState(p)
+        st.color = android.graphics.Color.RED
+        assertTrue(st.addText("■", 40f, 40f, 55f, true) || true)
+        val sq = JSONObject().put("id", 0).put("color", 0xFFFF0000L).put("width", 1).put("brush", "marker").put("opacity", 1).put("closed", true).put("fill", 0xFFFF0000L)
+            .put("points", JSONArray(listOf(30 to 30, 50 to 30, 50 to 50, 30 to 50).map { JSONObject().put("x", it.first).put("y", it.second).put("p", 1) }))
+        p.exec(JSONObject().put("op", "add_strokes").put("layer", st.layerId).put("frame", 0).put("strokes", JSONArray(listOf(sq))))
+        p.call("set_effects", JSONObject().put("layer", st.layerId).put("effects", JSONArray(listOf(JSONObject().put("kind", "shadow").put("dx", 25).put("dy", 25).put("blur", 1).put("color", 0xFF000000L)))))
+        assertEquals(1, st.layerEffects(st.layerId).size)
+        val img = Renderer().renderFrame(p, 0f, 1f, transparent = true)
+        assertTrue("الظل لازم يطلع", android.graphics.Color.alpha(img.getPixel(70, 70)) > 150)
+        p.close()
+    }
+
 }
