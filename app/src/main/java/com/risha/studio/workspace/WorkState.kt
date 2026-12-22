@@ -298,6 +298,14 @@ class WorkState(val project: Project) {
         val r = project.call("retime", obj("layer" to layerId, "hold" to hold)) as org.json.JSONObject
         message = "صارت الرسمات على ${listOf("", "الواحد", "الاثنين", "الثلاثة", "الأربعة")[hold.coerceIn(1, 4)]} — الحركة تخلص بالإطار ${r.optInt("frames")}"
     }
+    /** خطوط تركيز (نحو وسط المشهد) أو خطوط سرعة متوازية، بلون الفرشاة الحالي. */
+    fun speedLines(kind: String) = run {
+        val sm = project.summary
+        val n = project.call("speed_lines", obj("layer" to layerId, "frame" to frame, "x" to sm.width / 2f, "y" to sm.height / 2f, "kind" to kind,
+            "count" to if (kind == "radial") 90 else 40, "width" to size.coerceIn(1f, 30f), "color" to (color.toLong() and 0xFFFFFFFFL)))
+        message = "انرسم $n خط ${if (kind == "radial") "تركيز" else "سرعة"} — تكدر تمسح الزايد بالممحاة"
+    }
+
     /** رمز: نسخة حيّة من رسمة الطبقة (تعديل الأصل يبين بكل النسخ). */
     fun symbolInstance(layer: Long) = run {
         val r = project.call("symbol_instance", obj("layer" to layer, "frame" to frame)) as org.json.JSONObject

@@ -418,6 +418,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
                 ToolButton(Ic.Frames, "رسومات وسيطة بين الرسمتين") { st.inbetween(1) }
                 ToolButton(Ic.Clock, "الرسمات على الاثنين") { st.retime(2) }
                 ToolButton(Ic.Speed, "ذهاب وإياب") { st.pingPong() }
+                ToolButton(Ic.Spark, "خطوط تركيز نحو الوسط") { st.speedLines("radial") }
                 ToolButton(Ic.Trash, "حذف الخلية", tint = Brand.RoosterRed) { st.removeCell() }
             } else {
                 ToolButton(Ic.Key, "حذف مفاتيح الإطار", tint = Brand.RoosterRed) { st.clearKeys() }

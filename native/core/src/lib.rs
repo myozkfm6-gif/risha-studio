@@ -335,6 +335,48 @@ impl Engine {
             }
             "cut_stroke" => self.cut_stroke(a),
             "shape_boolean" => self.shape_boolean(a),
+            "speed_lines" => {
+                // خطوط السرعة والتركيز (مثل المانغا): radial = خطوط نحو نقطة، parallel = خطوط متوازية باتجاه
+                let layer = u(a, "layer")?;
+                let fr = f(a, "frame")?;
+                let (cx, cy) = (f(a, "x")?, f(a, "y")?);
+                let kind = a.get("kind").and_then(|v| v.as_str()).unwrap_or("radial");
+                let count = a.get("count").and_then(|v| v.as_u64()).unwrap_or(60).clamp(4, 400) as usize;
+                let width = a.get("width").and_then(|v| v.as_f64()).unwrap_or(4.0) as f32;
+                let color = a.get("color").and_then(|v| v.as_u64()).unwrap_or(0xFF000000) as u32;
+                let inner = a.get("inner").and_then(|v| v.as_f64()).unwrap_or(0.35) as f32; // نسبة الفراغ بالنص
+                let angle = (a.get("angle").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32).to_radians();
+                let (w, h) = (self.doc.width as f32, self.doc.height as f32);
+                let reach = (w * w + h * h).sqrt();
+                let mut seed: u32 = 0x9E37_79B9 ^ (count as u32).wrapping_mul(2654435761);
+                let mut rnd = || { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; seed as f32 / u32::MAX as f32 };
+                let mut strokes = vec![];
+                for i in 0..count {
+                    let (pts, wd) = if kind == "parallel" {
+                        // خطوط متوازية بطول عشوائي على عرض الصفحة
+                        let (dx, dy) = (angle.cos(), angle.sin());
+                        let (nx, ny) = (-dy, dx);
+                        let off = (i as f32 / count as f32 - 0.5) * reach + (rnd() - 0.5) * reach / count as f32;
+                        let len = reach * (0.15 + 0.35 * rnd());
+                        let start = (rnd() - 0.5) * reach;
+                        let (x0, y0) = (cx + nx * off + dx * start, cy + ny * off + dy * start);
+                        (vec![(x0, y0), (x0 + dx * len, y0 + dy * len)], width * (0.4 + rnd()))
+                    } else {
+                        // خطوط تركيز: من برّه الصفحة نحو النقطة وتوقف قبلها
+                        let t = (i as f32 + rnd() * 0.8) / count as f32 * std::f32::consts::TAU;
+                        let r0 = reach * inner * (0.8 + 0.5 * rnd());
+                        (vec![(cx + t.cos() * reach, cy + t.sin() * reach), (cx + t.cos() * r0, cy + t.sin() * r0)], width * (0.5 + 1.2 * rnd()))
+                    };
+                    // ضغط ينزل للطرف حتى الخط يرفع (مدبّب)
+                    let n = 12;
+                    let points: Vec<Pt> = (0..=n).map(|k| { let t = k as f32 / n as f32; Pt { x: pts[0].0 + (pts[1].0 - pts[0].0) * t, y: pts[0].1 + (pts[1].1 - pts[0].1) * t, p: (1.0 - t).max(0.05) } }).collect();
+                    strokes.push(Stroke { id: 0, color, width: wd, brush: Brush::Pen, opacity: 1.0, points, fill: None, closed: false, skin: None, gradient: None });
+                }
+                let n = strokes.len();
+                let (cf, _) = self.edit_cell(layer, fr)?;
+                self.exec(Command::AddStrokes { layer, frame: cf, strokes })?;
+                Ok(json!(n))
+            }
             "recognize_shape" => {
                 // الخط الذكي: يرجع الشكل النظيف للنقاط المرسومة (بدون ما يغيّر المشروع)
                 let pts: Vec<Pt> = serde_json::from_value(a.get("points").cloned().unwrap_or(json!([]))).map_err(|e| e.to_string())?;

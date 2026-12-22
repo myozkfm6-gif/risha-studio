@@ -1496,3 +1496,19 @@ fn smart_stroke_recognizes_shapes() {
     let scribble: Vec<Pt> = (0..50).map(|i| Pt { x: (i * 37 % 100) as f32, y: (i * 53 % 100) as f32, p: 1.0 }).collect();
     assert!(recognize_shape(&scribble).is_none());
 }
+
+/// خطوط التركيز: تنرسم حول النقطة وتترك النص فاضي.
+#[test]
+fn speed_lines_leave_focus_empty() {
+    let mut e = Engine::new(Document::new("t", 300, 300, 24, 1));
+    let n = e.call("speed_lines", &json!({"layer": 1, "frame": 0, "x": 150, "y": 150, "count": 80, "inner": 0.3})).unwrap();
+    assert_eq!(n, 80);
+    let img = raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &Default::default(), 1.0, true);
+    if let Ok(p) = std::env::var("SPEED_PNG") { std::fs::write(p, raster::encode_png(&img)).unwrap(); }
+    let a = |x: usize, y: usize| img.px[(y * 300 + x) * 4];
+    assert!(a(150, 150) > 200, "النص لازم فاضي (أبيض)");
+    let dark = (0..300).filter(|&x| a(x, 5) < 128).count();
+    assert!(dark > 10, "الأطراف فيها خطوط: {dark}");
+    let m = e.call("speed_lines", &json!({"layer": 1, "frame": 0, "x": 150, "y": 150, "count": 30, "kind": "parallel", "angle": 0})).unwrap();
+    assert_eq!(m, 30);
+}
