@@ -45,16 +45,55 @@ def llm_config():
             os.environ.get("RISHA_LLM_KEY", "").strip())
 
 
+FALLBACK_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+_model_override = {}
+
+
+def _available_models(base, key):
+    try:
+        req = urllib.request.Request(base.rstrip("/") + "/models", headers={"Authorization": "Bearer " + key, "User-Agent": "RishaStudio/1.0 (agents)"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return [m.get("id") for m in json.loads(r.read()).get("data", [])]
+    except Exception:
+        return []
+
+
 def _chat_real(system, user, max_tokens=700):
     base, model, key = llm_config()
+    model = _model_override.get(model, model)
+    try:
+        return _chat_once(base, model, key, system, user, max_tokens)
+    except TeamError as e:
+        if "model_not_found" not in str(e) and "does not exist" not in str(e):
+            raise
+        # النموذج المضبوط انسحب من المزود: نختار بديل متوفر فعلاً عنده ونكمل
+        have = _available_models(base, key)
+        alt = next((m for m in FALLBACK_MODELS if m in have), None)
+        if not alt:
+            raise
+        log_note(f"model {model} unavailable, using {alt}")
+        _model_override[llm_config()[1]] = alt
+        return _chat_once(base, alt, key, system, user, max_tokens)
+
+
+def log_note(msg):
+    print("[agents]", msg, file=sys.stderr, flush=True)
+
+
+def _chat_once(base, model, key, system, user, max_tokens):
     if not (base and model and key):
         raise TeamError("نموذج الوكلاء مو مضبوط على السيرفر (RISHA_LLM_*)")
     if base.endswith("/chat/completions"):
         urls = [base]
     else:
         urls = [base + "/chat/completions", base + "/v1/chat/completions"] if not base.endswith("/v1") else [base + "/chat/completions"]
-    body = json.dumps({"model": model, "temperature": 0.3, "max_tokens": max_tokens,
-                       "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}).encode()
+    payload = {"model": model, "temperature": 0.3, "max_tokens": max_tokens,
+               "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    if "gpt-oss" in model or "qwen3" in model:
+        payload["max_tokens"] = max_tokens + 1500           # نماذج تفكر: التفكير ياكل من نفس الحد
+        if "gpt-oss" in model:
+            payload["reasoning_effort"] = "low"
+    body = json.dumps(payload).encode()
     last = None
     for url in urls:
         req = urllib.request.Request(url, body, {"Content-Type": "application/json", "Authorization": "Bearer " + key,
