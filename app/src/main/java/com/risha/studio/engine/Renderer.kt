@@ -50,6 +50,9 @@ class Renderer {
     private val img = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val layerPaint = Paint()
     private val path = Path()
+    private var fxPool: Bitmap? = null
+    private val tintFilters = HashMap<Int, android.graphics.ColorFilter>()
+    private fun tintFilter(t: Int) = tintFilters.getOrPut(t) { android.graphics.PorterDuffColorFilter(t, PorterDuff.Mode.SRC_IN) }
     private val m = Matrix()
     private val src = Rect()
     private val dst = RectF()
@@ -109,7 +112,10 @@ class Renderer {
                     fx = list.copyOfRange(i + 2, i + 2 + cnt * 7)
                     if (saved >= 0) { canvas.restoreToCount(saved); saved = -1 }
                     fxOp = lastOp; fxBl = lastBl
-                    val b = Bitmap.createBitmap(root.width.coerceAtLeast(1), root.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                    // صورة جانبية وحدة نعيد استخدامها (بدل صورة جديدة بحجم الشاشة كل إطار، الي تسبب تقطيع من تنظيف الذاكرة)
+                    val rw = root.width.coerceAtLeast(1); val rh = root.height.coerceAtLeast(1)
+                    val b = fxPool?.takeIf { !it.isRecycled && it.width == rw && it.height == rh }?.also { it.eraseColor(0) }
+                        ?: Bitmap.createBitmap(rw, rh, Bitmap.Config.ARGB_8888).also { fxPool?.recycle(); fxPool = it }
                     @Suppress("DEPRECATION") val c = Canvas(b).also { it.setMatrix(root.matrix) }
                     fxBmp = b; canvas = c
                     i += 2 + cnt * 7
@@ -181,7 +187,7 @@ class Renderer {
                         }
                         val verts = FloatArray(n * 2) { list[i + 11 + it] }
                         img.alpha = (list[i + 3] * 255).toInt().coerceIn(0, 255)
-                        img.colorFilter = if (tint != 0) android.graphics.PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN) else null
+                        img.colorFilter = if (tint != 0) tintFilter(tint) else null
                         canvas.drawBitmapMesh(part, cols, rows, verts, 0, null, 0, img)
                     }
                     i += 11 + n * 2
@@ -199,7 +205,7 @@ class Renderer {
                         canvas.save()
                         canvas.concat(m)
                         img.alpha = (list[i + 3] * 255).toInt().coerceIn(0, 255)
-                        img.colorFilter = if (tint != 0) android.graphics.PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN) else null
+                        img.colorFilter = if (tint != 0) tintFilter(tint) else null
                         canvas.drawBitmap(bmp, src, dst, img)
                         canvas.restore()
                     }

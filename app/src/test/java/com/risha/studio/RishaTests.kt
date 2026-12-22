@@ -467,4 +467,37 @@ class RishaTests {
         p.close()
     }
 
+
+    @Test fun point_tracker_follows_moving_blob() {
+        // بقعة غامقة على خلفية فاتحة مع نقشة، تتحرك 3 بكسل يمين و2 تحت كل إطار
+        val w = 160; val h = 120
+        val frames = (0 until 20).map { f ->
+            val cx = 40f + f * 3; val cy = 30f + f * 2
+            com.risha.studio.engine.PointTracker.Gray(w, h, FloatArray(w * h) { i ->
+                val x = i % w; val y = i / w
+                val d = kotlin.math.hypot(x - cx, y - cy)
+                val bg = 0.8f + 0.05f * ((x / 7 + y / 5) % 2)
+                if (d < 6) 0.1f else if (d < 9) 0.4f else bg
+            })
+        }
+        val pts = com.risha.studio.engine.PointTracker().track(frames, 40f, 30f)
+        assertEquals(20, pts.size)
+        pts.forEachIndexed { f, p ->
+            assertTrue("frame $f x=${p.x}", kotlin.math.abs(p.x - (40f + f * 3)) < 1.5f)
+            assertTrue("frame $f y=${p.y}", kotlin.math.abs(p.y - (30f + f * 2)) < 1.5f)
+        }
+    }
+
+    @Test fun montage_lengths_and_roundtrip() {
+        val m = com.risha.studio.home.Montage("فيلم", listOf(
+            com.risha.studio.home.MontageItem("card", title = "عنوان", seconds = 2f),
+            com.risha.studio.home.MontageItem("scene", "/x.risha", "مشهد", 0, -1, 48, 24, "dissolve", 12, "مرحبا"),
+            com.risha.studio.home.MontageItem("scene", "/y.risha", "مشهد2", 12, 23, 48, 12, "fade")), fps = 24)
+        assertEquals(48, m.items[0].outFrames(24))
+        assertEquals(48, m.items[1].outFrames(24))
+        assertEquals(24, m.items[2].outFrames(24)) // 12 إطار بسرعة 12 = ثانية
+        val back = com.risha.studio.home.Montage.fromJson(org.json.JSONObject(m.toJson().toString()))
+        assertEquals(m, back)
+    }
+
 }

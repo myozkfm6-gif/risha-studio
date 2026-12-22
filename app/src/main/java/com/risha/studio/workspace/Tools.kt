@@ -243,6 +243,12 @@ class ToolController(private val st: WorkState) : CanvasInput {
     private fun flatOf(l: List<Pair<Float, Float>>) = FloatArray(l.size * 2).also { o -> l.forEachIndexed { i, p -> o[2 * i] = p.first; o[2 * i + 1] = p.second } }
 
     private fun updateStrokePreview() {
+        if (st.ruler == 0) {
+            // بدون مسطرة: نقرا النقاط مباشرة بدون تقطيع قوائم (كان يبطّأ الخطوط الطويلة)
+            val n = pts.size / 3
+            st.preview = PreviewStroke(FloatArray(n * 2).also { o -> for (i in 0 until n) { o[2 * i] = pts[3 * i]; o[2 * i + 1] = pts[3 * i + 1] } }, st.color, st.size * 0.8f, st.opacity)
+            return
+        }
         val r = ruled(pts.chunked(3))
         st.preview = PreviewStroke(FloatArray(r.size * 2).also { o -> r.forEachIndexed { i, q -> o[2 * i] = q[0]; o[2 * i + 1] = q[1] } }, st.color, st.size * 0.8f, st.opacity)
     }

@@ -145,11 +145,11 @@ fun DocCanvas(
                     val f = kotlin.math.abs(sf) - 1
                     val shifted = sf < 0 && (st.traceDx != 0f || st.traceDy != 0f || st.traceRot != 0f)
                     if (shifted) { c.save(); c.translate(st.traceDx, st.traceDy); c.rotate(st.traceRot, s.width / 2f, s.height / 2f) }
-                    renderer.draw(c, st.project.drawList(f.toFloat()), st.project::bitmap, if (sf < 0) 0xFFF43D4E.toInt() else 0xFF2EA8E6.toInt(), a)
+                    renderer.draw(c, st.cachedDrawList(f), st.project::bitmap, if (sf < 0) 0xFFF43D4E.toInt() else 0xFF2EA8E6.toInt(), a)
                     if (shifted) c.restore()
                 }
             }
-            renderer.draw(c, st.project.drawList(fr), st.project::bitmap)
+            renderer.draw(c, if (st.frame.toFloat() == fr) st.cachedDrawList(st.frame) else st.project.drawList(fr), st.project::bitmap)
             if (st.showGrid) {
                 line.color = 0x405B124F; line.alpha = 70; line.strokeWidth = 1f / st.view.scale
                 var gx = 0f; while (gx <= s.width) { c.drawLine(gx, 0f, gx, s.height.toFloat(), line); gx += 50f }

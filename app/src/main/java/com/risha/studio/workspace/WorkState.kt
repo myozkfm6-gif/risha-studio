@@ -101,6 +101,16 @@ class WorkState(val project: Project) {
     var viewInit = false
     private var localTick by mutableIntStateOf(0)
     val tick get() = project.revision + localTick * 100003
+
+    // ذاكرة قوائم الرسم: التكبير والتحريك والبصل ما يعيدون حساب الرسمة من المحرك إلا إذا تغيّر المشروع
+    private val drawCache = HashMap<Int, FloatArray>()
+    private var drawCacheTick = Int.MIN_VALUE
+    fun cachedDrawList(frame: Int): FloatArray {
+        val t = tick
+        if (t != drawCacheTick) { drawCache.clear(); drawCacheTick = t }
+        if (drawCache.size > 24) drawCache.clear()
+        return drawCache.getOrPut(frame) { project.drawList(frame.toFloat()) }
+    }
     fun touch() { localTick++ }
 
     val layer get() = project.summary.layers.firstOrNull { it.id == layerId }
