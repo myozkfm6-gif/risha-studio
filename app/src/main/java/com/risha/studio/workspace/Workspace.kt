@@ -349,6 +349,17 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
     val markers = remember(st.tick, s) { runCatching { (st.project.call("markers", org.json.JSONObject(), touch = false) as org.json.JSONObject).let { o -> o.keys().asSequence().associate { it.toInt() to o.getString(it) } } }.getOrDefault(emptyMap()) }
     val keys = remember(st.tick, st.selBone) { st.selBone?.let { s.keyFramesOf(it) } ?: s.keyFrames }
     val cells = remember(st.tick, st.layerId) { st.layer?.cells?.map { it.frame }?.toSet() ?: emptySet() }
+    // موجة الصوت على الإطارات: أعلى قيمة لكل المقاطع الشغّالة بكل إطار
+    val actx = androidx.compose.ui.platform.LocalContext.current
+    val wave by produceState<FloatArray?>(null, st.audioRev, s.frames, s.fps) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching {
+            val clips = com.risha.studio.export.AudioMix.clips(st.project).filter { !it.muted }
+            if (clips.isEmpty()) null else FloatArray(s.frames).also { out ->
+                clips.forEach { c -> val e = com.risha.studio.export.AudioMix.clipEnvelope(actx, st.project, c)
+                    for (k in e.indices) { val f = c.start.toInt() + k; if (f in out.indices) out[f] = maxOf(out[f], e[k]) } }
+            }
+        }.getOrNull() }
+    }
     Column(Modifier.fillMaxWidth().background(if (compact) Ws.Bar else Color.White).padding(bottom = 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).then(if (compact) Modifier.height(34.dp) else Modifier), verticalAlignment = Alignment.CenterVertically) {
             ToolButton(if (st.playing) Ic.Pause else Ic.Play, if (st.playing) "إيقاف" else "تشغيل") { st.playing = !st.playing }
@@ -378,6 +389,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
                 Box(Modifier.width(26.dp).fillMaxHeight().clip(RoundedCornerShape(6.dp))
                     .background(if (sel) Brand.SunnyOrange else if (compact) (if (i in cells) Ws.Btn.copy(alpha = 0.9f) else Ws.Bar2) else if (i in cells) Brand.SoftPeach else Color(0xFFF6F0EA))
                     .clickable { st.playing = false; st.frame = i }, contentAlignment = Alignment.Center) {
+                    wave?.getOrNull(i)?.takeIf { it > 0.03f }?.let { a -> Box(Modifier.align(Alignment.Center).width(14.dp).fillMaxHeight(a * 0.75f).clip(RoundedCornerShape(2.dp)).background(Brand.SkyBlue.copy(alpha = 0.55f))) }
                     Text("${i + 1}", fontSize = 9.sp, color = if (sel) Color.White else Brand.Muted, modifier = Modifier.align(Alignment.TopCenter))
                     if (i in keys) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(8.dp).clip(RoundedCornerShape(2.dp))
                         .background(if (sel) Color.White else Brand.VividPurple))
