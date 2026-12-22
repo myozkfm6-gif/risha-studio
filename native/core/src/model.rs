@@ -256,6 +256,64 @@ pub struct Layer {
     /// معدّلات الخطوط (ما تغيّر الرسمة الأصلية): سُمك، رجفة الخط (boil)، أطراف رفيعة.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub line_mods: Vec<LineMod>,
+    /// شبكة تشويه (Lattice): قفص نقاط حول الرسمة، تسحب نقاطه فتنثني الرسمة؛ كل سحبة مفتاح بإطار.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lattice: Option<Lattice>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Lattice {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    /// عدد النقاط بكل اتجاه (≥2).
+    pub cols: u32,
+    pub rows: u32,
+    /// مفاتيح الإزاحات: لكل إطار إزاحة كل نقطة (cols*rows).
+    pub keys: Vec<LatticeKey>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct LatticeKey {
+    pub frame: f32,
+    pub offs: Vec<[f32; 2]>,
+}
+
+impl Lattice {
+    pub fn count(&self) -> usize { (self.cols * self.rows) as usize }
+    /// الإزاحات بإطار: بين مفتاحين بتنعيم، وقبل الأول/بعد الأخير ثابتة.
+    pub fn offsets_at(&self, frame: f32) -> Vec<[f32; 2]> {
+        let n = self.count();
+        let ks = &self.keys;
+        if ks.is_empty() { return vec![[0.0; 2]; n]; }
+        if frame <= ks[0].frame { return ks[0].offs.clone(); }
+        if frame >= ks[ks.len() - 1].frame { return ks[ks.len() - 1].offs.clone(); }
+        let i = ks.iter().position(|k| k.frame > frame).unwrap_or(ks.len() - 1);
+        let (a, b) = (&ks[i - 1], &ks[i]);
+        let t = ((frame - a.frame) / (b.frame - a.frame).max(1e-6)).clamp(0.0, 1.0);
+        let t = t * t * (3.0 - 2.0 * t);
+        (0..n).map(|j| { let p = a.offs.get(j).copied().unwrap_or_default(); let q = b.offs.get(j).copied().unwrap_or_default(); [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t] }).collect()
+    }
+    /// النقطة الأصلية رقم i.
+    pub fn rest_point(&self, i: usize) -> (f32, f32) {
+        let (c, r) = (i as u32 % self.cols, i as u32 / self.cols);
+        (self.x + self.w * c as f32 / (self.cols - 1).max(1) as f32, self.y + self.h * r as f32 / (self.rows - 1).max(1) as f32)
+    }
+    /// تشويه نقطة بالإزاحات (استيفاء ثنائي داخل الخلية؛ برّة القفص تاخذ إزاحة الحافة).
+    pub fn deform(&self, offs: &[[f32; 2]], x: f32, y: f32) -> (f32, f32) {
+        let (cm, rm) = ((self.cols - 1).max(1) as f32, (self.rows - 1).max(1) as f32);
+        let u = ((x - self.x) / self.w.max(1e-3) * cm).clamp(0.0, cm);
+        let v = ((y - self.y) / self.h.max(1e-3) * rm).clamp(0.0, rm);
+        let (c0, r0) = ((u.floor() as u32).min(self.cols.saturating_sub(2)), (v.floor() as u32).min(self.rows.saturating_sub(2)));
+        let (fu, fv) = (u - c0 as f32, v - r0 as f32);
+        let g = |c: u32, r: u32| offs.get((r * self.cols + c) as usize).copied().unwrap_or_default();
+        let (c1, r1) = ((c0 + 1).min(self.cols - 1), (r0 + 1).min(self.rows - 1));
+        let (a, b, cc, d) = (g(c0, r0), g(c1, r0), g(c0, r1), g(c1, r1));
+        let ox = (a[0] * (1.0 - fu) + b[0] * fu) * (1.0 - fv) + (cc[0] * (1.0 - fu) + d[0] * fu) * fv;
+        let oy = (a[1] * (1.0 - fu) + b[1] * fu) * (1.0 - fv) + (cc[1] * (1.0 - fu) + d[1] * fu) * fv;
+        (x + ox, y + oy)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
@@ -731,6 +789,7 @@ impl Layer {
             clip_invert: false,
             effects: vec![],
             line_mods: vec![],
+            lattice: None,
         }
     }
 }

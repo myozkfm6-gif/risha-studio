@@ -189,6 +189,64 @@ impl Engine {
                 self.exec(Command::ReplaceLayer { layer: l })?;
                 Ok(Value::Null)
             }
+            "lattice_add" => {
+                let id = u(&a, "layer")?;
+                let frame = f(&a, "frame").unwrap_or(0.0);
+                let cols = a.get("cols").and_then(|v| v.as_u64()).unwrap_or(3).clamp(2, 8) as u32;
+                let rows = a.get("rows").and_then(|v| v.as_u64()).unwrap_or(3).clamp(2, 8) as u32;
+                let (x0, y0, x1, y1) = render::strokes_bbox(&self.doc, frame, id, &[]).ok_or("الطبقة فارغة: ارسم شي أول")?;
+                let pad = ((x1 - x0).max(y1 - y0) * 0.06).max(6.0);
+                let mut l = self.doc.layer(id).ok_or("الطبقة غير موجودة")?.clone();
+                l.lattice = Some(Lattice { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2.0 * pad, h: y1 - y0 + 2.0 * pad, cols, rows, keys: vec![] });
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(Value::Null)
+            }
+            "lattice_clear" => {
+                let id = u(&a, "layer")?;
+                let mut l = self.doc.layer(id).ok_or("الطبقة غير موجودة")?.clone();
+                l.lattice = None;
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(Value::Null)
+            }
+            "lattice_points" => {
+                let id = u(&a, "layer")?;
+                let frame = f(&a, "frame").unwrap_or(0.0);
+                let l = self.doc.layer(id).ok_or("الطبقة غير موجودة")?;
+                let Some(lt) = &l.lattice else { return Ok(Value::Null) };
+                let offs = lt.offsets_at(frame);
+                let pts: Vec<[f32; 2]> = (0..lt.count()).map(|i| { let (x, y) = lt.rest_point(i); [x + offs[i][0], y + offs[i][1]] }).collect();
+                let keyed = lt.keys.iter().any(|k| (k.frame - frame.round()).abs() < 1e-4);
+                Ok(json!({"cols": lt.cols, "rows": lt.rows, "points": pts, "keyed": keyed}))
+            }
+            "lattice_move" => {
+                // يحرك نقطة (index) بمقدار dx,dy ويسجّل مفتاح بالإطار.
+                let id = u(&a, "layer")?;
+                let frame = f(&a, "frame").unwrap_or(0.0).max(0.0).round();
+                let idx = u(&a, "index")? as usize;
+                let (dx, dy) = (f(&a, "dx")?, f(&a, "dy")?);
+                let mut l = self.doc.layer(id).ok_or("الطبقة غير موجودة")?.clone();
+                let lt = l.lattice.as_mut().ok_or("ماكو شبكة تشويه بهالطبقة")?;
+                if idx >= lt.count() { return Err("نقطة غير موجودة".into()); }
+                // أول مفتاح بعد الإطار 0: نثبّت الراحة عند 0 حتى تبين الحركة بينهم
+                if lt.keys.is_empty() && frame > 0.0 { lt.keys.push(LatticeKey { frame: 0.0, offs: vec![[0.0; 2]; lt.count()] }); }
+                let mut offs = lt.offsets_at(frame);
+                offs[idx][0] += dx; offs[idx][1] += dy;
+                match lt.keys.iter_mut().find(|k| (k.frame - frame).abs() < 1e-4) {
+                    Some(k) => k.offs = offs,
+                    None => { lt.keys.push(LatticeKey { frame, offs }); lt.keys.sort_by(|a, b| a.frame.total_cmp(&b.frame)); }
+                }
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(Value::Null)
+            }
+            "lattice_reset_key" => {
+                let id = u(&a, "layer")?;
+                let frame = f(&a, "frame").unwrap_or(0.0).max(0.0).round();
+                let mut l = self.doc.layer(id).ok_or("الطبقة غير موجودة")?.clone();
+                let lt = l.lattice.as_mut().ok_or("ماكو شبكة تشويه بهالطبقة")?;
+                lt.keys.retain(|k| (k.frame - frame).abs() > 1e-4);
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(Value::Null)
+            }
             "set_line_mods" => {
                 let id = u(&a, "layer")?;
                 let mods: Vec<LineMod> = serde_json::from_value(a.get("mods").cloned().unwrap_or(json!([]))).map_err(|e| e.to_string())?;

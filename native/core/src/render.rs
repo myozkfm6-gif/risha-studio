@@ -231,7 +231,11 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
             LayerKind::Draw => {
                 let Some(ci) = Document::cell_index_at(layer, fi) else { continue };
                 for s in &layer.cells[ci].strokes {
-                    let pts = posed_points(doc, &ctx, layer, s);
+                    let mut pts = posed_points(doc, &ctx, layer, s);
+                    if let Some(lt) = &layer.lattice {
+                        let offs = lt.offsets_at(frame.max(0.0));
+                        for p in pts.iter_mut() { let (x, y) = lt.deform(&offs, p.0, p.1); p.0 = x; p.1 = y; }
+                    }
                     let alpha = s.opacity;
                     if let Some(fill) = s.fill {
                         if pts.len() >= 3 {

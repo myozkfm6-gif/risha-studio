@@ -1112,3 +1112,29 @@ fn keying_sets_filter_channels() {
     e.call("pose", &json!({"frame": 20, "bone": a, "x": 160, "y": 100})).unwrap();
     assert!(has(&e, b, Channel::Rot) && has(&e, b, Channel::X), "كل الوضعية تسجّل العظمة الثانية");
 }
+
+/// شبكة التشويه: سحب نقطة الزاوية يحرك الرسمة قربها بس، ويتحرك بين مفتاحين، والرسمة الأصلية ما تتغير.
+#[test]
+fn lattice_deforms_and_animates() {
+    let mut e = Engine::new(Document::new("t", 300, 300, 24, 30));
+    let pts: Vec<Pt> = (0..=20).map(|i| Pt { x: 50.0 + i as f32 * 10.0, y: 150.0, p: 1.0 }).collect();
+    let s = Stroke { id: 0, color: 0xFF000000, width: 6.0, brush: Brush::Marker, opacity: 1.0, points: pts.clone(), fill: None, closed: false, skin: None, gradient: None };
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![s] }).unwrap();
+    e.call("lattice_add", &json!({"layer": 1, "frame": 0, "cols": 3, "rows": 3})).unwrap();
+    let ys = |e: &Engine, f: f32| { let l = e.doc.layer(1).unwrap(); let lt = l.lattice.as_ref().unwrap(); let o = lt.offsets_at(f);
+        (lt.deform(&o, 50.0, 150.0).1, lt.deform(&o, 250.0, 150.0).1) };
+    assert_eq!(ys(&e, 0.0), (150.0, 150.0));
+    // النقطة 3 = يسار الوسط
+    e.call("lattice_move", &json!({"layer": 1, "frame": 10, "index": 3, "dx": 0, "dy": -40})).unwrap();
+    let (l10, r10) = ys(&e, 10.0);
+    assert!(l10 < 120.0 && (r10 - 150.0).abs() < 1.0, "{l10} {r10}");
+    let (l0, _) = ys(&e, 0.0); let (l5, _) = ys(&e, 5.0);
+    assert!((l0 - 150.0).abs() < 1e-3 && l5 < 149.0 && l5 > l10, "يتحرك بين المفتاحين {l0} {l5}");
+    let a = render::draw_list(&e.doc, 10.0, None); let b = render::draw_list(&e.doc, 0.0, None);
+    assert_ne!(a, b);
+    assert_eq!(e.doc.layer(1).unwrap().cells[0].strokes[0].points, pts);
+    let p = e.call("lattice_points", &json!({"layer": 1, "frame": 10})).unwrap();
+    assert_eq!(p["points"].as_array().unwrap().len(), 9);
+    e.call("undo", &json!({})).unwrap();
+    assert!(e.doc.layer(1).unwrap().lattice.as_ref().unwrap().keys.is_empty());
+}
