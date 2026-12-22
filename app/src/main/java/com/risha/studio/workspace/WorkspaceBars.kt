@@ -241,7 +241,10 @@ fun AudioPanelContent(st: WorkState) {
         st.run { com.risha.studio.export.AudioMix.set(st.project, list) }; st.audioRev++
     }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AssistChip({ pick() }, { Text("إضافة صوت من الجوال") })
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AssistChip({ pick() }, { Text("إضافة صوت من الجوال") })
+            VoiceRecordChip(st)
+        }
         if (clips.isEmpty()) Text("ماكو صوت بالمشروع. الصوت ينحفظ داخل ملف المشروع ويطلع ويا تصدير MP4.", fontSize = 12.sp, color = Color(0xFF6B6470))
         clips.forEach { c ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Brand.Cream).padding(8.dp)) {
@@ -297,4 +300,42 @@ fun EasingMenu(st: WorkState, anchor: @Composable (() -> Unit) -> Unit) {
             EASINGS.forEach { (k, label) -> DropdownMenuItem({ Text(label) }, { open = false; st.setInterp(k, label) }) }
         }
     }
+}
+
+/** تسجيل صوت (حوار) من المايك مباشرة، ويبدي من الإطار الي كان عليه وقت ما بدأ التسجيل. */
+@Composable
+fun VoiceRecordChip(st: WorkState) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var rec by remember { mutableStateOf<android.media.MediaRecorder?>(null) }
+    var file by remember { mutableStateOf<java.io.File?>(null) }
+    var startFrame by remember { mutableStateOf(0) }
+    fun start() {
+        val f = java.io.File(ctx.cacheDir, "rec_${System.currentTimeMillis()}.m4a")
+        val r = (if (android.os.Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(ctx) else @Suppress("DEPRECATION") android.media.MediaRecorder()).apply {
+            setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+            setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+            setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+            setAudioSamplingRate(44100); setAudioEncodingBitRate(128_000)
+            setOutputFile(f.absolutePath); prepare(); start()
+        }
+        rec = r; file = f; startFrame = st.frame
+        st.message = "دا يسجّل… اضغط «إيقاف التسجيل» من تخلص"
+    }
+    fun stop() {
+        val r = rec ?: return; rec = null
+        val ok = runCatching { r.stop() }.isSuccess; r.release()
+        val f = file ?: return
+        if (!ok || f.length() < 1000) { st.message = "التسجيل قصير كلش"; return }
+        st.run { com.risha.studio.export.AudioMix.add(st.project, "تسجيل ${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())}", "audio/mp4", f.readBytes(), startFrame.toFloat()) }
+        st.audioRev++; st.message = "انضاف التسجيل من الإطار ${startFrame + 1}"; f.delete()
+    }
+    val perm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) runCatching { start() }.onFailure { st.message = "ما اشتغل المايك: ${it.message}" } else st.message = "لازم توافق على المايك حتى تسجل"
+    }
+    DisposableEffect(Unit) { onDispose { rec?.let { runCatching { it.stop() }; it.release() } } }
+    AssistChip({
+        if (rec != null) stop()
+        else if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) runCatching { start() }.onFailure { st.message = "ما اشتغل المايك: ${it.message}" }
+        else perm.launch(android.Manifest.permission.RECORD_AUDIO)
+    }, { Text(if (rec != null) "⏹ إيقاف التسجيل" else "🎙 سجّل صوت") })
 }
