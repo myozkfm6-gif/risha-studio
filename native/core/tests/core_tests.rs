@@ -1393,3 +1393,25 @@ fn follow_drawn_path() {
     e.call("undo", &json!({})).unwrap();
     assert!(e.doc.layer(1).unwrap().pivot.is_none() && e.doc.tracks.iter().all(|t| t.target != Target::Layer(1)));
 }
+
+/// الرموز: النسخة ترسم رسمة الأصل بمكان ثاني، تعديل الأصل يبين بالنسخة، والرسم على النسخة ممنوع، والفك يخليها مستقلة.
+#[test]
+fn symbols_are_live_instances() {
+    let mut e = Engine::new(Document::new("t", 400, 200, 24, 10));
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 40.0, 100.0, 60.0, 100.0, 0xFF000000, 8.0)] }).unwrap();
+    let inst = e.call("symbol_instance", &json!({"layer": 1, "dx": 200, "dy": 0})).unwrap()["id"].as_u64().unwrap();
+    let alpha_at = |e: &Engine, x: usize, y: usize| { let im = raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &Default::default(), 1.0, false); im.px[(y * 400 + x) * 4 + 3] };
+    assert!(alpha_at(&e, 50, 100) > 128 && alpha_at(&e, 250, 100) > 128, "الأصل والنسخة");
+    // تعديل الأصل: نضيف خط ثاني فيبين بالنسخة
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 50.0, 60.0, 50.0, 80.0, 0xFF000000, 6.0)] }).unwrap();
+    assert!(alpha_at(&e, 250, 70) > 128, "التعديل لازم يبين بالنسخة");
+    assert!(e.exec(Command::AddStrokes { layer: inst, frame: 0, strokes: vec![sline(0, 1.0, 1.0, 5.0, 5.0, 0xFF000000, 2.0)] }).is_err());
+    e.call("symbol_unlink", &json!({"layer": inst})).unwrap();
+    let l = e.doc.layer(inst).unwrap();
+    assert!(l.symbol_of.is_none() && l.cells[0].strokes.len() == 2);
+    // بعد الفك تعديل الأصل ما يأثر
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 40.0, 150.0, 60.0, 150.0, 0xFF000000, 6.0)] }).unwrap();
+    assert!(alpha_at(&e, 250, 150) < 30);
+    e.call("undo", &json!({})).unwrap(); e.call("undo", &json!({})).unwrap();
+    assert!(e.doc.layer(inst).unwrap().symbol_of.is_some());
+}

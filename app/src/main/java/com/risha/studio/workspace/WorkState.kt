@@ -279,6 +279,25 @@ class WorkState(val project: Project) {
         val r = project.call("retime", obj("layer" to layerId, "hold" to hold)) as org.json.JSONObject
         message = "صارت الرسمات على ${listOf("", "الواحد", "الاثنين", "الثلاثة", "الأربعة")[hold.coerceIn(1, 4)]} — الحركة تخلص بالإطار ${r.optInt("frames")}"
     }
+    /** رمز: نسخة حيّة من رسمة الطبقة (تعديل الأصل يبين بكل النسخ). */
+    fun symbolInstance(layer: Long) = run {
+        val r = project.call("symbol_instance", obj("layer" to layer, "frame" to frame)) as org.json.JSONObject
+        layerId = r.optLong("id")
+        message = "انضافت نسخة رمز — حرّكها من الطبقات، وأي تعديل على الأصل يبين بيها"
+    }
+    fun symbolUnlink(layer: Long) = run { project.call("symbol_unlink", obj("layer" to layer)); message = "صارت رسمة مستقلة" }
+    /** حركة الطبقة بإطار: [س، ص، دوران°، حجم]. */
+    fun layerMotion(layer: Long): FloatArray = runCatching {
+        val a = project.call("layer_motion", obj("layer" to layer, "frame" to frame), touch = false) as org.json.JSONArray
+        FloatArray(4) { a.getDouble(it).toFloat() }
+    }.getOrDefault(floatArrayOf(0f, 0f, 0f, 1f))
+    /** يحط مفتاح حركة للطبقة كلها بهذا الإطار (x, y, rot بالدرجات, sx للحجم). */
+    fun setLayerMotion(layer: Long, channel: String, v: Float) = run {
+        val value = if (channel == "rot") Math.toRadians(v.toDouble()) else v.toDouble()
+        if (channel == "rot" || channel == "sx") project.call("ensure_pivot", obj("layer" to layer, "frame" to frame), touch = false)
+        project.exec(cmd("set_key", "target" to JSONObject().put("type", "layer").put("id", layer), "channel" to channel, "frame" to frame.toDouble(), "value" to value, "interp" to JSONObject().put("kind", "ease")))
+    }
+
     /** مسار الحركة المرسوم: الطبقة تمشي على آخر خط بطبقة المسار من الإطار الحالي لآخر المشهد. */
     fun followPath(layer: Long, pathLayer: Long, orient: Boolean) = run {
         val to = project.summary.frames - 1

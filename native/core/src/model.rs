@@ -263,6 +263,9 @@ pub struct Layer {
     pub clip: Option<Id>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub clip_invert: bool,
+    /// رمز (Symbol): هذي الطبقة نسخة حيّة من رسمة طبقة ثانية؛ تعديل الأصل يبين بكل النسخ، وكل نسخة تتحرك لوحدها.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol_of: Option<Id>,
     /// مؤثرات الطبقة (ظل، توهج، ضبابية، ضبط ألوان) تنطبق على الطبقة كلها وقت الرسم.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<LayerFx>,
@@ -1012,6 +1015,7 @@ impl Layer {
             group: None,
             clip: None,
             clip_invert: false,
+            symbol_of: None,
             effects: vec![],
             line_mods: vec![],
             lattice: None,

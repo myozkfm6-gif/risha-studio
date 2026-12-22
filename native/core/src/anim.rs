@@ -118,8 +118,8 @@ pub struct Pose {
     pub controllers: Vec<[f32; 2]>,
     /// الكاميرا [x, y, zoom, rot].
     pub camera: [f32; 4],
-    /// حركة الطبقة كلها [dx, dy, دوران بالراديان] (مسار الحركة المرسوم).
-    pub layer_move: Vec<[f32; 3]>,
+    /// حركة الطبقة كلها [dx, dy, دوران بالراديان, حجم] (مسار الحركة المرسوم والرموز).
+    pub layer_move: Vec<[f32; 4]>,
 }
 
 impl Pose {
@@ -129,7 +129,7 @@ impl Pose {
             layer_region: doc.layers.iter().map(|l| l.image.as_ref().map(|i| i.region)).collect(),
             layer_opacity: doc.layers.iter().map(|l| l.opacity).collect(),
             layer_z: vec![0.0; doc.layers.len()],
-            layer_move: vec![[0.0; 3]; doc.layers.len()],
+            layer_move: vec![[0.0, 0.0, 0.0, 1.0]; doc.layers.len()],
             controllers: doc.controllers.iter().map(|c| c.value).collect(),
             camera: doc.camera.as_ref().map_or([0.0, 0.0, 1.0, 0.0], |c| [c.x, c.y, c.zoom, c.rot]),
         }
@@ -185,9 +185,9 @@ pub fn evaluate_keys(doc: &Document, frame0: f32) -> Pose {
                             pose.layer_z[li] = v;
                         }
                     }
-                    Channel::X | Channel::Y | Channel::Rot => {
+                    Channel::X | Channel::Y | Channel::Rot | Channel::Sx => {
                         if let Some(v) = sample(&t.keys, frame, t.channel == Channel::Rot) {
-                            let k = match t.channel { Channel::X => 0, Channel::Y => 1, _ => 2 };
+                            let k = match t.channel { Channel::X => 0, Channel::Y => 1, Channel::Rot => 2, _ => 3 };
                             pose.layer_move[li][k] = v;
                         }
                     }

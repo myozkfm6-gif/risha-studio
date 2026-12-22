@@ -297,6 +297,9 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
             Ok(Outcome { inverse, result: Value::Null })
         }
         AddStrokes { layer, frame, mut strokes } => {
+            if doc.layer(layer).map_or(false, |l| l.symbol_of.is_some()) {
+                return err("هذي نسخة رمز: ارسم على الطبقة الأصل وتتغير كل النسخ (أو فكّ النسخة)");
+            }
             if strokes.iter().any(|s| s.points.is_empty() || s.points.iter().any(|p| !p.x.is_finite() || !p.y.is_finite())) {
                 return err("خط بنقاط غير صالحة");
             }

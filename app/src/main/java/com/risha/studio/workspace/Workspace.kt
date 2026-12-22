@@ -499,6 +499,23 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                             Text("اعكس القص (يبين برّه الرسمة)", fontSize = 12.sp, color = Brand.Muted, modifier = Modifier.weight(1f))
                             Switch(l.clipInvert, { st.setLayer(l.id, "clip_invert" to it) })
                         }
+                        // الرموز: نسخة حيّة من الرسمة
+                        if (l.kind == "draw") {
+                            val srcName = l.symbolOf?.let { sid -> st.project.summary.layers.firstOrNull { it.id == sid }?.name }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (l.symbolOf == null) TextButton({ st.symbolInstance(l.id) }) { Icon(Ic.Symbol, Brand.DeepPurple, 16.dp); Spacer(Modifier.width(4.dp)); Text("سوّي نسخة رمز", fontSize = 12.sp) }
+                                else {
+                                    Text("نسخة من «${srcName ?: "؟"}»", fontSize = 12.sp, color = Brand.Muted, modifier = Modifier.weight(1f))
+                                    TextButton({ st.symbolUnlink(l.id) }) { Text("فكّ النسخة", fontSize = 12.sp) }
+                                }
+                            }
+                            // حركة الطبقة كلها بهذا الإطار (تنحفظ مفتاح)
+                            val mv = remember(st.tick, l.id, st.frame) { st.layerMotion(l.id) }
+                            LabeledSlider("تحريك يمين/يسار", mv[0], -st.project.summary.width.toFloat()..st.project.summary.width.toFloat(), "${mv[0].toInt()}") { st.setLayerMotion(l.id, "x", it) }
+                            LabeledSlider("تحريك فوق/جوه", mv[1], -st.project.summary.height.toFloat()..st.project.summary.height.toFloat(), "${mv[1].toInt()}") { st.setLayerMotion(l.id, "y", it) }
+                            LabeledSlider("لف", mv[2], -180f..180f, "${mv[2].toInt()}°") { st.setLayerMotion(l.id, "rot", it) }
+                            LabeledSlider("الحجم", mv[3], 0.1f..4f, "${(mv[3] * 100).toInt()}٪") { st.setLayerMotion(l.id, "sx", it) }
+                        }
                         // مسار الحركة المرسوم: الطبقة تمشي على آخر خط بطبقة ثانية، من هذا الإطار لآخر المشهد
                         val others = st.project.summary.layers.filter { it.id != l.id && it.kind == "draw" }
                         if (others.isNotEmpty()) {

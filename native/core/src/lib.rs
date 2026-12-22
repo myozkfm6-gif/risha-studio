@@ -85,7 +85,7 @@ impl Engine {
             "can_redo": !self.history.redo.is_empty(),
             "layers": d.layers.iter().map(|l| json!({
                 "id": l.id, "name": l.name, "kind": l.kind, "visible": l.visible, "locked": l.locked,
-                "opacity": l.opacity, "blend": l.blend, "bone": l.bone, "clip": l.clip, "clip_invert": l.clip_invert,
+                "opacity": l.opacity, "blend": l.blend, "bone": l.bone, "clip": l.clip, "clip_invert": l.clip_invert, "symbol_of": l.symbol_of,
                 "cells": l.cells.iter().map(|c| json!([c.frame, c.strokes.len()])).collect::<Vec<_>>(),
                 "asset": l.image.as_ref().map(|i| i.asset),
             })).collect::<Vec<_>>(),
@@ -697,6 +697,66 @@ impl Engine {
                 l.cells.extend(extra);
                 self.exec(Command::ReplaceLayer { layer: l })?;
                 Ok(json!({"frames": next}))
+            }
+            "ensure_pivot" => {
+                // نقطة دوران الطبقة = مركز رسمتها (إذا ما عندها)، حتى اللف والتكبير يصير حول نصها
+                let lid = u(a, "layer")?;
+                let l = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?;
+                if l.pivot.is_some() { return Ok(Value::Null); }
+                let src = render::cell_source(&self.doc, l).id;
+                let fr = f(a, "frame").unwrap_or(0.0);
+                let Some(b) = render::strokes_bbox(&self.doc, fr, src, &[]).or_else(|| (0..self.doc.frames).find_map(|x| render::strokes_bbox(&self.doc, x as f32, src, &[]))) else { return Ok(Value::Null) };
+                let mut nl = l.clone(); nl.pivot = Some([(b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0]);
+                self.exec(Command::ReplaceLayer { layer: nl })?;
+                Ok(Value::Null)
+            }
+            "layer_motion" => {
+                // حركة الطبقة كلها بإطار: [إزاحة س، إزاحة ص، دوران بالدرجات، حجم]
+                let lid = u(a, "layer")?;
+                let li = self.doc.layer_index(lid).ok_or("الطبقة غير موجودة")?;
+                let m = anim::evaluate(&self.doc, f(a, "frame").unwrap_or(0.0)).layer_move[li];
+                Ok(json!([m[0], m[1], m[2].to_degrees(), m[3]]))
+            }
+            "symbol_instance" => {
+                // رمز: نسخة حيّة من رسمة طبقة، تنحط فوقها بإزاحة صغيرة وتتحرك لوحدها
+                let src_id = u(a, "layer")?;
+                let src = self.doc.layer(src_id).ok_or("الطبقة غير موجودة")?;
+                let src = render::cell_source(&self.doc, src);
+                if src.kind != LayerKind::Draw { return Err("الرموز لطبقات الرسم بس".into()); }
+                let root = src.id;
+                let (src_name, src_bone) = (src.name.clone(), src.bone);
+                let n = self.doc.layers.iter().filter(|l| l.symbol_of == Some(root)).count() + 1;
+                let b = (0..self.doc.frames).find_map(|fr| render::strokes_bbox(&self.doc, fr as f32, root, &[])).ok_or("الطبقة فاضية: ارسم شي أول")?;
+                let idx = self.doc.layer_index(root).unwrap() + n;
+                let mut l = Layer::new_draw(self.doc.alloc(), &format!("{src_name} — نسخة {n}"));
+                l.cells = vec![];
+                l.symbol_of = Some(root);
+                l.pivot = Some([(b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0]);
+                l.bone = src_bone;
+                let id = l.id;
+                let dx = a.get("dx").and_then(|v| v.as_f64()).unwrap_or(((b.2 - b.0) * 0.6 + 20.0) as f64 * n as f64) as f32;
+                let dy = a.get("dy").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let fr = a.get("frame").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let cmds = vec![
+                    Command::InsertLayer { index: idx.min(self.doc.layers.len()), layer: l },
+                    Command::SetKey { target: Target::Layer(id), channel: Channel::X, frame: fr, value: dx, interp: Interp::Linear },
+                    Command::SetKey { target: Target::Layer(id), channel: Channel::Y, frame: fr, value: dy, interp: Interp::Linear },
+                ];
+                self.exec(Command::Batch { cmds })?;
+                Ok(json!({"id": id}))
+            }
+            "symbol_unlink" => {
+                // تفك النسخة عن الأصل: تصير رسمة مستقلة تكدر تعدلها
+                let lid = u(a, "layer")?;
+                let l = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?;
+                let src = l.symbol_of.and_then(|s| self.doc.layer(s)).ok_or("هذي مو نسخة رمز")?;
+                let mut nl = l.clone();
+                nl.cells = src.cells.clone();
+                for c in nl.cells.iter_mut() { for s in c.strokes.iter_mut() { s.id = 0; } }
+                nl.symbol_of = None;
+                for c in nl.cells.iter_mut() { for s in c.strokes.iter_mut() { s.id = self.doc.alloc(); } }
+                self.exec(Command::ReplaceLayer { layer: nl })?;
+                Ok(Value::Null)
             }
             "follow_path" => {
                 // مسار الحركة المرسوم (مثل Flare/فلاش): ترسم خط بطبقة، والطبقة الثانية تمشي عليه من إطار لإطار.

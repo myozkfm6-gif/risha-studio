@@ -156,11 +156,12 @@ pub fn layer_shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Op
     let tr = |x: f32, y: f32| view.map_or((x, y), |v| v.apply(x, y));
     match layer.kind {
         LayerKind::Draw => {
-            let Some(ci) = Document::cell_index_at(layer, fi) else { return out };
+            let src = cell_source(doc, layer);
+            let Some(ci) = Document::cell_index_at(src, fi) else { return out };
             let ho = if layer.hook_to.is_some() { doc.hook_offset(layer, fi as f32) } else { (0.0, 0.0) };
             let lm = layer_motion(layer, ctx.pose.layer_move[li]);
-            for s in &layer.cells[ci].strokes {
-                let mut pts = posed_points(doc, ctx, layer, s);
+            for s in &src.cells[ci].strokes {
+                let mut pts = posed_points(doc, ctx, src, s);
                 if let Some(m) = &lm { for p in pts.iter_mut() { let (x, y) = m.apply(p.0, p.1); p.0 = x; p.1 = y; } }
                 for p in pts.iter_mut() { p.0 += ho.0; p.1 += ho.1; }
                 if s.fill.is_some() && pts.len() >= 3 {
@@ -189,10 +190,16 @@ pub fn layer_shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Op
 
 /// قائمة الرسم المضغوطة. `only_layer`: لرسم طبقة واحدة (مثلاً للمعاينة).
 /// حركة الطبقة كلها (مسار الحركة): إزاحة ودوران حول نقطة الطبقة.
-fn layer_motion(layer: &Layer, mv: [f32; 3]) -> Option<Affine> {
-    if mv == [0.0; 3] { return None; }
+fn layer_motion(layer: &Layer, mv: [f32; 4]) -> Option<Affine> {
+    if mv == [0.0, 0.0, 0.0, 1.0] { return None; }
     let [px, py] = layer.pivot.unwrap_or([0.0, 0.0]);
-    Some(Affine::translate(px + mv[0], py + mv[1]).mul(&Affine::rotate(mv[2])).mul(&Affine::translate(-px, -py)))
+    let sc = if mv[3].is_finite() && mv[3].abs() > 1e-4 { mv[3] } else { 1.0 };
+    Some(Affine::translate(px + mv[0], py + mv[1]).mul(&Affine::rotate(mv[2])).mul(&Affine::scale(sc, sc)).mul(&Affine::translate(-px, -py)))
+}
+
+/// مصدر رسمات الطبقة: نفسها، أو الطبقة الأصل إذا هي نسخة رمز.
+pub fn cell_source<'a>(doc: &'a Document, layer: &'a Layer) -> &'a Layer {
+    layer.symbol_of.and_then(|id| doc.layer(id)).filter(|l| l.symbol_of.is_none()).unwrap_or(layer)
 }
 
 /// حركة طبقة بإطار (من مسار الحركة)، حتى الأدوات تحوّل النقاط لمكانها الظاهر.
@@ -264,9 +271,10 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
         }
         match layer.kind {
             LayerKind::Draw => {
-                let Some(ci) = Document::cell_index_at(layer, fi) else { continue };
-                for s in &layer.cells[ci].strokes {
-                    let mut pts = posed_points(doc, &ctx, layer, s);
+                let src = cell_source(doc, layer);
+                let Some(ci) = Document::cell_index_at(src, fi) else { continue };
+                for s in &src.cells[ci].strokes {
+                    let mut pts = posed_points(doc, &ctx, src, s);
                     if let Some(lt) = &layer.lattice {
                         let offs = lt.offsets_at(frame.max(0.0));
                         for p in pts.iter_mut() { let (x, y) = lt.deform(&offs, p.0, p.1); p.0 = x; p.1 = y; }
