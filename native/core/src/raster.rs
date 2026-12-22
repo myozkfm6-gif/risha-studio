@@ -323,6 +323,30 @@ fn draw_image(buf: &mut Buf, img: &Rgba, r: [f32; 4], m: [f32; 6]) {
     }
 }
 
+/// مثلث من الصورة (uv بإحداثيات المنطقة) لمثلث على الشاشة.
+fn draw_tri(buf: &mut Buf, img: &Rgba, r: [f32; 4], uv: [(f32, f32); 3], p: [(f32, f32); 3]) {
+    let det = (p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[2].0 - p[0].0) * (p[1].1 - p[0].1);
+    if det.abs() < 1e-6 { return; }
+    let xs = p.iter().map(|q| q.0).fold(f32::MAX, f32::min).floor().max(0.0) as usize;
+    let ys = p.iter().map(|q| q.1).fold(f32::MAX, f32::min).floor().max(0.0) as usize;
+    let xe = (p.iter().map(|q| q.0).fold(f32::MIN, f32::max).ceil().min(buf.w as f32)).max(0.0) as usize;
+    let ye = (p.iter().map(|q| q.1).fold(f32::MIN, f32::max).ceil().min(buf.h as f32)).max(0.0) as usize;
+    for py in ys..ye { for px in xs..xe {
+        let (x, y) = (px as f32 + 0.5, py as f32 + 0.5);
+        let l1 = ((x - p[0].0) * (p[2].1 - p[0].1) - (p[2].0 - p[0].0) * (y - p[0].1)) / det;
+        let l2 = ((p[1].0 - p[0].0) * (y - p[0].1) - (x - p[0].0) * (p[1].1 - p[0].1)) / det;
+        let l0 = 1.0 - l1 - l2;
+        let e = -1e-4;
+        if l0 < e || l1 < e || l2 < e { continue; }
+        let u = (l0 * uv[0].0 + l1 * uv[1].0 + l2 * uv[2].0).clamp(0.0, r[2] - 0.001);
+        let v = (l0 * uv[0].1 + l1 * uv[1].1 + l2 * uv[2].1).clamp(0.0, r[3] - 0.001);
+        let s = sample(img, r, u, v);
+        if s[3] <= 0.0 { continue; }
+        let d = &mut buf.c[py * buf.w + px]; let k = 1.0 - s[3];
+        for i in 0..4 { d[i] = s[i] + d[i] * k; }
+    } }
+}
+
 fn composite(dst: &mut Buf, src: &Buf, opacity: f32, blend: u32) {
     for (d, s) in dst.c.iter_mut().zip(&src.c) {
         let sa = s[3] * opacity;
@@ -445,6 +469,21 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
             }
             mask = Some((m, inv));
             i = k;
+        } else if kind == crate::render::ITEM_MESH {
+            let asset = list[i + 2] as u64;
+            let r = [list[i + 5], list[i + 6], list[i + 7], list[i + 8]];
+            let (cols, rows) = (list[i + 9] as usize, list[i + 10] as usize);
+            let n = (cols + 1) * (rows + 1);
+            let v: Vec<(f32, f32)> = (0..n).map(|k| (list[i + 11 + k * 2] * scale, list[i + 12 + k * 2] * scale)).collect();
+            if let (Some(img), Some((b, _, _))) = (assets.get(&asset), layer.as_mut()) {
+                let uv = |c: usize, rw: usize| (r[2] * c as f32 / cols as f32, r[3] * rw as f32 / rows as f32);
+                for rw in 0..rows { for c in 0..cols {
+                    let (a0, a1, a2, a3) = (rw * (cols + 1) + c, rw * (cols + 1) + c + 1, (rw + 1) * (cols + 1) + c, (rw + 1) * (cols + 1) + c + 1);
+                    draw_tri(b, img, r, [uv(c, rw), uv(c + 1, rw), uv(c, rw + 1)], [v[a0], v[a1], v[a2]]);
+                    draw_tri(b, img, r, [uv(c + 1, rw), uv(c + 1, rw + 1), uv(c, rw + 1)], [v[a1], v[a3], v[a2]]);
+                } }
+            }
+            i += 11 + n * 2;
         } else if kind == ITEM_IMAGE {
             let asset = list[i + 2] as u64;
             let r = [list[i + 5], list[i + 6], list[i + 7], list[i + 8]];

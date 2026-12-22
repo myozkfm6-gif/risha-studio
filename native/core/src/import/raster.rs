@@ -45,7 +45,7 @@ fn image_layer(im: &mut Imported, name: &str, asset: Id, regions: Vec<[f32; 4]>,
     let mut l = Layer::new_draw(id, name);
     l.kind = LayerKind::Image;
     l.cells.clear();
-    l.image = Some(ImagePart { asset, regions, region: 0, x: cx, y: cy, rot: 0.0, sx: k, sy: k });
+    l.image = Some(ImagePart { asset, regions, region: 0, x: cx, y: cy, rot: 0.0, sx: k, sy: k, mesh: None });
     im.doc.layers.push(l);
     id
 }

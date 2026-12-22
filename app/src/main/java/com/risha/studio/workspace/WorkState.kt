@@ -48,6 +48,8 @@ class WorkState(val project: Project) {
     /** أكبر فتحة تنسد بالتعبئة الذكية (بكسل). */
     var fillGap by mutableFloatStateOf(8f)
     /** الرسم المتناظر: 0 بدون، 1 عمودي، 2 أفقي، 3 الاثنين، 4+ دوراني بعدد النسخ. */
+    /** فرشاة صلابة الشبكة: السحب على اللوحة يصلّب نقاط شبكة طبقة الصورة المختارة. */
+    var meshRigid by mutableStateOf(false)
     var symmetry by mutableStateOf(0)
     /** مساطر الرسم: 0 بدون، 1 متوازي (زاوية + عمودها)، 2 منظور نقطة وحدة، 3 منظور نقطتين. */
     var ruler by mutableStateOf(0)

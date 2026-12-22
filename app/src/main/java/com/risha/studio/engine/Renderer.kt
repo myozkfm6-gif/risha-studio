@@ -15,6 +15,7 @@ import android.graphics.RectF
  * وللتصدير (Canvas على Bitmap) حتى تتطابق النتيجة.
  */
 class Renderer {
+    private val meshCache = HashMap<String, Bitmap>()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val img = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val layerPaint = Paint()
@@ -131,6 +132,24 @@ class Renderer {
                     canvas.drawPath(path, fill)
                     fill.shader = null
                     i = i + 8 + cnt * 2
+                }
+                6 -> { // صورة بشبكة تشويه: نقص المنطقة ونرسمها بشبكة نقاط
+                    val bmp = bitmap(list[i + 2].toLong())
+                    val cols = list[i + 9].toInt(); val rows = list[i + 10].toInt()
+                    val n = (cols + 1) * (rows + 1)
+                    if (bmp != null && !bmp.isRecycled) {
+                        val rx = list[i + 5].toInt(); val ry = list[i + 6].toInt(); val rw = list[i + 7].toInt().coerceAtLeast(1); val rh = list[i + 8].toInt().coerceAtLeast(1)
+                        val key = "${list[i + 2].toLong()}:$rx:$ry:$rw:$rh"
+                        val part = meshCache.getOrPut(key) {
+                            if (rx == 0 && ry == 0 && rw == bmp.width && rh == bmp.height) bmp
+                            else Bitmap.createBitmap(bmp, rx.coerceIn(0, bmp.width - 1), ry.coerceIn(0, bmp.height - 1), rw.coerceAtMost(bmp.width - rx), rh.coerceAtMost(bmp.height - ry))
+                        }
+                        val verts = FloatArray(n * 2) { list[i + 11 + it] }
+                        img.alpha = (list[i + 3] * 255).toInt().coerceIn(0, 255)
+                        img.colorFilter = if (tint != 0) android.graphics.PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN) else null
+                        canvas.drawBitmapMesh(part, cols, rows, verts, 0, null, 0, img)
+                    }
+                    i += 11 + n * 2
                 }
                 1 -> {
                     val bmp = bitmap(list[i + 2].toLong())

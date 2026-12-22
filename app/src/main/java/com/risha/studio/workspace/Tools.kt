@@ -19,7 +19,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
     private var action = Action.None
     private var txn = false
 
-    private enum class Action { None, Sculpt, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose }
+    private enum class Action { None, Sculpt, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose, MeshRigid }
 
     private fun doc(x: Float, y: Float) = st.view.toDoc(x, y)
     private fun tol(px: Float) = px / st.view.scale
@@ -43,6 +43,11 @@ class ToolController(private val st: WorkState) : CanvasInput {
         sx = dx; sy = dy; lx = dx; ly = dy
         pts.clear()
         action = Action.None
+        if (st.meshRigid && st.layer?.kind == "image") {
+            action = Action.MeshRigid; begin()
+            st.run { st.project.call("mesh_rigid", obj("layer" to st.layerId, "x" to dx, "y" to dy, "r" to tol(40f), "amount" to 0.4f)) }
+            return true
+        }
         when (st.mode) {
             Mode.Draw -> when (st.tool) {
                 Tool.Brush -> { if (!drawableLayer()) return false; action = Action.Stroke; pts += listOf(dx, dy, p); updateStrokePreview() }
@@ -110,6 +115,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                 st.project.call("pose", obj("frame" to st.frame.toFloat(), "bone" to st.selBone, "x" to dx, "y" to dy,
                     "mode" to st.poseMode.id, "setup" to (st.mode == Mode.Rig)))
             }
+            Action.MeshRigid -> st.run { st.project.call("mesh_rigid", obj("layer" to st.layerId, "x" to dx, "y" to dy, "r" to tol(40f), "amount" to 0.25f)) }
             Action.None -> {}
         }
         lx = dx; ly = dy
@@ -155,7 +161,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                 val r = st.project.call("add_bone_world", obj("parent" to parent, "x0" to sx, "y0" to sy, "x1" to lx, "y1" to ly)) as? JSONObject
                 r?.optLong("id")?.takeIf { it > 0 }?.let { st.selBone = it }
             }
-            Action.BonePose -> commit()
+            Action.BonePose, Action.MeshRigid -> commit()
             Action.None -> {}
         }
         pts.clear(); st.preview = null

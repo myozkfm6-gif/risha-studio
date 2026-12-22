@@ -500,7 +500,7 @@ pub fn import(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> Resul
         l.bone = Some(ids[p.bone]);
         l.opacity = if p.visible { p.alpha } else { 0.0 };
         l.group = Some(p.slot.clone());
-        l.image = Some(ImagePart { asset: aid, regions: vec![[0.0, 0.0, iw as f32, ih as f32]], region: 0, x: p.x, y: p.y, rot: p.rot.to_radians(), sx: p.sx * kx, sy: p.sy * ky });
+        l.image = Some(ImagePart { asset: aid, regions: vec![[0.0, 0.0, iw as f32, ih as f32]], region: 0, x: p.x, y: p.y, rot: p.rot.to_radians(), sx: p.sx * kx, sy: p.sy * ky, mesh: None });
         im.doc.layers.push(l);
         layer_of.insert((p.slot.clone(), p.attach.clone()), lid);
     }

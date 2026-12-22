@@ -357,7 +357,7 @@ fn render_list_is_well_formed() {
     let mut img = Layer::new_draw(0, "صورة");
     img.kind = LayerKind::Image;
     img.cells.clear();
-    img.image = Some(ImagePart { asset: id, regions: vec![[0., 0., 4., 4.]], region: 0, x: 10., y: 10., rot: 0., sx: 1., sy: 1. });
+    img.image = Some(ImagePart { asset: id, regions: vec![[0., 0., 4., 4.]], region: 0, x: 10., y: 10., rot: 0., sx: 1., sy: 1., mesh: None });
     e.exec(Command::InsertLayer { index: 1, layer: img }).unwrap();
     let list = render::draw_list(&e.doc, 0.0, None);
     let n = list[0] as usize;
@@ -979,4 +979,42 @@ fn gradient_fill_linear_and_radial() {
     assert!(px(&rd, 50, 50)[0] > 240 && px(&rd, 12, 12)[2] > 150);
     e.call("undo", &json!({})).unwrap(); e.call("undo", &json!({})).unwrap();
     assert_eq!(px(&img(&e), 88, 50)[0], 255, "رجع أحمر بالتراجع");
+}
+
+/// شبكة التشويه: ذراع (صورة 80×20) بعظمتين؛ لفّة الكوع تثني الصورة، والصلابة تخلي الجزء المصلّب يدور كتلة وحدة.
+#[test]
+fn image_mesh_bends_with_bones_and_rigidity() {
+    let mut e = Engine::new(Document::new("t", 200, 200, 24, 10));
+    let (w, h) = (80u32, 20u32);
+    let px: Vec<u8> = (0..w * h).flat_map(|_| [200u8, 60, 40, 255]).collect();
+    let png = raster::encode_png(&raster::Rgba { w, h, px });
+    let asset = e.add_asset("arm.png", "image/png", w, h, png);
+    let mut img = Layer::new_draw(0, "ذراع");
+    img.kind = LayerKind::Image; img.cells.clear();
+    img.image = Some(ImagePart { asset, regions: vec![[0., 0., w as f32, h as f32]], region: 0, x: 100., y: 100., rot: 0., sx: 1., sy: 1., mesh: None });
+    e.exec(Command::InsertLayer { index: 1, layer: img }).unwrap();
+    let lid = e.doc.layers[1].id;
+    let up = e.call("add_bone_world", &json!({"x0": 60, "y0": 100, "x1": 100, "y1": 100})).unwrap()["id"].as_u64().unwrap();
+    let lo = e.call("add_bone_world", &json!({"x0": 100, "y0": 100, "x1": 140, "y1": 100, "parent": up})).unwrap()["id"].as_u64().unwrap();
+    let r = e.call("mesh_bind", &json!({"layer": lid, "cols": 10, "rows": 2})).unwrap();
+    assert_eq!(r["points"], json!(33));
+    let assets = raster::decode_assets(&e.assets);
+    let img_at = |e: &Engine| raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &assets, 1.0, false);
+    let a = |im: &raster::Rgba, x: usize, y: usize| im.px[(y * 200 + x) * 4 + 3];
+    let straight = img_at(&e);
+    assert!(a(&straight, 130, 100) > 200 && a(&straight, 130, 130) == 0, "مستقيمة");
+    e.exec(Command::SetKey { target: Target::Bone(lo), channel: Channel::Rot, frame: 0.0, value: std::f32::consts::FRAC_PI_2, interp: Interp::Linear }).unwrap();
+    let bent = img_at(&e);
+    if let Ok(dir) = std::env::var("MESH_PNG") {
+        std::fs::write(format!("{dir}/mesh-straight.png"), raster::encode_png(&straight)).unwrap();
+        std::fs::write(format!("{dir}/mesh-bent.png"), raster::encode_png(&bent)).unwrap();
+    }
+    assert!(a(&bent, 100, 128) > 200, "الساعد نزل لجوه");
+    assert!(a(&bent, 135, 100) < 50, "ما بقى شي مستقيم");
+    assert!(a(&bent, 75, 100) > 200, "العضد بمكانه");
+    e.call("mesh_rigid", &json!({"layer": lid, "x": 125, "y": 100, "r": 30, "amount": 1})).unwrap();
+    let mesh = e.doc.layer(lid).unwrap().image.as_ref().unwrap().mesh.clone().unwrap();
+    assert!(mesh.rigid.iter().filter(|&&v| v > 0.5).count() >= 3);
+    e.call("mesh_clear", &json!({"layer": lid})).unwrap();
+    assert!(e.doc.layer(lid).unwrap().image.as_ref().unwrap().mesh.is_none());
 }

@@ -294,6 +294,21 @@ pub struct ImagePart {
     pub rot: f32,
     pub sx: f32,
     pub sy: f32,
+    /// شبكة تشويه (مثل Plastic): الصورة تنقسم مربعات، ونقاطها تتبع العظام بأوزان، والصلابة تمنع الطيّ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mesh: Option<ImageMesh>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ImageMesh {
+    pub cols: u32,
+    pub rows: u32,
+    /// مكان كل نقطة بوضع الراحة (إحداثيات المشهد)، صفاً بصف: (cols+1)×(rows+1).
+    pub rest: Vec<[f32; 2]>,
+    pub skin: Vec<SkinW>,
+    /// صلابة كل نقطة 0..1: 1 = تتحرك ويا العظمة الأقوى بس (ما تنعوج).
+    #[serde(default)]
+    pub rigid: Vec<f32>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]

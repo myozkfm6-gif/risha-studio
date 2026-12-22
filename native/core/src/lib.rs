@@ -180,6 +180,15 @@ impl Engine {
                     None => Value::Null,
                 })
             }
+            "mesh_bind" => self.mesh_bind(&a),
+            "mesh_rigid" => self.mesh_rigid(&a),
+            "mesh_clear" => {
+                let id = u(&a, "layer")?;
+                let mut l = self.doc.layer(id).ok_or("الطبقة غير موجودة")?.clone();
+                if let Some(img) = l.image.as_mut() { img.mesh = None; }
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(Value::Null)
+            }
             "set_gradient" => self.set_gradient(&a),
             "sculpt" => self.sculpt(a),
             "inbetween" => {
@@ -273,7 +282,7 @@ impl Engine {
                 l.cells.clear();
                 l.image = Some(ImagePart { asset, regions: vec![[0.0, 0.0, w, h]], region: 0,
                     x: a.get("x").and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(self.doc.width as f32 / 2.0),
-                    y: a.get("y").and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(self.doc.height as f32 / 2.0), rot: 0.0, sx: k, sy: k });
+                    y: a.get("y").and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(self.doc.height as f32 / 2.0), rot: 0.0, sx: k, sy: k, mesh: None });
                 let index = a.get("index").and_then(|v| v.as_u64()).map(|v| v as usize).unwrap_or(self.doc.layers.len()).min(self.doc.layers.len());
                 self.exec(Command::InsertLayer { index, layer: l })?;
                 Ok(json!({"id": id, "scale": k}))
@@ -606,6 +615,51 @@ impl Engine {
         if l.kind != LayerKind::Draw { return Err("هاي طبقة صورة، اختار طبقة رسم".into()); }
         let Some(ci) = Document::cell_index_at(l, frame.max(0.0) as u32) else { return Ok((0, vec![])) };
         Ok((l.cells[ci].frame, l.cells[ci].strokes.clone()))
+    }
+
+    /// يحوّل طبقة صورة لشبكة تشويه cols×rows، كل نقطة تاخذ أوزان من أقرب العظام (bones اختياري).
+    fn mesh_bind(&mut self, a: &Value) -> Result<Value, String> {
+        let id = u(a, "layer")?;
+        let cols = a.get("cols").and_then(|v| v.as_u64()).unwrap_or(8).clamp(1, 40) as u32;
+        let rows = a.get("rows").and_then(|v| v.as_u64()).unwrap_or(8).clamp(1, 40) as u32;
+        if self.doc.bones.is_empty() { return Err("أضف عظام أول، بعدين حوّل الصورة لشبكة".into()); }
+        let mut l = self.doc.layer(id).ok_or("الطبقة غير موجودة")?.clone();
+        let img = l.image.clone().ok_or("هاي مو طبقة صورة")?;
+        let ctx = render::frame_ctx(&self.doc, -1.0);
+        let r = img.regions.get(img.region as usize).copied().ok_or("الصورة بلا منطقة")?;
+        let m = render::image_matrix(&self.doc, &ctx, &l, &img, r);
+        let mut rest = vec![];
+        for j in 0..=rows { for i in 0..=cols {
+            let (x, y) = m.apply(r[2] * i as f32 / cols as f32, r[3] * j as f32 / rows as f32);
+            rest.push([x, y]);
+        } }
+        let restw = rig::world(&self.doc, &rig::rest_locals(&self.doc));
+        let idx: Vec<usize> = match a.get("bones").and_then(|v| v.as_array()) {
+            Some(b) => b.iter().filter_map(|x| x.as_u64()).filter_map(|x| self.doc.bone_index(x as Id)).collect(),
+            None => (0..self.doc.bones.len()).filter(|&i| !self.doc.bones[i].hidden).collect(),
+        };
+        let pts: Vec<Pt> = rest.iter().map(|p| Pt { x: p[0], y: p[1], p: 1.0 }).collect();
+        let skin = weights::envelope(&self.doc, &restw, &pts, &idx);
+        let n = rest.len();
+        l.image.as_mut().unwrap().mesh = Some(ImageMesh { cols, rows, rest, skin, rigid: vec![0.0; n] });
+        self.exec(Command::ReplaceLayer { layer: l })?;
+        Ok(json!({ "points": n }))
+    }
+
+    /// فرشاة الصلابة على الشبكة (إحداثيات وضع الراحة): amount موجب يصلّب، سالب يليّن.
+    fn mesh_rigid(&mut self, a: &Value) -> Result<Value, String> {
+        let id = u(a, "layer")?;
+        let (x, y, r) = (f(a, "x")?, f(a, "y")?, f(a, "r")?.max(1.0));
+        let k = a.get("amount").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+        let mut l = self.doc.layer(id).ok_or("الطبقة غير موجودة")?.clone();
+        let mesh = l.image.as_mut().and_then(|i| i.mesh.as_mut()).ok_or("الطبقة ما بيها شبكة؛ حوّلها لشبكة أول")?;
+        let mut n = 0;
+        for (p, v) in mesh.rest.iter().zip(mesh.rigid.iter_mut()) {
+            let d = ((p[0] - x).powi(2) + (p[1] - y).powi(2)).sqrt();
+            if d < r { *v = (*v + k * (1.0 - d / r)).clamp(0.0, 1.0); n += 1; }
+        }
+        self.exec(Command::ReplaceLayer { layer: l })?;
+        Ok(json!(n))
     }
 
     /// تدرّج لتعبئة الأشكال: ids (فارغة = كل الأشكال المعبّاة بالخلية)، gradient = null يشيله.

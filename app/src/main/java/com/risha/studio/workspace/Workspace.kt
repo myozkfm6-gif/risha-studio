@@ -453,6 +453,12 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                             }
                         }
                         LayerFxEditor(st, l.id)
+                        if (l.kind == "image") Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("شبكة تشويه:", fontSize = 11.sp, color = Brand.Muted)
+                            AssistChip({ st.run { st.project.call("mesh_bind", org.json.JSONObject().put("layer", l.id).put("cols", 10).put("rows", 10)); st.message = "صارت الصورة شبكة تنثني ويا العظام" } }, { Text("حوّلها لشبكة", fontSize = 11.sp) })
+                            AssistChip({ st.meshRigid = !st.meshRigid; st.message = if (st.meshRigid) "مرّر إصبعك على المناطق الي ما لازم تنعوج (مثل الوجه)" else "انطفت فرشاة الصلابة" }, { Text(if (st.meshRigid) "✓ فرشاة الصلابة" else "فرشاة الصلابة", fontSize = 11.sp) })
+                            AssistChip({ st.run { st.project.call("mesh_clear", org.json.JSONObject().put("layer", l.id)) } }, { Text("شيل الشبكة", fontSize = 11.sp) })
+                        }
                         Row {
                             ToolButton(Ic.Up, "للأعلى", enabled = idx < s.layers.size - 1) { st.moveLayer(l.id, idx + 1) }
                             ToolButton(Ic.Down, "للأسفل", enabled = idx > 0) { st.moveLayer(l.id, idx - 1) }

@@ -337,7 +337,7 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
                         let id = im.doc.alloc();
                         let mut layer = Layer::new_draw(id, &name);
                         layer.kind = LayerKind::Image; layer.cells.clear(); layer.bone = Some(*bid);
-                        layer.image = Some(ImagePart { asset, regions: vec![[0.0, 0.0, img.w as f32, img.h as f32]], region: 0, x: img.w as f32 / 2.0 - ax, y: img.h as f32 / 2.0 - ay, rot: 0.0, sx: 1.0, sy: 1.0 });
+                        layer.image = Some(ImagePart { asset, regions: vec![[0.0, 0.0, img.w as f32, img.h as f32]], region: 0, x: img.w as f32 / 2.0 - ax, y: img.h as f32 / 2.0 - ay, rot: 0.0, sx: 1.0, sy: 1.0, mesh: None });
                         im.doc.layers.push(layer);
                         Some(id)
                     }

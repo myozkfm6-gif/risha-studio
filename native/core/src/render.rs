@@ -17,6 +17,33 @@ pub const ITEM_MASK: f32 = 3.0;
 pub const ITEM_FX: f32 = 4.0;
 /// تدرّج للمضلع الجاي مباشرة: [5, radial, color2_hi, color2_lo, x0, y0, x1, y1] (إحداثيات الشاشة).
 pub const ITEM_GRAD: f32 = 5.0;
+/// صورة بشبكة تشويه: [6, layer_index, asset, alpha, blend, rx, ry, rw, rh, cols, rows, (x,y)×(cols+1)(rows+1)].
+pub const ITEM_MESH: f32 = 6.0;
+
+/// نقاط الشبكة بالإطار: مزج الأوزان، والصلابة تسحب النقطة لحركة العظمة الأقوى (تمنع الطيّ والمطّ).
+pub fn posed_mesh(doc: &Document, ctx: &FrameCtx, m: &ImageMesh) -> Vec<(f32, f32)> {
+    m.rest.iter().enumerate().map(|(k, p)| {
+        let w = m.skin.get(k);
+        let (mut x, mut y, mut tw) = (0.0, 0.0, 0.0);
+        let (mut best, mut bw) = (None, 0.0f32);
+        if let Some(w) = w {
+            for (b, wt) in w.pairs() {
+                if let Some(i) = doc.bone_index(b) {
+                    let (px, py) = ctx.skin[i].apply(p[0], p[1]);
+                    x += px * wt; y += py * wt; tw += wt;
+                    if wt > bw { bw = wt; best = Some(i); }
+                }
+            }
+        }
+        if tw <= 0.0 { return (p[0], p[1]); }
+        let (sx, sy) = (x / tw, y / tw);
+        let rg = m.rigid.get(k).copied().unwrap_or(0.0);
+        match best {
+            Some(i) if rg > 0.0 => { let (rx, ry) = ctx.skin[i].apply(p[0], p[1]); (sx + (rx - sx) * rg, sy + (ry - sy) * rg) }
+            _ => (sx, sy),
+        }
+    }).collect()
+}
 
 fn blend_code(b: Blend) -> f32 {
     match b {
@@ -258,6 +285,15 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
             LayerKind::Image => {
                 let Some(img) = &layer.image else { continue };
                 let Some(r) = region_of(img, ctx.pose.layer_region[li]) else { continue };
+                if let Some(mesh) = &img.mesh {
+                    out.extend_from_slice(&[ITEM_MESH, li as f32, img.asset as f32, 1.0, blend, r[0], r[1], r[2], r[3], mesh.cols as f32, mesh.rows as f32]);
+                    for (x, y) in posed_mesh(doc, &ctx, mesh) {
+                        let (x, y) = view.map_or((x, y), |v| v.apply(x, y));
+                        out.push(x); out.push(y);
+                    }
+                    count += 1;
+                    continue;
+                }
                 let m = image_matrix(doc, &ctx, layer, img, r);
                 let m = view.map_or(m, |v| v.mul(&m));
                 out.extend_from_slice(&[ITEM_IMAGE, li as f32, img.asset as f32, 1.0, blend, r[0], r[1], r[2], r[3]]);
