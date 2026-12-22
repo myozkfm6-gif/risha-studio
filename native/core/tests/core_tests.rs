@@ -899,3 +899,16 @@ fn motion_blur_and_pixelate_effects() {
     let p = img(&e); let k = |x: usize, y: usize| p.px[(y * 100 + x) * 4 + 3];
     assert_eq!(k(48, 48), k(63, 63)); assert_eq!(k(33, 33), k(46, 46)); assert_ne!(k(47, 47), k(48, 48));
 }
+
+/// المشغّل: دوران عظمة يمطّ عظمة ثانية.
+#[test]
+fn driver_rotation_drives_scale() {
+    let mut e = Engine::new(Document::new("t", 200, 200, 24, 10));
+    let a = e.call("add_bone_world", &json!({"x0": 50, "y0": 50, "x1": 90, "y1": 50})).unwrap()["id"].as_u64().unwrap();
+    let b = e.call("add_bone_world", &json!({"x0": 120, "y0": 50, "x1": 160, "y1": 50})).unwrap()["id"].as_u64().unwrap();
+    let d: fx::Fx = serde_json::from_value(json!({"type":"driver","bone": b,"channel":"sy","source": a,"source_channel":"rot","factor":0.5})).unwrap();
+    e.exec(Command::ReplaceFx { fx: vec![d], camera: None }).unwrap();
+    e.exec(Command::SetKey { target: Target::Bone(a), channel: Channel::Rot, frame: 5.0, value: 1.0, interp: Interp::Linear }).unwrap();
+    let sy = anim::evaluate(&e.doc, 5.0).locals[e.doc.bone_index(b).unwrap()].sy;
+    assert!((sy - 1.5).abs() < 1e-3, "{sy}");
+}

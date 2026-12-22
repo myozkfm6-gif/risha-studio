@@ -54,6 +54,16 @@ pub enum Fx {
         #[serde(default = "one")] factor: f32,
         #[serde(default)] offset: f32,
     },
+    /// مشغّل (Driver): قناة عظمة تتحكم بقناة عظمة ثانية: التغيير × factor + offset.
+    Driver {
+        #[serde(default)] id: Id,
+        bone: Id,
+        channel: Channel,
+        source: Id,
+        source_channel: Channel,
+        #[serde(default = "one")] factor: f32,
+        #[serde(default)] offset: f32,
+    },
     /// يتمطط للهدف: يلف باتجاهه ويطول حتى رأسه يوصل له.
     StretchTo {
         #[serde(default)] id: Id,
@@ -166,14 +176,14 @@ impl Default for Camera {
 impl Fx {
     pub fn id(&self) -> Id {
         match self {
-            Fx::Spring { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
+            Fx::Spring { id, .. } | Fx::Driver { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
             | Fx::IkPin { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } => *id,
             Fx::Particles(p) => p.id,
         }
     }
     pub fn set_id(&mut self, v: Id) {
         match self {
-            Fx::Spring { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
+            Fx::Spring { id, .. } | Fx::Driver { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
             | Fx::IkPin { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } => *id = v,
             Fx::Particles(p) => p.id = v,
         }
@@ -183,7 +193,7 @@ impl Fx {
         match self {
             Fx::Spring { bone, .. } | Fx::Wiggle { bone, .. } | Fx::Squash { bone, .. } => vec![*bone],
             Fx::LookAt { bone, target, .. } | Fx::StretchTo { bone, target, .. } => vec![*bone, *target],
-            Fx::CopyLoc { bone, source, .. } => vec![*bone, *source],
+            Fx::CopyLoc { bone, source, .. } | Fx::Driver { bone, source, .. } => vec![*bone, *source],
             Fx::CopyRot { bone, source, .. } => vec![*bone, *source],
             Fx::IkPin { target, .. } => vec![*target],
             Fx::Particles(p) => p.bone.into_iter().collect(),
@@ -214,7 +224,7 @@ impl Fx {
                     }
                 }
             }
-            Fx::LookAt { bone, target, .. } | Fx::CopyRot { bone, source: target, .. } | Fx::StretchTo { bone, target, .. } | Fx::CopyLoc { bone, source: target, .. } if bone == target => {
+            Fx::LookAt { bone, target, .. } | Fx::CopyRot { bone, source: target, .. } | Fx::StretchTo { bone, target, .. } | Fx::CopyLoc { bone, source: target, .. } | Fx::Driver { bone, source: target, .. } if bone == target => {
                 return Err("العظمة ما تكدر تتبع نفسها".into())
             }
             _ => {}
@@ -264,6 +274,16 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
                 if let Some(i) = doc.bone_index(*bone) {
                     let v = amp * smooth_noise(frame / fps * freq, *seed ^ (*bone as u32));
                     set_channel(&mut pose.locals[i], *channel, v);
+                }
+            }
+            Fx::Driver { bone, channel, source, source_channel, factor, offset, .. } => {
+                if let (Some(i), Some(si)) = (doc.bone_index(*bone), doc.bone_index(*source)) {
+                    let (l, r) = (&pose.locals[si], &doc.bones[si]);
+                    let d = match source_channel {
+                        Channel::X => l.x - r.x, Channel::Y => l.y - r.y, Channel::Rot => wrap_angle(l.rot - r.rot),
+                        Channel::Sx => l.sx / r.sx.max(1e-4) - 1.0, Channel::Sy => l.sy / r.sy.max(1e-4) - 1.0, _ => 0.0,
+                    };
+                    set_channel(&mut pose.locals[i], *channel, d * factor + offset);
                 }
             }
             Fx::CopyRot { bone, source, factor, offset, .. } => {

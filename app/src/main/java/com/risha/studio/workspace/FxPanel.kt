@@ -24,7 +24,7 @@ val PARTICLES_AR = linkedMapOf(
 )
 
 private val FX_AR = mapOf(
-    "spring" to "نابض", "look_at" to "نظر نحو", "stretch_to" to "تمطط للهدف", "copy_loc" to "يلحق المكان", "copy_rot" to "نسخ دوران", "wiggle" to "اهتزاز ناعم",
+    "spring" to "نابض", "look_at" to "نظر نحو", "stretch_to" to "تمطط للهدف", "driver" to "مشغّل", "copy_loc" to "يلحق المكان", "copy_rot" to "نسخ دوران", "wiggle" to "اهتزاز ناعم",
     "squash" to "تمطيط وانضغاط", "ik_pin" to "تثبيت IK", "shake" to "اهتزاز الكاميرا", "parallax" to "عمق الطبقة", "particles" to "جسيمات",
 )
 
@@ -106,6 +106,10 @@ fun FxPanel(st: WorkState, onClose: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         AssistChip({ st.addFx(obj("type" to "stretch_to", "bone" to sel, "target" to t), "${boneName(sel)} يتمطط لحد ${boneName(t)}") }, { Text("يتمطط لها", fontSize = 11.sp) })
                         AssistChip({ st.addFx(obj("type" to "copy_loc", "bone" to sel, "source" to t), "${boneName(sel)} يلحق مكان ${boneName(t)}") }, { Text("يلحق مكانها", fontSize = 11.sp) })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AssistChip({ st.addFx(obj("type" to "driver", "bone" to sel, "channel" to "sy", "source" to t, "source_channel" to "rot", "factor" to 0.6f), "دوران ${boneName(t)} يمطّ ${boneName(sel)}") }, { Text("دورانها يمطّها", fontSize = 11.sp) })
+                        AssistChip({ st.addFx(obj("type" to "driver", "bone" to sel, "channel" to "rot", "source" to t, "source_channel" to "x", "factor" to 0.02f), "حركة ${boneName(t)} يمين ويسار تلف ${boneName(sel)}") }, { Text("حركتها تلفها", fontSize = 11.sp) })
                     }
                 }
             }
