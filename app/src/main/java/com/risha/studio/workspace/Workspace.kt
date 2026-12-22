@@ -455,6 +455,7 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                         }
                         LayerFxEditor(st, l.id)
                         if (l.kind == "draw") LineModsEditor(st, l.id)
+                        if (l.kind == "draw") LatticeRow(st, l.id)
                         if (l.kind == "image") Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("شبكة تشويه:", fontSize = 11.sp, color = Brand.Muted)
                             AssistChip({ st.run { st.project.call("mesh_bind", org.json.JSONObject().put("layer", l.id).put("cols", 10).put("rows", 10)); st.message = "صارت الصورة شبكة تنثني ويا العظام" } }, { Text("حوّلها لشبكة", fontSize = 11.sp) })
@@ -823,4 +824,22 @@ fun LineModsEditor(st: WorkState, layerId: Long) {
         LabeledSlider("تتغير كل", o.optInt("every", 2).toFloat(), 1f..6f, "${o.optInt("every", 2)} إطار") { put("boil", o.put("every", it.toInt())) }
     }
     get("taper")?.let { o -> LabeledSlider("طول الطرف الرفيع", o.optDouble("amount", 0.3).toFloat(), 0.05f..0.5f, "${(o.optDouble("amount", 0.3) * 100).toInt()}٪") { put("taper", o.put("amount", it.toDouble())) } }
+}
+
+
+/** شبكة الثني: قفص نقاط حول الرسمة؛ تسحب نقطة فتنثني الرسمة ويتسجل مفتاح بالإطار الحالي. */
+@Composable
+fun LatticeRow(st: WorkState, layerId: Long) {
+    val has = remember(st.project.summary, layerId) { runCatching { st.project.call("lattice_points", org.json.JSONObject().put("layer", layerId).put("frame", st.frame), touch = false) != org.json.JSONObject.NULL }.getOrDefault(false) }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("الثني:", fontSize = 11.sp, color = Brand.Muted)
+        if (!has) {
+            AssistChip({ st.run { st.project.call("lattice_add", org.json.JSONObject().put("layer", layerId).put("frame", st.frame).put("cols", 3).put("rows", 3)); st.layerId = layerId; st.latticeEdit = true; st.message = "اسحب النقاط الحمرة: الرسمة تنثني ويتسجل مفتاح بالإطار ${st.frame + 1}" } }, { Text("شبكة 3×3", fontSize = 11.sp) })
+            AssistChip({ st.run { st.project.call("lattice_add", org.json.JSONObject().put("layer", layerId).put("frame", st.frame).put("cols", 4).put("rows", 4)); st.layerId = layerId; st.latticeEdit = true } }, { Text("شبكة 4×4", fontSize = 11.sp) })
+        } else {
+            FilterChip(st.latticeEdit && st.layerId == layerId, { st.layerId = layerId; st.latticeEdit = !st.latticeEdit }, { Text("عدّل النقاط", fontSize = 11.sp) })
+            AssistChip({ st.run { st.project.call("lattice_reset_key", org.json.JSONObject().put("layer", layerId).put("frame", st.frame)) } }, { Text("شيل مفتاح هالإطار", fontSize = 11.sp) })
+            AssistChip({ st.run { st.project.call("lattice_clear", org.json.JSONObject().put("layer", layerId)); st.latticeEdit = false } }, { Text("شيل الشبكة", fontSize = 11.sp) })
+        }
+    }
 }

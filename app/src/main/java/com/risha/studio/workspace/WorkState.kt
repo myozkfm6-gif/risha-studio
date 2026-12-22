@@ -50,6 +50,8 @@ class WorkState(val project: Project) {
     /** الرسم المتناظر: 0 بدون، 1 عمودي، 2 أفقي، 3 الاثنين، 4+ دوراني بعدد النسخ. */
     /** فرشاة صلابة الشبكة: السحب على اللوحة يصلّب نقاط شبكة طبقة الصورة المختارة. */
     var meshRigid by mutableStateOf(false)
+    /** تعديل شبكة الثني: سحب نقاطها باللوحة يسجّل مفتاح بالإطار. */
+    var latticeEdit by mutableStateOf(false)
     var symmetry by mutableStateOf(0)
     /** مساطر الرسم: 0 بدون، 1 متوازي (زاوية + عمودها)، 2 منظور نقطة وحدة، 3 منظور نقطتين. */
     var ruler by mutableStateOf(0)

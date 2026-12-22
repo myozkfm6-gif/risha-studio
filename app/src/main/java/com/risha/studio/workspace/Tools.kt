@@ -18,8 +18,9 @@ class ToolController(private val st: WorkState) : CanvasInput {
     private var lx = 0f; private var ly = 0f
     private var action = Action.None
     private var txn = false
+    private var latIdx = 0
 
-    private enum class Action { None, Sculpt, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose, MeshRigid }
+    private enum class Action { None, Sculpt, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose, MeshRigid, Lattice }
 
     private fun doc(x: Float, y: Float) = st.view.toDoc(x, y)
     private fun tol(px: Float) = px / st.view.scale
@@ -43,6 +44,16 @@ class ToolController(private val st: WorkState) : CanvasInput {
         sx = dx; sy = dy; lx = dx; ly = dy
         pts.clear()
         action = Action.None
+        if (st.latticeEdit) {
+            val o = st.project.call("lattice_points", obj("layer" to st.layerId, "frame" to st.frame), touch = false) as? JSONObject
+            val a = o?.optJSONArray("points")
+            if (a != null) {
+                var best = -1; var bd = tol(30f)
+                for (i in 0 until a.length()) { val d = st.dist(a.getJSONArray(i).getDouble(0).toFloat(), a.getJSONArray(i).getDouble(1).toFloat(), dx, dy); if (d < bd) { bd = d; best = i } }
+                if (best >= 0) { latIdx = best; action = Action.Lattice; begin(); return true }
+            }
+            return false
+        }
         if (st.meshRigid && st.layer?.kind == "image") {
             action = Action.MeshRigid; begin()
             st.run { st.project.call("mesh_rigid", obj("layer" to st.layerId, "x" to dx, "y" to dy, "r" to tol(40f), "amount" to 0.4f)) }
@@ -116,6 +127,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                     "mode" to st.poseMode.id, "setup" to (st.mode == Mode.Rig)))
             }
             Action.MeshRigid -> st.run { st.project.call("mesh_rigid", obj("layer" to st.layerId, "x" to dx, "y" to dy, "r" to tol(40f), "amount" to 0.25f)) }
+            Action.Lattice -> st.run { st.project.call("lattice_move", obj("layer" to st.layerId, "frame" to st.frame, "index" to latIdx, "dx" to dx - lx, "dy" to dy - ly)) }
             Action.None -> {}
         }
         lx = dx; ly = dy
@@ -161,7 +173,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                 val r = st.project.call("add_bone_world", obj("parent" to parent, "x0" to sx, "y0" to sy, "x1" to lx, "y1" to ly)) as? JSONObject
                 r?.optLong("id")?.takeIf { it > 0 }?.let { st.selBone = it }
             }
-            Action.BonePose, Action.MeshRigid -> commit()
+            Action.BonePose, Action.MeshRigid, Action.Lattice -> commit()
             Action.None -> {}
         }
         pts.clear(); st.preview = null

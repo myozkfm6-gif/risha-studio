@@ -200,6 +200,21 @@ fun DocCanvas(
                 c.drawRect(b[0] + st.dragDx, b[1] + st.dragDy, b[2] + st.dragDx, b[3] + st.dragDy, line)
                 line.pathEffect = null
             }
+            // شبكة الثني
+            if (st.latticeEdit) runCatching {
+                val o = st.project.call("lattice_points", org.json.JSONObject().put("layer", st.layerId).put("frame", st.frame), touch = false) as? org.json.JSONObject
+                if (o != null) {
+                    val cols = o.getInt("cols"); val rows = o.getInt("rows"); val a = o.getJSONArray("points")
+                    val px = { i: Int -> a.getJSONArray(i).getDouble(0).toFloat() }
+                    val py = { i: Int -> a.getJSONArray(i).getDouble(1).toFloat() }
+                    line.color = 0xFFF43D4E.toInt(); line.alpha = 200; line.strokeWidth = 1.6f / st.view.scale
+                    for (r in 0 until rows) for (cc in 0 until cols) { val i = r * cols + cc
+                        if (cc + 1 < cols) c.drawLine(px(i), py(i), px(i + 1), py(i + 1), line)
+                        if (r + 1 < rows) c.drawLine(px(i), py(i), px(i + cols), py(i + cols), line) }
+                    fillP.color = if (o.optBoolean("keyed")) 0xFFFFC93C.toInt() else 0xFFFFFFFF.toInt(); fillP.alpha = 255
+                    for (i in 0 until a.length()) { c.drawCircle(px(i), py(i), 7f / st.view.scale, fillP); c.drawCircle(px(i), py(i), 7f / st.view.scale, line) }
+                }
+            }
             // العظام
             if (st.mode != Mode.Draw && st.showBones) {
                 val bones = st.project.bones(fr)
