@@ -792,3 +792,26 @@ fn layer_effects_shadow_glow_adjust() {
     e.call("undo", &json!({})).unwrap(); e.call("undo", &json!({})).unwrap(); e.call("undo", &json!({})).unwrap();
     assert_eq!(px(&e, 65, 65)[3], 0);
 }
+
+/// مكتبة الوضعيات والحركات: نحفظ وضعية ونطبقها بإطار ثاني، ونحفظ حركة ونكررها.
+#[test]
+fn pose_and_action_library() {
+    let mut e = Engine::new(Document::new("t", 200, 200, 24, 100));
+    let b = e.call("add_bone_world", &json!({"x0": 100, "y0": 100, "x1": 140, "y1": 100})).unwrap()["id"].as_u64().unwrap();
+    let key = |e: &mut Engine, f: f32, v: f32| e.exec(Command::SetKey { target: Target::Bone(b), channel: Channel::Rot, frame: f, value: v, interp: Interp::Linear }).unwrap();
+    key(&mut e, 0.0, 0.0); key(&mut e, 5.0, 1.0); key(&mut e, 10.0, 0.0);
+    let rot = |e: &Engine, f: f32| anim::evaluate_keys(&e.doc, f).locals[e.doc.bone_index(b).unwrap()].rot;
+    assert_eq!(e.call("save_pose", &json!({"name": "رفع", "frame": 5})).unwrap(), json!(0));
+    e.call("apply_pose", &json!({"index": 0, "frame": 40})).unwrap();
+    assert!((rot(&e, 40.0) - 1.0).abs() < 1e-4);
+    e.call("save_action", &json!({"name": "هزة", "from": 0, "to": 10})).unwrap();
+    e.call("apply_action", &json!({"index": 0, "frame": 60, "repeat": 3})).unwrap();
+    assert!((rot(&e, 65.0) - 1.0).abs() < 1e-4 && (rot(&e, 75.0) - 1.0).abs() < 1e-4 && (rot(&e, 85.0) - 1.0).abs() < 1e-4);
+    assert!(e.call("apply_action", &json!({"index": 0, "frame": 95, "repeat": 2})).is_err(), "برا المشهد");
+    let keys = |e: &Engine| e.doc.tracks.iter().find(|t| t.channel == Channel::Rot).unwrap().keys.len();
+    assert_eq!(keys(&e), 4 + 7, "الحدود المشتركة بين التكرارات مفتاح واحد");
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(keys(&e), 4);
+    let lib = e.call("library", &json!({"kind": "action"})).unwrap();
+    assert_eq!(lib[0]["name"], "هزة");
+}

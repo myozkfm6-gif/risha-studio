@@ -147,6 +147,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         ToolButton(Ic.Turn, "الاتجاهات 360°", panel == "views") { panel = if (panel == "views") null else "views" }
                         ToolButton(Ic.Wind, "الفيزياء والمؤثرات", panel == "fx") { panel = if (panel == "fx") null else "fx" }
                         ToolButton(Ic.Music, "الصوت", panel == "audio") { panel = if (panel == "audio") null else "audio" }
+                        ToolButton(Ic.Frames, "مكتبة الوضعيات والحركات", panel == "library") { panel = if (panel == "library") null else "library" }
                     }
                 }
                 HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
@@ -186,6 +187,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                     "views" -> ViewsPanel(st) { panel = null }
                     "fx" -> FxPanel(st) { panel = null }
                     "audio" -> PanelBox("الصوت", { panel = null }) { AudioPanelContent(st) }
+                    "library" -> PanelBox("مكتبة الوضعيات والحركات", { panel = null }) { PoseLibraryContent(st) }
                 }
                 if (st.brushLibrary) BrushLibrary(st) { st.brushLibrary = false }
             }
@@ -610,5 +612,48 @@ fun LayerFxEditor(st: WorkState, layer: Long) {
         LabeledSlider("التباين", o.optDouble("contrast").toFloat(), -0.8f..1f, "${(o.optDouble("contrast") * 100).toInt()}") { put("adjust", o.put("contrast", it)) }
         LabeledSlider("التشبع", o.optDouble("saturation").toFloat(), -1f..1f, "${(o.optDouble("saturation") * 100).toInt()}") { put("adjust", o.put("saturation", it)) }
         LabeledSlider("دوران اللون", o.optDouble("hue").toFloat(), -180f..180f, "${o.optInt("hue")}°") { put("adjust", o.put("hue", it)) }
+    }
+}
+
+/** مكتبة الوضعيات (تنحفظ من الإطار الحالي وتنطبق بأي إطار) والحركات (مدى مفاتيح ينلصق ويتكرر). */
+@Composable
+fun PoseLibraryContent(st: WorkState) {
+    var tick by remember { mutableStateOf(0) }
+    fun lib(kind: String) = run {
+        runCatching { val a = st.project.call("library", org.json.JSONObject().put("kind", kind)) as org.json.JSONArray; (0 until a.length()).map { a.getJSONObject(it) } }.getOrDefault(emptyList())
+    }
+    var name by remember { mutableStateOf("") }
+    var from by remember { mutableStateOf(0f) }
+    var to by remember { mutableStateOf(st.project.summary.frames - 1f) }
+    var repeat by remember { mutableStateOf(1f) }
+    var mix by remember { mutableStateOf(1f) }
+    val poses = remember(tick, st.project.summary) { lib("pose") }; val actions = remember(tick, st.project.summary) { lib("action") }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("الاسم (مثلاً: يرفع إيده)") })
+        Text("الوضعيات", fontWeight = FontWeight.Bold)
+        AssistChip({ st.run { st.project.call("save_pose", org.json.JSONObject().put("name", name.ifBlank { "وضعية ${poses.size + 1}" }).put("frame", st.frame)); tick++; st.message = "انحفظت الوضعية من الإطار ${st.frame + 1}" } }, { Text("احفظ وضعية الإطار الحالي") })
+        LabeledSlider("قوة التطبيق", mix, 0.1f..1f, "${(mix * 100).toInt()}٪") { mix = it }
+        poses.forEachIndexed { i, o ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(o.optString("name"), Modifier.weight(1f))
+                TextButton({ st.run { st.project.call("apply_pose", org.json.JSONObject().put("index", i).put("frame", st.frame).put("blend", mix.toDouble())) } }) { Text("طبّق هنا") }
+                ToolButton(Ic.Trash, "حذف", tint = Brand.RoosterRed) { st.run { st.project.call("delete_library_item", org.json.JSONObject().put("kind", "pose").put("index", i)); tick++ } }
+            }
+        }
+        HorizontalDivider(color = Brand.Line)
+        Text("الحركات", fontWeight = FontWeight.Bold)
+        val last = (st.project.summary.frames - 1).toFloat().coerceAtLeast(1f)
+        LabeledSlider("من إطار", from, 0f..last, "${from.toInt() + 1}") { from = it.coerceAtMost(to - 1) }
+        LabeledSlider("إلى إطار", to, 1f..last, "${to.toInt() + 1}") { to = it.coerceAtLeast(from + 1) }
+        AssistChip({ st.run { st.project.call("save_action", org.json.JSONObject().put("name", name.ifBlank { "حركة ${actions.size + 1}" }).put("from", from.toInt()).put("to", to.toInt())); tick++; st.message = "انحفظت الحركة" } }, { Text("احفظ هالمدى كحركة") })
+        LabeledSlider("كم مرة تتكرر", repeat, 1f..10f, "${repeat.toInt()}") { repeat = it }
+        actions.forEachIndexed { i, o ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${o.optString("name")} · ${o.optDouble("length").toInt()} إطار", Modifier.weight(1f))
+                TextButton({ st.run { st.project.call("apply_action", org.json.JSONObject().put("index", i).put("frame", st.frame).put("repeat", repeat.toInt())); st.message = "انلصقت الحركة من الإطار ${st.frame + 1}" } }) { Text("الصق هنا") }
+                ToolButton(Ic.Trash, "حذف", tint = Brand.RoosterRed) { st.run { st.project.call("delete_library_item", org.json.JSONObject().put("kind", "action").put("index", i)); tick++ } }
+            }
+        }
+        Text("المكتبة تنحفظ داخل ملف المشروع.", fontSize = 12.sp, color = Color(0xFF6B6470))
     }
 }

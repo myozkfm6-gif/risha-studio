@@ -385,6 +385,88 @@ impl Engine {
                 self.exec(Command::ReplaceTracks { tracks })?;
                 Ok(json!(n))
             }
+            "save_pose" => {
+                // مكتبة الوضعيات: نخزن قيم كل العظام بهالإطار باسم
+                let name = a.get("name").and_then(|v| v.as_str()).unwrap_or("وضعية").to_string();
+                let pose = anim::evaluate_keys(&self.doc, f(a, "frame")?);
+                let bones: Vec<Value> = self.doc.bones.iter().enumerate().map(|(i, b)| { let l = &pose.locals[i]; json!([b.id, l.x, l.y, l.rot, l.sx, l.sy]) }).collect();
+                let mut lib = self.library("pose_library");
+                lib.push(json!({"name": name, "bones": bones}));
+                self.set_library("pose_library", &lib);
+                Ok(json!(lib.len() - 1))
+            }
+            "save_action" => {
+                // مكتبة الحركات: مفاتيح العظام بين إطارين، بإطار نسبي
+                let name = a.get("name").and_then(|v| v.as_str()).unwrap_or("حركة").to_string();
+                let (from, to) = (f(a, "from")?, f(a, "to")?);
+                if to <= from { return Err("لازم نهاية الحركة بعد بدايتها".into()); }
+                let tracks: Vec<Value> = self.doc.tracks.iter().filter(|t| matches!(t.target, Target::Bone(_))).filter_map(|t| {
+                    let keys: Vec<Key> = t.keys.iter().filter(|k| k.frame >= from - 1e-4 && k.frame <= to + 1e-4).map(|k| Key { frame: k.frame - from, ..k.clone() }).collect();
+                    (!keys.is_empty()).then(|| json!({"target": t.target, "channel": t.channel, "keys": keys}))
+                }).collect();
+                if tracks.is_empty() { return Err("ماكو مفاتيح عظام بهالمدى".into()); }
+                let mut lib = self.library("action_library");
+                lib.push(json!({"name": name, "length": to - from, "tracks": tracks}));
+                self.set_library("action_library", &lib);
+                Ok(json!(lib.len() - 1))
+            }
+            "library" => {
+                let kind = if a.get("kind").and_then(|v| v.as_str()) == Some("action") { "action_library" } else { "pose_library" };
+                Ok(json!(self.library(kind).iter().map(|v| json!({"name": v["name"], "length": v.get("length")})).collect::<Vec<_>>()))
+            }
+            "delete_library_item" => {
+                let kind = if a.get("kind").and_then(|v| v.as_str()) == Some("action") { "action_library" } else { "pose_library" };
+                let mut lib = self.library(kind); let i = u(a, "index")? as usize;
+                if i >= lib.len() { return Err("العنصر غير موجود".into()); }
+                lib.remove(i); self.set_library(kind, &lib); Ok(Value::Null)
+            }
+            "apply_pose" => {
+                // يحط مفاتيح الوضعية بالإطار (مزج 0..1 ويا الوضعية الحالية)، أمر واحد ينرجع
+                let lib = self.library("pose_library");
+                let item = lib.get(u(a, "index")? as usize).ok_or("الوضعية غير موجودة")?.clone();
+                let frame = f(a, "frame")?;
+                let mix = a.get("blend").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+                let cur = anim::evaluate_keys(&self.doc, frame);
+                let mut tracks = self.doc.tracks.clone();
+                let mut n = 0;
+                for b in item["bones"].as_array().into_iter().flatten() {
+                    let v: Vec<f32> = b.as_array().map(|x| x.iter().map(|y| y.as_f64().unwrap_or(0.0) as f32).collect()).unwrap_or_default();
+                    if v.len() < 6 { continue; }
+                    let id = v[0] as Id;
+                    let Some(bi) = self.doc.bone_index(id) else { continue };
+                    let l = &cur.locals[bi];
+                    for (ch, now, want) in [(Channel::X, l.x, v[1]), (Channel::Y, l.y, v[2]), (Channel::Rot, l.rot, v[3]), (Channel::Sx, l.sx, v[4]), (Channel::Sy, l.sy, v[5])] {
+                        put_key(&mut tracks, Target::Bone(id), ch, frame, now + (want - now) * mix);
+                    }
+                    n += 1;
+                }
+                if n == 0 { return Err("عظام هالوضعية مو موجودة بهالمشروع".into()); }
+                self.exec(Command::ReplaceTracks { tracks })?;
+                Ok(json!(n))
+            }
+            "apply_action" => {
+                // يلصق الحركة من الإطار، ويكررها repeat مرة، ويشيل المفاتيح القديمة بمداها
+                let lib = self.library("action_library");
+                let item = lib.get(u(a, "index")? as usize).ok_or("الحركة غير موجودة")?.clone();
+                let at = f(a, "frame")?;
+                let rep = a.get("repeat").and_then(|v| v.as_u64()).unwrap_or(1).clamp(1, 50) as usize;
+                let len = item["length"].as_f64().unwrap_or(0.0) as f32;
+                let src: Vec<Track> = serde_json::from_value(item["tracks"].clone()).map_err(|e| e.to_string())?;
+                let mut tracks = self.doc.tracks.clone();
+                let end = at + len * rep as f32;
+                let mut n = 0;
+                for t in &src {
+                    if let Target::Bone(id) = t.target { if self.doc.bone_index(id).is_none() { continue; } }
+                    if let Some(dst) = tracks.iter_mut().find(|d| d.target == t.target && d.channel == t.channel) { dst.keys.retain(|k| k.frame < at - 1e-4 || k.frame > end + 1e-4); }
+                    for r in 0..rep { for k in &t.keys {
+                        put_key_i(&mut tracks, t.target, t.channel, at + len * r as f32 + k.frame, k.value, k.interp); n += 1;
+                    } }
+                }
+                if n == 0 { return Err("عظام هالحركة مو موجودة بهالمشروع".into()); }
+                if end > self.doc.frames as f32 { return Err(format!("الحركة تطلع برا المشهد: تحتاج {} إطار", end.ceil())); }
+                self.exec(Command::ReplaceTracks { tracks })?;
+                Ok(json!(n))
+            }
             "set_effects" => {
                 // مؤثرات الطبقة: {layer, effects: [{kind: shadow|glow|blur|adjust, ...}]}
                 let lid = u(a, "layer")?;
@@ -702,5 +784,29 @@ impl Engine {
         io::save_atomic(path, &bytes)?;
         self.saved_revision = self.revision;
         Ok(())
+    }
+}
+
+fn put_key_i(tracks: &mut Vec<Track>, target: Target, ch: Channel, frame: f32, value: f32, interp: Interp) {
+    let t = match tracks.iter().position(|t| t.target == target && t.channel == ch) {
+        Some(i) => &mut tracks[i],
+        None => { tracks.push(Track { target, channel: ch, keys: vec![] }); tracks.last_mut().unwrap() }
+    };
+    t.keys.retain(|k| (k.frame - frame).abs() > 1e-4);
+    t.keys.push(Key { frame, value, interp });
+    t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+}
+
+fn put_key(tracks: &mut Vec<Track>, target: Target, ch: Channel, frame: f32, value: f32) {
+    put_key_i(tracks, target, ch, frame, value, Interp::Ease)
+}
+
+impl Engine {
+    fn library(&self, key: &str) -> Vec<Value> {
+        self.doc.meta.get(key).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default()
+    }
+    fn set_library(&mut self, key: &str, v: &[Value]) {
+        self.doc.meta.insert(key.into(), serde_json::to_string(v).unwrap_or_default());
+        self.revision += 1;
     }
 }
