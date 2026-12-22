@@ -210,6 +210,40 @@ impl Engine {
                     color: palette[n % palette.len()], limit: None, locked: false, hidden: false, group: None, part: None };
                 self.exec(Command::AddBone { bone })
             }
+            "audio" => Ok(json!(self.doc.audio)),
+            "add_audio" => {
+                // يضيف مقطع صوت من أصل موجود يبدي بإطار معيّن.
+                let asset = u(a, "asset")?;
+                let name = a.get("name").and_then(|v| v.as_str()).unwrap_or("صوت").to_string();
+                let start = a.get("start").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let mut clips = self.doc.audio.clone();
+                clips.push(AudioClip { id: 0, asset, name, start, volume: 1.0, trim: 0.0, muted: false });
+                self.exec(Command::SetAudio { clips })?;
+                Ok(json!(self.doc.audio.last().map(|c| c.id)))
+            }
+            "set_audio" => {
+                let clips: Vec<AudioClip> = serde_json::from_value(a.get("clips").cloned().unwrap_or(json!([]))).map_err(|e| format!("مقاطع صوت غير صالحة: {e}"))?;
+                self.exec(Command::SetAudio { clips })
+            }
+            "add_image_layer" => {
+                // طبقة صورة من أصل موجود: بنص اللوحة وتصغير حتى تلم بيها، فوق الطبقة المحددة أو بالأعلى.
+                let asset = u(a, "asset")?;
+                let ar = self.doc.assets.iter().find(|x| x.id == asset).ok_or("الصورة غير موجودة بالمشروع")?.clone();
+                let (w, h) = (ar.width.max(1) as f32, ar.height.max(1) as f32);
+                let fit = a.get("fit").and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(0.9);
+                let k = (self.doc.width as f32 * fit / w).min(self.doc.height as f32 * fit / h).min(1.0).max(0.01);
+                let k = a.get("scale").and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(k);
+                let id = self.doc.alloc();
+                let mut l = Layer::new_draw(id, a.get("name").and_then(|v| v.as_str()).unwrap_or(&ar.name));
+                l.kind = LayerKind::Image;
+                l.cells.clear();
+                l.image = Some(ImagePart { asset, regions: vec![[0.0, 0.0, w, h]], region: 0,
+                    x: a.get("x").and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(self.doc.width as f32 / 2.0),
+                    y: a.get("y").and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(self.doc.height as f32 / 2.0), rot: 0.0, sx: k, sy: k });
+                let index = a.get("index").and_then(|v| v.as_u64()).map(|v| v as usize).unwrap_or(self.doc.layers.len()).min(self.doc.layers.len());
+                self.exec(Command::InsertLayer { index, layer: l })?;
+                Ok(json!({"id": id, "scale": k}))
+            }
             "bind_layer" => {
                 // ربط كل خطوط الطبقة: auto=true أوزان تلقائية بعظمتين، false فك الربط
                 let layer = u(a, "layer")?;

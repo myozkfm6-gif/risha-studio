@@ -612,3 +612,48 @@ fn layer_clip_masks_in_engine_and_raster() {
     // قناع لنفس الطبقة مرفوض
     assert!(x(&mut e, json!({"op":"set_layer","id":red,"clip":red})).is_err());
 }
+
+/// صورة من المعرض تصير طبقة صورة بنص اللوحة، تتصدّر وتترسم، وتراجع وحدة تشيلها.
+#[test]
+fn gallery_image_becomes_layer_and_undoes() {
+    let mut e = risha_core::Engine::new(risha_core::model::Document::new("t", 400, 300, 24, 24));
+    let png = risha_core::raster::encode_png(&risha_core::raster::Rgba { w: 800, h: 400, px: [10u8, 200, 30, 255].iter().copied().cycle().take(800 * 400 * 4).collect() });
+    let asset = e.add_asset("photo", "image/png", 800, 400, png);
+    let n0 = e.doc.layers.len();
+    let r = e.call("add_image_layer", &serde_json::json!({"asset": asset})).unwrap();
+    assert_eq!(e.doc.layers.len(), n0 + 1);
+    let l = e.doc.layers.last().unwrap();
+    assert_eq!(l.id, r["id"].as_u64().unwrap());
+    let img = l.image.as_ref().unwrap();
+    assert!((img.sx - 0.45).abs() < 1e-3, "scale {}", img.sx); // 400*0.9/800
+    assert_eq!((img.x, img.y), (200.0, 150.0));
+    let dl = risha_core::render::draw_list(&e.doc, 0.0, None);
+    assert!(dl[0] >= 2.0);
+    e.call("undo", &serde_json::json!({})).unwrap();
+    assert_eq!(e.doc.layers.len(), n0);
+}
+
+/// الصوت: مقطع يتحفظ داخل ملف المشروع ويرجع بنفس الإعدادات، والتراجع يشيله.
+#[test]
+fn audio_clips_saved_inside_project_and_undoable() {
+    let mut e = Engine::new(Document::new("s", 200, 200, 24, 48));
+    let wav = b"RIFF....WAVEfmt fake-audio-bytes".to_vec();
+    let a = e.add_asset("beat.wav", "audio/wav", 1, 1, wav.clone());
+    let id = e.call("add_audio", &json!({"asset": a, "name": "إيقاع", "start": 12})).unwrap();
+    assert!(id.as_u64().unwrap() > 0);
+    let mut clips = e.doc.audio.clone();
+    clips[0].volume = 0.5;
+    clips[0].trim = 1.25;
+    e.call("set_audio", &json!({"clips": clips})).unwrap();
+    let bytes = io::encode(&e.doc, &e.assets, "t").unwrap();
+    let l = io::decode(&bytes).unwrap();
+    assert_eq!(l.doc.audio.len(), 1);
+    let c = &l.doc.audio[0];
+    assert_eq!((c.name.as_str(), c.start, c.volume, c.trim), ("إيقاع", 12.0, 0.5, 1.25));
+    assert_eq!(l.assets.get(&c.asset).unwrap(), &wav);
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.audio[0].volume, 1.0);
+    e.call("undo", &json!({})).unwrap();
+    assert!(e.doc.audio.is_empty());
+    assert!(e.call("add_audio", &json!({"asset": 999999})).is_err());
+}

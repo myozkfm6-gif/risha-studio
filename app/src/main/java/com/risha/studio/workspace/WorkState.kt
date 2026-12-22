@@ -47,6 +47,7 @@ class WorkState(val project: Project) {
     var layerId by mutableLongStateOf(project.summary.layers.lastOrNull { it.kind == "draw" }?.id ?: project.summary.layers.lastOrNull()?.id ?: 0L)
     var onion by mutableStateOf(false)
     var playing by mutableStateOf(false)
+    var audioRev by mutableStateOf(0)
     var palmReject by mutableStateOf(false)
     var allowRotate by mutableStateOf(true)
     var rigTool by mutableStateOf(RigTool.Add)
@@ -152,6 +153,16 @@ class WorkState(val project: Project) {
         val r = project.exec(cmd("add_layer", "name" to "طبقة ${project.summary.layers.size + 1}")) as? JSONObject
         r?.optLong("id")?.takeIf { it > 0 }?.let { layerId = it }
             ?: run { layerId = project.summary.layers.lastOrNull()?.id ?: layerId }
+    }
+
+    /** صورة من معرض الجوال تصير طبقة صورة بنص اللوحة (تتحرك وتنربط بعظمة مثل أي طبقة). */
+    fun addImageLayer(name: String, src: android.graphics.Bitmap) = run {
+        val k = (2048f / maxOf(src.width, src.height)).coerceAtMost(1f)
+        val bmp = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(src, (src.width * k).toInt().coerceAtLeast(1), (src.height * k).toInt().coerceAtLeast(1), true) else src
+        val asset = project.addImageAsset(name, bmp)
+        val r = project.call("add_image_layer", JSONObject().put("asset", asset).put("name", name)) as? JSONObject
+        r?.optLong("id")?.takeIf { it > 0 }?.let { layerId = it }
+        message = "انضافت الصورة كطبقة. تكدر تحركها أو تربطها بعظمة من لوحة الطبقات."
     }
 
     fun setLayer(id: Long, vararg kv: Pair<String, Any?>) = run { project.exec(cmd("set_layer", "id" to id, *kv)) }

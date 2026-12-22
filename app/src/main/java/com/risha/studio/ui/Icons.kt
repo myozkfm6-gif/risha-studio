@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** أيقونات ريشة المرسومة يدوياً (خطوط دائرية الأطراف على شبكة 24×24) — بلا مكتبات أيقونات خارجية. */
-enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export, Wind }
+enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export, Wind, Music }
 
 @Composable
 fun Icon(ic: Ic, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
@@ -91,6 +91,7 @@ fun DrawScope.drawIc(ic: Ic, c: Color) {
         Ic.Panel -> { rect(3f, 4f, 18f, 16f, 1.5f); line(14f, 4f, 14f, 20f); line(16.5f, 8f, 18.5f, 8f); line(16.5f, 11f, 18.5f, 11f) }
         Ic.Wind -> { path { moveTo(3f, 8f); lineTo(14f, 8f); cubicTo(18f, 8f, 18f, 3f, 14.5f, 3.5f) }; path { moveTo(3f, 12f); lineTo(19f, 12f); cubicTo(23f, 12f, 23f, 17f, 19.5f, 16.5f) }; line(3f, 16f, 12f, 16f); circle(16f, 20f, 1.2f, true) }
         Ic.Export -> { line(12f, 15f, 12f, 4f); path { moveTo(7f, 9f); lineTo(12f, 4f); lineTo(17f, 9f) }; path { moveTo(4f, 14f); lineTo(4f, 20f); lineTo(20f, 20f); lineTo(20f, 14f) } }
+        Ic.Music -> { line(9f, 18f, 9f, 5f); line(19f, 16f, 19f, 3f); path { moveTo(9f, 5f); lineTo(19f, 3f) }; circle(6.5f, 18f, 2.5f, true); circle(16.5f, 16f, 2.5f, true) }
         Ic.Key -> path(true) { moveTo(12f, 3f); lineTo(20f, 12f); lineTo(12f, 21f); lineTo(4f, 12f); close() }
     }
 }

@@ -68,10 +68,16 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         onDispose { owner.lifecycle.removeObserver(o) }
     }
     // التشغيل الحقيقي بمعدل إطارات المشروع
+    val audioPreview = remember(project) { com.risha.studio.export.AudioMix.Preview(ctx, project) }
+    DisposableEffect(audioPreview) { onDispose { audioPreview.stop() } }
     LaunchedEffect(st.playing) {
+        if (st.playing) runCatching { audioPreview.play(st.frame.toFloat()) } else audioPreview.stop()
+        var last = st.frame
         while (st.playing) {
             delay((1000L / project.summary.fps.coerceAtLeast(1)))
             st.frame = (st.frame + 1) % project.summary.frames.coerceAtLeast(1)
+            if (st.frame < last) runCatching { audioPreview.play(0f) } // رجع للبداية: الصوت يرجع وياه
+            last = st.frame
         }
     }
     LaunchedEffect(st.mode) { if (st.mode != Mode.Draw) st.clearSelection() }
@@ -130,6 +136,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         ToolButton(Ic.Turn, "الاتجاهات 360°", panel == "views") { panel = if (panel == "views") null else "views" }
                         ToolButton(Ic.Joystick, "ترتيب العصي", st.ctlEdit) { st.ctlEdit = !st.ctlEdit }
                         ToolButton(Ic.Wind, "الفيزياء والمؤثرات", panel == "fx") { panel = if (panel == "fx") null else "fx" }
+                        ToolButton(Ic.Music, "الصوت", panel == "audio") { panel = if (panel == "audio") null else "audio" }
                     }
                     Mode.Animate -> {
                         PoseMode.entries.forEach { m ->
@@ -138,6 +145,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         ToolButton(Ic.Joystick, "إظهار العصي", st.showControllers) { st.showControllers = !st.showControllers }
                         ToolButton(Ic.Turn, "الاتجاهات 360°", panel == "views") { panel = if (panel == "views") null else "views" }
                         ToolButton(Ic.Wind, "الفيزياء والمؤثرات", panel == "fx") { panel = if (panel == "fx") null else "fx" }
+                        ToolButton(Ic.Music, "الصوت", panel == "audio") { panel = if (panel == "audio") null else "audio" }
                     }
                 }
                 HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
@@ -176,6 +184,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                     "character" -> CharacterPanel(st) { panel = null }
                     "views" -> ViewsPanel(st) { panel = null }
                     "fx" -> FxPanel(st) { panel = null }
+                    "audio" -> PanelBox("الصوت", { panel = null }) { AudioPanelContent(st) }
                 }
                 if (st.brushLibrary) BrushLibrary(st) { st.brushLibrary = false }
             }
@@ -366,7 +375,11 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
     var del by remember { mutableStateOf<Long?>(null) }
     var rename by remember { mutableStateOf<Long?>(null) }
     PanelBox("الطبقات", onClose) {
-        Row { AssistChip({ st.addLayer() }, { Text("طبقة جديدة") }, leadingIcon = { Icon(Ic.Plus, Brand.SunnyOrange, 16.dp) }) }
+        val pickImage = rememberImageLayerPicker(st)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AssistChip({ st.addLayer() }, { Text("طبقة جديدة") }, leadingIcon = { Icon(Ic.Plus, Brand.SunnyOrange, 16.dp) })
+            AssistChip({ pickImage() }, { Text("صورة من المعرض") }, leadingIcon = { Icon(Ic.Plus, Brand.SunnyOrange, 16.dp) })
+        }
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
             s.layers.withIndex().reversed().forEach { (idx, l) ->
                 val sel = l.id == st.layerId

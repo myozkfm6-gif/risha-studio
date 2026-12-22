@@ -335,4 +335,39 @@ class RishaTests {
             }
         } finally { proc.destroy() }
     }
+
+    /** صورة من المعرض تصير طبقة، والصوت ينخلط بمكانه ويتحفظ ويا المشروع. */
+    @Test fun galleryImageLayerAndAudioMix() {
+        val p = Project.create("ص", 400, 300, 10, 20, null)
+        val bmp = Bitmap.createBitmap(800, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.RED) }
+        val st = WorkState(p)
+        assertTrue(st.addImageLayer("صورتي", bmp))
+        val l = p.summary.layers.last()
+        assertEquals("صورتي", l.name)
+        assertTrue(l.asset != null)
+        val a = Renderer().renderFrame(p, 0f, 1f)
+        assertEquals(android.graphics.Color.RED, a.getPixel(200, 150))
+
+        // خلط: مقطع يبدي بالإطار 5 (نص ثانية) بنص الصوت، وقصّ أول عيّنتين
+        val pcm = ShortArray(100) { 1000 }
+        val clip = com.risha.studio.export.AudioClip(1, 1, "x", 5f, 0.5f, 2f / com.risha.studio.export.AudioMix.RATE, false)
+        val out = com.risha.studio.export.AudioMix.mixClips(listOf(clip to pcm), 20, 10)
+        assertEquals(2 * com.risha.studio.export.AudioMix.RATE, out.size)
+        val off = com.risha.studio.export.AudioMix.RATE / 2
+        assertEquals(0, out[off - 1].toInt())
+        assertEquals(500, out[off].toInt())
+        assertEquals(0, out[off + 98].toInt())
+        assertEquals(500, out[off + 97].toInt())
+        val muted = com.risha.studio.export.AudioMix.mixClips(listOf(clip.copy(muted = true) to pcm), 20, 10)
+        assertTrue(muted.all { it.toInt() == 0 })
+
+        val asset = Native.nAddAsset(p.nativeHandle, "beat.wav", "audio/wav", 1, 1, ByteArray(64) { it.toByte() })
+        p.call("add_audio", JSONObject().put("asset", asset).put("name", "إيقاع").put("start", 3))
+        val reopened = Project.openBytes(p.saveBytes(), null).first
+        val cs = com.risha.studio.export.AudioMix.clips(reopened)
+        assertEquals(listOf("إيقاع"), cs.map { it.name })
+        assertEquals(3f, cs[0].start)
+        reopened.close(); p.close()
+    }
+
 }

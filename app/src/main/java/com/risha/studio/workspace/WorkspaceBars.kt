@@ -20,6 +20,7 @@ import com.risha.studio.ui.*
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** ألوان مساحة العمل الداكنة بالعرضي (هوية ريشة على خلفية داكنة). */
 object Ws {
@@ -54,6 +55,8 @@ fun WideBars(
     fun toggle(p: String) = setPanel(if (panel == p) null else p)
     var menu by remember { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
+    val imagePicker = rememberImageLayerPicker(st)
+    val audioPicker = rememberAudioPicker(st)
     // ── الشريط 1 ──
     Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         WBtn(Ic.Back, "رجوع", onClick = onBack)
@@ -112,6 +115,7 @@ fun WideBars(
         WBtn(Ic.Turn, "الاتجاهات", panel == "views", text = true) { toggle("views") }
         WBtn(Ic.Wind, "الفيزياء", panel == "fx", text = true) { toggle("fx") }
         WBtn(Ic.Palette, "الألوان", panel == "color", text = true) { toggle("color") }
+        WBtn(Ic.Music, "الصوت", panel == "audio", text = true) { toggle("audio") }
     }
     // ── الشريط 3: العرض ──
     Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -120,6 +124,8 @@ fun WideBars(
             WBtn(Ic.Plus, "إضافة", text = true) { addMenu = true }
             DropdownMenu(addMenu, { addMenu = false }) {
                 DropdownMenuItem({ Text("طبقة رسم") }, { addMenu = false; st.addLayer() })
+                DropdownMenuItem({ Text("صورة من المعرض") }, { addMenu = false; imagePicker() })
+                DropdownMenuItem({ Text("صوت (يبدي من هذا الإطار)") }, { addMenu = false; audioPicker() })
                 DropdownMenuItem({ Text("خلية رسم بهذا الإطار") }, { addMenu = false; st.newCell(false) })
                 DropdownMenuItem({ Text("عصا تحكم للعظمة المختارة") }, { addMenu = false; st.selBone?.let { st.addControllerFor(it) } ?: run { st.message = "اختر عظمة أولاً" } })
                 DropdownMenuItem({ Text("توليد كل العصي") }, { addMenu = false; st.rigOp("generate_controllers", JSONObject()) { "انضافت ${(it as JSONObject).getInt("added")} عصا" } })
@@ -182,4 +188,75 @@ fun PresetDialog(st: WorkState, onDismiss: () -> Unit) {
             onDismiss()
         }) { Text("تطبيق") }
     }, dismissButton = { TextButton(onDismiss) { Text("إلغاء") } })
+}
+
+/** يفتح معرض الجوال ويضيف الصورة المختارة كطبقة. */
+@Composable
+fun rememberImageLayerPicker(st: WorkState): () -> Unit {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
+            }
+            if (bmp == null) st.message = "ما كدرت أقرا الصورة" else st.addImageLayer("صورة ${st.project.summary.layers.size + 1}", bmp)
+        }
+    }
+    return { launcher.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+}
+
+/** يختار ملف صوت من الجوال ويضيفه للمشروع يبدي من الإطار الحالي. */
+@Composable
+fun rememberAudioPicker(st: WorkState): () -> Unit {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                    if (bytes.size > 60 * 1024 * 1024) throw IllegalArgumentException("الملف أكبر من 60 ميغا")
+                    val name = ctx.contentResolver.query(uri, null, null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(c.getColumnIndexOrThrow(android.provider.OpenableColumns.DISPLAY_NAME)) else null } ?: "صوت"
+                    Triple(name, ctx.contentResolver.getType(uri) ?: "audio/*", bytes)
+                }
+            }
+            r.onSuccess { (n, m, b) -> st.run { com.risha.studio.export.AudioMix.add(st.project, n, m, b, st.frame.toFloat()) }; st.audioRev++; st.message = "انضاف الصوت «$n» يبدي من الإطار ${st.frame + 1}" }
+             .onFailure { st.message = "ما كدرت أضيف الصوت: ${it.message}" }
+        }
+    }
+    return { launcher.launch(arrayOf("audio/*")) }
+}
+
+/** لوحة الصوت: المقاطع، البداية، مستوى الصوت، كتم، حذف. */
+@Composable
+fun AudioPanelContent(st: WorkState) {
+    val pick = rememberAudioPicker(st)
+    val clips = remember(st.audioRev, st.project.revision) { com.risha.studio.export.AudioMix.clips(st.project) }
+    val fps = st.project.summary.fps.coerceAtLeast(1)
+    fun update(c: com.risha.studio.export.AudioClip?) {
+        val list = if (c == null) clips else clips.map { if (it.id == c.id) c else it }
+        st.run { com.risha.studio.export.AudioMix.set(st.project, list) }; st.audioRev++
+    }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AssistChip({ pick() }, { Text("إضافة صوت من الجوال") })
+        if (clips.isEmpty()) Text("ماكو صوت بالمشروع. الصوت ينحفظ داخل ملف المشروع ويطلع ويا تصدير MP4.", fontSize = 12.sp, color = Color(0xFF6B6470))
+        clips.forEach { c ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Brand.Cream).padding(8.dp)) {
+                Text(c.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Brand.DeepPurple)
+                Text("يبدي: إطار ${c.start.roundToInt() + 1} (${"%.2f".format(c.start / fps)} ث)", fontSize = 12.sp, color = Color(0xFF6B6470))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AssistChip({ update(c.copy(start = st.frame.toFloat())) }, { Text("يبدي من هنا") })
+                    AssistChip({ update(c.copy(muted = !c.muted)) }, { Text(if (c.muted) "شغّل" else "كتم") })
+                    AssistChip({ st.run { com.risha.studio.export.AudioMix.set(st.project, clips.filter { it.id != c.id }) }; st.audioRev++ }, { Text("حذف") })
+                }
+                Text("مستوى الصوت ${(c.volume * 100).roundToInt()}٪", fontSize = 12.sp, color = Color(0xFF6B6470))
+                var v by remember(c.id, c.volume) { mutableStateOf(c.volume) }
+                Slider(v, { v = it }, valueRange = 0f..2f, onValueChangeFinished = { update(c.copy(volume = v)) })
+                Text("قصّ البداية ${"%.1f".format(c.trim)} ث", fontSize = 12.sp, color = Color(0xFF6B6470))
+                var t by remember(c.id, c.trim) { mutableStateOf(c.trim) }
+                Slider(t, { t = it }, valueRange = 0f..30f, onValueChangeFinished = { update(c.copy(trim = t)) })
+            }
+        }
+    }
 }

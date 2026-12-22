@@ -31,6 +31,8 @@ pub enum Command {
     InsertLayer { index: usize, layer: Layer },
     RemoveLayer { id: Id },
     MoveLayer { id: Id, to: usize },
+    /// يبدّل قائمة مقاطع الصوت كلها (العكس: القائمة القديمة).
+    SetAudio { clips: Vec<AudioClip> },
     ReplaceLayer { layer: Layer },
     SetLayer {
         id: Id,
@@ -207,6 +209,17 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
                 inv.push(ReplaceFx { fx: old_fx, camera: doc.camera.clone() });
             }
             Ok(Outcome { inverse: Batch { cmds: inv }, result: Value::Null })
+        }
+        SetAudio { mut clips } => {
+            for c in clips.iter_mut() {
+                if !doc.assets.iter().any(|a| a.id == c.asset) { return err("ملف الصوت غير موجود بالمشروع"); }
+                if c.id == 0 { c.id = doc.alloc(); }
+                c.volume = c.volume.clamp(0.0, 2.0);
+                c.start = c.start.max(0.0);
+                c.trim = c.trim.max(0.0);
+            }
+            let old = std::mem::replace(&mut doc.audio, clips);
+            Ok(Outcome { inverse: SetAudio { clips: old }, result: json!(doc.audio) })
         }
         MoveLayer { id, to } => {
             let from = doc.layer_index(id).ok_or("الطبقة غير موجودة")?;

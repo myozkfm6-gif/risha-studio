@@ -70,6 +70,7 @@ class Project private constructor(private var handle: Long, var file: File?) {
     }
 
     val isOpen get() = handle != 0L
+    val nativeHandle: Long get() = handle
 
     fun close() {
         if (handle != 0L) { Native.nFree(handle); handle = 0 }

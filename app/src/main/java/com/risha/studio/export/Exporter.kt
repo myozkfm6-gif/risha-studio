@@ -79,6 +79,7 @@ object Exporter {
                 val h = ((s.height * scale).toInt() / 2 * 2).coerceAtLeast(2)
                 val m = Mp4Writer(file, w, h, s.fps)
                 try {
+                    runCatching { AudioMix.mix(ctx, p) }.getOrNull()?.let { m.setAudio(it, AudioMix.RATE) }
                     m.start()
                     for (i in 0 until s.frames) {
                         val b0 = r.renderFrame(p, i.toFloat(), scale)

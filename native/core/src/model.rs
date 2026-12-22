@@ -43,7 +43,29 @@ pub struct Document {
     /// الكاميرا الأساسية (تتحرك بمسارات Target::Camera).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<crate::fx::Camera>,
+    /// مقاطع الصوت على الخط الزمني (الملف الصوتي محفوظ كأصل داخل المشروع).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audio: Vec<AudioClip>,
 }
+
+/// مقطع صوت: يبدي بإطار معيّن، بمستوى صوت، ويمكن قصّ بدايته.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct AudioClip {
+    pub id: Id,
+    pub asset: Id,
+    pub name: String,
+    /// إطار البداية على الخط الزمني.
+    pub start: f32,
+    #[serde(default = "one")]
+    pub volume: f32,
+    /// ثواني تنقص من بداية الملف.
+    #[serde(default)]
+    pub trim: f32,
+    #[serde(default)]
+    pub muted: bool,
+}
+
+fn one() -> f32 { 1.0 }
 
 /// محور قراءة عصا التحكم.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -418,6 +440,7 @@ impl Document {
             view_sets: vec![],
             fx: vec![],
             camera: None,
+            audio: vec![],
         };
         let id = d.alloc();
         d.layers.push(Layer::new_draw(id, "طبقة 1"));
