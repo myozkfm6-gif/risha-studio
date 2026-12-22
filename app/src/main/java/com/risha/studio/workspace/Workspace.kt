@@ -296,6 +296,15 @@ private fun BrushBar(st: WorkState) {
                 FilterChip(st.symmetry == m, { st.symmetry = m }, { Text(l, fontSize = 12.sp) })
             }
         }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(st.smartStroke, { st.smartStroke = !st.smartStroke }, { Text("الخط الذكي (يعدّل الخط والدائرة والمربع)", fontSize = 12.sp) })
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("ارسم على:", fontSize = 12.sp, color = Color(0xFF6B6470))
+            listOf(1 to "هذا الإطار", 2 to "إطارين", 4 to "4 إطارات", 8 to "8", 24 to "24").forEach { (n, l) ->
+                FilterChip(st.multiFrames == n, { st.multiFrames = n }, { Text(l, fontSize = 12.sp) })
+            }
+        }
         if (st.tool == Tool.Fill || st.tool == Tool.Rect || st.tool == Tool.Ellipse) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("تدرّج للأشكال:", fontSize = 12.sp, color = Color(0xFF6B6470))
             Box(Modifier.size(22.dp).clip(CircleShape).background(Color(st.color)).border(1.dp, Color(0x33000000), CircleShape))

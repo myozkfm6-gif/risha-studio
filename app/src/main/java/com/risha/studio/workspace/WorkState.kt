@@ -61,6 +61,10 @@ class WorkState(val project: Project) {
     /** تعديل شبكة الثني: سحب نقاطها باللوحة يسجّل مفتاح بالإطار. */
     var latticeEdit by mutableStateOf(false)
     var symmetry by mutableStateOf(0)
+    /** الخط الذكي: الخط/الدائرة/المربع المرسوم باليد ينعدل تلقائياً. */
+    var smartStroke by mutableStateOf(false)
+    /** الرسم على كذا إطار مرة وحدة (1 = الإطار الحالي بس). */
+    var multiFrames by mutableStateOf(1)
     /** مساطر الرسم: 0 بدون، 1 متوازي (زاوية + عمودها)، 2 منظور نقطة وحدة، 3 منظور نقطتين. */
     var ruler by mutableStateOf(0)
     var rulerAngle by mutableFloatStateOf(0f)

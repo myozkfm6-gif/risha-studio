@@ -324,3 +324,59 @@ pub fn inbetween(a: &[crate::model::Stroke], b: &[crate::model::Stroke], t: f32,
     out.retain(|s| s.opacity > 0.01);
     out
 }
+
+/// الخط الذكي (مثل Nemo/QuickShape): يتعرّف على خط مستقيم أو دائرة/بيضوي أو مثلث أو مربع/مستطيل مرسوم باليد
+/// ويرجّع نسخة نظيفة منه. يرجع None إذا الرسمة مو قريبة من أي شكل (فتبقى مثل ما هي).
+pub fn recognize_shape(pts: &[Pt]) -> Option<(&'static str, Vec<Pt>, bool)> {
+    if pts.len() < 4 { return None; }
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for p in pts { x0 = x0.min(p.x); y0 = y0.min(p.y); x1 = x1.max(p.x); y1 = y1.max(p.y); }
+    let diag = ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt();
+    if diag < 8.0 { return None; }
+    let pr = pts.iter().map(|p| p.p).sum::<f32>() / pts.len() as f32;
+    let (a, b) = (pts[0], pts[pts.len() - 1]);
+    let len: f32 = pts.windows(2).map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt()).sum();
+    // 1) خط مستقيم: كل النقاط قريبة من الوتر، والطول قريب من المسافة بين الطرفين
+    let chord = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt();
+    if chord > 0.0 {
+        let maxd = pts.iter().map(|p| ((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)).abs() / chord).fold(0.0, f32::max);
+        if maxd < chord * 0.05 && len < chord * 1.12 {
+            return Some(("line", vec![Pt { x: a.x, y: a.y, p: pr }, Pt { x: b.x, y: b.y, p: pr }], false));
+        }
+    }
+    // الشكل لازم يكون مقفول تقريباً (البداية قريبة من النهاية)
+    if chord > diag * 0.25 || len < diag * 1.5 { return None; }
+    let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    let (rx, ry) = (((x1 - x0) / 2.0).max(1.0), ((y1 - y0) / 2.0).max(1.0));
+    // 2) بيضوي: البعد الطبيعي عن المحيط لكل نقطة
+    let ell_err = pts.iter().map(|p| { let d = (((p.x - cx) / rx).powi(2) + ((p.y - cy) / ry).powi(2)).sqrt(); (d - 1.0).abs() }).sum::<f32>() / pts.len() as f32;
+    // 3) مضلّع: نبسّط الخط ونعد الزوايا
+    let mut closed = pts.to_vec(); closed.push(pts[0]);
+    let simp = crate::stroke::simplify(&closed, diag * 0.07);
+    let mut corners: Vec<Pt> = simp.clone();
+    if corners.len() > 1 && { let (f, l) = (corners[0], corners[corners.len() - 1]); ((f.x - l.x).powi(2) + (f.y - l.y).powi(2)).sqrt() < diag * 0.1 } { corners.pop(); }
+    let poly_err = |poly: &[Pt]| -> f32 {
+        let n = poly.len();
+        pts.iter().map(|p| (0..n).map(|i| { let (q, r) = (poly[i], poly[(i + 1) % n]); crate::geom::seg_dist2(p.x, p.y, q.x, q.y, r.x, r.y).0.sqrt() }).fold(f32::MAX, f32::min)).sum::<f32>() / pts.len() as f32 / diag
+    };
+    let poly_kind = match corners.len() { 3 => Some("triangle"), 4 => Some("rectangle"), _ => None };
+    let pe = poly_kind.map(|_| poly_err(&corners)).unwrap_or(f32::MAX);
+    if pe < 0.03 && pe * 6.0 < ell_err {
+        let mut out = corners.clone();
+        if poly_kind == Some("rectangle") {
+            // إذا الأضلاع تقريباً أفقية وعمودية نخليه مستطيل مضبوط
+            let axis = (0..4).all(|i| { let (q, r) = (corners[i], corners[(i + 1) % 4]); let ang = (r.y - q.y).atan2(r.x - q.x).abs() % std::f32::consts::FRAC_PI_2; ang < 0.2 || ang > std::f32::consts::FRAC_PI_2 - 0.2 });
+            if axis { out = vec![Pt { x: x0, y: y0, p: pr }, Pt { x: x1, y: y0, p: pr }, Pt { x: x1, y: y1, p: pr }, Pt { x: x0, y: y1, p: pr }]; }
+        }
+        for p in out.iter_mut() { p.p = pr; }
+        return Some((poly_kind.unwrap(), out, true));
+    }
+    if ell_err < 0.12 {
+        // دائرة إذا القطرين متقاربين
+        let (rx, ry) = if (rx - ry).abs() < 0.12 * rx.max(ry) { let r = (rx + ry) / 2.0; (r, r) } else { (rx, ry) };
+        let n = 64;
+        let pts = (0..n).map(|i| { let t = i as f32 / n as f32 * std::f32::consts::TAU; Pt { x: cx + rx * t.cos(), y: cy + ry * t.sin(), p: pr } }).collect();
+        return Some((if rx == ry { "circle" } else { "ellipse" }, pts, true));
+    }
+    None
+}

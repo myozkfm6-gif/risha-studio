@@ -1477,3 +1477,22 @@ fn move_selection_to_other_layer() {
     assert_eq!(e.doc.layer(1).unwrap().cells[0].strokes.len(), 2);
     assert_eq!(e.doc.layer(l2).unwrap().cells[0].strokes.len(), 0);
 }
+
+/// الخط الذكي: خط عوج يصير مستقيم، دائرة مرسومة باليد تصير دائرة، مربع يصير مستطيل، وخربشة تبقى مثل ما هي.
+#[test]
+fn smart_stroke_recognizes_shapes() {
+    use risha_core::strokeops::recognize_shape;
+    let wob = |i: usize| ((i * 7919) % 13) as f32 / 13.0 - 0.5;
+    let line: Vec<Pt> = (0..40).map(|i| Pt { x: i as f32 * 5.0, y: 100.0 + wob(i) * 4.0, p: 1.0 }).collect();
+    assert_eq!(recognize_shape(&line).unwrap().0, "line");
+    let circ: Vec<Pt> = (0..60).map(|i| { let t = i as f32 / 58.0 * std::f32::consts::TAU; let r = 50.0 + wob(i) * 5.0; Pt { x: 100.0 + r * t.cos(), y: 100.0 + r * t.sin(), p: 1.0 } }).collect();
+    assert_eq!(recognize_shape(&circ).unwrap().0, "circle");
+    let mut sq = vec![];
+    for (a, b) in [((0.0, 0.0), (100.0, 0.0)), ((100.0, 0.0), (100.0, 100.0)), ((100.0, 100.0), (0.0, 100.0)), ((0.0, 100.0), (0.0, 3.0))] {
+        for i in 0..15 { let t = i as f32 / 15.0; sq.push(Pt { x: a.0 + (b.0 - a.0) * t + wob(i) * 2.0, y: a.1 + (b.1 - a.1) * t + wob(i + 3) * 2.0, p: 1.0 }); }
+    }
+    let (k, p, closed) = recognize_shape(&sq).unwrap();
+    assert!(k == "rectangle" && p.len() == 4 && closed, "{k}");
+    let scribble: Vec<Pt> = (0..50).map(|i| Pt { x: (i * 37 % 100) as f32, y: (i * 53 % 100) as f32, p: 1.0 }).collect();
+    assert!(recognize_shape(&scribble).is_none());
+}

@@ -154,16 +154,36 @@ class ToolController(private val st: WorkState) : CanvasInput {
             Action.Stroke -> {
                 if (pts.size == 3) pts += listOf(pts[0] + 0.01f, pts[1], pts[2])
                 val b = st.brushPreset
-                val variants = symmetric(ruled(pts.chunked(3)))
-                if (variants.size > 1) st.run { st.project.begin() }
-                variants.forEach { v ->
-                    if (b == null) addStroke(v, closed = false, fill = null)
-                    else st.run {
-                        val list = Brushes.strokes(b, v, st.color, st.size / b.size, st.opacity / b.opacity, (pts.size * 7919 + st.frame))
-                        if (list.isNotEmpty()) st.project.exec(cmd("add_strokes", "layer" to st.layerId, "frame" to st.frame, "strokes" to JSONArray(list)))
+                // الخط الذكي: نعدّل الشكل المرسوم باليد قبل ما ينحفظ
+                var closedShape = false
+                if (st.smartStroke && pts.size >= 12) runCatching {
+                    val arr = JSONArray(pts.chunked(3).map { JSONObject().put("x", it[0].toDouble()).put("y", it[1].toDouble()).put("p", it[2].toDouble()) })
+                    val r = st.project.call("recognize_shape", JSONObject().put("points", arr), touch = false) as? JSONObject
+                    if (r != null) {
+                        val np = r.getJSONArray("points")
+                        pts.clear()
+                        for (i in 0 until np.length()) { val o = np.getJSONObject(i); pts += listOf(o.getDouble("x").toFloat(), o.getDouble("y").toFloat(), o.getDouble("p").toFloat()) }
+                        closedShape = r.optBoolean("closed")
+                        if (closedShape && b != null) pts += listOf(pts[0], pts[1], pts[2])
                     }
                 }
-                if (variants.size > 1) st.run { st.project.commit() }
+                val variants = symmetric(ruled(pts.chunked(3)))
+                // الرسم على كذا إطار: نضيف خلية لكل إطار ما عنده رسمة خاصة بيه
+                val frames = (0 until st.multiFrames.coerceAtLeast(1)).map { st.frame + it }.filter { it < st.project.summary.frames }
+                val group = variants.size > 1 || frames.size > 1
+                if (group) st.run { st.project.begin() }
+                frames.forEach { f ->
+                    if (f != st.frame && st.layer?.cells?.none { it.frame == f } == true) st.run { st.project.exec(cmd("add_cell", "layer" to st.layerId, "frame" to f, "copy" to false)) }
+                    variants.forEach { v ->
+                        if (b == null) addStroke(v, closed = closedShape, fill = null, frame = f)
+                        else st.run {
+                            val list = Brushes.strokes(b, v, st.color, st.size / b.size, st.opacity / b.opacity, (pts.size * 7919 + f))
+                            if (list.isNotEmpty()) st.project.exec(cmd("add_strokes", "layer" to st.layerId, "frame" to f, "strokes" to JSONArray(list)))
+                        }
+                    }
+                }
+                if (group) st.run { st.project.commit() }
+                if (frames.size > 1) st.message = "انرسم الخط على ${frames.size} إطار"
                 st.rememberColor()
             }
             Action.Erase, Action.Sculpt -> commit()
@@ -273,13 +293,13 @@ class ToolController(private val st: WorkState) : CanvasInput {
         }
     }
 
-    private fun addStroke(p: List<List<Float>>, closed: Boolean, fill: Int?, width: Float = st.size, brush: String = st.brush.id) = st.run {
+    private fun addStroke(p: List<List<Float>>, closed: Boolean, fill: Int?, width: Float = st.size, brush: String = st.brush.id, frame: Int = st.frame) = st.run {
         if (p.size < 2) return@run
         val arr = JSONArray(p.map { JSONObject().put("x", it[0].toDouble()).put("y", it[1].toDouble()).put("p", it[2].coerceIn(0.05f, 1f).toDouble()) })
         val s = JSONObject().put("id", 0).put("color", st.color.toLong() and 0xFFFFFFFFL).put("width", width.toDouble()).put("brush", brush)
             .put("opacity", st.opacity.toDouble()).put("points", arr).put("closed", closed)
             .put("fill", fill?.let { it.toLong() and 0xFFFFFFFFL } ?: JSONObject.NULL)
-        st.project.exec(cmd("add_strokes", "layer" to st.layerId, "frame" to st.frame, "strokes" to JSONArray(listOf(s))))
+        st.project.exec(cmd("add_strokes", "layer" to st.layerId, "frame" to frame, "strokes" to JSONArray(listOf(s))))
     }
 
     @Suppress("unused") private fun bboxOf(l: List<Pair<Float, Float>>) =

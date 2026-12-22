@@ -335,6 +335,14 @@ impl Engine {
             }
             "cut_stroke" => self.cut_stroke(a),
             "shape_boolean" => self.shape_boolean(a),
+            "recognize_shape" => {
+                // الخط الذكي: يرجع الشكل النظيف للنقاط المرسومة (بدون ما يغيّر المشروع)
+                let pts: Vec<Pt> = serde_json::from_value(a.get("points").cloned().unwrap_or(json!([]))).map_err(|e| e.to_string())?;
+                Ok(match strokeops::recognize_shape(&pts) {
+                    Some((kind, p, closed)) => json!({"kind": kind, "points": p, "closed": closed}),
+                    None => Value::Null,
+                })
+            }
             "move_strokes_to_layer" => {
                 // تنقل الخطوط المحددة لطبقة ثانية بنفس الإطار (مثل Nemo)
                 let (from, to) = (u(a, "layer")?, u(a, "to")?);
