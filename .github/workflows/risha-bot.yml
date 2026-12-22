@@ -54,7 +54,8 @@ jobs:
           mkdir -p ../dist/examples && cp target/release/risha ../dist/ && cp ../bot/risha_bot.py ../bot/risha_agents.py ../dist/
           cp ../app/src/main/assets/examples/*.risha ../app/src/main/assets/examples/index.json ../dist/examples/
           ../dist/risha png ../dist/examples/fox.risha /tmp/smoke.png --frame 5 --scale 0.25
-          cd .. && pip install -q pillow >/dev/null 2>&1; python3 -m unittest bot/tests/test_agents.py
+          cd ..; pip install -q pillow >/dev/null 2>&1 || true
+          python3 -m unittest bot/tests/test_agents.py
       - name: ssh setup
         if: inputs.action != 'check'
         run: |
