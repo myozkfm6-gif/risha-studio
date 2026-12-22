@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: check | deploy | status | logs | stop | send
+        description: check | deploy | status | logs | stop | send | agentstest
         required: true
         default: deploy
 permissions:
@@ -47,9 +47,10 @@ jobs:
         if: inputs.action == 'deploy'
         run: |
           cd native && cargo build --release -p risha-cli
-          mkdir -p ../dist/examples && cp target/release/risha ../dist/ && cp ../bot/risha_bot.py ../dist/
+          mkdir -p ../dist/examples && cp target/release/risha ../dist/ && cp ../bot/risha_bot.py ../bot/risha_agents.py ../dist/
           cp ../app/src/main/assets/examples/*.risha ../app/src/main/assets/examples/index.json ../dist/examples/
           ../dist/risha png ../dist/examples/fox.risha /tmp/smoke.png --frame 5 --scale 0.25
+          cd .. && pip install -q pillow >/dev/null 2>&1; python3 -m unittest bot/tests/test_agents.py
       - name: ssh setup
         if: inputs.action != 'check'
         run: |
@@ -66,13 +67,16 @@ jobs:
           P: ${{ secrets.SERVER_PORT }}
           U: ${{ secrets.SERVER_USER }}
           TOK: ${{ secrets.RISHA_BOT_TOKEN }}
+          LK: ${{ secrets.RISHA_LLM_KEY }}
+          LB: ${{ vars.RISHA_LLM_BASE }}
+          LM: ${{ vars.RISHA_LLM_MODEL }}
         run: |
           S="sshpass -e ssh -p $P $U@$H"
           case "${{ inputs.action }}" in
           deploy)
             tar -C dist -czf /tmp/rb.tgz .
             sshpass -e scp -P "$P" /tmp/rb.tgz "$U@$H:/tmp/risha-bot.tgz"
-            printf 'RISHA_BOT_TOKEN=%s\n' "$TOK" | $S 'umask 077; mkdir -p /opt/risha-bot && cat > /opt/risha-bot/env'
+            printf 'RISHA_BOT_TOKEN=%s\nRISHA_LLM_KEY=%s\nRISHA_LLM_BASE=%s\nRISHA_LLM_MODEL=%s\n' "$TOK" "$LK" "$LB" "$LM" | $S 'umask 077; mkdir -p /opt/risha-bot && cat > /opt/risha-bot/env'
             $S 'bash -s' <<'REMOTE'
           set -e
           D=/opt/risha-bot
@@ -100,8 +104,15 @@ jobs:
           WantedBy=multi-user.target
           UNIT
           sed -i 's/^          //' /etc/systemd/system/risha-bot.service
-          systemctl daemon-reload; systemctl enable -q risha-bot; systemctl restart risha-bot
-          sleep 4; systemctl is-active risha-bot
+          command -v python3 >/dev/null && (python3 -c 'import PIL' 2>/dev/null || apt-get install -y -qq python3-pil >/dev/null 2>&1 || true)
+          mkdir -p $D/agents && chown -R risha: $D/agents && chmod 700 $D/agents
+          # العنوان الآمن للتطبيق: نفس بوابة السيرفر (443 داخل، الشهادة مثبتة بالبصمة) بالمسار /risha
+          if [ -s /opt/shakhbat/link.txt ]; then sed 's#/v1\(\#\|$\)#/risha\1#' /opt/shakhbat/link.txt > $D/link; chown risha: $D/link; chmod 600 $D/link; echo "link: set"; else echo "link: missing"; fi
+          sed 's/Telegram bot/team of agents (127.0.0.1:8097)/; s#risha_bot.py#risha_agents.py#; s/MemoryMax=1G/MemoryMax=1500M/' /etc/systemd/system/risha-bot.service > /etc/systemd/system/risha-agents.service
+          systemctl daemon-reload; systemctl enable -q risha-bot risha-agents; systemctl restart risha-bot risha-agents
+          sleep 4; systemctl is-active risha-bot risha-agents
+          curl -s -m 5 http://127.0.0.1:8097/health; echo
+          cd $D && sudo -u risha env $(cat env | grep LLM | xargs) python3 risha_agents.py llm-check 2>&1 | tail -1
           journalctl -u risha-bot -n 5 --no-pager -o cat
           REMOTE
             ;;
@@ -111,7 +122,19 @@ jobs:
             sshpass -e scp -P "$P" /tmp/ob.tgz "$U@$H:/tmp/risha-outbox.tgz"
             $S 'mkdir -p /opt/risha-bot/outbox && tar -C /opt/risha-bot/outbox -xzf /tmp/risha-outbox.tgz && rm -f /tmp/risha-outbox.tgz && chown -R risha: /opt/risha-bot/outbox && ls /opt/risha-bot/outbox | wc -l; test -s /opt/risha-bot/owner && echo owner-set || echo no-owner-yet'
             ;;
-          status) $S 'systemctl is-active risha-bot; test -s /opt/risha-bot/owner && echo owner-set || echo no-owner-yet; journalctl -u risha-bot -n 15 --no-pager -o cat' ;;
-          logs) $S 'journalctl -u risha-bot -n 120 --no-pager -o cat' ;;
+          agentstest)
+            $S 'bash -s' <<'REMOTE'
+          D=/opt/risha-bot; cd $D
+          systemctl is-active risha-agents; curl -s -m 5 http://127.0.0.1:8097/health; echo
+          for q in "خلي الثعلب يمشي من بداية اللوحة لنهايتها 5 ثواني" "خلي الماعز ينط 3 مرات وبعدين يوكف يتنفس"; do
+            f=fox.risha; case "$q" in *الماعز*) f=goat.risha;; esac
+            echo "=== $q"; sudo -u risha env $(grep LLM env | xargs) RISHA_AGENTS_DATA=/tmp/agt timeout 400 python3 risha_agents.py team examples/$f /tmp/agt-$f "$q" 2>&1 | tail -20
+          done
+          mkdir -p $D/outbox; for f in fox goat; do test -f /tmp/agt-$f.risha && ./risha gif /tmp/agt-$f.risha $D/outbox/agents-$f.gif --scale 0.4 >/dev/null && echo "فريق الوكلاء: $f" > $D/outbox/agents-$f.txt; done
+          chown -R risha: $D/outbox; rm -f /tmp/agt-*.risha
+          REMOTE
+            ;;
+          status) $S 'systemctl is-active risha-bot risha-agents; test -s /opt/risha-bot/owner && echo owner-set || echo no-owner-yet; journalctl -u risha-bot -n 15 --no-pager -o cat' ;;
+          logs) $S 'journalctl -u risha-bot -n 80 --no-pager -o cat; journalctl -u risha-agents -n 60 --no-pager -o cat' ;;
           stop) $S 'systemctl disable --now risha-bot; systemctl is-active risha-bot || true' ;;
           esac

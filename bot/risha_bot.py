@@ -10,7 +10,8 @@
   /status           حالة البوت والمحرك
   إرسال ملف .risha  يرسمه ويرجع معاينة + GIF
 """
-import json, os, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request, uuid
+import base64, json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request, uuid
+import risha_agents
 
 TOKEN = os.environ.get("RISHA_BOT_TOKEN", "").strip()
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -186,6 +187,8 @@ HELP = ("أهلاً، هذا بوت ريشة 🪶\n"
         "/ex رقم gif walk — حركة معيّنة\n"
         "/anims رقم — حركات المثال\n"
         "/status — حالة البوت\n"
+        "/app — رمز ربط تطبيق ريشة بفريق الوكلاء (لصاحب البوت)\n"
+        "دزلي ملف ‎.risha‎ ويا تعليق (مثلاً: خلي الشخصية تمشي 5 ثواني) وفريق الوكلاء يحركه.\n"
         "وتكدر تدزلي ملف ‎.risha‎ من التطبيق وأرسمه إلك.")
 
 
@@ -231,6 +234,46 @@ def handle(msg):
             render(chat, ex_path(e), fmt, anim, e.get("title", ""))
         except Exception as err:
             send(chat, f"صار خطأ بالرسم: {str(err)[:200]}")
+    elif text.startswith("/app"):
+        if chat != owner():
+            send(chat, "هذا الأمر لصاحب البوت بس.")
+            return
+        try:
+            link = open(os.path.join(ROOT, "link")).read().strip()
+        except OSError:
+            send(chat, "رابط السيرفر الآمن مو جاهز بعد.")
+            return
+        code = risha_agents.new_pair_code()
+        blob = base64.urlsafe_b64encode(json.dumps({"u": link, "c": code}).encode()).decode().rstrip("=")
+        send(chat, "انسخ هالرمز كامل والصقه بتطبيق ريشة ← غرفة الوكلاء ← ربط. يشتغل مرة وحدة خلال 15 دقيقة:")
+        send(chat, "risha-pair:" + blob)
+    elif "document" in msg and (msg.get("caption") or "").strip():
+        doc = msg["document"]
+        if not doc.get("file_name", "").lower().endswith(".risha") or doc.get("file_size", 0) > MAX_FILE:
+            send(chat, "دزلي ملف ‎.risha‎ أصغر من 20 ميغا.")
+            return
+        _last[chat] = now
+        req = msg["caption"].strip()
+        send(chat, f"فريق الوكلاء استلم: «{req}»")
+
+        def team():
+            tmp = tempfile.mkdtemp(prefix="risha-team-")
+            try:
+                fp = call("getFile", {"file_id": doc["file_id"]})["result"]["file_path"]
+                src, out = os.path.join(tmp, "in.risha"), os.path.join(tmp, doc["file_name"].rsplit(".", 1)[0] + "-وكلاء.risha")
+                with urllib.request.urlopen(f"{FILE_API}/{fp}", timeout=120) as r, open(src, "wb") as f:
+                    f.write(r.read())
+                lines = []
+                s = risha_agents.run_team(src, req, out, lambda a, t: lines.append(f"【{risha_agents.AGENTS.get(a, a)}】 {t}"))
+                send(chat, "\n\n".join(lines)[:4000])
+                if s["changed"]:
+                    render(chat, out, "gif")
+                    send_file(chat, "document", out, "المشروع بعد شغل الفريق — افتحه بريشة")
+            except Exception as err:
+                send(chat, "الفريق ما كمل: " + (str(err)[:200] if isinstance(err, risha_agents.TeamError) else type(err).__name__))
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+        threading.Thread(target=team, daemon=True).start()
     elif "document" in msg:
         doc = msg["document"]
         name = doc.get("file_name", "")

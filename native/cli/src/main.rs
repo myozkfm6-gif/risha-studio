@@ -93,6 +93,14 @@ fn main() {
             }
             println!("{out} {} frames", b - a);
         }
+        "query" => {
+            // query FILE METHOD ['ARGS_JSON'] — يطبع نتيجة أمر قراءة كاملة بدون حفظ (للوكلاء)
+            let m = args.get(3).unwrap_or_else(|| die("missing METHOD"));
+            let a: serde_json::Value = serde_json::from_str(args.get(4).map(|s| s.as_str()).unwrap_or("{}")).unwrap_or_else(|e| die(&e.to_string()));
+            let bytes = std::fs::read(&args[2]).unwrap_or_else(|e| die(&e.to_string()));
+            let (mut eng, _) = risha_core::Engine::from_bytes(&bytes).unwrap_or_else(|e| die(&e));
+            match eng.call(m, &a) { Ok(v) => println!("{v}"), Err(e) => die(&format!("{m}: {e}")) }
+        }
         "run" => {
             // run FILE SCRIPT.json OUT — ينفذ أوامر المحرك بالتسلسل ثم يحفظ (للوكلاء والبوت والأمثلة)
             let script = args.get(3).unwrap_or_else(|| die("missing SCRIPT"));
