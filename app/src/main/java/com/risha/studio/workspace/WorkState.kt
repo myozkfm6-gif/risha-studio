@@ -381,6 +381,33 @@ class WorkState(val project: Project) {
     /** يحوّل نص (عربي أو غيره) لشكل مرسوم: كل الحروف خط واحد مملوء، والفتحات داخل الحروف تبقى فاضية. */
     fun addText(text: String, size: Float, x: Float, y: Float, bold: Boolean) = run {
         if (text.isBlank()) return@run
+        val s = textStroke(text, size, x, y, bold)
+        if (layer?.kind != "draw") addLayer()
+        project.exec(cmd("add_strokes", "layer" to layerId, "frame" to frame, "strokes" to JSONArray(listOf(s))))
+    }
+
+    /** كتابة متحركة: النص يطلع حرف حرف (أو كلمة كلمة) من الإطار الحالي، كل خطوة تبقى [hold] إطار. */
+    fun animateText(text: String, size: Float, x: Float, y: Float, bold: Boolean, words: Boolean, hold: Int) = run {
+        if (text.isBlank()) return@run
+        val steps = ArrayList<String>()
+        if (words) { val parts = text.split(Regex("(?<=\\s)")); var acc = ""; parts.forEach { acc += it; if (it.isNotBlank()) steps += acc } }
+        else { for (i in 1..text.length) if (!text[i - 1].isWhitespace()) steps += text.substring(0, i) }
+        val total = project.summary.frames
+        if (frame + (steps.size - 1) * hold >= total) throw EngineError("النص يحتاج ${steps.size * hold} إطار وباقي ${total - frame} بس: زيد طول المشهد أو قلّل الانتظار")
+        project.begin()
+        try {
+            addLayer()
+            project.exec(cmd("set_layer", "id" to layerId, "name" to "كتابة: ${text.take(12)}"))
+            steps.forEachIndexed { i, str ->
+                val f = frame + i * hold
+                if (f != 0) project.exec(cmd("add_cell", "layer" to layerId, "frame" to f, "copy" to false))
+                project.exec(cmd("add_strokes", "layer" to layerId, "frame" to f, "strokes" to JSONArray(listOf(textStroke(str, size, x, y, bold)))))
+            }
+        } catch (e: Throwable) { project.call("rollback", touch = false); throw e } finally { project.commit() }
+        message = "الكتابة تطلع على ${steps.size} خطوة"
+    }
+
+    private fun textStroke(text: String, size: Float, x: Float, y: Float, bold: Boolean): JSONObject {
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size; typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
             textAlign = android.graphics.Paint.Align.CENTER
@@ -398,10 +425,8 @@ class WorkState(val project: Project) {
         contours.forEachIndexed { i, c -> if (i > 0) pts += anchor; pts += c; pts += c[0]; if (i > 0) pts += anchor }
         val arr = JSONArray(pts.map { JSONObject().put("x", it.first.toDouble()).put("y", it.second.toDouble()).put("p", 1.0) })
         val c = color.toLong() and 0xFFFFFFFFL
-        val s = JSONObject().put("id", 0).put("color", c).put("width", 0.5).put("brush", "marker").put("opacity", opacity.toDouble())
+        return JSONObject().put("id", 0).put("color", c).put("width", 0.5).put("brush", "marker").put("opacity", opacity.toDouble())
             .put("points", arr).put("closed", true).put("fill", c)
-        if (layer?.kind != "draw") addLayer()
-        project.exec(cmd("add_strokes", "layer" to layerId, "frame" to frame, "strokes" to JSONArray(listOf(s))))
     }
 
     /** مؤثرات طبقة من ملف المشروع. */

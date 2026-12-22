@@ -237,7 +237,8 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     }
     }
 
-    st.textAt?.let { (tx, ty) -> TextDialog(onDismiss = { st.textAt = null }) { t, size, bold -> st.textAt = null; st.addText(t, size, tx, ty, bold) } }
+    st.textAt?.let { (tx, ty) -> TextDialog(onDismiss = { st.textAt = null }) { t, size, bold, anim, hold -> st.textAt = null
+        when (anim) { 0 -> st.addText(t, size, tx, ty, bold); else -> st.animateText(t, size, tx, ty, bold, anim == 2, hold) } } }
     if (exportOpen) ExportDialog(st, onDismiss = { exportOpen = false }) { fmt, scale, transparent, progress, done ->
         scope.launch {
             val r = withContext(Dispatchers.Default) { runCatching { Exporter.exportTo(ctx, project, fmt, st.frame, scale, transparent, progress) } }
@@ -777,18 +778,24 @@ fun LineToolBar(st: WorkState) {
 }
 
 @Composable
-fun TextDialog(onDismiss: () -> Unit, onOk: (String, Float, Boolean) -> Unit) {
+fun TextDialog(onDismiss: () -> Unit, onOk: (String, Float, Boolean, Int, Int) -> Unit) {
     var t by remember { mutableStateOf("") }
     var size by remember { mutableFloatStateOf(64f) }
     var bold by remember { mutableStateOf(true) }
+    var anim by remember { mutableIntStateOf(0) }
+    var hold by remember { mutableIntStateOf(2) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("اكتب النص") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth(), placeholder = { Text("مثلاً: ريشة") })
             LabeledSlider("الحجم", size, 16f..300f, "${size.toInt()}") { size = it }
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(bold, { bold = it }); Text("عريض") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("ثابت", "يطلع حرف حرف", "كلمة كلمة").forEachIndexed { i, n -> FilterChip(anim == i, { anim = i }, { Text(n, fontSize = 12.sp) }) }
+            }
+            if (anim != 0) LabeledSlider("كل خطوة تبقى", hold.toFloat(), 1f..12f, "$hold إطار") { hold = it.toInt() }
             Text("النص يصير رسمة تكدر تلوّنها وتحركها وتربطها بعظمة.", fontSize = 12.sp, color = Color(0xFF6B6470))
         } },
-        confirmButton = { TextButton({ onOk(t, size, bold) }, enabled = t.isNotBlank()) { Text("إضافة") } },
+        confirmButton = { TextButton({ onOk(t, size, bold, anim, hold) }, enabled = t.isNotBlank()) { Text("إضافة") } },
         dismissButton = { TextButton(onDismiss) { Text("إلغاء") } })
 }
 
