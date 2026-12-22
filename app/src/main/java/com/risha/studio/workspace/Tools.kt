@@ -121,7 +121,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
             Action.Stroke -> {
                 if (pts.size == 3) pts += listOf(pts[0] + 0.01f, pts[1], pts[2])
                 val b = st.brushPreset
-                val variants = symmetric(pts.chunked(3))
+                val variants = symmetric(ruled(pts.chunked(3)))
                 if (variants.size > 1) st.run { st.project.begin() }
                 variants.forEach { v ->
                     if (b == null) addStroke(v, closed = false, fill = null)
@@ -208,7 +208,21 @@ class ToolController(private val st: WorkState) : CanvasInput {
     private fun flat(): FloatArray = FloatArray(pts.size / 3 * 2).also { o -> for (i in 0 until pts.size / 3) { o[2 * i] = pts[3 * i]; o[2 * i + 1] = pts[3 * i + 1] } }
     private fun flatOf(l: List<Pair<Float, Float>>) = FloatArray(l.size * 2).also { o -> l.forEachIndexed { i, p -> o[2 * i] = p.first; o[2 * i + 1] = p.second } }
 
-    private fun updateStrokePreview() { st.preview = PreviewStroke(flat(), st.color, st.size * 0.8f, st.opacity) }
+    private fun updateStrokePreview() {
+        val r = ruled(pts.chunked(3))
+        st.preview = PreviewStroke(FloatArray(r.size * 2).also { o -> r.forEachIndexed { i, q -> o[2 * i] = q[0]; o[2 * i + 1] = q[1] } }, st.color, st.size * 0.8f, st.opacity)
+    }
+
+    /** المسطرة: الخط يلصق على أقرب اتجاه مسموح (متوازي أو نحو نقطة التلاشي) من نقطة بدايته. */
+    private fun ruled(p: List<List<Float>>): List<List<Float>> {
+        if (st.ruler == 0 || p.size < 2) return p
+        val sx = p[0][0]; val sy = p[0][1]
+        val ex = p.last()[0] - sx; val ey = p.last()[1] - sy
+        val len = kotlin.math.hypot(ex, ey)
+        if (len < tol(6f)) return p
+        val dir = st.rulerDirs(sx, sy).maxByOrNull { (dx, dy) -> abs(dx * ex + dy * ey) } ?: return p
+        return p.map { q -> val t = (q[0] - sx) * dir.first + (q[1] - sy) * dir.second; listOf(sx + dir.first * t, sy + dir.second * t, q[2]) }
+    }
 
     private fun shapePts(ex: Float, ey: Float): List<Pair<Float, Float>> = when (st.tool) {
         Tool.Line -> listOf(sx to sy, ex to ey)

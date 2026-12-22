@@ -422,4 +422,21 @@ class RishaTests {
         p.close()
     }
 
+
+    /** المسطرة والمنظور واختيار إطارات البصل. */
+    @Test fun rulerDirectionsAndOnionFrames() {
+        val p = Project.create("م", 1000, 500, 10, 20, null)
+        val st = WorkState(p)
+        st.ruler = 2; st.horizon = 0.5f; st.vp1x = 0.5f
+        val d = st.rulerDirs(100f, 250f)
+        assertEquals(1f, d[0].first, 1e-4f); assertEquals(0f, d[0].second, 1e-4f)
+        st.ruler = 1; st.rulerAngle = 90f
+        assertEquals(1f, st.rulerDirs(0f, 0f)[0].second, 1e-4f)
+        st.frame = 5; st.onionBefore = 2; st.onionAfter = 3
+        val f = st.onionFrames().map { kotlin.math.abs(it.first) - 1 }
+        assertEquals(listOf(4, 3, 6, 7, 8), f)
+        assertTrue(st.onionFrames()[0].second > st.onionFrames()[1].second)
+        p.close()
+    }
+
 }

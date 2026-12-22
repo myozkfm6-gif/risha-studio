@@ -140,8 +140,11 @@ fun DocCanvas(
             c.save(); c.clipRect(0f, 0f, s.width.toFloat(), s.height.toFloat())
             val fr = st.frame.toFloat()
             if (st.onion && !st.playing) {
-                if (st.frame > 0) renderer.draw(c, st.project.drawList((fr - 1)), st.project::bitmap, 0xFFF43D4E.toInt(), 0.28f)
-                if (st.frame < s.frames - 1) renderer.draw(c, st.project.drawList(fr + 1), st.project::bitmap, 0xFF2EA8E6.toInt(), 0.28f)
+                // قبل = أحمر، بعد = أزرق، والأبعد أخف
+                st.onionFrames().forEach { (sf, a) ->
+                    val f = kotlin.math.abs(sf) - 1
+                    renderer.draw(c, st.project.drawList(f.toFloat()), st.project::bitmap, if (sf < 0) 0xFFF43D4E.toInt() else 0xFF2EA8E6.toInt(), a)
+                }
             }
             renderer.draw(c, st.project.drawList(fr), st.project::bitmap)
             if (st.showGrid) {
@@ -150,6 +153,19 @@ fun DocCanvas(
                 var gy = 0f; while (gy <= s.height) { c.drawLine(0f, gy, s.width.toFloat(), gy, line); gy += 50f }
                 line.alpha = 150; line.strokeWidth = 1.6f / st.view.scale
                 c.drawLine(s.width / 2f, 0f, s.width / 2f, s.height.toFloat(), line); c.drawLine(0f, s.height / 2f, s.width.toFloat(), s.height / 2f, line)
+            }
+            if (st.ruler != 0) {
+                // خطوط المسطرة: أشعة من نقاط التلاشي أو خطوط متوازية
+                line.color = 0xFF2EA8E6.toInt(); line.alpha = 90; line.strokeWidth = 1.2f / st.view.scale
+                val w = s.width.toFloat(); val h = s.height.toFloat(); val hy = st.horizon * h
+                if (st.ruler >= 2) {
+                    c.drawLine(0f, hy, w, hy, line)
+                    val vps = if (st.ruler == 2) listOf(st.vp1x * w) else listOf(st.vp1x * w, st.vp2x * w)
+                    vps.forEach { vx -> for (k in 0 until 24) { val a = Math.PI * 2 * k / 24; c.drawLine(vx, hy, vx + (kotlin.math.cos(a) * 3 * (w + h)).toFloat(), hy + (kotlin.math.sin(a) * 3 * (w + h)).toFloat(), line) } }
+                } else {
+                    val a = Math.toRadians(st.rulerAngle.toDouble()); val dx = kotlin.math.cos(a).toFloat(); val dy = kotlin.math.sin(a).toFloat()
+                    var k = -(w + h); while (k <= w + h) { val cx = w / 2 - dy * k; val cy = h / 2 + dx * k; c.drawLine(cx - dx * 2 * (w + h), cy - dy * 2 * (w + h), cx + dx * 2 * (w + h), cy + dy * 2 * (w + h), line); k += 80f }
+                }
             }
             c.restore()
             path?.let { pts ->

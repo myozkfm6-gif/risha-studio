@@ -49,6 +49,17 @@ class WorkState(val project: Project) {
     var fillGap by mutableFloatStateOf(8f)
     /** الرسم المتناظر: 0 بدون، 1 عمودي، 2 أفقي، 3 الاثنين، 4+ دوراني بعدد النسخ. */
     var symmetry by mutableStateOf(0)
+    /** مساطر الرسم: 0 بدون، 1 متوازي (زاوية + عمودها)، 2 منظور نقطة وحدة، 3 منظور نقطتين. */
+    var ruler by mutableStateOf(0)
+    var rulerAngle by mutableFloatStateOf(0f)
+    /** خط الأفق (نسبة من الارتفاع) ونقاط التلاشي (نسبة من العرض). */
+    var horizon by mutableFloatStateOf(0.45f)
+    var vp1x by mutableFloatStateOf(0.5f)
+    var vp2x by mutableFloatStateOf(1.4f)
+    /** قشر البصل المتقدم: كم إطار قبل وبعد، وبس الرسمات المفتاحية. */
+    var onionBefore by mutableStateOf(1)
+    var onionAfter by mutableStateOf(1)
+    var onionKeysOnly by mutableStateOf(false)
     /** مكان الكتابة المنتظر (يفتح نافذة النص). */
     var textAt by mutableStateOf<Pair<Float, Float>?>(null)
     /** قوة أدوات تعديل الخط. */
@@ -256,6 +267,30 @@ class WorkState(val project: Project) {
         bones.forEach { project.exec(cmd("set_cycle", "target" to JSONObject().put("type", "bone").put("id", it), "on" to enable)) }
         if (bones.size > 1) project.commit()
         message = if (enable) "الحركة صارت تتكرر لنهاية المشهد" else "انطفى التكرار"
+    }
+
+    /** اتجاهات المسطرة المسموحة لخط يبدي من (x,y). */
+    fun rulerDirs(x: Float, y: Float): List<Pair<Float, Float>> {
+        val w = project.summary.width.toFloat(); val h = project.summary.height.toFloat()
+        fun to(px: Float, py: Float): Pair<Float, Float> { val dx = px - x; val dy = py - y; val l = kotlin.math.hypot(dx, dy).coerceAtLeast(1e-3f); return dx / l to dy / l }
+        val a = Math.toRadians(rulerAngle.toDouble())
+        return when (ruler) {
+            1 -> listOf(kotlin.math.cos(a).toFloat() to kotlin.math.sin(a).toFloat(), -kotlin.math.sin(a).toFloat() to kotlin.math.cos(a).toFloat())
+            2 -> listOf(to(vp1x * w, horizon * h), 1f to 0f, 0f to 1f)
+            3 -> listOf(to(vp1x * w, horizon * h), to(vp2x * w, horizon * h), 0f to 1f)
+            else -> emptyList()
+        }
+    }
+
+    /** إطارات البصل (قبل وبعد) ويا شفافيتها. */
+    fun onionFrames(): List<Pair<Int, Float>> {
+        val n = project.summary.frames
+        val keys = if (onionKeysOnly) layer?.cells?.map { it.frame }?.sorted().orEmpty() else emptyList()
+        fun near(dir: Int, count: Int): List<Int> =
+            if (onionKeysOnly) (if (dir < 0) keys.filter { it < frame }.takeLast(count).reversed() else keys.filter { it > frame }.take(count))
+            else (1..count).map { frame + dir * it }.filter { it in 0 until n }
+        return near(-1, onionBefore).mapIndexed { i, f -> -(f + 1) to 0.32f * (1f - i / (onionBefore + 1f)) } +
+            near(1, onionAfter).mapIndexed { i, f -> (f + 1) to 0.32f * (1f - i / (onionAfter + 1f)) }
     }
 
     fun newCell(copy: Boolean) = run { project.exec(cmd("add_cell", "layer" to layerId, "frame" to frame, "copy" to copy)) }

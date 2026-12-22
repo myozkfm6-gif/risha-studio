@@ -258,6 +258,18 @@ private fun ModeBar(st: WorkState) {
 private fun BrushBar(st: WorkState) {
     Column(Modifier.fillMaxWidth().background(panelBg()).padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("مسطرة:", fontSize = 12.sp, color = Color(0xFF6B6470))
+            listOf(0 to "بدون", 1 to "متوازي", 2 to "منظور نقطة", 3 to "منظور نقطتين").forEach { (m, l) ->
+                FilterChip(st.ruler == m, { st.ruler = m }, { Text(l, fontSize = 12.sp) })
+            }
+        }
+        if (st.ruler == 1) LabeledSlider("زاوية المسطرة", st.rulerAngle, -90f..90f, "${st.rulerAngle.toInt()}°") { st.rulerAngle = it }
+        if (st.ruler >= 2) {
+            LabeledSlider("خط الأفق", st.horizon, 0f..1f, "${(st.horizon * 100).toInt()}٪") { st.horizon = it }
+            LabeledSlider("نقطة التلاشي 1", st.vp1x, -1f..2f, "${(st.vp1x * 100).toInt()}") { st.vp1x = it }
+            if (st.ruler == 3) LabeledSlider("نقطة التلاشي 2", st.vp2x, -1f..2f, "${(st.vp2x * 100).toInt()}") { st.vp2x = it }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("تناظر:", fontSize = 12.sp, color = Color(0xFF6B6470))
             listOf(0 to "بدون", 1 to "↔", 2 to "↕", 3 to "✚", 6 to "✲ 6", 8 to "✲ 8").forEach { (m, l) ->
                 FilterChip(st.symmetry == m, { st.symmetry = m }, { Text(l, fontSize = 12.sp) })
@@ -492,6 +504,11 @@ private fun SettingsPanel(st: WorkState, onClose: () -> Unit) {
         SwitchRow("رفض راحة اليد (الرسم بالقلم فقط، الإصبع يحرّك)", st.palmReject) { st.palmReject = it }
         SwitchRow("السماح بتدوير اللوحة بإصبعين", st.allowRotate) { st.allowRotate = it; if (!it) st.view = st.view.copy(rot = 0f) }
         SwitchRow("قشر البصل", st.onion) { st.onion = it }
+        if (st.onion) {
+            LabeledSlider("إطارات قبل", st.onionBefore.toFloat(), 0f..5f, "${st.onionBefore}") { st.onionBefore = it.toInt() }
+            LabeledSlider("إطارات بعد", st.onionAfter.toFloat(), 0f..5f, "${st.onionAfter}") { st.onionAfter = it.toInt() }
+            SwitchRow("بس الرسمات المفتاحية", st.onionKeysOnly) { st.onionKeysOnly = it }
+        }
         TextButton({ st.viewInit = false; st.touch() }) { Text("ملاءمة اللوحة للشاشة") }
     }
 }
