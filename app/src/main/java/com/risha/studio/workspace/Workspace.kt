@@ -2,6 +2,7 @@ package com.risha.studio.workspace
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.*
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -595,32 +596,47 @@ private fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, F
     var transparent by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<Float?>(null) }
     val s = st.project.summary
-    AlertDialog(onDismissRequest = { if (progress == null) onDismiss() }, title = { Text("تصدير") }, text = {
-        Column {
-            Format.entries.forEach { f ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = progress == null) { fmt = f }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(fmt == f, { fmt = f }, enabled = progress == null); Text(f.label, fontSize = 14.sp)
-                }
-            }
-            if (fmt != Format.Risha) {
-                // الدقة: المحرك يعيد رسم الخطوط بالحجم المطلوب (فكتور)، فالدقة العالية حادة مو تكبير صورة
-                val short = minOf(s.width, s.height).coerceAtLeast(1)
-                Text("الدقة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(0 to "حجم المشروع", 720 to "720p", 1080 to "1080p", 1440 to "2K", 2160 to "4K").forEach { (t, l) ->
-                        val v = if (t == 0) 1f else t / short.toFloat()
-                        FilterChip(kotlin.math.abs(scale - v) < 0.001f, { scale = v }, { Text(l, fontSize = 12.sp) }, enabled = progress == null)
+    // نافذة مضغوطة تنسحب لفوق وجوه، حتى بالعرضي (الشاشة قصيرة) يبين الفيديو والدقة
+    androidx.compose.ui.window.Dialog({ if (progress == null) onDismiss() }) {
+        Surface(shape = RoundedCornerShape(24.dp), color = Color(0xFFF3EEF6)) {
+            Column(Modifier.widthIn(max = 560.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.92f).dp).padding(18.dp)) {
+                Text("تصدير", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple)
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                    Text("الصيغة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
+                    // الفيديو أول شي
+                    val order = listOf(Format.Mp4, Format.Gif, Format.Png, Format.PngSeq, Format.Risha)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        order.forEach { f ->
+                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Risha -> "ملف المشروع" }
+                            FilterChip(fmt == f, { fmt = f }, { Text(l, fontSize = 13.sp) }, enabled = progress == null)
+                        }
+                    }
+                    Text(fmt.label, fontSize = 11.sp, color = Brand.Muted)
+                    if (fmt != Format.Risha) {
+                        Spacer(Modifier.height(8.dp))
+                        // الدقة: المحرك يعيد رسم الخطوط بالحجم المطلوب (فكتور)، فالدقة العالية حادة مو تكبير صورة
+                        val short = minOf(s.width, s.height).coerceAtLeast(1)
+                        Text("الدقة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(0 to "حجم المشروع", 720 to "720p", 1080 to "1080p", 1440 to "2K", 2160 to "4K").forEach { (t, l) ->
+                                val v = if (t == 0) 1f else t / short.toFloat()
+                                FilterChip(kotlin.math.abs(scale - v) < 0.001f, { scale = v }, { Text(l, fontSize = 13.sp) }, enabled = progress == null)
+                            }
+                        }
+                        Text("الناتج: ${(s.width * scale).toInt() / 2 * 2}×${(s.height * scale).toInt() / 2 * 2}", fontSize = 12.sp, color = Brand.DeepPurple, fontWeight = FontWeight.Bold)
+                        LabeledSlider("مخصص", scale, 0.25f..4f, "×${"%.2f".format(scale)}") { scale = (it * 20).toInt() / 20f }
+                        if (scale > 1.5f && fmt == Format.Gif) Text("ملف GIF بهالدقة راح يطلع كبير كلش، الأحسن فيديو MP4", fontSize = 11.sp, color = Brand.RoosterRed)
+                        if (fmt == Format.Png || fmt == Format.PngSeq) SwitchRow("خلفية شفافة", transparent) { transparent = it }
                     }
                 }
-                LabeledSlider("مخصص", scale, 0.25f..4f, "${(s.width * scale).toInt()}×${(s.height * scale).toInt()}") { scale = (it * 20).toInt() / 20f }
-                if (scale > 1.5f && fmt == Format.Gif) Text("ملف GIF بهالدقة راح يطلع كبير كلش", fontSize = 11.sp, color = Brand.RoosterRed)
-                if (fmt == Format.Png || fmt == Format.PngSeq) SwitchRow("خلفية شفافة", transparent) { transparent = it }
+                progress?.let { LinearProgressIndicator({ it }, Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Brand.SunnyOrange) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onDismiss, enabled = progress == null) { Text("إلغاء") }
+                    Button({ progress = 0f; start(fmt, scale, transparent, { progress = it }) { progress = null; onDismiss() } }, enabled = progress == null) { Text("تصدير") }
+                }
             }
-            progress?.let { LinearProgressIndicator({ it }, Modifier.fillMaxWidth().padding(top = 8.dp), color = Brand.SunnyOrange) }
         }
-    }, confirmButton = {
-        TextButton({ progress = 0f; start(fmt, scale, transparent, { progress = it }) { progress = null; onDismiss() } }, enabled = progress == null) { Text("تصدير") }
-    }, dismissButton = { TextButton(onDismiss, enabled = progress == null) { Text("إلغاء") } })
+    }
 }
 
 
