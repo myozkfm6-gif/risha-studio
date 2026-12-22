@@ -468,6 +468,24 @@ impl Engine {
                 Ok(json!(n))
             }
             "cycles" => Ok(json!(self.doc.cycles)),
+            "shift_cells" => {
+                // ورقة التعريض (X-Sheet): نطوّل أو نقصّر مدة الرسمة بإزاحة كل الرسمات من إطار معيّن
+                let lid = u(a, "layer")?;
+                let from = u(a, "from")? as i64;
+                let by = a.get("by").and_then(|v| v.as_i64()).ok_or("by مطلوب")?;
+                let mut l = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?.clone();
+                if l.locked { return Err("الطبقة مقفولة".into()); }
+                let last = self.doc.frames as i64 - 1;
+                if by < 0 {
+                    // التقصير ما يمسح رسمة: لازم يكون قبل أول رسمة بعدها فراغ كافي
+                    let prev = l.cells.iter().filter(|c| (c.frame as i64) < from).map(|c| c.frame as i64).max();
+                    if let Some(p) = prev { if from + by <= p { return Err("ما يصير أقصر من إطار واحد".into()); } }
+                    else if from + by < 0 { return Err("ما يصير قبل أول إطار".into()); }
+                }
+                for c in l.cells.iter_mut() { if c.frame as i64 >= from { let nf = c.frame as i64 + by; if nf > last { return Err("الرسمات تطلع برا المشهد: زيد عدد الإطارات".into()); } c.frame = nf as u32; } }
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(Value::Null)
+            }
             "set_effects" => {
                 // مؤثرات الطبقة: {layer, effects: [{kind: shadow|glow|blur|adjust, ...}]}
                 let lid = u(a, "layer")?;

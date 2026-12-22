@@ -148,6 +148,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         ToolButton(Ic.Wind, "الفيزياء والمؤثرات", panel == "fx") { panel = if (panel == "fx") null else "fx" }
                         ToolButton(Ic.Music, "الصوت", panel == "audio") { panel = if (panel == "audio") null else "audio" }
                         ToolButton(Ic.Frames, "مكتبة الوضعيات والحركات", panel == "library") { panel = if (panel == "library") null else "library" }
+                        ToolButton(Ic.Layers, "ورقة التعريض", panel == "xsheet") { panel = if (panel == "xsheet") null else "xsheet" }
                     }
                 }
                 HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
@@ -187,6 +188,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                     "views" -> ViewsPanel(st) { panel = null }
                     "fx" -> FxPanel(st) { panel = null }
                     "audio" -> PanelBox("الصوت", { panel = null }) { AudioPanelContent(st) }
+                    "xsheet" -> PanelBox("ورقة التعريض (X-Sheet)", { panel = null }) { XSheetContent(st) }
                     "library" -> PanelBox("مكتبة الوضعيات والحركات", { panel = null }) { PoseLibraryContent(st) }
                 }
                 if (st.brushLibrary) BrushLibrary(st) { st.brushLibrary = false }
@@ -656,5 +658,38 @@ fun PoseLibraryContent(st: WorkState) {
             }
         }
         Text("المكتبة تنحفظ داخل ملف المشروع.", fontSize = 12.sp, color = Color(0xFF6B6470))
+    }
+}
+
+/** ورقة التعريض: الصفوف إطارات والأعمدة طبقات الرسم. ● بداية رسمة، │ نفس الرسمة مستمرة. */
+@Composable
+fun XSheetContent(st: WorkState) {
+    val s = st.project.summary
+    val layers = s.layers.filter { it.kind == "draw" }.asReversed()
+    if (layers.isEmpty()) { Text("ماكو طبقات رسم"); return }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        AssistChip({ st.run { st.project.call("shift_cells", org.json.JSONObject().put("layer", st.layerId).put("from", st.frame + 1).put("by", 1)) } }, { Text("طوّل +1") })
+        AssistChip({ st.run { st.project.call("shift_cells", org.json.JSONObject().put("layer", st.layerId).put("from", st.frame + 1).put("by", -1)) } }, { Text("قصّر −1") })
+    }
+    Text("اختار خانة، و«طوّل» يخلي الرسمة تبقى إطار زيادة (الي بعدها تتأخر).", fontSize = 11.sp, color = Color(0xFF6B6470))
+    val scroll = rememberScrollState()
+    Column(Modifier.heightIn(max = 420.dp).verticalScroll(scroll).horizontalScroll(rememberScrollState())) {
+        Row {
+            Text("#", Modifier.width(32.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            layers.forEach { l -> Text(l.name, Modifier.width(64.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        }
+        for (f in 0 until s.frames) {
+            Row(Modifier.background(if (f == st.frame) Brand.SunnyOrange.copy(alpha = 0.25f) else Color.Transparent)) {
+                Text("${f + 1}", Modifier.width(32.dp), fontSize = 11.sp)
+                layers.forEach { l ->
+                    val starts = l.cells.firstOrNull { it.frame == f }
+                    val active = l.cells.lastOrNull { it.frame <= f }
+                    val mark = when { starts != null -> if (starts.strokes > 0) "● ${l.cells.indexOf(starts) + 1}" else "○" ; active != null -> "│"; else -> "" }
+                    val sel = l.id == st.layerId && f == st.frame
+                    Box(Modifier.width(64.dp).height(22.dp).border(0.5.dp, Brand.Line).background(if (sel) Brand.SunnyOrange.copy(alpha = 0.5f) else Color.Transparent)
+                        .clickable { st.layerId = l.id; st.frame = f }, contentAlignment = Alignment.Center) { Text(mark, fontSize = 11.sp) }
+                }
+            }
+        }
     }
 }

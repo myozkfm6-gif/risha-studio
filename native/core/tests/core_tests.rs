@@ -851,3 +851,20 @@ fn cycle_repeats_motion_after_last_key() {
     e.call("undo", &json!({})).unwrap();
     assert!(rot(&e, 25.0).abs() < 1e-4);
 }
+
+/// ورقة التعريض: تطويل وتقصير مدة الرسمة بإزاحة الرسمات الي بعدها.
+#[test]
+fn xsheet_shift_cells_hold_longer_and_shorter() {
+    let mut e = Engine::new(Document::new("t", 100, 100, 24, 20));
+    e.exec(Command::AddCell { layer: 1, frame: 4, copy: false }).unwrap();
+    e.exec(Command::AddCell { layer: 1, frame: 8, copy: false }).unwrap();
+    let frames = |e: &Engine| e.doc.layer(1).unwrap().cells.iter().map(|c| c.frame).collect::<Vec<_>>();
+    e.call("shift_cells", &json!({"layer": 1, "from": 4, "by": 2})).unwrap();
+    assert_eq!(frames(&e), vec![0, 6, 10]);
+    e.call("shift_cells", &json!({"layer": 1, "from": 6, "by": -3})).unwrap();
+    assert_eq!(frames(&e), vec![0, 3, 7]);
+    assert!(e.call("shift_cells", &json!({"layer": 1, "from": 3, "by": -3})).is_err());
+    assert!(e.call("shift_cells", &json!({"layer": 1, "from": 7, "by": 13})).is_err());
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(frames(&e), vec![0, 6, 10]);
+}
