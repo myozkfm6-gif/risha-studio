@@ -1321,3 +1321,51 @@ fn blend_modes_match_standard_formulas() {
         assert_eq!(serde_json::to_string(&b).unwrap(), format!("\"{name}\""));
     }
 }
+
+/// أنماط الخط: المتقطع يطلع قطع بفراغات، المنقّط نقاط، والمتعرج يزيح النقاط عن الخط.
+#[test]
+fn line_styles_dash_dot_zigzag() {
+    let mut e = Engine::new(Document::new("t", 300, 300, 24, 1));
+    for (i, y) in [40.0, 100.0, 160.0, 220.0].iter().enumerate() {
+        let l = if i == 0 { 1 } else { e.call("exec", &json!({"op": "add_layer", "name": format!("l{i}")})).unwrap()["id"].as_u64().unwrap() };
+        e.exec(Command::AddStrokes { layer: l, frame: 0, strokes: vec![sline(0, 20.0, *y, 280.0, *y, 0xFF000000, 6.0)] }).unwrap();
+        let style = [0u8, 1, 3, 4][i];
+        e.call("set_line_mods", &json!({"layer": l, "mods": [{"kind": "style", "style": style, "size": 20, "gap": 10}]})).unwrap();
+    }
+    let d = render::draw_list(&e.doc, 0.0, None);
+    // نعد القطع لكل طبقة عن طريق الرسم الفعلي: صف البكسلات على طول الخط
+    let img = raster::rasterize(&e.doc, &d, &Default::default(), 1.0, false);
+    if let Ok(p) = std::env::var("STYLE_PNG") { std::fs::write(p, raster::encode_png(&raster::rasterize(&e.doc, &d, &Default::default(), 1.0, true))).unwrap(); }
+    let a = |x: usize, y: usize| img.px[(y * 300 + x) * 4 + 3] > 128;
+    let row = |y: usize| (20..280).map(|x| a(x, y)).collect::<Vec<_>>();
+    let runs = |r: &[bool]| r.windows(2).filter(|w| !w[0] && w[1]).count() + if r[0] { 1 } else { 0 };
+    let dashed = runs(&row(40)); let dotted = runs(&row(100));
+    assert!(dashed >= 7 && dashed <= 11, "المتقطع {dashed} قطعة");
+    assert!(dotted >= 15, "المنقّط {dotted} نقطة");
+    // المتعرج: يطلع حبر فوق وجوه الخط الأصلي
+    let up = (20..280).any(|x| a(x, 160 - 6)); let down = (20..280).any(|x| a(x, 160 + 6));
+    assert!(up && down, "المتعرج لازم يطلع فوق وجوه");
+    let wave_up = (20..280).any(|x| a(x, 220 - 8));
+    assert!(wave_up, "المتموّج");
+}
+
+/// إعادة التوقيت: الرسمات تصير على الاثنين بدون ما تنمسح، والذهاب والإياب يرجع الحركة لأولها.
+#[test]
+fn retime_and_ping_pong() {
+    let mut e = Engine::new(Document::new("t", 100, 100, 24, 40));
+    for f in 0..4 { if f > 0 { e.exec(Command::AddCell { layer: 1, frame: f, copy: false }).unwrap(); } e.exec(Command::AddStrokes { layer: 1, frame: f, strokes: vec![sline(0, 10.0 + f as f32 * 10.0, 50.0, 20.0 + f as f32 * 10.0, 50.0, 0xFF000000, 3.0)] }).unwrap(); }
+    e.call("retime", &json!({"layer": 1, "hold": 2})).unwrap();
+    let frames: Vec<u32> = e.doc.layer(1).unwrap().cells.iter().map(|c| c.frame).collect();
+    assert_eq!(frames, vec![0, 2, 4, 6]);
+    e.call("ping_pong", &json!({"layer": 1})).unwrap();
+    let l = e.doc.layer(1).unwrap();
+    let frames: Vec<u32> = l.cells.iter().map(|c| c.frame).collect();
+    assert_eq!(frames, vec![0, 2, 4, 6, 8, 10]);
+    // الإطار 8 نسخة من الرسمة الثالثة (إطار 4)، و10 نسخة الثانية
+    assert_eq!(l.cells[4].strokes[0].points, l.cells[2].strokes[0].points);
+    assert_eq!(l.cells[5].strokes[0].points, l.cells[1].strokes[0].points);
+    assert_ne!(l.cells[4].strokes[0].id, l.cells[2].strokes[0].id);
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layer(1).unwrap().cells.len(), 4);
+    assert!(e.call("retime", &json!({"layer": 1, "hold": 12})).is_err(), "ما يكفي إطارات");
+}

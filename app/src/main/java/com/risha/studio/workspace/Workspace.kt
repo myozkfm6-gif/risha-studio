@@ -393,6 +393,8 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
                 ToolButton(Ic.Plus, "خلية رسم جديدة") { st.newCell(false) }
                 ToolButton(Ic.Copy, "نسخ الخلية") { st.newCell(true) }
                 ToolButton(Ic.Frames, "رسومات وسيطة بين الرسمتين") { st.inbetween(1) }
+                ToolButton(Ic.Clock, "الرسمات على الاثنين") { st.retime(2) }
+                ToolButton(Ic.Speed, "ذهاب وإياب") { st.pingPong() }
                 ToolButton(Ic.Trash, "حذف الخلية", tint = Brand.RoosterRed) { st.removeCell() }
             } else {
                 ToolButton(Ic.Key, "حذف مفاتيح الإطار", tint = Brand.RoosterRed) { st.clearKeys() }
@@ -928,6 +930,19 @@ fun LineModsEditor(st: WorkState, layerId: Long) {
         LabeledSlider("أرفع جزء", o.optDouble("ratio", 0.2).toFloat(), 0.05f..1f, "${(o.optDouble("ratio", 0.2) * 100).toInt()}٪") { put("calligraphy", o.put("ratio", it.toDouble())) }
     }
     get("ink_brush")?.let { o -> LabeledSlider("قوة الفرشاة", o.optDouble("amount", 0.8).toFloat(), 0.1f..1f, "${(o.optDouble("amount", 0.8) * 100).toInt()}٪") { put("ink_brush", o.put("amount", it.toDouble())) } }
+    // نمط الخط (مثل Flare): متقطع، منقّط، شرطة ونقطة، متعرج، متموّج، خشن
+    Text("نمط الخط", fontSize = 12.sp, color = Brand.Muted)
+    val style = get("style")
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FilterChip(style == null, { put("style", null) }, { Text("متصل", fontSize = 11.sp) })
+        listOf(0 to "متقطع", 1 to "منقّط", 2 to "شرطة ونقطة", 3 to "متعرج", 4 to "متموّج", 5 to "خشن").forEach { (k, l) ->
+            FilterChip(style?.optInt("style", -1) == k, { put("style", org.json.JSONObject().put("style", k).put("size", style?.optDouble("size", 16.0) ?: 16.0).put("gap", style?.optDouble("gap", 8.0) ?: 8.0)) }, { Text(l, fontSize = 11.sp) })
+        }
+    }
+    style?.let { o ->
+        LabeledSlider(if (o.optInt("style") >= 3) "طول الموجة" else "طول القطعة", o.optDouble("size", 16.0).toFloat(), 2f..80f, "${o.optInt("size")}") { put("style", o.put("size", it.toDouble())) }
+        if (o.optInt("style") <= 2) LabeledSlider("الفراغ", o.optDouble("gap", 8.0).toFloat(), 1f..60f, "${o.optInt("gap")}") { put("style", o.put("gap", it.toDouble())) }
+    }
     get("thickness")?.let { o -> LabeledSlider("مضاعف السُمك", o.optDouble("factor", 1.5).toFloat(), 0.2f..4f, "×%.1f".format(o.optDouble("factor", 1.5))) { put("thickness", o.put("factor", it.toDouble())) } }
     get("boil")?.let { o ->
         LabeledSlider("قوة الرجفة", o.optDouble("amount", 1.5).toFloat(), 0.3f..6f, "%.1f".format(o.optDouble("amount", 1.5))) { put("boil", o.put("amount", it.toDouble())) }

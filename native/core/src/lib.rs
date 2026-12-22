@@ -658,6 +658,46 @@ impl Engine {
                 self.exec(Command::ReplaceLayer { layer: l })?;
                 Ok(Value::Null)
             }
+            "retime" => {
+                // إعادة توقيت الرسمات (مثل Flare): كل رسمة تثبت `hold` إطارات (1=على الواحد، 2=على الاثنين، 3=على الثلاثة).
+                // الرسمات تنحسب بترتيبها، فالحركة نفسها تصير أسرع أو أبطأ بدون ما تنمسح رسمة.
+                let lid = u(a, "layer")?;
+                let hold = u(a, "hold")?.clamp(1, 12) as u32;
+                let mut l = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?.clone();
+                if l.locked { return Err("الطبقة مقفولة".into()); }
+                l.cells.sort_by_key(|c| c.frame);
+                let first = l.cells.first().map_or(0, |c| c.frame);
+                let need = first + l.cells.len() as u32 * hold;
+                if need > self.doc.frames { return Err(format!("تحتاج {need} إطار: زيد عدد إطارات المشهد").into()); }
+                for (i, c) in l.cells.iter_mut().enumerate() { c.frame = first + i as u32 * hold; }
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(json!({"frames": need}))
+            }
+            "ping_pong" => {
+                // ذهاب وإياب: نضيف نسخ الرسمات بالعكس بعد آخر رسمة، بنفس التوقيت، حتى الحركة ترجع لأولها
+                let lid = u(a, "layer")?;
+                let mut l = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?.clone();
+                if l.locked { return Err("الطبقة مقفولة".into()); }
+                l.cells.sort_by_key(|c| c.frame);
+                let n = l.cells.len();
+                if n < 2 { return Err("تحتاج رسمتين على الأقل".into()); }
+                let step = (l.cells[1].frame - l.cells[0].frame).max(1);
+                let last = l.cells[n - 1].frame;
+                let mut next = last + step;
+                let mut extra = vec![];
+                for i in (1..n - 1).rev() {
+                    let mut c = l.cells[i].clone();
+                    for s in c.strokes.iter_mut() { s.id = 0; }
+                    c.frame = next; next += step;
+                    extra.push(c);
+                }
+                if next > self.doc.frames { return Err(format!("تحتاج {next} إطار: زيد عدد إطارات المشهد").into()); }
+                // أرقام جديدة للخطوط المنسوخة
+                for c in extra.iter_mut() { for s in c.strokes.iter_mut() { s.id = self.doc.alloc(); } }
+                l.cells.extend(extra);
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(json!({"frames": next}))
+            }
             "hooks" => {
                 // خطافات طبقة بإطار: [{id, name, x, y, keyed}] + الطبقة مربوطة بيا خطاف
                 let l = self.doc.layer(u(&a, "layer")?).ok_or("الطبقة غير موجودة")?;

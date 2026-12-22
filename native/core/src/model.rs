@@ -406,6 +406,66 @@ pub enum LineMod {
     Calligraphy { angle: f32, ratio: f32 },
     /// فرشاة صينية: الخط ينتفخ بالنص ويرفع بالأطراف، ويه تموّج طبيعي بالسُمك.
     InkBrush { amount: f32 },
+    /// نمط الخط: 0 متقطع، 1 منقّط، 2 شرطة ونقطة، 3 متعرج، 4 متموّج، 5 خشن. size = طول القطعة/الموجة، gap = الفراغ.
+    Style { style: u8, size: f32, #[serde(default = "gap_default")] gap: f32 },
+}
+
+fn gap_default() -> f32 { 8.0 }
+
+/// يعيد تقسيم النقاط بمسافات متساوية (حتى المتعرج والمتموّج يطلع منتظم).
+fn resample(pts: &[(f32, f32, f32)], step: f32) -> Vec<(f32, f32, f32)> {
+    if pts.len() < 2 || step <= 0.0 { return pts.to_vec(); }
+    let mut out = vec![pts[0]];
+    let mut carry = 0.0f32;
+    for w in pts.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+        if len <= 1e-6 { continue; }
+        let mut t = step - carry;
+        while t <= len {
+            let k = t / len;
+            out.push((a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k, a.2 + (b.2 - a.2) * k));
+            t += step;
+        }
+        carry = len - (t - step);
+    }
+    let last = *pts.last().unwrap();
+    if out.last().map_or(true, |p| (p.0 - last.0).abs() + (p.1 - last.1).abs() > 1e-3) { out.push(last); }
+    out
+}
+
+/// يقطع الخط لقطع حسب نمط التقطيع (متقطع، منقّط، شرطة ونقطة). يرجع None إذا النمط مو تقطيع.
+pub fn dash_split(mods: &[LineMod], pts: &[(f32, f32, f32)], width: f32) -> Option<Vec<Vec<(f32, f32, f32)>>> {
+    let (style, size, gap) = mods.iter().rev().find_map(|m| match *m { LineMod::Style { style, size, gap } if style <= 2 => Some((style, size, gap)), _ => None })?;
+    // نمط القطع: أطوال (مرسوم، فراغ) تتكرر
+    let dot = (width * 0.35).max(0.5);
+    let pattern: Vec<(f32, f32)> = match style {
+        0 => vec![(size.max(1.0), gap.max(1.0))],
+        1 => vec![(dot, gap.max(width * 0.6).max(1.0))],
+        _ => vec![(size.max(1.0), gap.max(1.0)), (dot, gap.max(1.0))],
+    };
+    let fine = resample(pts, (dot * 0.5).max(0.5));
+    let mut segs = vec![];
+    let mut cur: Vec<(f32, f32, f32)> = vec![];
+    let (mut pi, mut on, mut left) = (0usize, true, pattern[0].0);
+    for w in fine.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let mut len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+        let mut from = a;
+        if on && cur.is_empty() { cur.push(from); }
+        while len > left {
+            let k = left / len;
+            let p = (from.0 + (b.0 - from.0) * k, from.1 + (b.1 - from.1) * k, from.2 + (b.2 - from.2) * k);
+            if on { cur.push(p); if cur.len() >= 2 { segs.push(std::mem::take(&mut cur)); } else { cur.clear(); } }
+            else { cur = vec![p]; }
+            len -= left; from = p; on = !on;
+            if on { pi = (pi + 1) % pattern.len(); left = pattern[pi].0; } else { left = pattern[pi].1; }
+        }
+        left -= len;
+        if on { cur.push(b); }
+    }
+    if on && cur.len() >= 2 { segs.push(cur); }
+    Some(segs)
 }
 
 fn two() -> u32 { 2 }
@@ -414,6 +474,35 @@ fn two() -> u32 { 2 }
 pub fn apply_line_mods(mods: &[LineMod], frame: u32, stroke_id: Id, pts: &mut Vec<(f32, f32, f32)>, width: &mut f32, mul: &mut Vec<f32>) {
     for m in mods {
         match *m {
+            LineMod::Style { style, size, .. } if style >= 3 => {
+                // متعرج / متموّج / خشن: نزيح النقاط يمين ويسار الخط
+                let step = (size.max(2.0)) * 0.5;
+                let base = resample(pts, if style == 4 { step / 4.0 } else { step });
+                if base.len() < 2 { continue; }
+                let amp = (size * 0.35).max(*width).max(2.0);
+                let mut seed = (stroke_id as u32).wrapping_mul(2654435761) ^ 0x51ED_270B;
+                let mut rnd = || { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; (seed as f32 / u32::MAX as f32) * 2.0 - 1.0 };
+                let n = base.len();
+                let mut out = Vec::with_capacity(n);
+                let mut dist = 0.0f32;
+                for i in 0..n {
+                    let a = base[i.saturating_sub(1)]; let b = base[(i + 1).min(n - 1)];
+                    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                    let l = (dx * dx + dy * dy).sqrt().max(1e-6);
+                    let (nx, ny) = (-dy / l, dx / l);
+                    if i > 0 { dist += ((base[i].0 - base[i - 1].0).powi(2) + (base[i].1 - base[i - 1].1).powi(2)).sqrt(); }
+                    let off = if i == 0 || i == n - 1 { 0.0 } else {
+                        match style {
+                            3 => if i % 2 == 0 { amp } else { -amp },
+                            4 => amp * (dist / size.max(2.0) * std::f32::consts::TAU).sin(),
+                            _ => amp * 0.6 * rnd(),
+                        }
+                    };
+                    out.push((base[i].0 + nx * off, base[i].1 + ny * off, base[i].2));
+                }
+                *pts = out;
+                mul.clear();
+            }
             LineMod::Thickness { factor } => *width *= factor.max(0.0),
             LineMod::Boil { amount, every } => {
                 let step = frame / every.max(1);
@@ -459,6 +548,7 @@ pub fn apply_line_mods(mods: &[LineMod], frame: u32, stroke_id: Id, pts: &mut Ve
                     mul[i] *= (1.0 - a) + a * (0.15 + 0.85 * swell) * (0.7 + 0.6 * noise);
                 }
             }
+            LineMod::Style { .. } => {} // التقطيع ينطبق وقت الرسم (dash_split)
         }
     }
 }

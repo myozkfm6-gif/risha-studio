@@ -137,6 +137,10 @@ fun WideBars(
                 DropdownMenuItem({ Text("خلية رسم بهذا الإطار") }, { addMenu = false; st.newCell(false) })
                 DropdownMenuItem({ Text("رسومات وسيطة (كل إطار)") }, { addMenu = false; st.inbetween(1) })
                 DropdownMenuItem({ Text("رسومات وسيطة (كل إطارين)") }, { addMenu = false; st.inbetween(2) })
+                DropdownMenuItem({ Text("الرسمات على الواحد") }, { addMenu = false; st.retime(1) })
+                DropdownMenuItem({ Text("الرسمات على الاثنين") }, { addMenu = false; st.retime(2) })
+                DropdownMenuItem({ Text("الرسمات على الثلاثة") }, { addMenu = false; st.retime(3) })
+                DropdownMenuItem({ Text("ذهاب وإياب (ترجع بالعكس)") }, { addMenu = false; st.pingPong() })
                 DropdownMenuItem({ Text("عصا تحكم للعظمة المختارة") }, { addMenu = false; st.selBone?.let { st.addControllerFor(it) } ?: run { st.message = "اختر عظمة أولاً" } })
                 DropdownMenuItem({ Text("توليد كل العصي") }, { addMenu = false; st.rigOp("generate_controllers", JSONObject()) { "انضافت ${(it as JSONObject).getInt("added")} عصا" } })
             }

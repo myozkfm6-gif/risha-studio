@@ -274,6 +274,17 @@ class WorkState(val project: Project) {
         message = "انرسمت $n رسمة وسيطة بين الإطار ${a.frame + 1} والإطار ${b.frame + 1}"
     }
 
+    /** إعادة توقيت الرسمات: كل رسمة تثبت hold إطار (على الواحد/الاثنين/الثلاثة). */
+    fun retime(hold: Int) = run {
+        val r = project.call("retime", obj("layer" to layerId, "hold" to hold)) as org.json.JSONObject
+        message = "صارت الرسمات على ${listOf("", "الواحد", "الاثنين", "الثلاثة", "الأربعة")[hold.coerceIn(1, 4)]} — الحركة تخلص بالإطار ${r.optInt("frames")}"
+    }
+    /** ذهاب وإياب: الحركة ترجع بالعكس لأولها. */
+    fun pingPong() = run {
+        val r = project.call("ping_pong", obj("layer" to layerId)) as org.json.JSONObject
+        message = "انضافت الرجعة بالعكس — الحركة صارت ${r.optInt("frames")} إطار"
+    }
+
     /** يحوّل نص (عربي أو غيره) لشكل مرسوم: كل الحروف خط واحد مملوء، والفتحات داخل الحروف تبقى فاضية. */
     fun addText(text: String, size: Float, x: Float, y: Float, bold: Boolean) = run {
         if (text.isBlank()) return@run

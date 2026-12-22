@@ -298,16 +298,22 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                         let mut width = s.width;
                         let mut mul = vec![];
                         if !layer.line_mods.is_empty() { crate::model::apply_line_mods(&layer.line_mods, fi, s.id, &mut pts, &mut width, &mut mul); }
-                        let poly = stroke::outline_mul(s.brush, width, &pts, &mul);
-                        out.extend_from_slice(&[ITEM_POLY, li as f32, s.id as f32]);
-                        push_color(&mut out, s.color);
-                        out.extend_from_slice(&[alpha, blend, poly.len() as f32]);
-                        for (x, y) in poly {
-                            let (x, y) = view.map_or((x, y), |v| v.apply(x, y));
-                            out.push(x);
-                            out.push(y);
+                        // نمط متقطع/منقّط: الخط يطلع قطع، كل قطعة مضلع لوحدها
+                        let pieces = if layer.line_mods.is_empty() { None } else { crate::model::dash_split(&layer.line_mods, &pts, width) };
+                        let pieces = pieces.unwrap_or_else(|| vec![pts]);
+                        let one = pieces.len() == 1;
+                        for piece in pieces {
+                            let poly = stroke::outline_mul(s.brush, width, &piece, if one { &mul } else { &[] });
+                            out.extend_from_slice(&[ITEM_POLY, li as f32, s.id as f32]);
+                            push_color(&mut out, s.color);
+                            out.extend_from_slice(&[alpha, blend, poly.len() as f32]);
+                            for (x, y) in poly {
+                                let (x, y) = view.map_or((x, y), |v| v.apply(x, y));
+                                out.push(x);
+                                out.push(y);
+                            }
+                            count += 1;
                         }
-                        count += 1;
                     }
                 }
                 for p in particles.iter().filter(|p| p.layer == Some(layer.id)) {
