@@ -198,7 +198,7 @@ COORD_SYS = """إنت «المنسّق» (طريقة سرب JCode) بفريق ر
 1) preset: حركة جاهزة متكررة. الأسماء: """ + "، ".join(f"{k}={v}" for k, v in PRESETS.items()) + """.
    حقول: preset, seconds, turn (true إذا يستدير ويرجع عكس اتجاهه)، across (true إذا يعبر اللوحة كلها)، strength 0.3-2.
 2) pose: أي وضعية أو إيماءة ما موجودة جاهزة (ينام، يكعد، يباوع فوك، يرفع إيده، يتمطّى، يوقع، ينحني...). حقول: seconds، desc (وصف دقيق للوضعية)،
-   back (true إذا يرجع لوضعه بنفس المدة، مثل إيماءة سريعة؛ false إذا يبقى بالوضعية).
+   back (true إذا يرجع لوضعه بنفس المدة، مثل إيماءة سريعة؛ false إذا يبقى بالوضعية). اكتب desc بالعربي.
 3) hold: يبقى على حاله. حقل: seconds.
 رتّب المهام مثل المقاطع بالضبط. إذا وضعية لازم تبقى مدة (مثلاً ينام وبعده يبقى نايم) سوّها pose ثم hold.
 رجّع JSON فقط: {"tasks": [{"do":"preset","preset":"walk","seconds":3,"turn":false,"across":false,"strength":1}, {"do":"pose","seconds":1,"desc":"...","back":false}, {"do":"hold","seconds":2}]}"""
@@ -209,7 +209,7 @@ WORKER_SYS = """إنت «عامل وضعيات» (عامل بسرب JCode) بف�
 الحقول الممكنة لكل عظمة: rot (درجات، بين -180 و180)، dx و dy (بكسل)، sx و sy (مقياس 0.3-2). استخدم بس العظام الموجودة."""
 
 CRITIC_SYS = """إنت «الناقد» (الحَكَم) بفريق ريشة. يوصلك تقرير «المراجع»: قياسات حقيقية من المحرك لكل مهمة
-(motion = نسبة البكسلات الي تغيرت، dx = انتقال المركز أفقياً كنسبة من عرض اللوحة وإشارته الاتجاه، outside = الشخصية طالعة برا اللوحة، empty = ما تبين)
+(motion = نسبة البكسلات الي تغيرت، motion_rel = نفس الشي نسبةً لحجم الشخصية (أقل من 0.02 يعني ما بانت)، dx = انتقال المركز أفقياً كنسبة من عرض اللوحة وإشارته الاتجاه، outside = الشخصية طالعة برا اللوحة، empty = ما تبين)
 وملاحظات المراجع. قرر إذا النتيجة تلبي الطلب، وإذا لا حدد التصليح لكل مهمة.
 رجّع JSON فقط: {"ok": true/false, "say": "رأيك بجملة أو جملتين بالعراقي",
  "fixes": [{"id": "t2", "strength_factor": 1.5}, {"id": "t4", "redo": "وصف أوضح للوضعية"}]}"""
@@ -303,10 +303,11 @@ def build_task_steps(fps, tasks, poses, factors):
 _wcache = {}
 
 
-def info_w(path):
+def info_wh(path):
     if path not in _wcache:
         _wcache.clear()
-        _wcache[path] = json.loads(engine("info", path))["width"]
+        i = json.loads(engine("info", path))
+        _wcache[path] = (float(i["width"]), float(i["height"]))
     return _wcache[path]
 
 
@@ -327,7 +328,7 @@ def review(path, tasks, fps, total):
 
         def rend(f):
             p = os.path.join(tmp, f"{f}.png")
-            engine("png", path, p, "--frame", f, "--scale", 0.2)
+            engine("png", path, p, "--frame", f, "--scale", 0.35)
             return f, Image.open(p).convert("L")
         with ThreadPoolExecutor(6) as ex:
             ims = dict(ex.map(rend, frames))
@@ -337,21 +338,29 @@ def review(path, tasks, fps, total):
             d = ImageChops.difference(a, b).point(lambda v: 255 if v > 24 else 0)
             return d.histogram()[255] / (a.width * a.height)
         rep, notes = {}, []
+        b0 = bounds.get(frames[0])
+        base_over = 0.0 if not b0 else max(0.0, -b0[0], b0[2] - info_wh(path)[0], -b0[1], b0[3] - info_wh(path)[1])
         for t in tasks:
             fa, fm, fb = want[t["id"]]
             a, m, b = ims[fa], ims[fm], ims[fb]
             bs = [bounds.get(f) for f in (fa, fm, fb)]
-            W = float(info_w(path))
+            W, H = info_wh(path)
             ba, bb = bs[0], bs[2]
             dx = 0.0 if not (ba and bb) else ((bb[0] + bb[2]) - (ba[0] + ba[2])) / 2 / W
-            r = {"motion": round(max(diff(a, m), diff(m, b), diff(a, b)), 4), "dx": round(dx, 3),
-                 "outside": any(x and (x[0] < -2 or x[2] > W + 2) for x in bs),
+            # الحركة نسبةً لحجم الشخصية (شخصية صغيرة تحرك إيدها = نسبة بكسلات صغيرة باللوحة)
+            area = max(0.002, ((ba[2] - ba[0]) * (ba[3] - ba[1]) / (W * H)) if ba else 0.05)
+            mot = max(diff(a, m), diff(m, b), diff(a, b))
+
+            def over(x):
+                return 0.0 if not x else max(0.0, -x[0], x[2] - W, -x[1], x[3] - H)
+            r = {"motion": round(mot, 4), "motion_rel": round(mot / area, 3), "dx": round(dx, 3),
+                 "outside": any(over(x) > base_over + 6 for x in bs),
                  "empty": sum(1 for x in bs if not x)}
             ok = r["empty"] == 0
             if t["do"] == "preset" and t["preset"] in ("walk", "run"):
                 if abs(dx) < 0.02:
                     ok = False; notes.append(f"{t['id']}: المفروض يمشي بس ما انتقل")
-            elif t["do"] in ("preset", "pose") and r["motion"] < 0.002:
+            elif t["do"] in ("preset", "pose") and r["motion_rel"] < 0.02:
                 ok = False; notes.append(f"{t['id']}: الحركة ما بانت")
             if r["outside"]:
                 notes.append(f"{t['id']}: جزء من الشخصية طالع برا اللوحة")

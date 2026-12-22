@@ -100,6 +100,27 @@ fn roles(doc: &Document) -> Vec<Role> {
 
 pub fn list() -> Vec<(&'static str, &'static str)> { PRESETS.to_vec() }
 
+/// كل حركة تبدي من حيث خلصت الي قبلها: مفتاح «ثبات» قبل البداية بإطار، حتى ما ينخلط ما بين حركتين بالاستيفاء.
+fn hold_before(doc: &mut Document, from: f32) {
+    if from < 1.0 { return; }
+    let at = from - 1.0;
+    for t in doc.tracks.iter_mut() {
+        if !matches!(t.target, Target::Bone(_)) { continue; }
+        let prev = t.keys.iter().filter(|k| k.frame <= at + 1e-3).last().copied();
+        let has_next = t.keys.iter().any(|k| k.frame > at + 1e-3);
+        if let (Some(p), true) = (prev, has_next) {
+            if (p.frame - at).abs() > 1e-3 {
+                t.keys.push(Key { frame: at, value: p.value, interp: Interp::Linear });
+                t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+            }
+        }
+    }
+}
+
+fn get(l: &crate::anim::Local, ch: Channel) -> Option<f32> {
+    match ch { Channel::X => Some(l.x), Channel::Y => Some(l.y), Channel::Rot => Some(l.rot), Channel::Sx => Some(l.sx), Channel::Sy => Some(l.sy), _ => None }
+}
+
 pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     if !PRESETS.iter().any(|p| p.0 == a.name) {
         return Err(format!("حركة غير معروفة: {}", a.name));
@@ -123,7 +144,8 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     let root_i = find(Role::Root).or_else(|| doc.bones.iter().position(|b| b.parent.is_none())).unwrap();
     // اتجاه الوجه الأصلي (بالرسم) والحالي (بعد أي استدارة سابقة بمقياس الجذر السالب)
     let face = rest_facing(doc);
-    let cur = crate::anim::evaluate_keys(doc, from);
+    hold_before(doc, from);
+    let cur = crate::anim::evaluate_keys(doc, (from - 1.0).max(0.0));
     let base_sx = doc.bones[root_i].sx;
     let flipped_now = cur.locals[root_i].sx * base_sx < 0.0;
     let facing_now = if flipped_now { -face } else { face };
@@ -154,12 +176,23 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     let cur_y = cur.locals[root_i].y;
     let cur_rot = cur.locals[root_i].rot;
     if a.across && matches!(a.name.as_str(), "walk" | "run") && root.parent.is_none() {
-        // من حافة اللوحة للحافة الثانية (مع هامش بعرض الشخصية)
-        let span: f32 = rest.iter().map(|m| (m.tx - rest[root_i].tx).abs()).fold(0.0, f32::max) + 40.0;
+        // من حافة اللوحة للحافة الثانية: الرسمة كلها تبقى داخل اللوحة (حدودها الفعلية، مو العظام)
         let w = doc.width as f32;
-        let (sx, ex) = if want > 0.0 { (span, w - span) } else { (w - span, span) };
-        x0 = root.x + (sx - rest[root_i].tx);
+        let wx = cur.locals[root_i].x;
+        let (mut l, mut r) = match char_bounds(doc, from) {
+            Some(b) => (wx - b[0], b[2] - wx),
+            None => { let s = rest.iter().map(|m| (m.tx - rest[root_i].tx).abs()).fold(0.0, f32::max) + 40.0; (s, s) }
+        };
+        if want != facing_now { std::mem::swap(&mut l, &mut r); }
+        let m = 16.0;
+        let (lo, hi) = (l + m, w - r - m);
+        let ex = if want > 0.0 { hi } else { lo };
+        // يبدي من مكانه إذا بعد قدامه مسافة زينة، وإلا من الحافة الثانية
+        let here = wx.clamp(lo.min(hi), hi.max(lo));
+        let sx = if (ex - here).abs() >= w * 0.25 { here } else if want > 0.0 { lo } else { hi };
+        x0 = sx;
         distance = (ex - sx).abs();
+        if (ex - sx) * want < 0.0 { distance = 0.0; }
     }
     rep.distance = if matches!(a.name.as_str(), "walk" | "run") { distance } else { 0.0 };
 
@@ -186,7 +219,14 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         let id = doc.bones[bi].id;
         let t = match doc.tracks.iter_mut().position(|t| t.target == Target::Bone(id) && t.channel == ch) {
             Some(i) => &mut doc.tracks[i],
-            None => { doc.tracks.push(Track { target: Target::Bone(id), channel: ch, keys: vec![] }); doc.tracks.last_mut().unwrap() }
+            None => {
+                // قناة ما جان بيها حركة: قبل بداية الحركة تبقى على قيمتها الثابتة
+                let l = cur.locals[bi];
+                let before = match ch { Channel::X => l.x, Channel::Y => l.y, Channel::Rot => l.rot, Channel::Sx => l.sx, Channel::Sy => l.sy, _ => v };
+                let keys = if from > 0.5 { vec![Key { frame: 0.0, value: before, interp: Interp::Linear }, Key { frame: from - 1.0, value: before, interp: Interp::Linear }] } else { vec![] };
+                doc.tracks.push(Track { target: Target::Bone(id), channel: ch, keys });
+                doc.tracks.last_mut().unwrap()
+            }
         };
         t.keys.retain(|k| (k.frame - frame).abs() > 1e-3);
         t.keys.push(Key { frame, value: v, interp: Interp::Linear });
@@ -311,23 +351,34 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
             }
         }
     }
-    if stand_up {
-        // نخلط الجذر من وضعيته الحالية (نايم/مايل) للوقفة خلال أول نص ثانية
+    // انتقال ناعم: أول نص ثانية من الحركة تبدي من الوضعية الحالية (بدل القفز لأول وضعية بالحركة)
+    if from > 0.5 {
+        for t in doc.tracks.iter_mut() {
+            let Target::Bone(id) = t.target else { continue };
+            let Some(bi) = doc.bones.iter().position(|b| b.id == id) else { continue };
+            if !touched.contains(&bi) || t.channel == Channel::Sx && bi == root_i { continue; }
+            let Some(c) = get(&cur.locals[bi], t.channel) else { continue };
+            for k in t.keys.iter_mut().filter(|k| k.frame >= from - 1e-3 && k.frame <= from + rise) {
+                let u = ((k.frame - from) / rise.max(1.0)).clamp(0.0, 1.0);
+                let s = u * u * (3.0 - 2.0 * u);
+                k.value = c + (k.value - c) * s;
+            }
+        }
+    }
+    let root_rot_written = doc.tracks.iter().any(|t| t.target == Target::Bone(doc.bones[root_i].id) && t.channel == Channel::Rot
+        && t.keys.iter().any(|k| k.frame >= from - 1e-3 && k.frame <= to + 1e-3));
+    if stand_up && !root_rot_written {
+        // كان نايم/مايل والحركة ما تكتب دوران الجذر: يكوم خلال أول نص ثانية
         let id = doc.bones[root_i].id;
-        for (ch, from_v, rest_v) in [(Channel::Rot, cur_rot, root_rot_rest), (Channel::Y, cur_y, y0)] {
+        for (ch, from_v, rest_v) in [(Channel::Rot, cur_rot, root_rot_rest)] {
             let t = match doc.tracks.iter_mut().position(|t| t.target == Target::Bone(id) && t.channel == ch) {
                 Some(i) => &mut doc.tracks[i],
                 None => { doc.tracks.push(Track { target: Target::Bone(id), channel: ch, keys: vec![] }); doc.tracks.last_mut().unwrap() }
             };
             // مفاتيح الحركة نفسها بالمدى الأول نخليها تبدي من الوضعية الحالية
-            for k in t.keys.iter_mut().filter(|k| k.frame >= from - 1e-3 && k.frame <= from + rise) {
-                let u = ((k.frame - from) / rise.max(1.0)).clamp(0.0, 1.0);
-                let s = u * u * (3.0 - 2.0 * u);
-                let target = if ch == Channel::Rot { rest_v } else { k.value };
-                k.value = from_v + (target - from_v) * s;
-            }
-            if !t.keys.iter().any(|k| (k.frame - from).abs() < 1e-3) { t.keys.push(Key { frame: from, value: from_v, interp: Interp::Ease }); }
-            if ch == Channel::Rot && !t.keys.iter().any(|k| (k.frame - (from + rise)).abs() < 1e-3) { t.keys.push(Key { frame: from + rise, value: rest_v, interp: Interp::Linear }); }
+            t.keys.retain(|k| k.frame < from - 0.5 || k.frame > to + 0.5);
+            t.keys.push(Key { frame: from, value: from_v, interp: Interp::Ease });
+            t.keys.push(Key { frame: from + rise, value: rest_v, interp: Interp::Linear });
             t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
         }
         rep.warnings.push("الشخصية جانت بوضعية ثانية؛ كامت خلال نص ثانية قبل الحركة".into());
@@ -392,7 +443,8 @@ pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
     if to <= from { return Err("مدى الإطارات غير صالح".into()); }
     let rs = roles(doc);
     let keys_of: Vec<String> = rs.iter().map(|r| role_key(*r)).collect();
-    let cur = crate::anim::evaluate_keys(doc, from);
+    hold_before(doc, from);
+    let cur = crate::anim::evaluate_keys(doc, (from - 1.0).max(0.0));
     let root_i = rs.iter().position(|r| *r == Role::Root).or_else(|| doc.bones.iter().position(|b| b.parent.is_none())).unwrap();
     let mut rep = Report { preset: "pose".into(), from, to, ..Default::default() };
     // أولاً نجمع الأهداف: (عظمة، قناة، بداية، هدف)

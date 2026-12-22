@@ -255,9 +255,23 @@ impl Engine {
                 self.exec(Command::ReplaceIk { chains })
             }
             "clear_bone_tracks" => {
-                // يمسح حركة العظام القديمة (الطبقات والكاميرا تبقى) حتى الحركة الجديدة تبدي نظيفة
-                let tracks: Vec<Track> = self.doc.tracks.iter().filter(|t| !matches!(t.target, Target::Bone(_))).cloned().collect();
-                let n = self.doc.tracks.len() - tracks.len();
+                // يمسح حركة العظام القديمة (الطبقات والكاميرا تبقى) حتى الحركة الجديدة تبدي نظيفة،
+                // بس يثبّت وضعية أول إطار (مكان الشخصية واتجاهها) حتى ما تقفز لمكان الرسم الأصلي
+                let pose0 = crate::anim::evaluate_keys(&self.doc, 0.0);
+                let mut tracks: Vec<Track> = vec![];
+                let mut n = 0;
+                for t in &self.doc.tracks {
+                    match t.target {
+                        Target::Bone(id) => {
+                            n += 1;
+                            let Some(bi) = self.doc.bone_index(id) else { continue };
+                            let l = pose0.locals[bi];
+                            let v = match t.channel { Channel::X => l.x, Channel::Y => l.y, Channel::Rot => l.rot, Channel::Sx => l.sx, Channel::Sy => l.sy, _ => continue };
+                            tracks.push(Track { target: t.target, channel: t.channel, keys: vec![Key { frame: 0.0, value: v, interp: Interp::Linear }] });
+                        }
+                        _ => tracks.push(t.clone()),
+                    }
+                }
                 if n > 0 { self.exec(Command::ReplaceTracks { tracks })?; }
                 Ok(json!(n))
             }
