@@ -68,7 +68,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                 Tool.Line, Tool.Rect, Tool.Ellipse -> { if (!drawableLayer()) return false; action = Action.Shape }
                 Tool.Picker -> { st.color = st.sample(dx, dy); return false }
                 Tool.Bucket -> { if (!drawableLayer()) return false; st.run {
-                    st.project.call("bucket_fill", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "gap" to st.fillGap,
+                    st.project.call("bucket_fill", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "gap" to st.fillGap, "ref_all" to st.fillRefAll,
                         "color" to (st.color.toLong() and 0xFFFFFFFFL))); st.rememberColor() }; return false }
                 Tool.Text -> { st.textAt = dx to dy; return false }
                 Tool.Cut -> { if (!drawableLayer()) return false; st.run {

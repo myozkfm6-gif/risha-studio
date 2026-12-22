@@ -732,7 +732,10 @@ fun DarkPanel(content: @Composable () -> Unit) {
 fun LineToolBar(st: WorkState) {
     Column(Modifier.fillMaxWidth().background(Brand.Surface).padding(horizontal = 12.dp, vertical = 4.dp)) {
         when (st.tool) {
-            Tool.Bucket -> LabeledSlider("سد الفجوات", st.fillGap, 0f..40f, "${st.fillGap.toInt()} بكسل") { st.fillGap = it }
+            Tool.Bucket -> Column {
+                LabeledSlider("سد الفجوات", st.fillGap, 0f..40f, "${st.fillGap.toInt()} بكسل") { st.fillGap = it }
+                FilterChip(st.fillRefAll, { st.fillRefAll = !st.fillRefAll }, { Text("عبّي حسب خطوط كل الطبقات (التلوين بطبقة لوحده)", fontSize = 12.sp) })
+            }
             Tool.Cut -> Text("المس الخط بالمكان الي تريد تقصّه منه", fontSize = 12.sp, color = Color(0xFF6B6470))
             Tool.Hook -> Text("المس حتى تحط خطاف (مثل اليد)، وبكل إطار اسحبه لمكانه. بعدين من الطبقات اربط بيه طبقة ثانية (مثل الكوب) فتمشي وياه.", fontSize = 12.sp, color = Color(0xFF6B6470))
             else -> {

@@ -1512,3 +1512,19 @@ fn speed_lines_leave_focus_empty() {
     let m = e.call("speed_lines", &json!({"layer": 1, "frame": 0, "x": 150, "y": 150, "count": 30, "kind": "parallel", "angle": 0})).unwrap();
     assert_eq!(m, 30);
 }
+
+/// التعبئة من طبقة مرجع: الخطوط بطبقة والتلوين بطبقة ثانية فاضية.
+#[test]
+fn bucket_fill_from_reference_layers() {
+    let mut e = Engine::new(Document::new("t", 200, 200, 24, 1));
+    let sq: Vec<Pt> = [(50.0, 50.0), (150.0, 50.0), (150.0, 150.0), (50.0, 150.0)].iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect();
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![Stroke { id: 0, color: 0xFF000000, width: 4.0, brush: Brush::Marker, opacity: 1.0, points: sq, fill: None, closed: true, skin: None, gradient: None }] }).unwrap();
+    let col = e.call("exec", &json!({"op": "add_layer", "name": "تلوين", "index": 0})).unwrap()["id"].as_u64().unwrap();
+    assert!(e.call("bucket_fill", &json!({"layer": col, "frame": 0, "x": 100, "y": 100, "color": 0xFFFF0000u32})).is_err());
+    e.call("bucket_fill", &json!({"layer": col, "frame": 0, "x": 100, "y": 100, "color": 0xFFFF0000u32, "ref_all": true})).unwrap();
+    let s = &e.doc.layer(col).unwrap().cells[0].strokes;
+    assert_eq!(s.len(), 1);
+    let xs: Vec<f32> = s[0].points.iter().map(|p| p.x).collect();
+    let (mn, mx) = (xs.iter().cloned().fold(f32::MAX, f32::min), xs.iter().cloned().fold(f32::MIN, f32::max));
+    assert!(mn > 45.0 && mx < 155.0 && mx - mn > 90.0, "{mn} {mx}");
+}

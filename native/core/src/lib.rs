@@ -1286,6 +1286,22 @@ impl Engine {
             let avg_p = posed.iter().map(|p| p.2).sum::<f32>() / posed.len().max(1) as f32;
             lines.push((pts, (stroke::point_width(s.brush, s.width, avg_p) * 0.5).max(0.5)));
         }
+        // التعبئة من طبقات مرجع (مثل Nemo): خطوط الطبقات الظاهرة الثانية تصير جدران، والتلوين ينحط بهالطبقة
+        if a.get("ref_all").and_then(|v| v.as_bool()).unwrap_or(false) {
+            let fi = frame.max(0.0) as u32;
+            for ol in self.doc.layers.iter().filter(|o| o.id != layer && o.visible && o.kind == LayerKind::Draw) {
+                let src = render::cell_source(&self.doc, ol);
+                let Some(ci) = Document::cell_index_at(src, fi) else { continue };
+                for s in &src.cells[ci].strokes {
+                    if s.fill.is_some() && s.width <= 1.5 { continue; }
+                    let posed = render::posed_points(&self.doc, &ctx, src, s);
+                    let mut pts: Vec<(f32, f32)> = posed.iter().map(|(x, y, _)| (*x, *y)).collect();
+                    if s.closed && pts.len() > 2 { pts.push(pts[0]); }
+                    let avg_p = posed.iter().map(|p| p.2).sum::<f32>() / posed.len().max(1) as f32;
+                    lines.push((pts, (stroke::point_width(s.brush, s.width, avg_p) * 0.5).max(0.5)));
+                }
+            }
+        }
         if lines.is_empty() { return Err("ماكو خطوط بهالطبقة حتى أعبّي بينها".into()); }
         let gap = a.get("gap").and_then(|v| v.as_f64()).unwrap_or(8.0) as f32;
         let poly = strokeops::smart_fill(&[], &lines, self.doc.width as f32, self.doc.height as f32, (f(a, "x")?, f(a, "y")?), gap)?;

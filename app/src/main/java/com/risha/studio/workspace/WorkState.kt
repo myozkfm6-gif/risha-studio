@@ -55,6 +55,8 @@ class WorkState(val project: Project) {
     var stabilizer by mutableFloatStateOf(0.35f)
     /** أكبر فتحة تنسد بالتعبئة الذكية (بكسل). */
     var fillGap by mutableFloatStateOf(8f)
+    /** التعبئة تشوف خطوط كل الطبقات الظاهرة (الخطوط بطبقة والتلوين بطبقة ثانية). */
+    var fillRefAll by mutableStateOf(false)
     /** الرسم المتناظر: 0 بدون، 1 عمودي، 2 أفقي، 3 الاثنين، 4+ دوراني بعدد النسخ. */
     /** فرشاة صلابة الشبكة: السحب على اللوحة يصلّب نقاط شبكة طبقة الصورة المختارة. */
     var meshRigid by mutableStateOf(false)
