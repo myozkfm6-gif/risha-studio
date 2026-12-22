@@ -108,6 +108,7 @@ fun WideBars(
                 }
                 WBtn(Ic.Key, "حذف المفاتيح", text = true) { st.clearKeys() }
                 EasingMenu(st) { open -> WBtn(Ic.MotionPath, "التنعيم", text = true, onClick = open) }
+                KeyingMenu(st) { open -> WBtn(Ic.Key, "شنو يتسجّل", text = true, onClick = open) }
                 WBtn(Ic.Turn, "تكرار", text = true) { st.toggleCycle() }
             }
         }
@@ -307,6 +308,25 @@ fun EasingMenu(st: WorkState, anchor: @Composable (() -> Unit) -> Unit) {
         }
     }
     if (curve) CurveEditorDialog(st) { curve = false }
+}
+
+/** مجموعات المفاتيح: شنو يتسجّل لمن تحرك عظمة. */
+@Composable
+fun KeyingMenu(st: WorkState, anchor: @Composable (() -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val meta = st.project.summary.meta
+    val cur = meta["keying"] ?: "all"; val whole = meta["keying_whole"] == "1"
+    fun set(k: String, v: String) = st.run { st.project.call("set_meta", org.json.JSONObject().put("key", k).put("value", v)) }
+    Box {
+        anchor { open = true }
+        DropdownMenu(open, { open = false }) {
+            listOf("all" to "الدوران والموضع", "rot" to "الدوران بس", "loc" to "الموضع بس").forEach { (k, label) ->
+                DropdownMenuItem({ Text((if (cur == k) "✓ " else "   ") + label) }, { open = false; set("keying", k); st.message = "يتسجّل: $label" })
+            }
+            HorizontalDivider()
+            DropdownMenuItem({ Text((if (whole) "✓ " else "   ") + "سجّل كل الوضعية (كل العظام)") }, { open = false; set("keying_whole", if (whole) "0" else "1") })
+        }
+    }
 }
 
 /** محرر المنحنى: مقبضين تسحبهم بإصبعك، والمنحنى يتحدث مباشرة؛ يتطبق على مفاتيح هالإطار. */

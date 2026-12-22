@@ -1093,3 +1093,22 @@ fn crystallize_and_posterize_effects() {
     let c = distinct(&img(&e));
     assert!(c < base / 3 && c >= 4, "{base} → {c}");
 }
+
+/// مجموعات المفاتيح: «الدوران بس» ما يسجّل موضع، و«كل الوضعية» يسجّل مفتاح لكل العظام.
+#[test]
+fn keying_sets_filter_channels() {
+    let mut e = Engine::new(Document::new("t", 300, 300, 24, 30));
+    let a = e.call("add_bone_world", &json!({"x0": 100, "y0": 100, "x1": 150, "y1": 100})).unwrap()["id"].as_u64().unwrap();
+    let b = e.call("add_bone_world", &json!({"x0": 200, "y0": 200, "x1": 250, "y1": 200})).unwrap()["id"].as_u64().unwrap();
+    let has = |e: &Engine, id: u64, ch: Channel| e.doc.tracks.iter().any(|t| t.target == Target::Bone(id) && t.channel == ch && !t.keys.is_empty());
+    e.call("set_meta", &json!({"key": "keying", "value": "rot"})).unwrap();
+    e.call("pose", &json!({"frame": 10, "bone": a, "x": 160, "y": 140, "mode": "move"})).unwrap();
+    assert!(!has(&e, a, Channel::X), "الدوران بس: ما يسجّل موضع");
+    e.call("pose", &json!({"frame": 10, "bone": a, "x": 100, "y": 160})).unwrap();
+    assert!(has(&e, a, Channel::Rot));
+    assert!(!has(&e, b, Channel::Rot));
+    e.call("set_meta", &json!({"key": "keying", "value": "all"})).unwrap();
+    e.call("set_meta", &json!({"key": "keying_whole", "value": "1"})).unwrap();
+    e.call("pose", &json!({"frame": 20, "bone": a, "x": 160, "y": 100})).unwrap();
+    assert!(has(&e, b, Channel::Rot) && has(&e, b, Channel::X), "كل الوضعية تسجّل العظمة الثانية");
+}

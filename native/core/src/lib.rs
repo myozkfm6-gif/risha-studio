@@ -842,9 +842,15 @@ impl Engine {
         }
         let fk = frame.max(0.0).round();
         let mut cmds = vec![];
+        // مجموعة المفاتيح: meta["keying"] = "all" (افتراضي) | "rot" | "loc"؛ meta["keying_whole"]="1" يسجّل كل العظام.
+        let keying = self.doc.meta.get("keying").cloned().unwrap_or_else(|| "all".into());
+        let (key_rot, key_loc) = (keying != "loc", keying != "rot");
+        let whole = self.doc.meta.get("keying_whole").map_or(false, |v| v == "1") && !setup;
+        let any_changed = before.iter().zip(locals.iter()).any(|(b, n)| (b.rot - n.rot).abs() > 1e-6 || (b.x - n.x).abs() > 1e-6 || (b.y - n.y).abs() > 1e-6);
         for (i, (b, n)) in before.iter().zip(locals.iter()).enumerate() {
             let id = self.doc.bones[i].id;
-            let changed = |x: f32, y: f32| (x - y).abs() > 1e-6;
+            let forced = whole && any_changed;
+            let changed = |x: f32, y: f32| forced || (x - y).abs() > 1e-6;
             if !(changed(b.rot, n.rot) || changed(b.x, n.x) || changed(b.y, n.y)) {
                 continue;
             }
@@ -870,15 +876,15 @@ impl Engine {
                         cmds.push(Command::SetKey { target: Target::Bone(id), channel: ch, frame: 0.0, value: v, interp: Interp::Ease });
                     }
                 };
-                if changed(b.rot, n.rot) {
+                if key_rot && changed(b.rot, n.rot) {
                     anchor(Channel::Rot, b.rot, &mut cmds);
                     cmds.push(Command::SetKey { target: Target::Bone(id), channel: Channel::Rot, frame: fk, value: n.rot, interp: interp_of(Channel::Rot) });
                 }
-                if changed(b.x, n.x) || changed(b.y, n.y) {
+                if key_loc && (changed(b.x, n.x) || changed(b.y, n.y)) {
                     anchor(Channel::X, b.x, &mut cmds);
                     anchor(Channel::Y, b.y, &mut cmds);
                 }
-                if changed(b.x, n.x) || changed(b.y, n.y) {
+                if key_loc && (changed(b.x, n.x) || changed(b.y, n.y)) {
                     cmds.push(Command::SetKey { target: Target::Bone(id), channel: Channel::X, frame: fk, value: n.x, interp: interp_of(Channel::X) });
                     cmds.push(Command::SetKey { target: Target::Bone(id), channel: Channel::Y, frame: fk, value: n.y, interp: interp_of(Channel::Y) });
                 }

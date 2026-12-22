@@ -143,6 +143,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         PoseMode.entries.forEach { m ->
                             ToolButton(when (m) { PoseMode.Rotate -> Ic.Rig; PoseMode.Ik -> Ic.Ik; PoseMode.Move -> Ic.Move }, m.label, st.poseMode == m) { st.poseMode = m }
                         }
+                        KeyingMenu(st) { open -> ToolButton(Ic.Key, "شنو يتسجّل", false, onClick = open) }
                         ToolButton(Ic.Joystick, "إظهار العصي", st.showControllers) { st.showControllers = !st.showControllers }
                         ToolButton(Ic.Turn, "الاتجاهات 360°", panel == "views") { panel = if (panel == "views") null else "views" }
                         ToolButton(Ic.Wind, "الفيزياء والمؤثرات", panel == "fx") { panel = if (panel == "fx") null else "fx" }
