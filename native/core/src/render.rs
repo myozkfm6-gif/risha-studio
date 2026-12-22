@@ -266,7 +266,10 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                         if s.closed && pts.len() > 2 {
                             pts.push(pts[0]);
                         }
-                        let poly = stroke::outline(s.brush, s.width, &pts);
+                        let mut width = s.width;
+                        let mut mul = vec![];
+                        if !layer.line_mods.is_empty() { crate::model::apply_line_mods(&layer.line_mods, fi, s.id, &mut pts, &mut width, &mut mul); }
+                        let poly = stroke::outline_mul(s.brush, width, &pts, &mul);
                         out.extend_from_slice(&[ITEM_POLY, li as f32, s.id as f32]);
                         push_color(&mut out, s.color);
                         out.extend_from_slice(&[alpha, blend, poly.len() as f32]);

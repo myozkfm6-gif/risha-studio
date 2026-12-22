@@ -189,6 +189,14 @@ impl Engine {
                 self.exec(Command::ReplaceLayer { layer: l })?;
                 Ok(Value::Null)
             }
+            "set_line_mods" => {
+                let id = u(&a, "layer")?;
+                let mods: Vec<LineMod> = serde_json::from_value(a.get("mods").cloned().unwrap_or(json!([]))).map_err(|e| e.to_string())?;
+                let mut l = self.doc.layer(id).ok_or("الطبقة غير موجودة")?.clone();
+                l.line_mods = mods;
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(Value::Null)
+            }
             "set_gradient" => self.set_gradient(&a),
             "sculpt" => self.sculpt(a),
             "inbetween" => {

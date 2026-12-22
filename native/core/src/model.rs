@@ -253,6 +253,47 @@ pub struct Layer {
     /// مؤثرات الطبقة (ظل، توهج، ضبابية، ضبط ألوان) تنطبق على الطبقة كلها وقت الرسم.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<LayerFx>,
+    /// معدّلات الخطوط (ما تغيّر الرسمة الأصلية): سُمك، رجفة الخط (boil)، أطراف رفيعة.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub line_mods: Vec<LineMod>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LineMod {
+    /// يضرب سُمك كل الخطوط.
+    Thickness { factor: f32 },
+    /// رجفة الخط: النقاط تتهز شوية وتتغير كل `every` إطار (مثل الرسم اليدوي).
+    Boil { amount: f32, #[serde(default = "two")] every: u32 },
+    /// أطراف الخط ترفع تدريجياً (نسبة طول الخط من كل طرف).
+    Taper { amount: f32 },
+}
+
+fn two() -> u32 { 2 }
+
+/// يطبّق معدّلات الخطوط على نقاط خط (x, y, ضغط) وعرضه.
+pub fn apply_line_mods(mods: &[LineMod], frame: u32, stroke_id: Id, pts: &mut Vec<(f32, f32, f32)>, width: &mut f32, mul: &mut Vec<f32>) {
+    for m in mods {
+        match *m {
+            LineMod::Thickness { factor } => *width *= factor.max(0.0),
+            LineMod::Boil { amount, every } => {
+                let step = frame / every.max(1);
+                let mut s = (stroke_id as u32).wrapping_mul(2654435761) ^ step.wrapping_mul(40503) ^ 0x9E37_79B9;
+                let mut rnd = || { s ^= s << 13; s ^= s >> 17; s ^= s << 5; (s as f32 / u32::MAX as f32) * 2.0 - 1.0 };
+                for p in pts.iter_mut() { p.0 += rnd() * amount; p.1 += rnd() * amount; }
+            }
+            LineMod::Taper { amount } => {
+                let n = pts.len();
+                if n < 3 { continue; }
+                let k = (amount.clamp(0.0, 0.5) * n as f32).max(1.0);
+                if mul.len() != n { *mul = vec![1.0; n]; }
+                for i in 0..n {
+                    let d = (i as f32).min((n - 1 - i) as f32);
+                    if d < k { mul[i] *= (d / k).max(0.05); }
+                }
+            }
+        }
+    }
 }
 
 /// مؤثر طبقة غير مدمّر (الرسم الأصلي ما يتغير).
@@ -683,6 +724,7 @@ impl Layer {
             clip: None,
             clip_invert: false,
             effects: vec![],
+            line_mods: vec![],
         }
     }
 }

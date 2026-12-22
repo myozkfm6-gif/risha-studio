@@ -62,6 +62,12 @@ pub fn point_width(brush: Brush, base: f32, p: f32) -> f32 {
 
 /// الحافة الخارجية لخط بعرض متغير كمضلع مغلق (مع أطراف دائرية). الإحداثيات بعد التشويه.
 pub fn outline(brush: Brush, width: f32, pts: &[(f32, f32, f32)]) -> Vec<(f32, f32)> {
+    outline_mul(brush, width, pts, &[])
+}
+
+/// مثل outline بس كل نقطة عرضها يتضرب بـ mul[i] (للأطراف الرفيعة وغيرها). mul فارغ = 1.
+pub fn outline_mul(brush: Brush, width: f32, pts: &[(f32, f32, f32)], mul: &[f32]) -> Vec<(f32, f32)> {
+    let m = |i: usize| mul.get(i).copied().unwrap_or(1.0);
     let n = pts.len();
     if n == 0 {
         return vec![];
@@ -74,7 +80,7 @@ pub fn outline(brush: Brush, width: f32, pts: &[(f32, f32, f32)]) -> Vec<(f32, f
         }
     };
     if n == 1 {
-        let r = point_width(brush, width, pts[0].2) * 0.5;
+        let r = point_width(brush, width, pts[0].2) * 0.5 * m(0);
         let mut out = vec![];
         cap(pts[0].0, pts[0].1, r, 0.0, &mut out);
         cap(pts[0].0, pts[0].1, r, std::f32::consts::PI, &mut out);
@@ -95,7 +101,7 @@ pub fn outline(brush: Brush, width: f32, pts: &[(f32, f32, f32)]) -> Vec<(f32, f
             tx /= l;
             ty /= l;
         }
-        let r = point_width(brush, width, p) * 0.5;
+        let r = point_width(brush, width, p) * 0.5 * m(i);
         left.push((x - ty * r, y + tx * r));
         right.push((x + ty * r, y - tx * r));
     }
@@ -105,12 +111,12 @@ pub fn outline(brush: Brush, width: f32, pts: &[(f32, f32, f32)]) -> Vec<(f32, f
     let (ex, ey, ep) = pts[n - 1];
     let (bx, by, _) = pts[n - 2];
     let a_end = (ey - by).atan2(ex - bx) + std::f32::consts::FRAC_PI_2;
-    cap(ex, ey, point_width(brush, width, ep) * 0.5, a_end, &mut out);
+    cap(ex, ey, point_width(brush, width, ep) * 0.5 * m(n - 1), a_end, &mut out);
     out.extend(right.iter().rev());
     let (sx, sy, sp) = pts[0];
     let (s2x, s2y, _) = pts[1];
     let a_start = (sy - s2y).atan2(sx - s2x) + std::f32::consts::FRAC_PI_2;
-    cap(sx, sy, point_width(brush, width, sp) * 0.5, a_start, &mut out);
+    cap(sx, sy, point_width(brush, width, sp) * 0.5 * m(0), a_start, &mut out);
     out
 }
 

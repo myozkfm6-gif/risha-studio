@@ -1051,3 +1051,26 @@ fn nla_strips_place_repeat_blend() {
     let (e2, _) = Engine::from_bytes(&bytes).unwrap();
     assert_eq!(e2.doc.strips.len(), 1, "ينحفظ بالملف");
 }
+
+/// معدّلات الخطوط: السُمك يكبّر الخط، الرجفة تتغير كل إطارين، الأطراف الرفيعة تقلل المساحة، والرسمة الأصلية ما تتغير.
+#[test]
+fn line_modifiers_non_destructive() {
+    let mut e = Engine::new(Document::new("t", 200, 100, 24, 10));
+    let pts: Vec<Pt> = (0..30).map(|i| Pt { x: 20.0 + i as f32 * 5.0, y: 50.0, p: 1.0 }).collect();
+    let s = Stroke { id: 0, color: 0xFF000000, width: 8.0, brush: Brush::Marker, opacity: 1.0, points: pts.clone(), fill: None, closed: false, skin: None, gradient: None };
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![s] }).unwrap();
+    let area = |e: &Engine, f: f32| { let im = raster::rasterize(&e.doc, &render::draw_list(&e.doc, f, None), &Default::default(), 1.0, false); im.px.chunks(4).filter(|p| p[3] > 128).count() };
+    let list = |e: &Engine, f: f32| render::draw_list(&e.doc, f, None);
+    let base = area(&e, 0.0);
+    e.call("set_line_mods", &json!({"layer": 1, "mods": [{"kind":"thickness","factor":2}]})).unwrap();
+    let thick = area(&e, 0.0);
+    assert!(thick as f32 > base as f32 * 1.7, "{base} → {thick}");
+    e.call("set_line_mods", &json!({"layer": 1, "mods": [{"kind":"taper","amount":0.4}]})).unwrap();
+    assert!((area(&e, 0.0) as f32) < base as f32 * 0.85, "أطراف رفيعة");
+    e.call("set_line_mods", &json!({"layer": 1, "mods": [{"kind":"boil","amount":2,"every":2}]})).unwrap();
+    assert_eq!(list(&e, 0.0), list(&e, 1.0), "نفس الرجفة داخل نفس الخطوة");
+    assert_ne!(list(&e, 0.0), list(&e, 2.0), "تتغير كل إطارين");
+    assert_eq!(e.doc.layer(1).unwrap().cells[0].strokes[0].points, pts, "الرسمة الأصلية ما تغيّرت");
+    e.call("set_line_mods", &json!({"layer": 1, "mods": []})).unwrap();
+    assert_eq!(area(&e, 0.0), base);
+}

@@ -453,6 +453,7 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                             }
                         }
                         LayerFxEditor(st, l.id)
+                        if (l.kind == "draw") LineModsEditor(st, l.id)
                         if (l.kind == "image") Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("شبكة تشويه:", fontSize = 11.sp, color = Brand.Muted)
                             AssistChip({ st.run { st.project.call("mesh_bind", org.json.JSONObject().put("layer", l.id).put("cols", 10).put("rows", 10)); st.message = "صارت الصورة شبكة تنثني ويا العظام" } }, { Text("حوّلها لشبكة", fontSize = 11.sp) })
@@ -788,4 +789,33 @@ fun XSheetContent(st: WorkState) {
             }
         }
     }
+}
+
+
+/** معدّلات الخطوط للطبقة: ما تغيّر الرسمة، تنطبق وقت العرض والتصدير. */
+@Composable
+fun LineModsEditor(st: WorkState, layerId: Long) {
+    var tick by remember { mutableStateOf(0) }
+    val mods = remember(tick, layerId, st.project.summary) {
+        runCatching { (st.project.call("layer", org.json.JSONObject().put("id", layerId), touch = false) as org.json.JSONObject).optJSONArray("line_mods") ?: org.json.JSONArray() }.getOrDefault(org.json.JSONArray())
+    }
+    fun get(k: String): org.json.JSONObject? = (0 until mods.length()).map { mods.getJSONObject(it) }.firstOrNull { it.optString("kind") == k }
+    fun put(k: String, o: org.json.JSONObject?) = st.run {
+        val list = (0 until mods.length()).map { mods.getJSONObject(it) }.filter { it.optString("kind") != k }.toMutableList()
+        if (o != null) list += o.put("kind", k)
+        st.project.call("set_line_mods", org.json.JSONObject().put("layer", layerId).put("mods", org.json.JSONArray(list)))
+        tick++
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("الخطوط:", fontSize = 11.sp, color = Brand.Muted)
+        FilterChip(get("thickness") != null, { put("thickness", if (get("thickness") != null) null else org.json.JSONObject().put("factor", 1.5)) }, { Text("سُمك", fontSize = 11.sp) })
+        FilterChip(get("boil") != null, { put("boil", if (get("boil") != null) null else org.json.JSONObject().put("amount", 1.5).put("every", 2)) }, { Text("رجفة يدوية", fontSize = 11.sp) })
+        FilterChip(get("taper") != null, { put("taper", if (get("taper") != null) null else org.json.JSONObject().put("amount", 0.3)) }, { Text("أطراف رفيعة", fontSize = 11.sp) })
+    }
+    get("thickness")?.let { o -> LabeledSlider("مضاعف السُمك", o.optDouble("factor", 1.5).toFloat(), 0.2f..4f, "×%.1f".format(o.optDouble("factor", 1.5))) { put("thickness", o.put("factor", it.toDouble())) } }
+    get("boil")?.let { o ->
+        LabeledSlider("قوة الرجفة", o.optDouble("amount", 1.5).toFloat(), 0.3f..6f, "%.1f".format(o.optDouble("amount", 1.5))) { put("boil", o.put("amount", it.toDouble())) }
+        LabeledSlider("تتغير كل", o.optInt("every", 2).toFloat(), 1f..6f, "${o.optInt("every", 2)} إطار") { put("boil", o.put("every", it.toInt())) }
+    }
+    get("taper")?.let { o -> LabeledSlider("طول الطرف الرفيع", o.optDouble("amount", 0.3).toFloat(), 0.05f..0.5f, "${(o.optDouble("amount", 0.3) * 100).toInt()}٪") { put("taper", o.put("amount", it.toDouble())) } }
 }
