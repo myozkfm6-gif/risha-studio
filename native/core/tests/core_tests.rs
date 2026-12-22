@@ -1649,3 +1649,19 @@ fn merge_down_and_clear_layer() {
     assert_eq!(e.call("clear_layer", &json!({"layer": tid, "frame": 14})).unwrap(), 1);
     assert_eq!(e.doc.layer(tid).unwrap().cells.iter().map(|c| c.strokes.len()).collect::<Vec<_>>(), vec![1, 0]);
 }
+
+/// التايم لابس: الخطوط بترتيب رسمها، والكشف الجزئي يعرض أقل، وما يغيّر الملف.
+#[test]
+fn timelapse_reveal() {
+    let mut e = Engine::new(Document::new("t", 100, 100, 24, 1));
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 10.0, 10.0, 90.0, 10.0, 0xFF000000, 3.0), sline(0, 10.0, 50.0, 90.0, 50.0, 0xFF000000, 3.0), sline(0, 10.0, 90.0, 90.0, 90.0, 0xFF000000, 3.0)] }).unwrap();
+    let ids: Vec<u64> = serde_json::from_value(e.call("timelapse_steps", &json!({"frame": 0})).unwrap()).unwrap();
+    assert_eq!(ids.len(), 3); assert!(ids.windows(2).all(|w| w[0] < w[1]));
+    let full = e.draw_list(0.0, None);
+    e.call("set_reveal", &json!({"max": ids[0]})).unwrap();
+    let part = e.draw_list(0.0, None);
+    assert!(part[0] < full[0], "{} {}", part[0], full[0]);
+    e.call("set_reveal", &json!({})).unwrap();
+    assert_eq!(e.draw_list(0.0, None), full);
+    assert_eq!(e.doc.layers[0].cells[0].strokes.len(), 3);
+}
