@@ -706,6 +706,13 @@ fun XSheetContent(st: WorkState) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         AssistChip({ st.run { st.project.call("shift_cells", org.json.JSONObject().put("layer", st.layerId).put("from", st.frame + 1).put("by", 1)) } }, { Text("طوّل +1") })
         AssistChip({ st.run { st.project.call("shift_cells", org.json.JSONObject().put("layer", st.layerId).put("from", st.frame + 1).put("by", -1)) } }, { Text("قصّر −1") })
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        AssistChip({ st.run {
+            val m = (st.project.call("markers", org.json.JSONObject()) as org.json.JSONObject).let { o -> o.keys().asSequence().associate { it.toInt() to o.getString(it) } }
+            val f = java.io.File(ctx.cacheDir, "xsheet/" + st.project.summary.name.ifBlank { "risha" } + "-xsheet.pdf")
+            com.risha.studio.export.XSheetPdf.write(st.project, m, f)
+            com.risha.studio.home.shareFile(ctx, f, "application/pdf")
+        } }, { Text("PDF") })
     }
     Text("اختار خانة، و«طوّل» يخلي الرسمة تبقى إطار زيادة (الي بعدها تتأخر).", fontSize = 11.sp, color = Color(0xFF6B6470))
     val scroll = rememberScrollState()

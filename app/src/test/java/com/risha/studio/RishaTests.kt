@@ -455,4 +455,16 @@ class RishaTests {
         p.close(); dir.deleteRecursively()
     }
 
+
+    /** ورقة التعريض تنطبع PDF بعدد صفحات حسب الإطارات. */
+    @Test fun xsheetPdfWrites() {
+        val p = Project.create("ورقة", 200, 200, 24, 120, null)
+        val f = java.io.File(System.getenv("SHOT_DIR") ?: kotlin.io.path.createTempDirectory("pdf").toString(), "xsheet-test.pdf")
+        val pages = com.risha.studio.export.XSheetPdf.write(p, mapOf(3 to "هنا يضحك"), f)
+        assertEquals(3, pages)
+        assertTrue(f.length() > 100)
+        assertEquals("%PDF", String(f.readBytes().copyOf(4)))
+        p.close()
+    }
+
 }
