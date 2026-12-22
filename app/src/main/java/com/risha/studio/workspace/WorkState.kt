@@ -300,8 +300,9 @@ class WorkState(val project: Project) {
         project.exec(cmd("remove_cell", "layer" to layerId, "frame" to frame))
     }
     /** يغيّر طريقة الحركة من مفاتيح هذا الإطار للي بعدها (للعظمة المختارة أو للكل). */
-    fun setInterp(kind: String, label: String) = run {
-        val n = project.call("set_interp_at", obj("frame" to frame, "bone" to selBone, "interp" to JSONObject().put("kind", kind)))
+    fun setInterp(kind: String, label: String) = setInterpObj(JSONObject().put("kind", kind), label)
+    fun setInterpObj(interp: JSONObject, label: String) = run {
+        val n = project.call("set_interp_at", obj("frame" to frame, "bone" to selBone, "interp" to interp))
         if (n == 0) throw EngineError("ماكو مفاتيح بهذا الإطار؛ حط مفتاح أولاً")
         message = "صارت الحركة من هذا الإطار: $label"
     }

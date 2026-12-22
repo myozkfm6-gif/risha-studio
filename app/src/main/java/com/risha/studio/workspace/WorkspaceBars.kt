@@ -21,6 +21,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 
 /** ألوان مساحة العمل الداكنة بالعرضي (هوية ريشة على خلفية داكنة). */
 object Ws {
@@ -295,12 +297,65 @@ val EASINGS = listOf("linear" to "ثابتة", "ease" to "ناعمة", "ease_in"
 @Composable
 fun EasingMenu(st: WorkState, anchor: @Composable (() -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    var curve by remember { mutableStateOf(false) }
     Box {
         anchor { open = true }
         DropdownMenu(open, { open = false }) {
             EASINGS.forEach { (k, label) -> DropdownMenuItem({ Text(label) }, { open = false; st.setInterp(k, label) }) }
+            HorizontalDivider()
+            DropdownMenuItem({ Text("منحنى مخصص بالمقابض…") }, { open = false; curve = true })
         }
     }
+    if (curve) CurveEditorDialog(st) { curve = false }
+}
+
+/** محرر المنحنى: مقبضين تسحبهم بإصبعك، والمنحنى يتحدث مباشرة؛ يتطبق على مفاتيح هالإطار. */
+@Composable
+fun CurveEditorDialog(st: WorkState, onClose: () -> Unit) {
+    var h by remember { mutableStateOf(floatArrayOf(0.42f, 0f, 0.58f, 1f)) }
+    val presets = listOf("ناعم" to floatArrayOf(0.42f, 0f, 0.58f, 1f), "يبطّي بالأول" to floatArrayOf(0.7f, 0f, 1f, 0.6f),
+        "يبطّي بالآخر" to floatArrayOf(0f, 0.4f, 0.3f, 1f), "يتجاوز ويرجع" to floatArrayOf(0.3f, 1.5f, 0.6f, 1f), "يسحب لورا" to floatArrayOf(0.5f, -0.5f, 0.7f, 1f))
+    AlertDialog(onDismissRequest = onClose, title = { Text("منحنى الحركة") }, text = {
+        Column {
+            Text("اسحب النقطتين البنفسجية والبرتقالية. اليمين = الزمن، فوق = القيمة.", fontSize = 12.sp, color = Brand.Muted)
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFFF6F0EA))) {
+                var drag by remember { mutableStateOf(-1) }
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(20.dp).pointerInput(Unit) {
+                    detectDragGestures(onDragStart = { o ->
+                        val w = size.width.toFloat(); val hh = size.height.toFloat()
+                        val p1 = androidx.compose.ui.geometry.Offset(h[0] * w, (1 - h[1]) * hh * 0.6f + hh * 0.2f)
+                        val p2 = androidx.compose.ui.geometry.Offset(h[2] * w, (1 - h[3]) * hh * 0.6f + hh * 0.2f)
+                        drag = if ((o - p1).getDistance() < (o - p2).getDistance()) 0 else 1
+                    }, onDragEnd = { drag = -1 }) { c, _ ->
+                        val w = size.width.toFloat(); val hh = size.height.toFloat()
+                        val x = (c.position.x / w).coerceIn(0f, 1f); val y = (1 - (c.position.y - hh * 0.2f) / (hh * 0.6f)).coerceIn(-0.6f, 1.6f)
+                        h = h.copyOf().also { if (drag == 0) { it[0] = x; it[1] = y } else if (drag == 1) { it[2] = x; it[3] = y } }
+                    }
+                }) {
+                    val w = size.width; val hh = size.height
+                    fun pt(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x * w, (1 - y) * hh * 0.6f + hh * 0.2f)
+                    drawLine(Color(0xFFD8CFC6), pt(0f, 0f), pt(1f, 0f)); drawLine(Color(0xFFD8CFC6), pt(0f, 1f), pt(1f, 1f))
+                    val path = androidx.compose.ui.graphics.Path()
+                    for (i in 0..60) {
+                        val u = i / 60f; val v = 1 - u
+                        val x = 3 * v * v * u * h[0] + 3 * v * u * u * h[2] + u * u * u
+                        val y = 3 * v * v * u * h[1] + 3 * v * u * u * h[3] + u * u * u
+                        val p = pt(x, y); if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+                    }
+                    drawLine(Brand.VividPurple.copy(alpha = 0.5f), pt(0f, 0f), pt(h[0], h[1]), 3f)
+                    drawLine(Brand.SunnyOrange.copy(alpha = 0.6f), pt(1f, 1f), pt(h[2], h[3]), 3f)
+                    drawPath(path, Brand.DeepPurple, style = androidx.compose.ui.graphics.drawscope.Stroke(5f))
+                    drawCircle(Brand.VividPurple, 16f, pt(h[0], h[1])); drawCircle(Brand.SunnyOrange, 16f, pt(h[2], h[3]))
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                presets.forEach { (n, v) -> AssistChip({ h = v.copyOf() }, { Text(n, fontSize = 11.sp) }) }
+            }
+        }
+    }, confirmButton = {
+        TextButton({ st.setInterpObj(JSONObject().put("kind", "bezier").put("x1", h[0].toDouble()).put("y1", h[1].toDouble()).put("x2", h[2].toDouble()).put("y2", h[3].toDouble()), "منحنى مخصص"); onClose() }) { Text("طبّق على هالإطار") }
+    }, dismissButton = { TextButton(onClose) { Text("إلغاء") } })
 }
 
 /** تسجيل صوت (حوار) من المايك مباشرة، ويبدي من الإطار الي كان عليه وقت ما بدأ التسجيل. */

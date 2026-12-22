@@ -37,6 +37,7 @@ pub fn shape(interp: Interp, t: f32) -> f32 {
             else { ((2.0 * t - 2.0).powi(2) * ((s2 + 1.0) * (t * 2.0 - 2.0) + s2) + 2.0) / 2.0 }
         }
         Interp::Bounce => bounce_out(t),
+        Interp::Bezier { x1, y1, x2, y2 } => cubic_bezier(t, x1, y1, x2, y2),
         Interp::Elastic => {
             if t <= 0.0 || t >= 1.0 { t } else { 2f32.powf(-10.0 * t) * ((t * 10.0 - 0.75) * (2.0 * std::f32::consts::PI / 3.0)).sin() + 1.0 }
         }
@@ -228,4 +229,20 @@ pub fn upsert_key(keys: &mut Vec<Key>, k: Key) -> Option<Key> {
     let i = keys.partition_point(|e| e.frame < k.frame);
     keys.insert(i, k);
     None
+}
+
+/// cubic-bezier: نلگه u الي x(u)=t (نيوتن ثم تنصيف)، ونرجّع y(u).
+pub fn cubic_bezier(t: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
+    let (x1, x2) = (x1.clamp(0.0, 1.0), x2.clamp(0.0, 1.0));
+    let b = |u: f32, a: f32, c: f32| { let v = 1.0 - u; 3.0 * v * v * u * a + 3.0 * v * u * u * c + u * u * u };
+    let db = |u: f32, a: f32, c: f32| { let v = 1.0 - u; 3.0 * v * v * a + 6.0 * v * u * (c - a) + 3.0 * u * u * (1.0 - c) };
+    let mut u = t;
+    for _ in 0..8 {
+        let e = b(u, x1, x2) - t; if e.abs() < 1e-6 { return b(u, y1, y2); }
+        let d = db(u, x1, x2); if d.abs() < 1e-6 { break; }
+        u = (u - e / d).clamp(0.0, 1.0);
+    }
+    let (mut lo, mut hi) = (0.0f32, 1.0f32); u = t;
+    for _ in 0..40 { let x = b(u, x1, x2); if (x - t).abs() < 1e-6 { break; } if x < t { lo = u } else { hi = u } u = (lo + hi) / 2.0; }
+    b(u, y1, y2)
 }

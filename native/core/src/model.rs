@@ -440,6 +440,8 @@ pub enum Interp {
     Elastic,
     /// بطيء بالبداية ويتجاوز بالنهاية (Anticipation + Overshoot).
     BackInOut { #[serde(default = "back_s")] s: f32 },
+    /// منحنى بمقبضين (مثل cubic-bezier): (x1,y1) و(x2,y2) بين 0 و1 للزمن، والقيمة ممكن تطلع برّه.
+    Bezier { x1: f32, y1: f32, x2: f32, y2: f32 },
 }
 
 fn back_s() -> f32 { 1.70158 }

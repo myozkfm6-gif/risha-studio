@@ -912,3 +912,22 @@ fn driver_rotation_drives_scale() {
     let sy = anim::evaluate(&e.doc, 5.0).locals[e.doc.bone_index(b).unwrap()].sy;
     assert!((sy - 1.5).abs() < 1e-3, "{sy}");
 }
+
+/// المنحنى بمقبضين: (0,0,1,1) خطي، ومقابض للبداية البطيئة تخلي النص أقل من الخطي، وممكن يتجاوز.
+#[test]
+fn bezier_curve_interp() {
+    use risha_core::anim::{cubic_bezier, shape};
+    for t in [0.1f32, 0.5, 0.9] { assert!((cubic_bezier(t, 0.0, 0.0, 1.0, 1.0) - t).abs() < 1e-3); }
+    assert!(cubic_bezier(0.5, 0.42, 0.0, 1.0, 1.0) < 0.35);
+    assert!((cubic_bezier(0.5, 0.42, 0.0, 0.58, 1.0) - 0.5).abs() < 1e-3);
+    let over = (0..=20).map(|i| shape(Interp::Bezier { x1: 0.3, y1: 1.6, x2: 0.6, y2: 1.0 }, i as f32 / 20.0)).fold(0.0f32, f32::max);
+    assert!(over > 1.05, "{over}");
+    let mut e = Engine::new(Document::new("t", 100, 100, 24, 20));
+    let b = e.call("add_bone_world", &json!({"x0": 10, "y0": 10, "x1": 40, "y1": 10})).unwrap()["id"].as_u64().unwrap();
+    e.exec(Command::SetKey { target: Target::Bone(b), channel: Channel::Rot, frame: 0.0, value: 0.0, interp: Interp::Linear }).unwrap();
+    e.exec(Command::SetKey { target: Target::Bone(b), channel: Channel::Rot, frame: 10.0, value: 1.0, interp: Interp::Linear }).unwrap();
+    e.call("set_interp_at", &json!({"frame": 0, "bone": b, "interp": {"kind":"bezier","x1":0.9,"y1":0.0,"x2":1.0,"y2":0.1}})).unwrap();
+    let r = anim::evaluate(&e.doc, 5.0).locals[e.doc.bone_index(b).unwrap()].rot;
+    assert!(r < 0.1, "بداية بطيئة: {r}");
+    assert!(e.save_bytes().is_ok());
+}
