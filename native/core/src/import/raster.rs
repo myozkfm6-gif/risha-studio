@@ -35,12 +35,12 @@ fn decode_any(b: &[u8]) -> Result<Rgba, String> {
 }
 
 /// حجم مشهد مناسب للصورة (أطول ضلع ≤ 1920).
-fn fit(w: u32, h: u32) -> (u32, u32, f32) {
+pub(super) fn fit(w: u32, h: u32) -> (u32, u32, f32) {
     let k = (1920.0 / w.max(h) as f32).min(1.0);
     (((w as f32 * k).round() as u32).max(16), ((h as f32 * k).round() as u32).max(16), k)
 }
 
-fn image_layer(im: &mut Imported, name: &str, asset: Id, regions: Vec<[f32; 4]>, cx: f32, cy: f32, k: f32) -> Id {
+pub(super) fn image_layer(im: &mut Imported, name: &str, asset: Id, regions: Vec<[f32; 4]>, cx: f32, cy: f32, k: f32) -> Id {
     let id = im.doc.alloc();
     let mut l = Layer::new_draw(id, name);
     l.kind = LayerKind::Image;

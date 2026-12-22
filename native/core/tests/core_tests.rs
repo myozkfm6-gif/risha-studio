@@ -1568,3 +1568,62 @@ fn expressions_bake_keys() {
     e.call("undo", &json!({})).unwrap();
     assert_eq!(e.doc.layers.len(), 1);
 }
+
+/// يبني ملف PSD صغير حسب المواصفات: طبقتين (وحدة مضغوطة PackBits ووحدة خام)، اسم عربي، وقص.
+fn tiny_psd() -> Vec<u8> {
+    let be16 = |v: &mut Vec<u8>, x: u16| v.extend_from_slice(&x.to_be_bytes());
+    let be32 = |v: &mut Vec<u8>, x: u32| v.extend_from_slice(&x.to_be_bytes());
+    let (w, h) = (40u32, 20u32);
+    let mut out = b"8BPS".to_vec(); be16(&mut out, 1); out.extend_from_slice(&[0; 6]); be16(&mut out, 4); be32(&mut out, h); be32(&mut out, w); be16(&mut out, 8); be16(&mut out, 3);
+    be32(&mut out, 0); be32(&mut out, 0);
+    // طبقتين: الأولى (تحت) مربع أحمر 10..30 × 5..15، الثانية مقصوصة عليها خضراء بكل اللوحة
+    let layers: Vec<([i32; 4], [u8; 4], u8, &str, bool)> = vec![([5, 10, 15, 30], [255, 0, 0, 255], 0, "قاعدة", true), ([0, 0, 20, 40], [0, 255, 0, 255], 1, "ظل", false)];
+    let mut info = vec![]; be16(&mut info, 2);
+    let mut chan_data = vec![];
+    for (r, c, clip, name, rle) in &layers {
+        for v in r { be32(&mut info, *v as u32); }
+        let (lw, lh) = ((r[3] - r[1]) as usize, (r[2] - r[0]) as usize);
+        be16(&mut info, 4);
+        let mut per = vec![];
+        for (k, id) in [(0usize, 0i16), (1, 1), (2, 2), (3, -1)] {
+            let mut d = vec![];
+            if *rle {
+                be16(&mut d, 1);
+                let row = [((-(lw as i32 - 1)) as i8) as u8, c[k]]; // تكرار
+                for _ in 0..lh { be16(&mut d, 2); }
+                for _ in 0..lh { d.extend_from_slice(&row); }
+            } else { be16(&mut d, 0); d.extend(std::iter::repeat(c[k]).take(lw * lh)); }
+            per.push((id, d));
+        }
+        for (id, d) in &per { be16(&mut info, *id as u16); be32(&mut info, d.len() as u32); }
+        info.extend_from_slice(b"8BIMnorm"); info.push(255); info.push(*clip); info.push(0); info.push(0);
+        let mut extra = vec![]; be32(&mut extra, 0); be32(&mut extra, 0);
+        extra.push(3); extra.extend_from_slice(b"abc"); // اسم باسكال مبطّن لـ4
+        let u: Vec<u16> = name.encode_utf16().collect();
+        let mut lu = vec![]; be32(&mut lu, u.len() as u32); for x in &u { be16(&mut lu, *x); } if lu.len() % 2 == 1 { lu.push(0); }
+        extra.extend_from_slice(b"8BIMluni"); be32(&mut extra, lu.len() as u32); extra.extend_from_slice(&lu);
+        be32(&mut info, extra.len() as u32); info.extend_from_slice(&extra);
+        for (_, d) in per { chan_data.extend(d); }
+    }
+    info.extend(chan_data);
+    let mut lm = vec![]; be32(&mut lm, info.len() as u32); lm.extend(info); be32(&mut lm, 0);
+    be32(&mut out, lm.len() as u32); out.extend(lm);
+    be16(&mut out, 0); out.extend(std::iter::repeat(255).take((w * h * 4) as usize));
+    out
+}
+
+#[test]
+fn psd_layers_import() {
+    let (bytes, fmt, notes) = risha_core::import::import_any("رسمة.psd", &tiny_psd()).unwrap();
+    assert_eq!(fmt, "Photoshop PSD");
+    let e = Engine::from_bytes(&bytes).unwrap().0;
+    assert_eq!(e.doc.layers.len(), 2, "{notes:?}");
+    assert_eq!(e.doc.layers[0].name, "قاعدة"); assert_eq!(e.doc.layers[1].name, "ظل");
+    assert_eq!(e.doc.layers[1].clip, Some(e.doc.layers[0].id));
+    let img = raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &raster::decode_assets(&e.assets), 1.0, false);
+    let at = |x: f32, y: f32| { let (x, y) = ((x / 40.0 * img.w as f32) as usize, (y / 20.0 * img.h as f32) as usize); let i = (y * img.w as usize + x) * 4; [img.px[i], img.px[i + 1], img.px[i + 2], img.px[i + 3]] };
+    // داخل المربع: الأخضر مقصوص فوقه فيبين أخضر؛ برّا المربع: شفاف لأن الأخضر مقصوص
+    let inside = at(20.0, 10.0); let outside = at(3.0, 3.0);
+    assert!(inside[1] > 200 && inside[0] < 60 && inside[3] > 200, "{inside:?}");
+    assert!(outside[3] < 20, "{outside:?}");
+}

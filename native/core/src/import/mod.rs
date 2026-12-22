@@ -10,6 +10,7 @@ pub mod svg;
 pub mod lottie;
 pub mod synfig;
 pub mod skeletal;
+pub mod psd;
 
 /// نتيجة الاستيراد: المستند + بيانات الصور + اسم الصيغة + ملاحظات صادقة عن أي تقريب.
 pub struct Imported {
@@ -75,7 +76,7 @@ fn unsupported(name: &str, b: &[u8]) -> Option<String> {
         "fla" | "xfl" => Some(msg("Animate/Flash", "من Adobe Animate صدّر SVG أو GIF أو PNG sequence، أو Lottie عبر Bodymovin.")),
         "aep" => Some(msg("After Effects", "من After Effects صدّر Lottie (JSON) عبر Bodymovin وافتحه هنا.")),
         "kra" => Some(msg("Krita", "من Krita احفظ بصيغة OpenRaster ‎.ora‎ وافتحه هنا (الطبقات تبقى طبقات).")),
-        "clip" => Some(msg("Clip Studio", "من Clip Studio صدّر PSD أو PNG/GIF وافتحه هنا.")),
+        "clip" => Some(msg("Clip Studio", "من Clip Studio صدّر PSD (File ▸ Export ▸ .psd) وافتحه هنا، الطبقات تبقى طبقات.")),
         "skel" => Some(msg("Spine (ثنائي)", "من Spine صدّر بصيغة JSON ويا الأطلس، حطهم بملف zip وافتحه هنا.")),
         "dbbin" => Some(msg("DragonBones (ثنائي)", "من DragonBones صدّر JSON ويا ‎_tex.json‎ و‎_tex.png‎ بملف zip وافتحه هنا.")),
         "mp4" | "mov" | "webm" | "mkv" | "avi" => Some("ملفات الفيديو مو مشروع رسم. صدّرها GIF أو حوّلها لإطارات PNG وافتحها هنا.".into()),
@@ -97,6 +98,9 @@ pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<Stri
         use std::io::Read;
         flate2::read::GzDecoder::new(bytes).read_to_end(&mut out).map_err(|e| format!("ملف مضغوط تالف: {e}"))?;
         return import_any(name.trim_end_matches('z'), &out);
+    }
+    if psd::is_psd(bytes) {
+        return psd::import(title, bytes)?.finish();
     }
     if bytes.starts_with(b"PK") {
         return import_zip(name, title, bytes);
@@ -130,7 +134,7 @@ pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<Stri
         }
         return Err("ملف JSON ما تعرفنا على صيغته (المدعوم: Lottie، Spine، DragonBones)".into());
     }
-    Err(format!("ما تعرفنا على صيغة الملف «{name}». المدعوم: SVG، Lottie، Spine، DragonBones، OpenRaster (ora)، GIF، PNG، JPG، WebP، وملفات zip تجمعها."))
+    Err(format!("ما تعرفنا على صيغة الملف «{name}». المدعوم: PSD، SVG، Lottie، Spine، DragonBones، OpenRaster (ora)، GIF، PNG، JPG، WebP، وملفات zip تجمعها."))
 }
 
 /// zip: إما OpenRaster، أو حزمة (Spine/DragonBones + صورها، أو إطارات PNG مرقمة).
