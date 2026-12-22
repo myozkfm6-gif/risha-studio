@@ -27,6 +27,9 @@ AGENTS = {
     "rigger": "خبير العظام",
     "animator": "المحرّك",
     "critic": "الناقد",
+    "coordinator": "المنسّق",
+    "workers": "عمّال الوضعيات",
+    "reviewer": "المراجع",
 }
 PRESETS = {
     "walk": "مشي للأمام", "run": "ركض", "walk_in_place": "مشي بمكانه", "jump": "قفز", "wave": "تلويح",
@@ -100,7 +103,7 @@ def _chat_once(base, model, key, system, user, max_tokens):
                                                  "User-Agent": "RishaStudio/1.0 (agents)"})
         for attempt in range(3):
             try:
-                with urllib.request.urlopen(req, timeout=90) as r:
+                with urllib.request.urlopen(req, timeout=max(5, min(40, remaining() - 2))) as r:
                     out = json.loads(r.read())
                 return out["choices"][0]["message"]["content"] or ""
             except urllib.error.HTTPError as e:
@@ -113,7 +116,9 @@ def _chat_once(base, model, key, system, user, max_tokens):
                     raise TeamError(f"النموذج رفض الطلب ({last})")
             except Exception as e:
                 last = type(e).__name__
-            time.sleep(2 + attempt * 3)
+            if remaining() < 8:
+                break
+            time.sleep(1 + attempt * 2)
     raise TeamError(f"النموذج ما رد ({last})")
 
 
@@ -156,149 +161,322 @@ def run_steps(path, steps, out):
         os.remove(sp)
 
 
-def motion_score(path, frames):
-    """يرسم 5 إطارات بالمحرك ويقيس كم بكسل تغيّر بينها (0..1)، وهل الشخصية طلعت برا اللوحة."""
+# ───────────────────────── الفريق ─────────────────────────
+# طريقة شغل الفريق مأخوذة من «السرب» بمشروع JCode (MIT): منسّق يقسم الشغل لمهام مرتبة، عمّال يشتغلون بالتوازي،
+# ومراجع يفحص كل مهمة بقياس حقيقي قبل الحكم. هنا العمّال يكتبون وضعيات وحركات بمحرك ريشة، مو كود.
+TIME_BUDGET = float(os.environ.get("RISHA_TEAM_BUDGET", "55"))   # كل طلب يخلص قبل دقيقة
+_ctx = threading.local()
+
+
+def remaining():
+    d = getattr(_ctx, "deadline", None)
+    return 1e9 if d is None else d - time.time()
+
+
+POSE_GUIDE = """دليل الوضعيات (تدريب): الزاوية rot بالدرجات نسبةً لوضع الرسم الأصلي، والموجب = مع عقارب الساعة على الشاشة.
+- ينام/يتمدد على جنبه: root rot ±85 (الإشارة حسب جهة الرأس: الرأس لازم يروح لجهة المساحة)، head rot 10، tail rot 20. المحرك يثبته على الأرض تلقائياً.
+- ينام على ظهره: root rot 180 مو مستحسن؛ استخدم ±90 مع arm/leg rot -40.
+- يكعد/يگعد: root dy +25 (ينزل)، leg_l و leg_r rot ±70 (الرجلين للكدام)، shin rot ∓70، body rot 5.
+- يباوع فوك: head rot -25 (إذا يباوع يمين) أو +25 (إذا يسار). يباوع جوه: العكس.
+- يرفع إيده: arm_r rot -150، forearm_r rot -20. يرفع الإيدين ثنينهن: arm_l و arm_r -150.
+- خايف/منكمش: root sy 0.9، head rot 10، arm_l/arm_r rot -60، tail rot 40.
+- ينحني/يسلّم: body rot 35، head rot 20 (أو بالسالب إذا يباوع يسار).
+- فرحان/يحتفل: arm_l و arm_r rot -160، root dy -10، back=true للحركات الي ترجع.
+- حزين: head rot 20، arm rot 10، body sy 0.95، tail rot 30.
+- يتمطّى: arm_l/arm_r rot -170، body sy 1.08.
+الأسماء المسموحة للعظام: أسماء الأدوار (root, body, chest, neck, head, arm_l, arm_r, forearm_l, forearm_r, leg_l, leg_r, shin_l, shin_r,
+front_leg_l, front_leg_r, back_leg_l, back_leg_r, tail, ear, hair, wing_l, wing_r) أو اسم العظمة نفسه من القائمة."""
+
+DIRECTOR_SYS = """إنت «المخرج» بفريق استوديو ريشة للتحريك. تفهم طلب المستخدم (عربي/عراقي) مهما جان خيالي، وتقسمه لمقاطع متسلسلة بالوقت.
+كل مقطع جملة قصيرة واضحة شنو يصير وكم ثانية (إذا المستخدم ما حدد: حركة 2 ثانية، وضعية 1 ثانية، ثبات 1.5 ثانية).
+لا تحذف أي جزء من الطلب ولا تضيف أشياء ما طلبها. المجموع ما يتجاوز 30 ثانية.
+رجّع JSON فقط: {"say": "جملة للفريق بالعراقي", "beats": ["يمشي 3 ثواني", "يهز راسه 2 ثانية", ...]}
+إذا الطلب مو تحريك (مثلاً ارسم بيت) رجّع beats فارغة وبـsay وضّح."""
+
+COORD_SYS = """إنت «المنسّق» (طريقة سرب JCode) بفريق ريشة. توصلك مقاطع المخرج، وتحولها لمهام منفذة بالترتيب.
+أنواع المهام:
+1) preset: حركة جاهزة متكررة. الأسماء: """ + "، ".join(f"{k}={v}" for k, v in PRESETS.items()) + """.
+   حقول: preset, seconds, turn (true إذا يستدير ويرجع عكس اتجاهه)، across (true إذا يعبر اللوحة كلها)، strength 0.3-2.
+2) pose: أي وضعية أو إيماءة ما موجودة جاهزة (ينام، يكعد، يباوع فوك، يرفع إيده، يتمطّى، يوقع، ينحني...). حقول: seconds، desc (وصف دقيق للوضعية)،
+   back (true إذا يرجع لوضعه بنفس المدة، مثل إيماءة سريعة؛ false إذا يبقى بالوضعية).
+3) hold: يبقى على حاله. حقل: seconds.
+رتّب المهام مثل المقاطع بالضبط. إذا وضعية لازم تبقى مدة (مثلاً ينام وبعده يبقى نايم) سوّها pose ثم hold.
+رجّع JSON فقط: {"tasks": [{"do":"preset","preset":"walk","seconds":3,"turn":false,"across":false,"strength":1}, {"do":"pose","seconds":1,"desc":"...","back":false}, {"do":"hold","seconds":2}]}"""
+
+WORKER_SYS = """إنت «عامل وضعيات» (عامل بسرب JCode) بفريق ريشة. تحول وصف وضعية لزوايا عظام لشخصية ثنائية الأبعاد.
+""" + POSE_GUIDE + """
+رجّع JSON فقط: {"bones": [{"bone": "head", "rot": 20}, {"bone": "root", "rot": -85, "dy": 0}, {"bone":"body","sy":1.05}]}
+الحقول الممكنة لكل عظمة: rot (درجات، بين -180 و180)، dx و dy (بكسل)، sx و sy (مقياس 0.3-2). استخدم بس العظام الموجودة."""
+
+CRITIC_SYS = """إنت «الناقد» (الحَكَم) بفريق ريشة. يوصلك تقرير «المراجع»: قياسات حقيقية من المحرك لكل مهمة
+(motion = نسبة البكسلات الي تغيرت، dx = انتقال المركز أفقياً كنسبة من عرض اللوحة وإشارته الاتجاه، outside = الشخصية طالعة برا اللوحة، empty = ما تبين)
+وملاحظات المراجع. قرر إذا النتيجة تلبي الطلب، وإذا لا حدد التصليح لكل مهمة.
+رجّع JSON فقط: {"ok": true/false, "say": "رأيك بجملة أو جملتين بالعراقي",
+ "fixes": [{"id": "t2", "strength_factor": 1.5}, {"id": "t4", "redo": "وصف أوضح للوضعية"}]}"""
+
+
+def _num(v, lo, hi, d):
+    try:
+        x = float(v)
+        return d if x != x else max(lo, min(hi, x))
+    except (TypeError, ValueError):
+        return d
+
+
+def plan_tasks(raw, presets_ok):
+    """يتحقق من مهام المنسّق: يرفض الحركات الغير موجودة، يحد الأوقات، ويحسب البداية والنهاية بالتسلسل."""
+    tasks, t = [], 0.0
+    for r in raw or []:
+        kind = str(r.get("do", "")).strip()
+        sec = _num(r.get("seconds"), 0.3, 15, 1.5)
+        if kind == "preset":
+            pid = str(r.get("preset", ""))
+            if pid not in presets_ok:
+                continue
+            task = {"do": "preset", "preset": pid, "turn": bool(r.get("turn")), "across": bool(r.get("across")),
+                    "strength": _num(r.get("strength"), 0.3, 2, 1)}
+        elif kind == "pose":
+            desc = str(r.get("desc", "")).strip()[:200]
+            if not desc:
+                continue
+            task = {"do": "pose", "desc": desc, "back": bool(r.get("back"))}
+        elif kind == "hold":
+            task = {"do": "hold"}
+        else:
+            continue
+        if t + sec > MAX_SECONDS:
+            sec = MAX_SECONDS - t
+        if sec < 0.3:
+            break
+        task.update(id=f"t{len(tasks) + 1}", seconds=round(sec, 2), start=round(t, 2), end=round(t + sec, 2))
+        tasks.append(task)
+        t += sec
+    return tasks
+
+
+def task_label(t):
+    if t["do"] == "preset":
+        return PRESETS[t["preset"]] + (" (يستدير)" if t["turn"] else "") + (" عبر اللوحة" if t["across"] else "")
+    if t["do"] == "pose":
+        return "وضعية: " + t["desc"] + (" ويرجع" if t["back"] else "")
+    return "يبقى على حاله"
+
+
+def pose_worker(task, roles, facing, hint=""):
+    user = (f"الوضعية المطلوبة: {task['desc']}" + (f"\nملاحظة الناقد: {hint}" if hint else "") +
+            f"\nالشخصية مرسومة تباوع {'يمين' if facing > 0 else 'يسار'} (إذا استدارت المحرك يعكس الوضعية تلقائياً، فاحسب الزوايا على رسمتها الأصلية).\nالعظام (الاسم: الدور): " +
+            ", ".join(f"{r['name']}: {r['role'] or '-'}" for r in roles[:60]))
+    p = ask_json(WORKER_SYS, user, 500)
+    names = {r["name"].lower() for r in roles} | {r["role"] for r in roles if r["role"]}
+    names |= {g for g in ("tail", "wing_l", "wing_r") if any(r["role"].startswith(g) for r in roles)}
+    bones = []
+    for b in p.get("bones") or []:
+        n = str(b.get("bone", "")).strip()
+        if n.lower() not in names:
+            continue
+        e = {"bone": n}
+        for k, lo, hi in (("rot", -180, 180), ("dx", -400, 400), ("dy", -400, 400), ("sx", 0.3, 2), ("sy", 0.3, 2)):
+            if b.get(k) is not None:
+                e[k] = round(_num(b[k], lo, hi, 0 if k in ("rot", "dx", "dy") else 1), 3)
+        if len(e) > 1:
+            bones.append(e)
+    return bones
+
+
+def build_task_steps(fps, tasks, poses, factors):
+    total = max(1, round(tasks[-1]["end"] * fps))
+    steps = [{"m": "exec", "a": {"op": "set_doc", "frames": total}}, {"m": "clear_bone_tracks", "a": {}}]
+    for t in tasks:
+        a, b = round(t["start"] * fps), min(total - 1, round(t["end"] * fps) - 1)
+        if b <= a:
+            continue
+        f = factors.get(t["id"], 1.0)
+        if t["do"] == "preset":
+            steps.append({"m": "apply_preset", "a": {"name": t["preset"], "from": a, "to": b, "turn": t["turn"],
+                                                     "across": t["across"], "strength": round(max(0.3, min(2, t["strength"] * f)), 3)}})
+        elif t["do"] == "pose" and poses.get(t["id"]):
+            bones = [dict(x, **({"rot": round(x["rot"] * f, 2)} if "rot" in x else {})) for x in poses[t["id"]]]
+            steps.append({"m": "pose_to", "a": {"from": a, "to": b, "bones": bones, "back": t["back"]}})
+    return steps, total
+
+
+_wcache = {}
+
+
+def info_w(path):
+    if path not in _wcache:
+        _wcache.clear()
+        _wcache[path] = json.loads(engine("info", path))["width"]
+    return _wcache[path]
+
+
+def review(path, tasks, fps, total):
+    """«المراجع»: يرسم بداية ونص ونهاية كل مهمة بالمحرك (بالتوازي) ويقيس فعلاً. بدون نموذج."""
+    from concurrent.futures import ThreadPoolExecutor
     try:
         from PIL import Image, ImageChops
     except ImportError:
-        Image = None
-    tmp = tempfile.mkdtemp(prefix="risha-crit-")
+        return {t["id"]: {"motion": None} for t in tasks}, []
+    tmp = tempfile.mkdtemp(prefix="risha-rev-")
     try:
-        picks = sorted({0, frames // 4, frames // 2, frames * 3 // 4, max(0, frames - 1)})
-        imgs = []
-        for i, f in enumerate(picks):
-            p = os.path.join(tmp, f"{i}.png")
+        want = {}
+        for t in tasks:
+            a, b = round(t["start"] * fps), min(total - 1, round(t["end"] * fps) - 1)
+            want[t["id"]] = [a, (a + b) // 2, b]
+        frames = sorted({f for v in want.values() for f in v})
+
+        def rend(f):
+            p = os.path.join(tmp, f"{f}.png")
             engine("png", path, p, "--frame", f, "--scale", 0.2)
-            imgs.append(p)
-        if Image is None:
-            sizes = [os.path.getsize(p) for p in imgs]
-            return {"moved": round(len(set(sizes)) / len(sizes), 3), "travel": 0.0, "frames_checked": len(picks), "empty_frames": 0}
-        ims = [Image.open(p).convert("L") for p in imgs]
-        moved, empty = 0.0, 0
+            return f, Image.open(p).convert("L")
+        with ThreadPoolExecutor(6) as ex:
+            ims = dict(ex.map(rend, frames))
+        bounds = dict(zip(frames, query(path, "char_bounds", {"frames": frames})))
 
-        # الخلفية = الوسيط لكل بكسل بين إطارات العينة (الأرض والسماء ثابتة، الشخصية تتحرك)؛ بشبكة مقارنات lighter/darker
-        srt = list(ims)
-        for i in range(len(srt)):
-            for j in range(len(srt) - 1 - i):
-                lo, hi = ImageChops.darker(srt[j], srt[j + 1]), ImageChops.lighter(srt[j], srt[j + 1])
-                srt[j], srt[j + 1] = lo, hi
-        median = srt[len(srt) // 2]
-
-        def center_x(im):
-            box = ImageChops.difference(im, median).point(lambda v: 255 if v > 24 else 0).getbbox()
-            return None if box is None else (box[0] + box[2]) / 2 / im.width
-        cs = [c for c in (center_x(im) for im in ims) if c is not None]
-        travel = round(max(cs) - min(cs), 3) if len(cs) >= 2 else 0.0
-        for a, b in zip(ims, ims[1:]):
+        def diff(a, b):
             d = ImageChops.difference(a, b).point(lambda v: 255 if v > 24 else 0)
-            moved = max(moved, sum(d.histogram()[255:]) / (a.width * a.height))
-        for im in ims:
-            bg = im.getpixel((0, 0))
-            if im.point(lambda v, bg=bg: 255 if abs(v - bg) > 24 else 0).histogram()[255] < im.width * im.height * 0.002:
-                empty += 1
-        return {"moved": round(moved, 4), "travel": travel, "frames_checked": len(picks), "empty_frames": empty}
+            return d.histogram()[255] / (a.width * a.height)
+        rep, notes = {}, []
+        for t in tasks:
+            fa, fm, fb = want[t["id"]]
+            a, m, b = ims[fa], ims[fm], ims[fb]
+            bs = [bounds.get(f) for f in (fa, fm, fb)]
+            W = float(info_w(path))
+            ba, bb = bs[0], bs[2]
+            dx = 0.0 if not (ba and bb) else ((bb[0] + bb[2]) - (ba[0] + ba[2])) / 2 / W
+            r = {"motion": round(max(diff(a, m), diff(m, b), diff(a, b)), 4), "dx": round(dx, 3),
+                 "outside": any(x and (x[0] < -2 or x[2] > W + 2) for x in bs),
+                 "empty": sum(1 for x in bs if not x)}
+            ok = r["empty"] == 0
+            if t["do"] == "preset" and t["preset"] in ("walk", "run"):
+                if abs(dx) < 0.02:
+                    ok = False; notes.append(f"{t['id']}: المفروض يمشي بس ما انتقل")
+            elif t["do"] in ("preset", "pose") and r["motion"] < 0.002:
+                ok = False; notes.append(f"{t['id']}: الحركة ما بانت")
+            if r["outside"]:
+                notes.append(f"{t['id']}: جزء من الشخصية طالع برا اللوحة")
+            r["ok"] = ok
+            rep[t["id"]] = r
+        return rep, notes
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-# ───────────────────────── الفريق ─────────────────────────
-DIRECTOR_SYS = """إنت «المخرج» بفريق استوديو ريشة للتحريك. تفهم طلب المستخدم (عربي/عراقي) وتطلع خطة حركة لشخصية بالعظام.
-الحركات المتاحة فقط (id: الاسم): """ + "، ".join(f"{k}: {v}" for k, v in PRESETS.items()) + """
-رجّع JSON فقط بهالشكل:
-{"say": "جملة قصيرة للفريق بالعراقي تشرح الخطة",
- "seconds": رقم بين 1 و30 (مدة المشروع كلها),
- "moves": [{"preset": "id", "from_sec": رقم, "to_sec": رقم, "across": true/false (يمشي من بداية اللوحة لنهايتها), "direction": 1 يمين أو -1 يسار أو 0, "strength": 0.3 إلى 2}]}
-الحركات ما تتداخل بالوقت. إذا الطلب مو حركة (مثلاً رسم جديد) رجّع moves فارغة وبـsay اشرح شنو تكدر تسوي."""
-
-CRITIC_SYS = """إنت «الناقد» بفريق ريشة. توصلك قياسات حقيقية من المحرك للحركة الي انكتبت:
-moved = أكبر نسبة بكسلات تغيرت بين إطارات العينة (0 ماكو حركة؛ شخصية صغيرة تتحرك زين تعطي 0.01-0.05؛ أكثر من 0.4 مبالغة)،
-travel = كم انتقل مركز الشخصية أفقياً كنسبة من عرض اللوحة (للمشي عبر اللوحة: أكثر من 0.4 يعني عبرت فعلاً)،
-empty_frames = إطارات الشخصية بيها ما تبين. حكم إذا النتيجة تلبي الطلب.
-رجّع JSON فقط: {"ok": true/false, "say": "رأيك بجملة أو جملتين بالعراقي", "strength_factor": رقم بين 0.5 و1.8 (إذا ok=false، لتعديل قوة الحركة)}"""
-
-
-def plan_from_director(req, info, tree, presets_ok):
-    user = (f"الطلب: {req}\n\nالمشروع: «{info['name']}» {info['width']}×{info['height']}، {info['fps']} إطار/ثانية، "
-            f"{info['frames']} إطار، {info['layers']} طبقة، {info['bones']} عظمة.\n"
-            f"العظام: {', '.join(b['name'] for b in tree.get('bones', [])[:40]) or 'ماكو'}")
-    p = ask_json(DIRECTOR_SYS, user)
-    seconds = max(1, min(MAX_SECONDS, int(round(float(p.get("seconds") or info["frames"] / max(1, info["fps"]))))))
-    moves = []
-    for m in p.get("moves") or []:
-        pid = str(m.get("preset", ""))
-        if pid not in presets_ok:
-            continue
-        a = max(0.0, min(seconds, float(m.get("from_sec", 0) or 0)))
-        b = max(a, min(seconds, float(m.get("to_sec", seconds) or seconds)))
-        if b - a < 0.2:
-            continue
-        moves.append({"preset": pid, "from_sec": a, "to_sec": b, "across": bool(m.get("across", False)),
-                      "direction": max(-1, min(1, int(m.get("direction", 0) or 0))),
-                      "strength": max(0.3, min(2.0, float(m.get("strength", 1) or 1)))})
-    return str(p.get("say", "")).strip(), seconds, moves
-
-
-def build_steps(fps, seconds, moves, factor=1.0):
-    frames = seconds * fps
-    steps = [{"m": "exec", "a": {"op": "set_doc", "frames": frames}}]
-    for m in moves:
-        steps.append({"m": "apply_preset", "a": {
-            "name": m["preset"], "from": round(m["from_sec"] * fps), "to": min(frames - 1, round(m["to_sec"] * fps) - 1),
-            "across": m["across"], "direction": m["direction"], "strength": round(max(0.3, min(2.0, m["strength"] * factor)), 3)}})
-    return steps
-
-
 def run_team(src, request, out, say):
     """ينفذ الفريق على ملف src ويكتب النتيجة out. say(agent, text) يبث كلام الوكلاء أول بأول. يرجع ملخص."""
-    request = (request or "").strip()[:600]
+    from concurrent.futures import ThreadPoolExecutor
+    t0 = time.time()
+    _ctx.deadline = t0 + TIME_BUDGET
+    try:
+        return _run_team(src, request, out, say, t0)
+    finally:
+        _ctx.deadline = None
+
+
+def _run_team(src, request, out, say, t0):
+    from concurrent.futures import ThreadPoolExecutor
+    request = (request or "").strip()[:800]
     if not request:
         raise TeamError("اكتب شنو تريد الفريق يسوي")
     info = json.loads(engine("info", src))
     presets_ok = {p["id"] for p in query(src, "presets")}
-    tree = query(src, "skeleton_tree")
     say("director", f"استلمت الطلب: «{request}». دا أدرس المشروع «{info['name']}».")
-    d_say, seconds, moves = plan_from_director(request, info, tree, presets_ok)
-    if d_say:
-        say("director", d_say)
-    if not moves:
-        say("director", "هذا الطلب ما يحتاج حركة من الحركات المتوفرة، فما غيرت المشروع.")
+    d = ask_json(DIRECTOR_SYS, f"الطلب: {request}\nالمشروع: «{info['name']}»، {info['bones']} عظمة.", 600)
+    beats = [str(b).strip() for b in (d.get("beats") or []) if str(b).strip()][:20]
+    if d.get("say"):
+        say("director", str(d["say"]).strip())
+    if not beats:
+        say("director", "هذا الطلب مو تحريك، فما غيرت المشروع.")
         shutil.copyfile(src, out)
-        return {"changed": False, "seconds": info["frames"] / max(1, info["fps"]), "moves": []}
-    say("director", "الخطة: " + "، ثم ".join(f"{PRESETS[m['preset']]} من {m['from_sec']:g} لـ{m['to_sec']:g} ثانية"
-                                             + (" عبر اللوحة" if m["across"] else "") for m in moves) + f". المدة {seconds} ثانية.")
+        return {"changed": False, "seconds": info["frames"] / max(1, info["fps"]), "tasks": []}
+    say("director", "المقاطع: " + " ← ".join(beats))
 
+    # المنسّق والخبير بنفس الوقت
     work = out + ".work.risha"
-    if info["bones"] == 0:
-        ch = query(src, "analyze_character")
-        kind = ch.get("kind") or ch.get("type") or "شخصية"
-        say("rigger", f"ماكو عظام. حللت الرسمة: {kind}. دا أبني الهيكل تلقائياً.")
-        run_steps(src, [{"m": "auto_build_skeleton", "a": {"replace": False}}], work)
-        n = json.loads(engine("info", work))["bones"]
-        if n == 0:
-            raise TeamError("ما كدرت أبني هيكل لهالرسمة")
-        say("rigger", f"بنيت {n} عظمة وربطت الطبقات بيها.")
-    else:
-        shutil.copyfile(src, work)
-        say("rigger", f"الشخصية بيها {info['bones']} عظمة جاهزة: {', '.join(b['name'] for b in tree['bones'][:8])}"
-                      + ("…" if len(tree["bones"]) > 8 else "") + ".")
+    with ThreadPoolExecutor(2) as ex:
+        fc = ex.submit(ask_json, COORD_SYS, "المقاطع بالترتيب:\n" + "\n".join(f"{i + 1}. {b}" for i, b in enumerate(beats)), 900)
+        if info["bones"] == 0:
+            ch = query(src, "analyze_character")
+            say("rigger", f"ماكو عظام. حللت الرسمة: {ch.get('kind') or ch.get('type') or 'شخصية'}. دا أبني الهيكل تلقائياً.")
+            run_steps(src, [{"m": "auto_build_skeleton", "a": {"replace": False}}], work)
+            if json.loads(engine("info", work))["bones"] == 0:
+                raise TeamError("ما كدرت أبني هيكل لهالرسمة")
+        else:
+            shutil.copyfile(src, work)
+        roles = query(work, "bone_roles")
+        say("rigger", f"الهيكل جاهز: {len(roles)} عظمة ({', '.join(sorted({r['role'] or r['name'] for r in roles})[:12])}).")
+        tasks = plan_tasks(fc.result().get("tasks"), presets_ok)
+    if not tasks:
+        raise TeamError("المنسّق ما طلع مهام صالحة من الطلب")
+    say("coordinator", f"قسمت الشغل لـ{len(tasks)} مهام بالترتيب: " +
+        " ← ".join(f"{t['id']} {task_label(t)} ({t['start']:g}-{t['end']:g} ث)" for t in tasks))
 
-    factor, verdict, score = 1.0, None, None
+    # عمّال الوضعيات بالتوازي
+    face0 = query(work, "facing")
+    pose_tasks = [t for t in tasks if t["do"] == "pose"]
+    poses = {}
+    if pose_tasks:
+        say("coordinator", f"وزعت {len(pose_tasks)} وضعية على العمّال يشتغلون سوا.")
+        with ThreadPoolExecutor(min(6, len(pose_tasks))) as ex:
+            futs = {t["id"]: ex.submit(pose_worker, t, roles, face0) for t in pose_tasks}
+            for tid, f in futs.items():
+                try:
+                    poses[tid] = f.result()
+                except TeamError as e:
+                    poses[tid] = []
+                    log_note(f"worker {tid}: {e}")
+        for t in pose_tasks:
+            b = poses.get(t["id"]) or []
+            say("workers", f"{t['id']} «{t['desc']}»: " + (", ".join(f"{x['bone']} {x.get('rot', 0):+g}°" for x in b[:6]) if b else "ما كدرت أترجمها لوضعية"))
+
+    factors, verdict, rep, notes = {}, {"ok": True}, {}, []
     for attempt in range(2):
-        log = run_steps(work, build_steps(info["fps"], seconds, moves, factor), out)
+        steps, total = build_task_steps(info["fps"], tasks, poses, factors)
+        log = run_steps(work, steps, out)
         keys = sum(int(x) for x in __import__("re").findall(r'"keys":(\d+)', log))
-        say("animator", f"كتبت {len(moves)} حركة: {keys} مفتاح حركة على العظام، والمدة صارت {seconds} ثانية." if attempt == 0
-            else f"عدلت قوة الحركة ×{factor:.2f} وكتبتها من جديد ({keys} مفتاح).")
-        score = motion_score(out, seconds * info["fps"])
-        say("critic", f"رسمت {score['frames_checked']} إطارات بالمحرك وقست: تغيّر الإطارات {score['moved'] * 100:.1f}٪، "
-                      f"الانتقال عبر اللوحة {score['travel'] * 100:.0f}٪، إطارات فارغة {score['empty_frames']}.")
-        verdict = ask_json(CRITIC_SYS, f"الطلب: {request}\nالخطة: {json.dumps(moves, ensure_ascii=False)}\nالقياس: {json.dumps(score)}", 300)
-        say("critic", str(verdict.get("say", "")).strip() or ("مقبول." if verdict.get("ok") else "يحتاج تعديل."))
-        if verdict.get("ok") or attempt == 1:
+        say("animator", (f"نفذت {len(steps) - 2} مهمة بالمحرك: {keys} مفتاح، والمدة {total / info['fps']:g} ثانية." if attempt == 0
+                         else f"صلحت ونفذت من جديد ({keys} مفتاح)."))
+        rep, notes = review(out, tasks, info["fps"], total)
+        bad = [k for k, v in rep.items() if v.get("ok") is False]
+        say("reviewer", f"رسمت {len(tasks) * 3} إطار وفحصت كل مهمة: {len(tasks) - len(bad)} من {len(tasks)} سليمة."
+            + (" " + "؛ ".join(notes) if notes else ""))
+        if not bad and not notes:
+            verdict = {"ok": True}
+            say("critic", "كل مقطع انقاس وطلع مثل الطلب. مقبول ✅")
             break
-        factor = max(0.5, min(1.8, float(verdict.get("strength_factor", 1.2) or 1.2)))
+        if attempt == 1 or remaining() < 18:
+            verdict = {"ok": not bad}
+            say("critic", "تمام بشكل عام." if not bad else "بعد بيها ملاحظات، بس الوقت خلص؛ النسخة انحفظت وتكدر تعدلها.")
+            break
+        verdict = ask_json(CRITIC_SYS, f"الطلب: {request}\nالمهام: {json.dumps(tasks, ensure_ascii=False)}\n"
+                                       f"تقرير المراجع: {json.dumps(rep, ensure_ascii=False)}\nملاحظات: {notes}", 500)
+        say("critic", str(verdict.get("say", "")).strip() or ("مقبول." if verdict.get("ok") else "يحتاج تعديل."))
+        if verdict.get("ok"):
+            break
+        redo = {}
+        for fx in verdict.get("fixes") or []:
+            tid = str(fx.get("id", ""))
+            if fx.get("strength_factor") is not None:
+                factors[tid] = _num(fx["strength_factor"], 0.5, 1.8, 1)
+            if fx.get("redo") and any(t["id"] == tid and t["do"] == "pose" for t in tasks):
+                redo[tid] = str(fx["redo"])[:200]
+        for tid in bad:   # الي فشل وما انذكر: نقويه
+            factors.setdefault(tid, 1.4)
+        if redo:
+            with ThreadPoolExecutor(min(6, len(redo))) as ex:
+                futs = {tid: ex.submit(pose_worker, next(t for t in tasks if t["id"] == tid), roles, face0, h) for tid, h in redo.items()}
+                for tid, f in futs.items():
+                    try:
+                        poses[tid] = f.result() or poses.get(tid, [])
+                    except TeamError:
+                        pass
+            say("workers", "عدت الوضعيات: " + "، ".join(redo))
     os.path.exists(work) and os.remove(work)
-    say("director", "خلصنا ✅ انحفظت نسخة جديدة من المشروع." if verdict.get("ok") else "خلصنا، بس الناقد عنده ملاحظات؛ النسخة انحفظت وتكدر تعدلها.")
-    return {"changed": True, "seconds": seconds, "moves": moves, "score": score, "approved": bool(verdict.get("ok"))}
+    took = time.time() - t0
+    say("director", (f"خلصنا ✅ بـ{took:.0f} ثانية، وانحفظت نسخة جديدة من المشروع." if verdict.get("ok")
+                     else f"خلصنا بـ{took:.0f} ثانية، بس الناقد عنده ملاحظات؛ النسخة انحفظت وتكدر تعدلها."))
+    return {"changed": True, "seconds": tasks[-1]["end"], "tasks": tasks, "review": rep, "approved": bool(verdict.get("ok")),
+            "took": round(took, 1)}
 
 
 # ───────────────────────── الربط والمهام ─────────────────────────

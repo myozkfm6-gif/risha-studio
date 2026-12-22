@@ -466,9 +466,20 @@ impl Engine {
                     direction: f(a, "direction").unwrap_or(0.0),
                     across: a.get("across").and_then(|v| v.as_bool()).unwrap_or(false),
                     strength: f(a, "strength").unwrap_or(1.0),
+                    turn: a.get("turn").and_then(|v| v.as_bool()).unwrap_or(false),
                 };
                 self.edit(|d| crate::presets::apply(d, &args)).map(|r| serde_json::to_value(r).unwrap())
             })(),
+            "pose_to" => (|| {
+                let args: crate::presets::PoseArgs = serde_json::from_value(a.clone()).map_err(|e| format!("وضعية غير صالحة: {e}"))?;
+                self.edit(|d| crate::presets::pose(d, &args)).map(|r| serde_json::to_value(r).unwrap())
+            })(),
+            "char_bounds" => {
+                let fr: Vec<f32> = a.get("frames").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+                Ok(json!(fr.iter().map(|&f| crate::presets::char_bounds(&self.doc, f)).collect::<Vec<_>>()))
+            }
+            "facing" => Ok(json!(crate::presets::rest_facing(&self.doc))),
+            "bone_roles" => Ok(json!(crate::presets::bone_roles(&self.doc).into_iter().map(|(n, r)| json!({"name": n, "role": r})).collect::<Vec<_>>())),
             "draw_order" => (|| {
                 let frame = f(a, "frame").unwrap_or(0.0);
                 let pose = anim::evaluate(&self.doc, frame);

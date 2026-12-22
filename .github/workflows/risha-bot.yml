@@ -139,7 +139,7 @@ jobs:
               d=json.load(sys.stdin); print([m.get("id") for m in d.get("data",[])][:40] or d)
           except Exception as e: print("not json")'; done
           sudo -u risha env $(grep LLM env | xargs) python3 risha_agents.py llm-check 2>&1 | tail -1
-          for q in "خلي الثعلب يمشي من بداية اللوحة لنهايتها 5 ثواني" "خلي الماعز ينط 3 مرات وبعدين يوكف يتنفس"; do
+          for q in "خلي الثعلب يمشي 3 ثواني وبعده يبدي يهز راسه وبعده يرجع ويمشي عكس الاتجاه وبعده ينام على الارض" "خلي الماعز يكعد ثانيتين وبعدين يكوم ويرفع راسه للسما ويركض عبر اللوحة"; do
             f=fox.risha; case "$q" in *الماعز*) f=goat.risha;; esac
             echo "=== $q"; sudo -u risha env $(grep LLM env | xargs) RISHA_AGENTS_DATA=/tmp/agt timeout 400 python3 risha_agents.py team examples/$f /tmp/agt-$f "$q" 2>&1 | tail -20
           done

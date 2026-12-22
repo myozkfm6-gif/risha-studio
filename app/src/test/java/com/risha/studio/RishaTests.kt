@@ -317,7 +317,7 @@ class RishaTests {
             var job = client.job(id)
             repeat(120) { if (job.status == "running") { Thread.sleep(250); job = client.job(id) } }
             assertEquals(job.error, "done", job.status)
-            assertEquals(setOf("director", "rigger", "animator", "critic"), job.lines.map { it.agent }.toSet())
+            assertTrue(job.lines.map { it.agent }.toSet().containsAll(setOf("director", "coordinator", "rigger", "animator", "reviewer", "critic")))
             val (out, _) = store.import(client.result(id), "${entry.name} (الوكلاء)")
             assertEquals(3 * out.summary.fps, out.summary.frames)
             val a = Renderer().renderFrame(out, 0f, 0.2f); val b = Renderer().renderFrame(out, out.summary.frames / 2f, 0.2f)

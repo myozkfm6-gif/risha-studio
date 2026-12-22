@@ -254,6 +254,13 @@ impl Engine {
                 self.doc.next_id += 1;
                 self.exec(Command::ReplaceIk { chains })
             }
+            "clear_bone_tracks" => {
+                // يمسح حركة العظام القديمة (الطبقات والكاميرا تبقى) حتى الحركة الجديدة تبدي نظيفة
+                let tracks: Vec<Track> = self.doc.tracks.iter().filter(|t| !matches!(t.target, Target::Bone(_))).cloned().collect();
+                let n = self.doc.tracks.len() - tracks.len();
+                if n > 0 { self.exec(Command::ReplaceTracks { tracks })?; }
+                Ok(json!(n))
+            }
             "clear_keys_at" => {
                 let fr = f(a, "frame")?.round();
                 let only = a.get("bone").and_then(|v| v.as_u64());

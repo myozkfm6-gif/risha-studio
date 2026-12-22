@@ -38,6 +38,10 @@ private val AGENT_STYLE = mapOf(
     "rigger" to (Brand.SkyBlue to Ic.Bone),
     "animator" to (Brand.SunnyOrange to Ic.MotionPath),
     "critic" to (Brand.RoosterRed to Ic.Eye),
+    // من طريقة سرب JCode: منسّق يقسم الشغل، عمّال يشتغلون سوا، ومراجع يقيس
+    "coordinator" to (Brand.DeepPurple to Ic.Tree),
+    "workers" to (Brand.SkyBlue to Ic.Character),
+    "reviewer" to (Brand.Charcoal to Ic.Check),
     "you" to (Brand.DeepPurple to Ic.Character),
 )
 

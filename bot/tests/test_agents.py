@@ -9,11 +9,26 @@ import risha_agents as A
 EX = os.path.join(HERE, "../../app/src/main/assets/examples")
 
 
-def scripted(replies):
-    it = iter(replies)
+def scripted(by_role):
+    """نموذج تجريبي يرد حسب دور الوكيل (من رسالة النظام)، لأن العمّال يشتغلون بالتوازي."""
+    its = {k: iter(v) for k, v in by_role.items()}
+    tags = {"director": "«المخرج»", "coord": "«المنسّق»", "worker": "«عامل وضعيات»", "critic": "«الناقد»"}
     def chat(system, user, max_tokens=700):
-        return next(it)
+        for k, t in tags.items():
+            if t in system and k in its:
+                return next(its[k])
+        raise AssertionError("دور ما متوقع: " + system[:40])
     return chat
+
+
+IMAGINE = {
+    "director": ['{"say":"تمام","beats":["يمشي 3 ثواني","يهز راسه 2 ثانية","يرجع يمشي عكس الاتجاه 3 ثواني","ينام على الأرض ثانية","يبقى نايم ثانيتين"]}'],
+    "coord": ['{"tasks":[{"do":"preset","preset":"walk","seconds":3},{"do":"preset","preset":"nod","seconds":2},'
+              '{"do":"preset","preset":"walk","seconds":3,"turn":true},{"do":"preset","preset":"fly","seconds":1},'
+              '{"do":"pose","seconds":1,"desc":"ينام على جنبه على الأرض"},{"do":"hold","seconds":2}]}'],
+    "worker": ['{"bones":[{"bone":"root","rot":-85},{"bone":"head","rot":15},{"bone":"tail","rot":30},{"bone":"wing_x","rot":5}]}'],
+    "critic": ['{"ok":true,"say":"زين"}'],
+}
 
 
 class TeamTest(unittest.TestCase):
@@ -24,37 +39,43 @@ class TeamTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_walk_plan_is_executed_by_engine(self):
-        A.chat = scripted([
-            'خطة: {"say":"الثعلب يمشي","seconds":4,"moves":[{"preset":"walk","from_sec":0,"to_sec":4,"across":true,"direction":1,"strength":1},{"preset":"fly","from_sec":0,"to_sec":1}]}',
-            '{"ok":true,"say":"الحركة واضحة","strength_factor":1}',
-        ])
-        out = os.path.join(self.tmp, "o.risha"); lines = []
-        s = A.run_team(os.path.join(EX, "fox.risha"), "خلي الثعلب يمشي 4 ثواني من البداية للنهاية", out, lambda a, t: lines.append((a, t)))
-        info = json.loads(A.engine("info", out))
-        self.assertEqual(info["frames"], 4 * info["fps"])
-        self.assertTrue(s["changed"] and s["approved"])
-        self.assertEqual([m["preset"] for m in s["moves"]], ["walk"], "الحركة الغير موجودة (fly) تنرفض")
-        self.assertGreater(s["score"]["moved"], 0.005, "الناقد لازم يقيس حركة حقيقية")
-        self.assertGreater(s["score"]["travel"], 0.5, "المشي عبر اللوحة لازم ينقاس انتقال حقيقي")
-        self.assertEqual({a for a, _ in lines}, {"director", "rigger", "animator", "critic"})
-
-    def test_critic_retry_and_rig_from_scratch(self):
+    def test_imagined_sequence_is_executed_by_engine(self):
+        A.chat = scripted(IMAGINE)
         src = os.path.join(EX, "fox.risha")
-        info = json.loads(A.engine("info", src))
-        A.chat = scripted([
-            '{"say":"تلويح","seconds":2,"moves":[{"preset":"idle","from_sec":0,"to_sec":2,"strength":0.4}]}',
-            '{"ok":false,"say":"ضعيفة","strength_factor":1.8}',
-            '{"ok":true,"say":"هسه زينة"}',
-        ])
         out = os.path.join(self.tmp, "o.risha"); lines = []
-        s = A.run_team(src, "خليه يتنفس", out, lambda a, t: lines.append((a, t)))
-        self.assertTrue(any("عدلت قوة الحركة" in t for a, t in lines))
+        s = A.run_team(src, "خليه يمشي 3 ثواني وبعده يهز راسه وبعده يرجع يمشي عكس الاتجاه وبعده ينام على الأرض", out,
+                       lambda a, t: lines.append((a, t)))
+        info = json.loads(A.engine("info", out))
+        self.assertEqual(info["frames"], 11 * info["fps"], "3+2+3+1+2 ثانية")
+        self.assertEqual([t["do"] for t in s["tasks"]], ["preset", "preset", "preset", "pose", "hold"], "fly تنرفض")
+        rv = s["review"]
+        t1, t3 = rv["t1"], rv["t3"]
+        self.assertGreater(abs(t1["dx"]), 0.02, "المشي الأول ينقل الشخصية")
+        self.assertLess(t1["dx"] * t3["dx"], 0, "الرجعة بعكس الاتجاه فعلاً")
+        self.assertGreater(rv["t4"]["motion"], 0.002, "النوم وضعية حقيقية")
         self.assertTrue(s["approved"])
-        self.assertGreater(info["bones"], 0)
+        self.assertLess(s["took"], 60)
+        self.assertTrue({"director", "coordinator", "rigger", "workers", "animator", "reviewer", "critic"} <= {a for a, _ in lines})
+        # الثعلب نايم بالنهاية: أعرض مما هو طويل، وعلى الأرض (نفس أوطى نقطة تقريباً)، وداخل اللوحة
+        b0, b1 = A.query(out, "char_bounds", {"frames": [0, info["frames"] - 1]})
+        self.assertGreater(b1[2] - b1[0], b1[3] - b1[1])
+        self.assertLess(abs(b1[3] - b0[3]), 25)
+        self.assertGreaterEqual(b1[0], 0); self.assertLessEqual(b1[2], info["width"])
+
+    def test_critic_fix_round(self):
+        A.chat = scripted({
+            "director": ['{"say":"","beats":["يرفع إيده"]}'],
+            "coord": ['{"tasks":[{"do":"pose","seconds":1,"desc":"يرفع إيده","back":true}]}'],
+            "worker": ['{"bones":[{"bone":"arm_r","rot":0.1}]}', '{"bones":[{"bone":"arm_r","rot":-150}]}'],
+            "critic": ['{"ok":false,"say":"ما بانت","fixes":[{"id":"t1","redo":"ارفع الإيد فوك الراس"}]}'],
+        })
+        out = os.path.join(self.tmp, "o.risha"); lines = []
+        s = A.run_team(os.path.join(EX, "fox.risha"), "خليه يرفع إيده", out, lambda a, t: lines.append((a, t)))
+        self.assertTrue(any("عدت الوضعيات" in t for a, t in lines))
+        self.assertTrue(s["approved"], s["review"])
 
     def test_no_motion_request_keeps_project(self):
-        A.chat = scripted(['{"say":"هذا رسم مو حركة","seconds":3,"moves":[]}'])
+        A.chat = scripted({"director": ['{"say":"هذا رسم مو حركة","beats":[]}']})
         out = os.path.join(self.tmp, "o.risha")
         s = A.run_team(os.path.join(EX, "fox.risha"), "ارسم بيت", out, lambda a, t: None)
         self.assertFalse(s["changed"])
@@ -69,7 +90,7 @@ class TeamTest(unittest.TestCase):
         self.assertFalse(A.authorized("x"))
 
     def test_bad_model_output_is_an_honest_error(self):
-        A.chat = scripted(["ما أعرف", "ولا هسه"])
+        A.chat = scripted({"director": ["ما أعرف", "ولا هسه"]})
         with self.assertRaises(A.TeamError):
             A.run_team(os.path.join(EX, "fox.risha"), "حركه", os.path.join(self.tmp, "o.risha"), lambda a, t: None)
 
