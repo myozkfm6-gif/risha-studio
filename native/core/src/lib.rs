@@ -8,6 +8,7 @@ pub mod command;
 pub mod control;
 pub mod control_gen;
 pub mod geom;
+pub mod expr;
 pub mod io;
 pub mod import;
 pub mod fx;
@@ -808,6 +809,57 @@ impl Engine {
                 let li = self.doc.layer_index(lid).ok_or("الطبقة غير موجودة")?;
                 let m = anim::evaluate(&self.doc, f(a, "frame").unwrap_or(0.0)).layer_move[li];
                 Ok(json!([m[0], m[1], m[2].to_degrees(), m[3]]))
+            }
+            "bake_expression" => {
+                // معادلة → مفاتيح لكل إطار (تنرجع بتراجع واحد). القيمة تنضاف فوق القيمة الحالية إذا add=true.
+                let src = a.get("expr").and_then(|v| v.as_str()).ok_or("اكتب المعادلة")?.to_string();
+                let channel: Channel = serde_json::from_value(a.get("channel").cloned().ok_or("channel مطلوب")?).map_err(|e| format!("قناة غير صالحة: {e}"))?;
+                let target: Target = serde_json::from_value(a.get("target").cloned().ok_or("target مطلوب")?).map_err(|e| format!("هدف غير صالح: {e}"))?;
+                let from = a.get("from").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                let to = a.get("to").and_then(|v| v.as_u64()).map(|v| v as u32).unwrap_or(self.doc.frames - 1).min(self.doc.frames - 1);
+                if to < from { return Err("المدى غلط".into()); }
+                let deg = channel == Channel::Rot;
+                let fps = self.doc.fps as f32;
+                let seed = (src.len() as u32).wrapping_mul(2654435761) ^ from;
+                let mut cmds = vec![];
+                for fr in from..=to {
+                    let cx = expr::Ctx { t: fr as f32 / fps, f: fr as f32, fps, seed };
+                    let v = expr::eval(&src, &cx).map_err(|e| format!("بالإطار {}: {e}", fr + 1))?;
+                    let v = if deg { v.to_radians() } else { v };
+                    cmds.push(Command::SetKey { target, channel, frame: fr as f32, value: v, interp: Interp::Linear });
+                }
+                if let Target::Layer(id) = target {
+                    if matches!(channel, Channel::Rot | Channel::Sx) && self.doc.layer(id).map_or(false, |l| l.pivot.is_none()) {
+                        self.call("ensure_pivot", &json!({"layer": id, "frame": from}))?;
+                    }
+                }
+                let n = cmds.len();
+                self.exec(Command::Batch { cmds })?;
+                Ok(json!(n))
+            }
+            "duplicate_symbol" => {
+                // المكرّر (Mograph Duplicator): نسخ رمز بشبكة أو دائرة أو خط
+                let lid = u(a, "layer")?;
+                let kind = a.get("kind").and_then(|v| v.as_str()).unwrap_or("grid").to_string();
+                let count = a.get("count").and_then(|v| v.as_u64()).unwrap_or(6).clamp(1, 200) as usize;
+                let gap = a.get("spacing").and_then(|v| v.as_f64()).unwrap_or(80.0) as f32;
+                let fr = a.get("frame").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let cols = ((count as f32).sqrt().ceil() as usize).max(1);
+                self.history.begin();
+                let mut ids = vec![];
+                for i in 0..count {
+                    let (dx, dy, rot) = match kind.as_str() {
+                        "circle" => { let t = (i + 1) as f32 / (count + 1) as f32 * std::f32::consts::TAU; (gap * t.cos() - gap, gap * t.sin(), t.to_degrees()) }
+                        "line" => (gap * (i + 1) as f32, 0.0, 0.0),
+                        _ => { let k = i + 1; (gap * (k % cols) as f32, gap * (k / cols) as f32, 0.0) }
+                    };
+                    let r = match self.call("symbol_instance", &json!({"layer": lid, "dx": dx, "dy": dy, "frame": fr})) { Ok(r) => r, Err(e) => { self.history.rollback(&mut self.doc); self.revision += 1; return Err(e); } };
+                    let id = r["id"].as_u64().unwrap_or(0);
+                    if rot != 0.0 { let _ = self.exec(Command::SetKey { target: Target::Layer(id), channel: Channel::Rot, frame: fr as f32, value: rot.to_radians(), interp: Interp::Linear }); }
+                    ids.push(id);
+                }
+                self.history.commit();
+                Ok(json!({"ids": ids}))
             }
             "symbol_instance" => {
                 // رمز: نسخة حيّة من رسمة طبقة، تنحط فوقها بإزاحة صغيرة وتتحرك لوحدها

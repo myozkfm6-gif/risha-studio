@@ -1543,3 +1543,28 @@ fn vector_trim_between_intersections() {
     assert!(ends.iter().any(|&(a, b)| a.abs() < 0.5 && (b - 100.0).abs() < 0.5), "{ends:?}");
     assert!(ends.iter().any(|&(a, b)| (a - 200.0).abs() < 0.5 && (b - 300.0).abs() < 0.5), "{ends:?}");
 }
+
+/// المعادلات: sin تطلع مفاتيح صحيحة، wiggle ناعمة ومحدودة، والمعادلة الغلط ترجع خطأ عربي.
+#[test]
+fn expressions_bake_keys() {
+    use risha_core::expr::{eval, Ctx};
+    let cx = Ctx { t: 0.5, f: 12.0, fps: 24.0, seed: 1 };
+    assert!((eval("sin(t*pi)*30 + 2^3", &cx).unwrap() - 38.0).abs() < 1e-3);
+    assert!((eval("clamp(f*10, 0, 100) % 7", &cx).unwrap() - 2.0).abs() < 1e-3);
+    assert!(eval("sin(", &cx).is_err() && eval("foo(1)", &cx).is_err());
+    let mut e = Engine::new(Document::new("t", 200, 200, 24, 48));
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 90.0, 100.0, 110.0, 100.0, 0xFF000000, 4.0)] }).unwrap();
+    let n = e.call("bake_expression", &json!({"target": {"type": "layer", "id": 1}, "channel": "y", "expr": "sin(t*2*pi)*40"})).unwrap();
+    assert_eq!(n, 48);
+    let y6 = e.call("layer_motion", &json!({"layer": 1, "frame": 6})).unwrap()[1].as_f64().unwrap();
+    assert!((y6 - 40.0).abs() < 0.5, "{y6}");
+    e.call("bake_expression", &json!({"target": {"type": "layer", "id": 1}, "channel": "x", "expr": "wiggle(3, 10)"})).unwrap();
+    let xs: Vec<f64> = (0..48).map(|f| e.call("layer_motion", &json!({"layer": 1, "frame": f})).unwrap()[0].as_f64().unwrap()).collect();
+    assert!(xs.iter().all(|x| x.abs() <= 10.01) && xs.windows(2).all(|w| (w[1] - w[0]).abs() < 6.0) && xs.iter().any(|x| x.abs() > 1.0));
+    // المكرّر: 5 نسخ بدائرة ويتراجع مرة وحدة
+    let r = e.call("duplicate_symbol", &json!({"layer": 1, "kind": "circle", "count": 5, "spacing": 60})).unwrap();
+    assert_eq!(r["ids"].as_array().unwrap().len(), 5);
+    assert_eq!(e.doc.layers.len(), 6);
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layers.len(), 1);
+}

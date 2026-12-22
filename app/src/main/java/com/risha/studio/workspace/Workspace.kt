@@ -539,6 +539,27 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                             LabeledSlider("تحريك فوق/جوه", mv[1], -st.project.summary.height.toFloat()..st.project.summary.height.toFloat(), "${mv[1].toInt()}") { st.setLayerMotion(l.id, "y", it) }
                             LabeledSlider("لف", mv[2], -180f..180f, "${mv[2].toInt()}°") { st.setLayerMotion(l.id, "rot", it) }
                             LabeledSlider("الحجم", mv[3], 0.1f..4f, "${(mv[3] * 100).toInt()}٪") { st.setLayerMotion(l.id, "sx", it) }
+                            // معادلة حركة (مثل wiggle(3,10) أو sin(t*2*pi)*40)
+                            var exprCh by remember { mutableStateOf("y") }
+                            var exprTxt by remember { mutableStateOf("sin(t*2*pi)*40") }
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("معادلة على:", fontSize = 12.sp, color = Brand.Muted)
+                                listOf("x" to "يمين/يسار", "y" to "فوق/جوه", "rot" to "لف°", "sx" to "حجم", "opacity" to "شفافية").forEach { (k, v) -> FilterChip(exprCh == k, { exprCh = k }, { Text(v, fontSize = 11.sp) }) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(exprTxt, { exprTxt = it }, Modifier.weight(1f), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr))
+                                TextButton({ st.bakeExpression(l.id, exprCh, exprTxt) }) { Text("طبّق") }
+                            }
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf("wiggle(3, 10)" to "رجفة", "sin(t*2*pi)*30" to "تموّج", "abs(sin(t*pi*2))*-60" to "نطّ", "t*90" to "لف مستمر").forEach { (e, n) -> AssistChip({ exprTxt = e }, { Text(n, fontSize = 11.sp) }) }
+                            }
+                            // المكرّر
+                            if (l.symbolOf == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("كرّر كرمز:", fontSize = 12.sp, color = Brand.Muted)
+                                AssistChip({ st.duplicateSymbol(l.id, "grid", 8, 120f) }, { Text("شبكة ×8", fontSize = 11.sp) })
+                                AssistChip({ st.duplicateSymbol(l.id, "circle", 6, 150f) }, { Text("دائرة ×6", fontSize = 11.sp) })
+                                AssistChip({ st.duplicateSymbol(l.id, "line", 5, 120f) }, { Text("صف ×5", fontSize = 11.sp) })
+                            }
                         }
                         // مسار الحركة المرسوم: الطبقة تمشي على آخر خط بطبقة ثانية، من هذا الإطار لآخر المشهد
                         val others = st.project.summary.layers.filter { it.id != l.id && it.kind == "draw" }

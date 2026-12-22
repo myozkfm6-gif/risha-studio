@@ -310,6 +310,17 @@ class WorkState(val project: Project) {
         message = "انرسم $n خط ${if (kind == "radial") "تركيز" else "سرعة"} — تكدر تمسح الزايد بالممحاة"
     }
 
+    /** معادلة حركة على الطبقة كلها → مفاتيح لكل إطار. */
+    fun bakeExpression(layer: Long, channel: String, expr: String) = run {
+        val n = project.call("bake_expression", obj("target" to JSONObject().put("type", "layer").put("id", layer), "channel" to channel, "expr" to expr))
+        message = "انحسبت المعادلة على $n إطار"
+    }
+    /** المكرّر: نسخ رمز بشبكة/دائرة/خط. */
+    fun duplicateSymbol(layer: Long, kind: String, count: Int, spacing: Float) = run {
+        val r = project.call("duplicate_symbol", obj("layer" to layer, "kind" to kind, "count" to count, "spacing" to spacing, "frame" to frame)) as JSONObject
+        message = "انضافت ${r.getJSONArray("ids").length()} نسخة — تعديل الأصل يبين بكلها"
+    }
+
     /** رمز: نسخة حيّة من رسمة الطبقة (تعديل الأصل يبين بكل النسخ). */
     fun symbolInstance(layer: Long) = run {
         val r = project.call("symbol_instance", obj("layer" to layer, "frame" to frame)) as org.json.JSONObject
