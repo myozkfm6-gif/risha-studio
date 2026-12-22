@@ -73,6 +73,9 @@ fun WideBars(
         Sep()
         WBtn(Ic.Undo, "تراجع", enabled = s.canUndo) { st.run { st.project.undo() }; st.refreshBox() }
         WBtn(Ic.Redo, "إعادة", enabled = s.canRedo) { st.run { st.project.redo() }; st.refreshBox() }
+        var search by remember { mutableStateOf(false) }
+        WBtn(Ic.Search, "ابحث عن أمر") { search = true }
+        if (search) CommandSearchDialog(st, onExport, onSave) { search = false }
         WBtn(Ic.Save, "حفظ", onClick = onSave)
         WBtn(Ic.Export, "تصدير", text = true, onClick = onExport)
         Box {

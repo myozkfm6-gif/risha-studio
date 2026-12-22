@@ -1,0 +1,69 @@
+package com.risha.studio.workspace
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** أمر بالبحث: اسم + كلمات بحث إضافية + التنفيذ. */
+class Cmd(val name: String, val keys: String, val run: () -> Unit)
+
+/** يطابق الحروف العربية بدون همزات وتاء مربوطة حتى «اضافه» تلكى «إضافة». */
+fun normAr(s: String) = s.lowercase()
+    .replace(Regex("[إأآٱ]"), "ا").replace('ة', 'ه').replace('ى', 'ي').replace(Regex("[\u064B-\u0652\u0640]"), "")
+
+fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<Cmd> {
+    val out = ArrayList<Cmd>()
+    Tool.entries.forEach { t -> out += Cmd("أداة: ${t.label}", "رسم ${t.name}") { st.mode = Mode.Draw; st.tool = t } }
+    Mode.entries.forEach { m -> out += Cmd("وضع: ${m.label}", m.name) { st.mode = m } }
+    out += Cmd("تشغيل / إيقاف", "play شغل وقف") { st.playing = !st.playing }
+    out += Cmd("تراجع", "undo رجوع") { st.run { st.project.undo() }; st.refreshBox() }
+    out += Cmd("إعادة", "redo") { st.run { st.project.redo() }; st.refreshBox() }
+    out += Cmd("حفظ", "save") { onSave() }
+    out += Cmd("تصدير فيديو أو صورة", "export mp4 gif png فيديو") { onExport() }
+    out += Cmd("قلب العرض (مرآة)", "flip مراية عكس") { st.toggleFlipView() }
+    out += Cmd("العرض الرمادي", "gray رمادي ابيض اسود قيم") { st.grayView = !st.grayView }
+    out += Cmd("الشبكة", "grid") { st.showGrid = !st.showGrid }
+    out += Cmd("قشر البصل", "onion شفاف الاطار السابق") { st.onion = !st.onion }
+    out += Cmd("طبقة جديدة", "layer اضافه طبقه") { st.addLayer() }
+    out += Cmd("تكرار الطبقة", "duplicate نسخ") { st.duplicateLayer(st.layerId) }
+    out += Cmd("ادمج الطبقة ويا الي تحت", "merge دمج") { st.mergeDown(st.layerId) }
+    out += Cmd("ارسم فوق الطبقة بس (قص)", "clip قص تلوين") { st.drawAboveOnly(st.layerId) }
+    out += Cmd("فرّغ رسمة هالإطار", "clear مسح تفريغ") { st.clearLayer(st.layerId, false) }
+    out += Cmd("الرسمات على الاثنين", "retime twos توقيت") { st.retime(2) }
+    out += Cmd("الرسمات على الواحد", "retime ones توقيت") { st.retime(1) }
+    out += Cmd("ذهاب وإياب", "ping pong عكس") { st.pingPong() }
+    out += Cmd("خطوط سرعة", "speed lines تركيز") { st.speedLines("parallel") }
+    out += Cmd("خطوط تركيز", "focus radial مانغا") { st.speedLines("radial") }
+    out += Cmd("رسومات وسيطة (كل إطارين)", "inbetween وسيط") { st.inbetween(2) }
+    out += Cmd("سوّي نسخة رمز", "symbol رمز") { st.symbolInstance(st.layerId) }
+    out += Cmd("الخط الذكي (يعدّل الأشكال)", "smart شكل دائره مربع") { st.smartStroke = !st.smartStroke }
+    return out
+}
+
+@Composable
+fun CommandSearchDialog(st: WorkState, onExport: () -> Unit, onSave: () -> Unit, onDismiss: () -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val all = remember { commandList(st, onExport, onSave) }
+    val nq = normAr(q.trim())
+    val shown = if (nq.isEmpty()) all else all.filter { c -> nq.split(' ').filter { it.isNotBlank() }.all { w -> normAr(c.name + " " + c.keys).contains(w) } }
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("ابحث عن أمر") },
+        text = { Column {
+            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().focusRequester(fr), singleLine = true, placeholder = { Text("مثلاً: دمج، رمادي، توقيت") })
+            Spacer(Modifier.height(6.dp))
+            if (shown.isEmpty()) Text("ماكو أمر بهالاسم", fontSize = 13.sp)
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(shown) { c -> Text(c.name, Modifier.fillMaxWidth().clickable { onDismiss(); c.run() }.padding(vertical = 10.dp, horizontal = 4.dp), fontSize = 15.sp) }
+            }
+        } },
+        confirmButton = { TextButton(onDismiss) { Text("سكّر") } })
+}
