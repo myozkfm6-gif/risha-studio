@@ -815,3 +815,21 @@ fn pose_and_action_library() {
     let lib = e.call("library", &json!({"kind": "action"})).unwrap();
     assert_eq!(lib[0]["name"], "هزة");
 }
+
+/// قيود جديدة: التمطط للهدف ونسخ المكان.
+#[test]
+fn stretch_to_and_copy_location_constraints() {
+    let mut e = Engine::new(Document::new("t", 400, 400, 24, 10));
+    let arm = e.call("add_bone_world", &json!({"x0": 100, "y0": 100, "x1": 150, "y1": 100})).unwrap()["id"].as_u64().unwrap();
+    let tgt = e.call("add_bone_world", &json!({"x0": 100, "y0": 250, "x1": 120, "y1": 250})).unwrap()["id"].as_u64().unwrap();
+    let fx1: fx::Fx = serde_json::from_value(json!({"type": "stretch_to", "bone": arm, "target": tgt})).unwrap();
+    e.exec(Command::ReplaceFx { fx: vec![fx1.clone()], camera: None }).unwrap();
+    let w = |e: &Engine, b: u64| { let ctx = render::frame_ctx(&e.doc, 0.0); let i = e.doc.bone_index(b).unwrap(); let m = ctx.world[i]; (m.apply(0.0, 0.0), m.apply(e.doc.bones[i].length, 0.0)) };
+    let (_, tip) = w(&e, arm);
+    assert!((tip.0 - 100.0).abs() < 0.5 && (tip.1 - 250.0).abs() < 0.5, "رأس الذراع لازم يوصل للهدف: {tip:?}");
+    let f = e.call("add_bone_world", &json!({"x0": 300, "y0": 300, "x1": 320, "y1": 300})).unwrap()["id"].as_u64().unwrap();
+    let fx2: fx::Fx = serde_json::from_value(json!({"type": "copy_loc", "bone": f, "source": tgt, "dx": 0, "dy": -10})).unwrap();
+    e.exec(Command::ReplaceFx { fx: vec![fx1, fx2], camera: None }).unwrap();
+    let (o, _) = w(&e, f);
+    assert!((o.0 - 100.0).abs() < 0.5 && (o.1 - 240.0).abs() < 0.5, "لازم يلحق الهدف: {o:?}");
+}

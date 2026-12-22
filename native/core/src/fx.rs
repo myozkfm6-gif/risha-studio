@@ -54,6 +54,22 @@ pub enum Fx {
         #[serde(default = "one")] factor: f32,
         #[serde(default)] offset: f32,
     },
+    /// يتمطط للهدف: يلف باتجاهه ويطول حتى رأسه يوصل له.
+    StretchTo {
+        #[serde(default)] id: Id,
+        bone: Id,
+        target: Id,
+        #[serde(default = "one")] influence: f32,
+    },
+    /// ينسخ مكان عظمة ثانية (يلحقها) مع إزاحة.
+    CopyLoc {
+        #[serde(default)] id: Id,
+        bone: Id,
+        source: Id,
+        #[serde(default)] dx: f32,
+        #[serde(default)] dy: f32,
+        #[serde(default = "one")] influence: f32,
+    },
     Wiggle {
         #[serde(default)] id: Id,
         bone: Id,
@@ -150,14 +166,14 @@ impl Default for Camera {
 impl Fx {
     pub fn id(&self) -> Id {
         match self {
-            Fx::Spring { id, .. } | Fx::LookAt { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
+            Fx::Spring { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
             | Fx::IkPin { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } => *id,
             Fx::Particles(p) => p.id,
         }
     }
     pub fn set_id(&mut self, v: Id) {
         match self {
-            Fx::Spring { id, .. } | Fx::LookAt { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
+            Fx::Spring { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
             | Fx::IkPin { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } => *id = v,
             Fx::Particles(p) => p.id = v,
         }
@@ -166,7 +182,8 @@ impl Fx {
     pub fn bones(&self) -> Vec<Id> {
         match self {
             Fx::Spring { bone, .. } | Fx::Wiggle { bone, .. } | Fx::Squash { bone, .. } => vec![*bone],
-            Fx::LookAt { bone, target, .. } => vec![*bone, *target],
+            Fx::LookAt { bone, target, .. } | Fx::StretchTo { bone, target, .. } => vec![*bone, *target],
+            Fx::CopyLoc { bone, source, .. } => vec![*bone, *source],
             Fx::CopyRot { bone, source, .. } => vec![*bone, *source],
             Fx::IkPin { target, .. } => vec![*target],
             Fx::Particles(p) => p.bone.into_iter().collect(),
@@ -197,7 +214,7 @@ impl Fx {
                     }
                 }
             }
-            Fx::LookAt { bone, target, .. } | Fx::CopyRot { bone, source: target, .. } if bone == target => {
+            Fx::LookAt { bone, target, .. } | Fx::CopyRot { bone, source: target, .. } | Fx::StretchTo { bone, target, .. } | Fx::CopyLoc { bone, source: target, .. } if bone == target => {
                 return Err("العظمة ما تكدر تتبع نفسها".into())
             }
             _ => {}
@@ -271,6 +288,32 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
                 }
                 let want = (ty - oy).atan2(tx - ox) + offset;
                 pose.locals[i].rot += wrap_angle(want - w[i].angle()) * influence.clamp(0.0, 1.0);
+            }
+            Fx::CopyLoc { bone, source, dx, dy, influence, .. } => {
+                let (Some(i), Some(t)) = (doc.bone_index(*bone), doc.bone_index(*source)) else { continue };
+                let w = rig::world(doc, &pose.locals);
+                let (tx, ty) = w[t].apply(*dx, *dy);
+                let (px, py) = match doc.bones[i].parent.and_then(|p| doc.bone_index(p)) {
+                    Some(pi) => w[pi].invert().map(|m| m.apply(tx, ty)).unwrap_or((tx, ty)),
+                    None => (tx, ty),
+                };
+                let k = influence.clamp(0.0, 1.0);
+                let l = &mut pose.locals[i];
+                l.x += (px - l.x) * k; l.y += (py - l.y) * k;
+            }
+            Fx::StretchTo { bone, target, influence, .. } => {
+                let (Some(i), Some(t)) = (doc.bone_index(*bone), doc.bone_index(*target)) else { continue };
+                let w = rig::world(doc, &pose.locals);
+                let (ox, oy) = w[i].apply(0.0, 0.0);
+                let (tx, ty) = w[t].apply(0.0, 0.0);
+                let dist = (tx - ox).hypot(ty - oy);
+                let (ex, ey) = w[i].apply(doc.bones[i].length, 0.0);
+                let cur = (ex - ox).hypot(ey - oy);
+                if dist < 1e-3 || cur < 1e-3 { continue; }
+                let k = influence.clamp(0.0, 1.0);
+                let want = (ty - oy).atan2(tx - ox);
+                pose.locals[i].rot += wrap_angle(want - w[i].angle()) * k;
+                pose.locals[i].sx *= 1.0 + (dist / cur - 1.0) * k;
             }
             Fx::IkPin { chain, target, .. } => {
                 let Some(c) = doc.ik_chains.iter().find(|c| c.id == *chain) else { continue };
