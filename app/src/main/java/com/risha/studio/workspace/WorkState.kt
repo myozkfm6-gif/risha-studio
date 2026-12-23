@@ -67,6 +67,7 @@ class WorkState(val project: Project) {
     var symmetry by mutableStateOf(0)
     /** الخط الذكي: الخط/الدائرة/المربع المرسوم باليد ينعدل تلقائياً. */
     var smartStroke by mutableStateOf(false)
+    var spacingOpen by mutableStateOf(false)
     /** الرسم على كذا إطار مرة وحدة (1 = الإطار الحالي بس). */
     var multiFrames by mutableStateOf(1)
     /** مساطر الرسم: 0 بدون، 1 متوازي (زاوية + عمودها)، 2 منظور نقطة وحدة، 3 منظور نقطتين. */
@@ -314,13 +315,25 @@ class WorkState(val project: Project) {
 
     // ───── الإطارات والمفاتيح ─────
     /** رسومات وسيطة بين الرسمة الي قبل الإطار الحالي والرسمة الي بعده. */
-    fun inbetween(step: Int = 1) = run {
+    /** الرسمتين الي حول الإطار الحالي (البداية والنهاية) للرسومات الوسيطة. */
+    fun inbetweenRange(): Pair<Int, Int> {
         val l = layer ?: throw EngineError("اختار طبقة رسم")
         val a = l.cells.filter { it.frame <= frame }.maxByOrNull { it.frame } ?: throw EngineError("ارسم رسمة قبل هذا الإطار")
         val b = l.cells.filter { it.frame > frame }.minByOrNull { it.frame } ?: throw EngineError("ارسم رسمة ثانية بعد هذا الإطار (خلية جديدة)")
-        val n = project.call("inbetween", obj("layer" to layerId, "from" to a.frame, "to" to b.frame, "step" to step))
-        message = "انرسمت $n رسمة وسيطة بين الإطار ${a.frame + 1} والإطار ${b.frame + 1}"
+        return a.frame to b.frame
     }
+    fun inbetween(step: Int = 1, ease: JSONObject? = null) = run {
+        val (a, b) = inbetweenRange()
+        val args = obj("layer" to layerId, "from" to a, "to" to b, "step" to step)
+        if (ease != null) args.put("ease", ease)
+        val n = project.call("inbetween", args)
+        message = "انرسمت $n رسمة وسيطة بين الإطار ${a + 1} والإطار ${b + 1}"
+    }
+    /** مساعد المسافات: مكان كل رسمة وسيطة (0..1) حسب التسهيل. */
+    fun spacingChart(a: Int, b: Int, step: Int, ease: JSONObject): List<Pair<Int, Float>> = runCatching {
+        val r = project.call("spacing_chart", obj("from" to a, "to" to b, "step" to step).put("ease", ease), touch = false) as JSONArray
+        (0 until r.length()).map { r.getJSONObject(it).let { o -> o.getInt("frame") to o.getDouble("t").toFloat() } }
+    }.getOrDefault(emptyList())
 
     /** إعادة توقيت الرسمات: كل رسمة تثبت hold إطار (على الواحد/الاثنين/الثلاثة). */
     fun retime(hold: Int) = run {

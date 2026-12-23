@@ -43,6 +43,7 @@ fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<C
     out += Cmd("خطوط سرعة", "speed lines تركيز") { st.speedLines("parallel") }
     out += Cmd("خطوط تركيز", "focus radial مانغا") { st.speedLines("radial") }
     out += Cmd("رسومات وسيطة (كل إطارين)", "inbetween وسيط") { st.inbetween(2) }
+    out += Cmd("مساعد المسافات (مخطط التوقيت)", "spacing chart تسهيل وسيط") { st.spacingOpen = true }
     out += Cmd("سوّي نسخة رمز", "symbol رمز") { st.symbolInstance(st.layerId) }
     out += Cmd("الخط الذكي (يعدّل الأشكال)", "smart شكل دائره مربع") { st.smartStroke = !st.smartStroke }
     return out

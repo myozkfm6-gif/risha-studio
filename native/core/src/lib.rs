@@ -100,7 +100,7 @@ impl Engine {
             "can_redo": !self.history.redo.is_empty(),
             "layers": d.layers.iter().map(|l| json!({
                 "id": l.id, "name": l.name, "kind": l.kind, "visible": l.visible, "locked": l.locked,
-                "opacity": l.opacity, "blend": l.blend, "bone": l.bone, "clip": l.clip, "clip_invert": l.clip_invert, "symbol_of": l.symbol_of,
+                "opacity": l.opacity, "blend": l.blend, "bone": l.bone, "clip": l.clip, "clip_invert": l.clip_invert, "symbol_of": l.symbol_of, "parents": l.parents, "z3d": l.z3d,
                 "cells": l.cells.iter().map(|c| json!([c.frame, c.strokes.len()])).collect::<Vec<_>>(),
                 "asset": l.image.as_ref().map(|i| i.asset),
             })).collect::<Vec<_>>(),
@@ -347,6 +347,17 @@ impl Engine {
                 nl.cells.sort_by_key(|c| c.frame);
                 self.exec(Command::ReplaceLayer { layer: nl })?;
                 Ok(json!(made))
+            }
+            "spacing_chart" => {
+                // مساعد المسافات (مخطط التوقيت): وين تنحط كل رسمة وسيطة بين الرسمتين (0 = البداية، 1 = النهاية)
+                let (fa, fb) = (u(a, "from")? as u32, u(a, "to")? as u32);
+                if fb <= fa { return Err("النهاية لازم بعد البداية".into()); }
+                let step = a.get("step").and_then(|v| v.as_u64()).unwrap_or(1).max(1) as u32;
+                let ease: Interp = a.get("ease").cloned().map(serde_json::from_value).transpose().map_err(|e| format!("{e}"))?.unwrap_or(Interp::Linear);
+                let mut out = vec![];
+                let mut fr = fa + step;
+                while fr < fb { let t = (fr - fa) as f32 / (fb - fa) as f32; out.push(json!({"frame": fr, "t": anim::shape(ease, t)})); fr += step; }
+                Ok(json!(out))
             }
             "cut_stroke" => self.cut_stroke(a),
             "trim_stroke" => {
@@ -860,6 +871,25 @@ impl Engine {
                 Ok(json!(ids))
             }
             "set_reveal" => { self.reveal = a.get("max").and_then(|v| v.as_u64()); Ok(Value::Null) }
+            "set_parents" => {
+                // أكثر من أب بأوزان: [[عظمة، وزن]...]؛ قائمة فاضية تلغيه
+                let id = u(a, "layer")?;
+                let mut l = self.doc.layer(id).ok_or("الطبقة مو موجودة")?.clone();
+                let list: Vec<(Id, f32)> = serde_json::from_value(a.get("parents").cloned().unwrap_or(json!([]))).map_err(|e| format!("قائمة الآباء غلط: {e}"))?;
+                for (b, w) in &list { if self.doc.bone(*b).is_none() { return Err("عظمة مو موجودة".into()); } if !(w.is_finite() && *w >= 0.0) { return Err("الوزن لازم رقم موجب".into()); } }
+                if !list.is_empty() && l.kind != LayerKind::Draw { return Err("أكثر من أب يشتغل لطبقات الرسم".into()); }
+                l.parents = list.into_iter().filter(|p| p.1 > 0.0).collect();
+                if !l.parents.is_empty() { l.bone = None; }
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(Value::Null)
+            }
+            "set_z3d" => {
+                let id = u(a, "layer")?;
+                let mut l = self.doc.layer(id).ok_or("الطبقة مو موجودة")?.clone();
+                l.z3d = f(a, "z")?.clamp(-5000.0, 50000.0);
+                self.exec(Command::ReplaceLayer { layer: l })?;
+                Ok(Value::Null)
+            }
             "merge_down" => {
                 // دمج الطبقة ويا الي تحتها (مثل ibisPaint): لكل بداية رسمة بأي طبقتين، الرسمة الجديدة = الي تحت + الي فوق
                 let id = u(a, "layer")?;

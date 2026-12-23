@@ -266,6 +266,12 @@ pub struct Layer {
     /// رمز (Symbol): هذي الطبقة نسخة حيّة من رسمة طبقة ثانية؛ تعديل الأصل يبين بكل النسخ، وكل نسخة تتحرك لوحدها.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub symbol_of: Option<Id>,
+    /// أكثر من أب بأوزان (مثل Moho/Toon Boom): الطبقة تتبع خليط حركة كذا عظمة، مثلاً كوب بإيدين.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parents: Vec<(Id, f32)>,
+    /// عمق ثلاثي الأبعاد (بكسل): موجب = أبعد عن الكاميرا، سالب = أقرب. صفر = مستوى المسرح.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub z3d: f32,
     /// مؤثرات الطبقة (ظل، توهج، ضبابية، ضبط ألوان) تنطبق على الطبقة كلها وقت الرسم.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<LayerFx>,
@@ -1016,6 +1022,8 @@ impl Layer {
             clip: None,
             clip_invert: false,
             symbol_of: None,
+            parents: vec![],
+            z3d: 0.0,
             effects: vec![],
             line_mods: vec![],
             lattice: None,
@@ -1026,3 +1034,5 @@ impl Layer {
     }
 }
 fn soft() -> f32 { 0.1 }
+
+fn is_zero(v: &f32) -> bool { *v == 0.0 }

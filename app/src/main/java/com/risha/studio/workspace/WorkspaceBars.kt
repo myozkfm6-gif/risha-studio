@@ -140,6 +140,7 @@ fun WideBars(
                 DropdownMenuItem({ Text("خلية رسم بهذا الإطار") }, { addMenu = false; st.newCell(false) })
                 DropdownMenuItem({ Text("رسومات وسيطة (كل إطار)") }, { addMenu = false; st.inbetween(1) })
                 DropdownMenuItem({ Text("رسومات وسيطة (كل إطارين)") }, { addMenu = false; st.inbetween(2) })
+                DropdownMenuItem({ Text("مساعد المسافات…") }, { addMenu = false; st.spacingOpen = true })
                 DropdownMenuItem({ Text("خطوط تركيز نحو الوسط") }, { addMenu = false; st.speedLines("radial") })
                 DropdownMenuItem({ Text("خطوط سرعة أفقية") }, { addMenu = false; st.speedLines("parallel") })
                 DropdownMenuItem({ Text("الرسمات على الواحد") }, { addMenu = false; st.retime(1) })

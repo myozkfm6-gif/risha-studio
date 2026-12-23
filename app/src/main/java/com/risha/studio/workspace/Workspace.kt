@@ -237,6 +237,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     }
     }
 
+    if (st.spacingOpen) SpacingDialog(st) { st.spacingOpen = false }
     st.textAt?.let { (tx, ty) -> TextDialog(onDismiss = { st.textAt = null }) { t, size, bold, anim, hold -> st.textAt = null
         when (anim) { 0 -> st.addText(t, size, tx, ty, bold); else -> st.animateText(t, size, tx, ty, bold, anim == 2, hold) } } }
     if (exportOpen) ExportDialog(st, onDismiss = { exportOpen = false }) { fmt, scale, transparent, progress, done ->
@@ -416,7 +417,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
             if (st.mode == Mode.Draw) {
                 ToolButton(Ic.Plus, "خلية رسم جديدة") { st.newCell(false) }
                 ToolButton(Ic.Copy, "نسخ الخلية") { st.newCell(true) }
-                ToolButton(Ic.Frames, "رسومات وسيطة بين الرسمتين") { st.inbetween(1) }
+                ToolButton(Ic.Frames, "رسومات وسيطة بين الرسمتين") { st.spacingOpen = true }
                 ToolButton(Ic.Clock, "الرسمات على الاثنين") { st.retime(2) }
                 ToolButton(Ic.Speed, "ذهاب وإياب") { st.pingPong() }
                 ToolButton(Ic.Spark, "خطوط تركيز نحو الوسط") { st.speedLines("radial") }

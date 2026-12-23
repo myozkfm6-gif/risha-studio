@@ -1665,3 +1665,49 @@ fn timelapse_reveal() {
     assert_eq!(e.draw_list(0.0, None), full);
     assert_eq!(e.doc.layers[0].cells[0].strokes.len(), 3);
 }
+
+/// أكثر من أب بأوزان: الطبقة تمشي بنص حركة العظمة إذا وزنها النص، والتراجع يلغي الربط.
+#[test]
+fn weighted_parents_blend_bones() {
+    let mut e = engine();
+    e.exec(Command::AddBone { bone: bone(0, None, 0., 0., 0., 50.) }).unwrap();
+    e.exec(Command::AddBone { bone: bone(0, None, 200., 0., 0., 50.) }).unwrap();
+    let (a, b) = (e.doc.bones[0].id, e.doc.bones[1].id);
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 100.0, 100.0, 110.0, 100.0, 0xFF000000, 3.0)] }).unwrap();
+    e.exec(Command::SetKey { target: Target::Bone(a), channel: Channel::X, frame: 10.0, value: 100.0, interp: Interp::Linear }).unwrap();
+    e.call("set_parents", &json!({"layer": 1, "parents": [[a, 1.0], [b, 1.0]]})).unwrap();
+    let ctx = render::frame_ctx(&e.doc, 10.0);
+    let l = &e.doc.layers[0];
+    let p = render::posed_points(&e.doc, &ctx, l, &l.cells[0].strokes[0]);
+    assert!((p[0].0 - 150.0).abs() < 0.5 && (p[0].1 - 100.0).abs() < 0.5, "{:?}", p[0]);
+    e.call("set_parents", &json!({"layer": 1, "parents": [[a, 3.0], [b, 1.0]]})).unwrap();
+    let ctx = render::frame_ctx(&e.doc, 10.0);
+    let l = &e.doc.layers[0];
+    let p = render::posed_points(&e.doc, &ctx, l, &l.cells[0].strokes[0]);
+    assert!((p[0].0 - 175.0).abs() < 0.5, "{:?}", p[0]);
+    assert!(e.call("set_parents", &json!({"layer": 1, "parents": [[9999, 1.0]]})).is_err());
+    e.call("undo", &json!({})).unwrap(); e.call("undo", &json!({})).unwrap();
+    assert!(e.doc.layers[0].parents.is_empty());
+}
+
+/// الكاميرا ثلاثية الأبعاد: الطبقة البعيدة تصغر، والكاميرا تتقرب فتكبر، والي ورا الكاميرا ما تنرسم.
+#[test]
+fn camera_3d_perspective() {
+    use risha_core::fx::{focal, view_matrix_3d};
+    let doc = Document::new("t", 1000, 500, 24, 24);
+    let f = focal(&doc);
+    let far = view_matrix_3d(&doc, [0.0, 0.0, 1.0, 0.0], 0.0, 1.0, f).unwrap();
+    // على عمق F: نص الحجم، فنقطة تبعد 100 عن المركز تصير 50
+    let (x, _) = far.apply(600.0, 250.0); assert!((x - 550.0).abs() < 0.01, "{x}");
+    let near = view_matrix_3d(&doc, [0.0, 0.0, 1.0, 0.0], f * 0.5, 1.0, 0.0).unwrap();
+    let (x, _) = near.apply(600.0, 250.0); assert!((x - 700.0).abs() < 0.01, "{x}");
+    // تحريك الكاميرا يمين 100: القريب يتزحلق 100، البعيد (عمق F) يتزحلق 50 — يعني عمق حقيقي
+    let a = view_matrix_3d(&doc, [100.0, 0.0, 1.0, 0.0], 0.0, 1.0, f).unwrap().apply(500.0, 250.0).0;
+    assert!((a - 450.0).abs() < 0.01, "{a}");
+    let mut e = Engine::new(Document::new("t", 1000, 500, 24, 24));
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sline(0, 400.0, 250.0, 600.0, 250.0, 0xFF000000, 6.0)] }).unwrap();
+    e.call("set_z3d", &json!({"layer": 1, "z": 300})).unwrap();
+    assert!(e.draw_list(0.0, None)[0] >= 1.0);
+    e.exec(Command::SetKey { target: Target::Camera, channel: Channel::Z, frame: 0.0, value: f + 400.0, interp: Interp::Linear }).unwrap();
+    assert_eq!(e.draw_list(0.0, None)[0], 0.0, "ورا الكاميرا");
+}

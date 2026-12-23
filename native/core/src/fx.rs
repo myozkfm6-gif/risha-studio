@@ -531,6 +531,25 @@ pub fn depth_of(doc: &Document, layer: Id) -> f32 {
 }
 
 /// مصفوفة العرض لطبقة بعمق معين، أو None إذا الكاميرا ثابتة.
+/// البعد البؤري للكاميرا ثلاثية الأبعاد (بكسل): عرض المشهد × 1.2 ≈ عدسة 45°.
+pub fn focal(doc: &Document) -> f32 { doc.width.max(doc.height) as f32 * 1.2 }
+
+/// كاميرا ثلاثية الأبعاد بسيطة (pinhole): كل طبقة مستوى موازي للشاشة على عمق z3d، والكاميرا تقرب/تبعد بـcamera_z.
+/// الشاشة = المركز + تكبير × s × (النقطة − المركز − إزاحة الكاميرا)، و s = F / (F + z − cz).
+pub fn view_matrix_3d(doc: &Document, cam: [f32; 4], cam_z: f32, depth: f32, z: f32) -> Option<Affine> {
+    if z == 0.0 && cam_z == 0.0 { return view_matrix(doc, cam, depth); }
+    let [x, y, zoom, rot] = cam;
+    let f = focal(doc);
+    let d = (f + z - cam_z).max(f * 0.02);
+    let s = f / d;
+    let (cx, cy) = (doc.width as f32 / 2.0, doc.height as f32 / 2.0);
+    let k = (zoom * s).max(0.01);
+    Some(Affine::translate(cx, cy).mul(&Affine::rotate(-rot)).mul(&Affine::scale(k, k)).mul(&Affine::translate(-cx - x, -cy - y)))
+}
+
+/// الطبقة صارت ورا الكاميرا أو لاصقة بيها (ما تنرسم).
+pub fn behind_camera(doc: &Document, cam_z: f32, z: f32) -> bool { (z != 0.0 || cam_z != 0.0) && focal(doc) + z - cam_z < focal(doc) * 0.02 }
+
 pub fn view_matrix(doc: &Document, cam: [f32; 4], depth: f32) -> Option<Affine> {
     let [x, y, zoom, rot] = cam;
     if x == 0.0 && y == 0.0 && (zoom - 1.0).abs() < 1e-6 && rot == 0.0 {

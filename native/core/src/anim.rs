@@ -118,6 +118,8 @@ pub struct Pose {
     pub controllers: Vec<[f32; 2]>,
     /// الكاميرا [x, y, zoom, rot].
     pub camera: [f32; 4],
+    /// تقريب الكاميرا ثلاثي الأبعاد (موجب = لكدام نحو المشهد).
+    pub camera_z: f32,
     /// حركة الطبقة كلها [dx, dy, دوران بالراديان, حجم] (مسار الحركة المرسوم والرموز).
     pub layer_move: Vec<[f32; 4]>,
 }
@@ -132,6 +134,7 @@ impl Pose {
             layer_move: vec![[0.0, 0.0, 0.0, 1.0]; doc.layers.len()],
             controllers: doc.controllers.iter().map(|c| c.value).collect(),
             camera: doc.camera.as_ref().map_or([0.0, 0.0, 1.0, 0.0], |c| [c.x, c.y, c.zoom, c.rot]),
+            camera_z: 0.0,
         }
     }
 }
@@ -210,6 +213,7 @@ pub fn evaluate_keys(doc: &Document, frame0: f32) -> Pose {
                     Channel::Y => pose.camera[1] = v,
                     Channel::Sx => pose.camera[2] = v.clamp(0.05, 50.0),
                     Channel::Rot => pose.camera[3] = v,
+                    Channel::Z => pose.camera_z = v,
                     _ => {}
                 }
             }

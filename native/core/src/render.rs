@@ -117,6 +117,17 @@ pub fn posed_points(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -
                 }
             })
             .collect(),
+        _ if !layer.parents.is_empty() => {
+            // أكثر من أب بأوزان: خليط حركة العظام حسب أوزانها
+            let ms: Vec<(Affine, f32)> = layer.parents.iter().filter_map(|(b, w)| doc.bone_index(*b).map(|i| (ctx.skin[i], w.max(0.0)))).collect();
+            let tw: f32 = ms.iter().map(|m| m.1).sum();
+            s.points.iter().map(|p| {
+                if tw <= 0.0 { return (p.x, p.y, p.p); }
+                let (mut x, mut y) = (0.0, 0.0);
+                for (m, w) in &ms { let (px, py) = m.apply(p.x, p.y); x += px * w; y += py * w; }
+                (x / tw, y / tw, p.p)
+            }).collect()
+        }
         _ => {
             let m = bone_m.unwrap_or_default();
             s.points.iter().map(|p| { let (x, y) = m.apply(p.x, p.y); (x, y, p.p) }).collect()
@@ -234,12 +245,18 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
             *count += 1;
         }
     };
-    for li in draw_order(&ctx.pose) {
+    let cam_z = if frame >= 0.0 { ctx.pose.camera_z } else { 0.0 };
+    let mut order = draw_order(&ctx.pose);
+    // بالعمق ثلاثي الأبعاد: الأبعد ينرسم أول (ترتيب ثابت للمتساوين)
+    if doc.layers.iter().any(|l| l.z3d != 0.0) {
+        order.sort_by(|a, b| doc.layers[*b].z3d.partial_cmp(&doc.layers[*a].z3d).unwrap_or(std::cmp::Ordering::Equal));
+    }
+    for li in order {
         let layer = &doc.layers[li];
-        if !layer.visible || only_layer.map_or(false, |o| o != layer.id) {
+        if !layer.visible || only_layer.map_or(false, |o| o != layer.id) || crate::fx::behind_camera(doc, cam_z, layer.z3d) {
             continue;
         }
-        let view = crate::fx::view_matrix(doc, cam, crate::fx::depth_of(doc, layer.id));
+        let view = crate::fx::view_matrix_3d(doc, cam, cam_z, crate::fx::depth_of(doc, layer.id), layer.z3d);
         let lop = ctx.pose.layer_opacity[li];
         let blend = blend_code(layer.blend);
         if lop <= 0.0 {
@@ -257,7 +274,7 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
             count += 1;
         }
         if let Some(mi) = layer.clip.and_then(|c| doc.layer_index(c)) {
-            let mview = crate::fx::view_matrix(doc, cam, crate::fx::depth_of(doc, doc.layers[mi].id));
+            let mview = crate::fx::view_matrix_3d(doc, cam, cam_z, crate::fx::depth_of(doc, doc.layers[mi].id), doc.layers[mi].z3d);
             let polys = layer_shapes(doc, &ctx, mi, fi, mview);
             out.extend_from_slice(&[ITEM_MASK, li as f32, if layer.clip_invert { 1.0 } else { 0.0 }, polys.len() as f32]);
             for p in polys {
