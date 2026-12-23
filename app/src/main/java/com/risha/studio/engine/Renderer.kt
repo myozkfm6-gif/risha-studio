@@ -60,6 +60,15 @@ class Renderer {
 
     private var layerAlpha = 1f
 
+    private val grainCache get() = GrainTiles.cache
+    /** مربعات الملمس من المحرك (تنبني مرة وحدة لكل نوع). */
+    private fun grainShader(kind: Int): android.graphics.BitmapShader? = grainCache.getOrPut(kind) {
+        val px = runCatching { Native.nGrainTile(kind) }.getOrNull() ?: return null
+        val n = kotlin.math.sqrt(px.size.toDouble()).toInt()
+        val bmp = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
+        android.graphics.BitmapShader(bmp, android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT)
+    }
+
     /** هل الطبقة (من الموضع k) بيها عنصر رسم واحد بس، بدون قناع أو مؤثرات؟ */
     private fun singleItem(list: FloatArray, start: Int): Boolean {
         var k = start; var n = 0
@@ -70,6 +79,8 @@ class Renderer {
                 1 -> { n++; k += 15 }
                 6 -> { n++; k += 11 + (list[k + 9].toInt() + 1) * (list[k + 10].toInt() + 1) * 2 }
                 5 -> k += 8
+                7 -> k += 2 + list[k + 1].toInt() * 3
+                8 -> k += 2
                 else -> return false // قناع أو مؤثرات: نخليها بالطريقة الكاملة
             }
             if (n > 1) return false
@@ -113,6 +124,8 @@ class Renderer {
         var fxOp = 1f; var fxBl = 0f
         var lastOp = 1f; var lastBl = 0f
         var grad: FloatArray? = null
+        var stops: Array<Pair<Float, Int>> = emptyArray()
+        var tex = 0
         layerAlpha = 1f
         fun flushFx() {
             val b = fxBmp ?: return
@@ -178,6 +191,15 @@ class Renderer {
                     else { path.fillType = Path.FillType.WINDING; if (np > 0) canvas.clipPath(path) else canvas.clipRect(0f, 0f, 0f, 0f) }
                     i = k
                 }
+                8 -> { // ملمس فرشاة للمضلع الجاي (طباشير، فحم، مائي، بخاخ، شمع)
+                    tex = list[i + 1].toInt()
+                    i += 2
+                }
+                7 -> { // ألوان وسطية للتدرج الجاي (تدرج بأكثر من لونين)
+                    val n = list[i + 1].toInt()
+                    stops = Array(n) { j -> list[i + 2 + j * 3] to ((list[i + 3 + j * 3].toInt() shl 16) or (list[i + 4 + j * 3].toInt() and 0xFFFF)) }
+                    i += 2 + n * 3
+                }
                 5 -> { // تدرّج للمضلع الجاي
                     grad = floatArrayOf(list[i + 1], list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6], list[i + 7])
                     i += 8
@@ -205,12 +227,26 @@ class Renderer {
                         fill.color = 0xFFFFFFFF.toInt(); fill.alpha = (255 * a * layerAlpha).toInt().coerceIn(0, 255)
                     } else if (g != null && tint == 0) {
                         val c2 = (g[1].toInt() shl 16) or (g[2].toInt() and 0xFFFF)
-                        fill.shader = if (g[0] > 0.5f) android.graphics.RadialGradient(g[3], g[4], kotlin.math.hypot(g[5] - g[3], g[6] - g[4]).coerceAtLeast(1f), base, c2, android.graphics.Shader.TileMode.CLAMP)
-                            else android.graphics.LinearGradient(g[3], g[4], g[5], g[6], base, c2, android.graphics.Shader.TileMode.CLAMP)
+                        val st = stops
+                        val cols = IntArray(st.size + 2); val pos = FloatArray(st.size + 2)
+                        cols[0] = base; pos[0] = 0f
+                        st.forEachIndexed { j, (p, c) -> cols[j + 1] = c; pos[j + 1] = p }
+                        cols[st.size + 1] = c2; pos[st.size + 1] = 1f
+                        fill.shader = if (g[0] > 0.5f) android.graphics.RadialGradient(g[3], g[4], kotlin.math.hypot(g[5] - g[3], g[6] - g[4]).coerceAtLeast(1f), cols, pos, android.graphics.Shader.TileMode.CLAMP)
+                            else android.graphics.LinearGradient(g[3], g[4], g[5], g[6], cols, pos, android.graphics.Shader.TileMode.CLAMP)
                         fill.color = 0xFFFFFFFF.toInt(); fill.alpha = (255 * a * layerAlpha).toInt().coerceIn(0, 255)
+                    }
+                    val gt = if (tex > 0 && g == null) grainShader(tex) else null
+                    if (gt != null) {
+                        // الحبيبات بيضاء بشفافية متفاوتة؛ نلونها بلون الخط (SRC_IN) فتبين فراغات الورق
+                        fill.shader = gt
+                        fill.colorFilter = android.graphics.PorterDuffColorFilter(base or 0xFF000000.toInt(), PorterDuff.Mode.SRC_IN)
                     }
                     canvas.drawPath(path, fill)
                     fill.shader = null
+                    fill.colorFilter = null
+                    stops = emptyArray()
+                    tex = 0
                     i = i + 8 + cnt * 2
                 }
                 6 -> { // صورة بشبكة تشويه: نقص المنطقة ونرسمها بشبكة نقاط
@@ -445,3 +481,6 @@ class Renderer {
         return bmp
     }
 }
+
+/** مربعات ملمس الفرش مشتركة بين كل الرسامين. */
+internal object GrainTiles { val cache = HashMap<Int, android.graphics.BitmapShader>() }

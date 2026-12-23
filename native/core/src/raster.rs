@@ -549,6 +549,8 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
         fx.clear();
     };
     let mut grad: Option<[f32; 7]> = None;
+    let mut stops: Vec<(f32, [f32; 4])> = vec![];
+    let mut tex: u8 = 0;
     for _ in 0..n {
         if i >= list.len() {
             break;
@@ -558,6 +560,13 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
             flush(&mut canvas, &mut layer, &mut mask, &mut fx);
             layer = Some((Buf::new(w, h), list[i + 2], list[i + 3] as u32));
             i += 4;
+        } else if kind == crate::render::ITEM_TEX {
+            tex = list[i + 1] as u8;
+            i += 2;
+        } else if kind == crate::render::ITEM_STOPS {
+            let n = list[i + 1] as usize;
+            stops = (0..n).map(|k| (list[i + 2 + k * 3], argb(list[i + 3 + k * 3], list[i + 4 + k * 3], 1.0))).collect();
+            i += 2 + n * 3;
         } else if kind == crate::render::ITEM_GRAD {
             grad = Some([list[i + 1], list[i + 2], list[i + 3], list[i + 4] * scale, list[i + 5] * scale, list[i + 6] * scale, list[i + 7] * scale]);
             i += 8;
@@ -582,14 +591,37 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
                             continue;
                         }
                         let t = if g[0] > 0.5 { ((px * px + py * py) / l2).sqrt() } else { (px * dx + py * dy) / l2 }.clamp(0.0, 1.0);
-                        let c: [f32; 4] = std::array::from_fn(|k| col[k] + (col2[k] - col[k]) * t);
+                        let c: [f32; 4] = if stops.is_empty() { std::array::from_fn(|k| col[k] + (col2[k] - col[k]) * t) } else {
+                            // ألوان وسطية: نلگه القطعة الي بيها t (الشفافية من لون الشكل مضروبة)
+                            let a0 = list[i + 5];
+                            let mut seq: Vec<(f32, [f32; 4])> = vec![(0.0, col)];
+                            seq.extend(stops.iter().map(|(p, c)| (*p, [c[0] * a0, c[1] * a0, c[2] * a0, c[3] * a0])));
+                            seq.push((1.0, col2));
+                            let j = seq.windows(2).position(|w| t <= w[1].0).unwrap_or(seq.len() - 2);
+                            let (p0, c0) = seq[j]; let (p1, c1) = seq[j + 1];
+                            let u = ((t - p0) / (p1 - p0).max(1e-6)).clamp(0.0, 1.0);
+                            std::array::from_fn(|k| c0[k] + (c1[k] - c0[k]) * u)
+                        };
                         let a = c[3] * cov; let d = &mut b.c[y * b.w + x];
                         for k in 0..3 { d[k] = c[k] * cov + d[k] * (1.0 - a); } d[3] = a + d[3] * (1.0 - a);
+                    } }
+                } else if tex > 0 {
+                    // فرشاة بملمس: نرسم المضلع بقناع ونضرب كل بكسل بكثافة الحبيبات
+                    let mut m = Buf::new(b.w, b.h);
+                    fill_poly(&mut m, &pts, [1.0, 1.0, 1.0, 1.0]);
+                    for y in 0..b.h { for x in 0..b.w {
+                        let cov = m.c[y * b.w + x][3]; if cov <= 0.0 { continue; }
+                        let g = crate::model::grain(tex, x as f32 / scale, y as f32 / scale);
+                        let k = cov * g; if k <= 0.0 { continue; }
+                        let d = &mut b.c[y * b.w + x];
+                        for c in 0..4 { d[c] = col[c] * k + d[c] * (1.0 - col[3] * k); }
                     } }
                 } else {
                     fill_poly(b, &pts, col);
                 }
             }
+            stops.clear();
+            tex = 0;
             i += 8 + cnt * 2;
         } else if kind == crate::render::ITEM_FX {
             let n = list[i + 1] as usize;
@@ -700,4 +732,61 @@ pub fn encode_png(img: &Rgba) -> Vec<u8> {
         wr.write_image_data(&img.px).expect("png data");
     }
     out
+}
+
+#[cfg(test)]
+mod multi_grad_tests {
+    use crate::model::Gradient;
+    #[test]
+    fn gradient_with_many_colors_passes_through_middle() {
+        let (c0, g) = Gradient::from_stops(false, 0.0, &[(0.0, 0xFFFF0000), (0.5, 0xFF00FF00), (1.0, 0xFF0000FF)]);
+        assert_eq!(c0, 0xFFFF0000);
+        assert_eq!(g.mid_n, 1);
+        assert_eq!(g.sample(c0, 0.5), 0xFF00FF00);
+        assert_eq!(g.sample(c0, 1.0), 0xFF0000FF);
+        // بالرسم: مربع بتدرج أحمر→أخضر→أزرق، النص لازم يطلع أخضر
+        let mut doc = crate::model::Document::new("t", 100, 20, 12, 1);
+        doc.background = 0xFFFFFFFF;
+        let mut list = vec![4.0, 2.0, 0.0, 1.0, 0.0];
+        list.extend_from_slice(&[7.0, 1.0, 0.5, (0xFF00FF00u32 >> 16) as f32, (0xFF00FF00u32 & 0xFFFF) as f32]);
+        list.extend_from_slice(&[5.0, 0.0, (0xFF0000FFu32 >> 16) as f32, (0xFF0000FFu32 & 0xFFFF) as f32, 0.0, 10.0, 100.0, 10.0]);
+        list.extend_from_slice(&[0.0, 0.0, 1.0, (0xFFFF0000u32 >> 16) as f32, 0.0, 1.0, 0.0, 4.0, 0.0, 0.0, 100.0, 0.0, 100.0, 20.0, 0.0, 20.0]);
+        let img = super::rasterize(&doc, &list, &Default::default(), 1.0, true);
+        let px = |x: usize| { let o = (10 * img.w as usize + x) * 4; (img.px[o], img.px[o + 1], img.px[o + 2]) };
+        let (r, gg, b) = px(50);
+        assert!(gg > 200 && r < 40 && b < 40, "النص أخضر: {:?}", (r, gg, b));
+        assert!(px(2).0 > 200 && px(97).2 > 200);
+    }
+}
+
+#[cfg(test)]
+mod grain_tests {
+    use crate::model::{grain, Brush, GRAIN_TILE};
+    #[test]
+    fn texture_brushes_leave_paper_gaps_and_tile_seamlessly() {
+        for kind in 1..=5u8 {
+            let vals: Vec<f32> = (0..GRAIN_TILE * GRAIN_TILE).map(|i| grain(kind, (i % GRAIN_TILE) as f32, (i / GRAIN_TILE) as f32)).collect();
+            let mean = vals.iter().sum::<f32>() / vals.len() as f32;
+            let var = vals.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / vals.len() as f32;
+            assert!(var > 0.005, "ملمس {kind} لازم يتفاوت: {var}");
+            assert!(mean > 0.15 && mean < 0.95, "ملمس {kind} متوسطه {mean}");
+            // يتكرر بلا حدود
+            assert_eq!(grain(kind, 3.0, 5.0), grain(kind, 3.0 + GRAIN_TILE as f32, 5.0 - GRAIN_TILE as f32));
+        }
+        assert_eq!(Brush::Pen.texture(), 0);
+        // بالرسم: خط طباشير عريض يطلع بيه فراغات، والقلم العادي مصمت
+        let mut doc = crate::model::Document::new("t", 200, 60, 12, 1);
+        doc.background = 0xFFFFFFFF;
+        let lid = doc.layers[0].id;
+        for (k, br) in [(0usize, Brush::Pen), (1, Brush::Chalk)] {
+            let mut d = doc.clone();
+            d.layers.iter_mut().find(|l| l.id == lid).unwrap().cells.push(crate::model::Cell { frame: 0, strokes: vec![crate::model::Stroke {
+                id: 50 + k as u64, color: 0xFF000000, width: 30.0, brush: br, opacity: 1.0,
+                points: [(20.0, 30.0), (180.0, 30.0)].iter().map(|&(x, y)| crate::model::Pt { x, y, p: 1.0 }).collect(),
+                fill: None, closed: false, skin: None, gradient: None }] });
+            let img = super::rasterize(&d, &crate::render::draw_list(&d, 0.0, None), &Default::default(), 1.0, true);
+            let light = (60..140).filter(|&x| img.px[((30 * 200 + x) * 4) as usize] > 128).count();
+            if br == Brush::Pen { assert_eq!(light, 0, "القلم مصمت"); } else { assert!(light > 5, "الطباشير بيه فراغات: {light}"); }
+        }
+    }
 }

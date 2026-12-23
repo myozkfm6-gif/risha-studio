@@ -19,6 +19,10 @@ pub const ITEM_FX: f32 = 4.0;
 pub const ITEM_GRAD: f32 = 5.0;
 /// صورة بشبكة تشويه: [6, layer_index, asset, alpha, blend, rx, ry, rw, rh, cols, rows, (x,y)×(cols+1)(rows+1)].
 pub const ITEM_MESH: f32 = 6.0;
+/// ألوان وسطية للتدرج الجاي: [7, n, (موضع، color_hi، color_lo)×n] — تجي قبل ITEM_GRAD مباشرة.
+pub const ITEM_STOPS: f32 = 7.0;
+/// ملمس للمضلع الجاي: [8, نوع الملمس] — التغطية تنضرب بكثافة الحبيبات (model::grain) بإحداثيات الشاشة.
+pub const ITEM_TEX: f32 = 8.0;
 
 /// نقاط الشبكة بالإطار: مزج الأوزان، والصلابة تسحب النقطة لحركة العظمة الأقوى (تمنع الطيّ والمطّ).
 pub fn posed_mesh(doc: &Document, ctx: &FrameCtx, m: &ImageMesh) -> Vec<(f32, f32)> {
@@ -336,6 +340,11 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                                     let r = ((x1 - x0) * dx.abs() + (y1 - y0) * dy.abs()) / 2.0;
                                     ((cx - dx * r, cy - dy * r), (cx + dx * r, cy + dy * r))
                                 };
+                                if g.mid_n > 0 && g.pattern == 0 {
+                                    out.push(ITEM_STOPS); out.push(g.mid_n as f32);
+                                    for m in g.mid.iter().take(g.mid_n as usize) { out.push(m.0); push_color(&mut out, m.1); }
+                                    count += 1;
+                                }
                                 out.push(ITEM_GRAD); out.push(if g.pattern > 0 { 1.0 + g.pattern as f32 } else if g.radial { 1.0 } else { 0.0 });
                                 push_color(&mut out, g.color2);
                                 out.extend_from_slice(&[a.0, a.1, b.0, b.1]);
@@ -366,6 +375,8 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                         let one = pieces.len() == 1;
                         for piece in pieces {
                             let poly = stroke::outline_mul(s.brush, width, &piece, if one { &mul } else { &[] });
+                            let tex = s.brush.texture();
+                            if tex > 0 { out.extend_from_slice(&[ITEM_TEX, tex as f32]); count += 1; }
                             out.extend_from_slice(&[ITEM_POLY, li as f32, s.id as f32]);
                             push_color(&mut out, s.color);
                             out.extend_from_slice(&[alpha, blend, poly.len() as f32]);

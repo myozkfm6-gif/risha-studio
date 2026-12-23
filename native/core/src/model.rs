@@ -714,6 +714,61 @@ pub enum Brush {
     Pencil,
     Marker,
     Ink,
+    /// فرش بملمس (حبيبات الورق تبين بالخط): طباشير، فحم، ألوان مائية، بخاخ، شمع.
+    Chalk,
+    Charcoal,
+    Watercolor,
+    Spray,
+    Crayon,
+}
+
+impl Brush {
+    /// رقم الملمس (0 = خط ناعم بدون ملمس).
+    pub fn texture(self) -> u8 {
+        match self { Brush::Chalk => 1, Brush::Charcoal => 2, Brush::Watercolor => 3, Brush::Spray => 4, Brush::Crayon => 5, _ => 0 }
+    }
+}
+
+/// حجم مربع الملمس المتكرر (بكسل).
+pub const GRAIN_TILE: usize = 128;
+
+fn hash2(x: i32, y: i32, k: u32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x8da6b343) ^ (y as u32).wrapping_mul(0xd8163841) ^ k.wrapping_mul(0xcb1ab31f);
+    h ^= h >> 13; h = h.wrapping_mul(0x5bd1e995); h ^= h >> 15;
+    (h & 0xFFFF) as f32 / 65535.0
+}
+
+/// ضجيج ناعم يتكرر كل GRAIN_TILE بكسل (حتى المربع يتلاصق بدون حدود).
+fn vnoise(x: f32, y: f32, cell: f32, k: u32) -> f32 {
+    let n = (GRAIN_TILE as f32 / cell).round().max(1.0) as i32;
+    let (fx, fy) = (x / cell, y / cell);
+    let (x0, y0) = (fx.floor() as i32, fy.floor() as i32);
+    let (tx, ty) = (fx - x0 as f32, fy - y0 as f32);
+    let (sx, sy) = (tx * tx * (3.0 - 2.0 * tx), ty * ty * (3.0 - 2.0 * ty));
+    let h = |a: i32, b: i32| hash2(a.rem_euclid(n), b.rem_euclid(n), k);
+    let a = h(x0, y0) + (h(x0 + 1, y0) - h(x0, y0)) * sx;
+    let b = h(x0, y0 + 1) + (h(x0 + 1, y0 + 1) - h(x0, y0 + 1)) * sx;
+    a + (b - a) * sy
+}
+
+/// كثافة الملمس (0..1) بنقطة من الشاشة. نفس الدالة تبني مربع الملمس للتطبيق، فالشكل واحد بالمعاينة والتصدير.
+pub fn grain(kind: u8, x: f32, y: f32) -> f32 {
+    let (xi, yi) = ((x.floor() as i32).rem_euclid(GRAIN_TILE as i32), (y.floor() as i32).rem_euclid(GRAIN_TILE as i32));
+    let (x, y) = (xi as f32, yi as f32);
+    let fine = hash2(xi, yi, kind as u32 * 7 + 1);
+    match kind {
+        // طباشير: حبيبات خشنة وفراغات بيضاء صغيرة
+        1 => { let v = vnoise(x, y, 4.0, 11) * 0.55 + fine * 0.45; ((v - 0.28) * 2.4).clamp(0.0, 1.0) }
+        // فحم: خطوط مسحوبة بالطول وحبيبات
+        2 => { let v = vnoise(x, y * 0.25, 2.0, 23) * 0.5 + vnoise(x, y, 8.0, 29) * 0.25 + fine * 0.25; ((v - 0.22) * 2.0).clamp(0.12, 1.0) }
+        // ألوان مائية: بقع ناعمة شفافة متفاوتة
+        3 => { let v = vnoise(x, y, 32.0, 41) * 0.6 + vnoise(x, y, 8.0, 43) * 0.3 + fine * 0.1; (0.1 + (v - 0.25) * 1.6).clamp(0.2, 0.95) }
+        // بخاخ: نقاط متفرقة
+        4 => if fine > 0.62 { 0.55 + fine * 0.45 } else { 0.0 },
+        // شمع: ملمس ورق بارز (فراغات بالحفر)
+        5 => { let v = vnoise(x, y, 3.0, 53) * 0.7 + fine * 0.3; if v < 0.34 { 0.0 } else { (0.55 + v * 0.5).min(1.0) } }
+        _ => 1.0,
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
@@ -807,9 +862,55 @@ pub struct Gradient {
     /// حجم خلية النقش (بكسل المشهد).
     #[serde(default = "pat_size")]
     pub size: f32,
+    /// ألوان وسطية للتدرج (بين لون التعبئة وcolor2): لكل واحد موضعه 0..1 ولونه. أول mid_n بس مستعملة.
+    #[serde(default, skip_serializing_if = "zero_u8")]
+    pub mid_n: u8,
+    #[serde(default, skip_serializing_if = "no_mid")]
+    pub mid: [(f32, u32); 6],
 }
 
 fn pat_size() -> f32 { 16.0 }
+fn zero_u8(v: &u8) -> bool { *v == 0 }
+fn no_mid(v: &[(f32, u32); 6]) -> bool { v.iter().all(|m| m.1 == 0 && m.0 == 0.0) }
+
+impl Gradient {
+    /// تدرج من لونين.
+    pub fn two(radial: bool, color2: u32, angle: f32) -> Self { Gradient { radial, color2, angle, pattern: 0, size: 16.0, mid_n: 0, mid: [(0.0, 0); 6] } }
+    /// تدرج بأي عدد ألوان: stops = [(موضع، لون)…] مرتبة؛ يرجع (لون البداية، التدرج).
+    pub fn from_stops(radial: bool, angle: f32, stops: &[(f32, u32)]) -> (u32, Self) {
+        let mut st: Vec<(f32, u32)> = stops.to_vec();
+        st.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let first = st.first().map(|s| s.1).unwrap_or(0xFF000000);
+        let last = st.last().map(|s| s.1).unwrap_or(first);
+        let mut g = Gradient::two(radial, last, angle);
+        if st.len() > 2 {
+            let inner = &st[1..st.len() - 1];
+            // أكثر من 6 بالنص: ناخذ عينات متساوية منها
+            let pick: Vec<(f32, u32)> = if inner.len() <= 6 { inner.to_vec() } else { (0..6).map(|k| inner[k * (inner.len() - 1) / 5]).collect() };
+            g.mid_n = pick.len() as u8;
+            for (k, m) in pick.into_iter().enumerate() { g.mid[k] = (m.0.clamp(0.0, 1.0), m.1); }
+        }
+        (first, g)
+    }
+    /// اللون بموضع t (0..1) بين البداية c0 والنهاية color2 مروراً بالوسطية.
+    pub fn sample(&self, c0: u32, t: f32) -> u32 {
+        let mut pts: Vec<(f32, u32)> = vec![(0.0, c0)];
+        pts.extend(self.mid.iter().take(self.mid_n as usize).copied());
+        pts.push((1.0, self.color2));
+        let t = t.clamp(0.0, 1.0);
+        for w in pts.windows(2) {
+            if t <= w[1].0 || w[1].0 >= 1.0 {
+                let span = (w[1].0 - w[0].0).max(1e-6);
+                let k = ((t - w[0].0) / span).clamp(0.0, 1.0);
+                let ch = |c: u32, s: u32| ((c >> s) & 0xFF) as f32;
+                let mut out = 0u32;
+                for s in [24, 16, 8, 0] { out |= ((ch(w[0].1, s) + (ch(w[1].1, s) - ch(w[0].1, s)) * k).round() as u32) << s; }
+                return out;
+            }
+        }
+        self.color2
+    }
+}
 
 /// لون النقش بنقطة (u, v) بوحدات الخلية: true = لون النقش.
 pub fn pattern_hit(kind: u8, u: f32, v: f32) -> bool {

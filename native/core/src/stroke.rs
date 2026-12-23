@@ -57,6 +57,11 @@ pub fn point_width(brush: Brush, base: f32, p: f32) -> f32 {
         Brush::Ink => base * (0.08 + 0.92 * p * p),
         Brush::Pencil => base * (0.6 + 0.4 * p),
         Brush::Marker => base,
+        Brush::Chalk => base * (0.7 + 0.3 * p),
+        Brush::Charcoal => base * (0.5 + 0.5 * p),
+        Brush::Watercolor => base * (0.6 + 0.4 * p),
+        Brush::Spray => base,
+        Brush::Crayon => base * (0.8 + 0.2 * p),
     }
 }
 

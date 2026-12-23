@@ -80,12 +80,16 @@ struct Inst {
     lp: LoopMode,
     graphic: bool,
     alpha: f32,
+    /// فلاتر النسخة (ضبابية، ظل، توهج، تعديل ألوان) كمؤثرات طبقات ريشة
+    fx: Vec<crate::model::LayerFx>,
 }
 
 #[derive(Clone)]
 enum El { Shape(usize), Inst(Inst) }
 
-struct Fr { index: u32, dur: u32, tween: bool, ease: f32, rot_mode: u8, rot_times: f32, els: Vec<El> }
+struct Fr { index: u32, dur: u32, tween: bool, ease: f32, rot_mode: u8, rot_times: f32, els: Vec<El>,
+    /// تحويل الأشكال (Shape tween): الأشكال الوسيطة لكل إطار بعد المفتاح (الإطار index+1+k)
+    shape_tween: bool, morph: Vec<Vec<usize>> }
 
 /// 0 عادي، 1 دليل، 2 مجلد، 3 قناع، 4 كاميرا
 struct Ly { name: String, kind: u8, parent: Option<usize>, visible: bool, frames: Vec<Fr> }
@@ -259,7 +263,7 @@ fn chain(pieces: Vec<Vec<(f32, f32)>>) -> Vec<Vec<(f32, f32)>> {
 }
 
 /// يدمج الثقوب بحلقتها الخارجية بجسر (حتى يصير مضلع واحد يحترم الثقب).
-fn with_holes(loops: Vec<Vec<(f32, f32)>>) -> Vec<Vec<(f32, f32)>> {
+pub(crate) fn with_holes(loops: Vec<Vec<(f32, f32)>>) -> Vec<Vec<(f32, f32)>> {
     if loops.len() <= 1 { return loops; }
     let areas: Vec<f32> = loops.iter().map(|l| area(l)).collect();
     let big = (0..loops.len()).max_by(|&a, &b| areas[a].abs().partial_cmp(&areas[b].abs()).unwrap()).unwrap();
@@ -302,12 +306,12 @@ fn fill_style(n: Node, lib: &mut Lib) -> FillStyle {
             "SolidColor" => return FillStyle { color: color_of(&c, "color", "alpha"), grad: None },
             "LinearGradient" | "RadialGradient" => {
                 let es: Vec<Node> = kids(c, "GradientEntry").collect();
-                let c1 = es.first().map(|e| color_of(e, "color", "alpha")).unwrap_or(0xFF000000);
-                let c2 = es.last().map(|e| color_of(e, "color", "alpha")).unwrap_or(c1);
+                let stops: Vec<(f32, u32)> = es.iter().map(|e| (fattr(e, "ratio", 0.0), color_of(e, "color", "alpha"))).collect();
                 let m = matrix_of(c);
                 let angle = m.b.atan2(m.a).to_degrees();
-                if es.len() > 2 { *lib.unsupported.entry("تدرج بأكثر من لونين (أخذنا الأول والأخير)").or_default() += 1; }
-                return FillStyle { color: c1, grad: Some(Gradient { radial: c.tag_name().name() == "RadialGradient", color2: c2, angle, pattern: 0, size: 16.0 }) };
+                if es.len() > 8 { *lib.unsupported.entry("تدرج بأكثر من 8 ألوان (أخذنا عينات منها)").or_default() += 1; }
+                let (c1, g) = Gradient::from_stops(c.tag_name().name() == "RadialGradient", angle, &stops);
+                return FillStyle { color: c1, grad: Some(g) };
             }
             "BitmapFill" => {
                 *lib.unsupported.entry("تعبئة بصورة (صارت رمادي)").or_default() += 1;
@@ -388,6 +392,71 @@ fn parse_shape(n: Node, lib: &mut Lib) -> usize {
     lib.shapes.len() - 1
 }
 
+/// فلاتر Animate → مؤثرات ريشة. الألوان بصيغة #RRGGBB مع alpha منفصل.
+fn filters_of(fl: Node, lib: &mut Lib) -> Vec<LayerFx> {
+    let mut out = vec![];
+    for f in fl.children().filter(|c| c.is_element()) {
+        if f.attribute("enabled") == Some("false") { continue; }
+        let blur = (fattr(&f, "blurX", 4.0) + fattr(&f, "blurY", 4.0)) * 0.5;
+        let col = color_of(&f, "color", "alpha");
+        let strength = fattr(&f, "strength", 1.0);
+        match f.tag_name().name() {
+            "BlurFilter" => out.push(LayerFx::Blur { radius: blur * 0.5 }),
+            "DropShadowFilter" => {
+                let (d, a) = (fattr(&f, "distance", 4.0), fattr(&f, "angle", 45.0).to_radians());
+                if f.attribute("inner") == Some("true") || f.attribute("knockout") == Some("true") { *lib.unsupported.entry("ظل داخلي/مقطوع — صار ظل عادي").or_default() += 1; }
+                out.push(LayerFx::Shadow { dx: d * a.cos(), dy: d * a.sin(), blur: blur * 0.5, color: col });
+            }
+            "GlowFilter" | "GradientGlowFilter" => {
+                if f.attribute("inner") == Some("true") { *lib.unsupported.entry("توهج داخلي — صار توهج خارجي").or_default() += 1; }
+                out.push(LayerFx::Glow { radius: blur * 0.5, color: col, strength: strength.clamp(0.1, 4.0) });
+            }
+            "AdjustColorFilter" => out.push(LayerFx::Adjust {
+                brightness: fattr(&f, "brightness", 0.0) / 100.0, contrast: fattr(&f, "contrast", 0.0) / 100.0,
+                saturation: fattr(&f, "saturation", 0.0) / 100.0, hue: fattr(&f, "hue", 0.0) }),
+            "BevelFilter" | "GradientBevelFilter" => { *lib.unsupported.entry("فلتر الحواف المجسمة (Bevel)").or_default() += 1; continue; }
+            _ => continue,
+        }
+        *lib.unsupported.entry("__filters").or_default() += 1;
+    }
+    out
+}
+
+/// نص Animate → أشكال مملوءة بخط Cairo (التشكيل العربي، المحاذاة، لف الأسطر، لون وحجم كل قطعة).
+fn parse_text(n: Node, lib: &mut Lib) -> usize {
+    use crate::text::{layout, Align, Run};
+    let m = matrix_of(n);
+    let mut runs = vec![];
+    let mut align = Align::Left;
+    let mut spacing = 0.0;
+    if let Some(trs) = kid(n, "textRuns") {
+        for r in kids(trs, "DOMTextRun") {
+            let text = kid(r, "characters").and_then(|c| c.text()).unwrap_or("").replace("\r", "\n");
+            let at = kid(r, "textAttrs").and_then(|t| kid(t, "DOMTextAttrs"));
+            let size = at.map(|a| fattr(&a, "size", 12.0)).unwrap_or(12.0);
+            let color = at.map(|a| color_of(&a, "fillColor", "alpha")).unwrap_or(0xFF000000);
+            if let Some(a) = at {
+                if runs.is_empty() {
+                    align = match attr(&a, "alignment") { Some("center") => Align::Center, Some("right") => Align::Right, _ => Align::Left };
+                    spacing = fattr(&a, "lineSpacing", 2.0);
+                }
+            }
+            runs.push(Run { text, size, color });
+        }
+    }
+    let (left, width) = (fattr(&n, "left", 0.0), fattr(&n, "width", 0.0));
+    let mut geo: Geo = vec![];
+    for (contours, col) in layout(&runs, left + 2.0, 2.0, (width - 4.0).max(0.0), align, spacing, None) {
+        for poly in with_holes(contours) {
+            let pts: Vec<(f32, f32)> = poly.iter().map(|&(x, y)| m.apply(x, y)).collect();
+            geo.push((pts, col, 0.0, Some(col), true, None));
+        }
+    }
+    if !geo.is_empty() { *lib.unsupported.entry("__texts").or_default() += 1; }
+    lib.shapes.push(geo);
+    lib.shapes.len() - 1
+}
+
 fn parse_elements(n: Node, lib: &mut Lib, out: &mut Vec<El>) {
     for c in n.children().filter(|c| c.is_element()) {
         match c.tag_name().name() {
@@ -406,17 +475,24 @@ fn parse_elements(n: Node, lib: &mut Lib, out: &mut Vec<El>) {
                 };
                 let st = attr(&c, "symbolType").unwrap_or("movie clip");
                 let mut alpha = 1.0;
+                let mut fx = vec![];
                 if let Some(col) = kid(c, "color").and_then(|x| kid(x, "Color")) {
                     alpha = fattr(&col, "alphaMultiplier", 1.0) + fattr(&col, "alphaOffset", 0.0) / 255.0;
-                    if col.attribute("tintMultiplier").is_some() || col.attribute("brightness").is_some() || col.attribute("redMultiplier").is_some() {
-                        *lib.unsupported.entry("تلوين نسخ الرموز (Tint/Brightness)").or_default() += 1;
+                    if col.attribute("brightness").is_some() {
+                        fx.push(LayerFx::Adjust { brightness: fattr(&col, "brightness", 0.0).clamp(-1.0, 1.0), contrast: 0.0, saturation: 0.0, hue: 0.0 });
+                    }
+                    if col.attribute("tintMultiplier").is_some() || col.attribute("redMultiplier").is_some() {
+                        *lib.unsupported.entry("تلوين نسخ الرموز (Tint) — بقى اللون الأصلي").or_default() += 1;
                     }
                 }
-                if kid(c, "filters").is_some() { *lib.unsupported.entry("فلاتر (ضبابية/توهج)").or_default() += 1; }
-                out.push(El::Inst(Inst { sym, m: matrix_of(c), tp, first: fattr(&c, "firstFrame", 0.0) as u32, lp, graphic: st == "graphic", alpha }));
+                if let Some(fl) = kid(c, "filters") { fx.extend(filters_of(fl, lib)); }
+                out.push(El::Inst(Inst { sym, m: matrix_of(c), tp, first: fattr(&c, "firstFrame", 0.0) as u32, lp, graphic: st == "graphic", alpha, fx }));
             }
             "DOMBitmapInstance" => { *lib.unsupported.entry("صور نقطية داخل المشهد").or_default() += 1; }
-            "DOMStaticText" | "DOMDynamicText" | "DOMInputText" => { *lib.unsupported.entry("نصوص").or_default() += 1; }
+            "DOMStaticText" | "DOMDynamicText" | "DOMInputText" => {
+                let i = parse_text(c, lib);
+                if !lib.shapes[i].is_empty() { out.push(El::Shape(i)); }
+            }
             _ => {}
         }
     }
@@ -445,13 +521,28 @@ fn parse_timeline(t: Node, lib: &mut Lib) -> Tl {
                         if let Some(e) = kid(f, "elements") { parse_elements(e, lib, &mut els); }
                     }
                     let tw = attr(&f, "tweenType");
-                    if tw == Some("shape") { *lib.unsupported.entry("تحويل الأشكال (Shape tween) — يبقى الشكل الأول لحد المفتاح الجاي").or_default() += 1; }
                     if tw == Some("motion object") || kid(f, "motionObjectXML").is_some() { *lib.unsupported.entry("Motion tween الحديث").or_default() += 1; }
                     let rot_mode = match attr(&f, "motionTweenRotate").unwrap_or("auto") { "none" => 0, "clockwise" => 2, "counter-clockwise" => 3, _ => 1 };
-                    frames.push(Fr { index, dur, tween: tw == Some("motion"), ease: fattr(&f, "acceleration", 0.0) / 100.0, rot_mode, rot_times: fattr(&f, "motionTweenRotateTimes", 0.0), els });
+                    frames.push(Fr { index, dur, tween: tw == Some("motion"), ease: fattr(&f, "acceleration", 0.0) / 100.0, rot_mode, rot_times: fattr(&f, "motionTweenRotateTimes", 0.0), els, shape_tween: tw == Some("shape"), morph: vec![] });
                 }
             }
             frames.sort_by_key(|f| f.index);
+            // تحويل الأشكال: نحسب كل الأشكال الوسيطة بين المفتاح والمفتاح الجاي
+            for i in 0..frames.len().saturating_sub(1) {
+                let (a, b) = (&frames[i], &frames[i + 1]);
+                if !a.shape_tween || b.index != a.index + a.dur || a.dur < 2 { continue; }
+                let ga: Geo = a.els.iter().filter_map(|e| if let El::Shape(s) = e { Some(lib.shapes[*s].clone()) } else { None }).flatten().collect();
+                let gb: Geo = b.els.iter().filter_map(|e| if let El::Shape(s) = e { Some(lib.shapes[*s].clone()) } else { None }).flatten().collect();
+                if ga.is_empty() || gb.is_empty() { continue; }
+                let mut morph = vec![];
+                for k in 1..a.dur {
+                    let t = ease(k as f32 / a.dur as f32, a.ease);
+                    lib.shapes.push(morph_geo(&ga, &gb, t));
+                    morph.push(vec![lib.shapes.len() - 1]);
+                }
+                frames[i].morph = morph;
+                *lib.unsupported.entry("__shape_tweens").or_default() += 1;
+            }
             layers.push(Ly {
                 name: attr(&l, "name").unwrap_or("طبقة").to_string(),
                 kind,
@@ -482,6 +573,70 @@ fn compose(sx: f32, sy: f32, r1: f32, r2: f32) -> Affine {
 
 fn ease(t: f32, e: f32) -> f32 {
     if e > 0.0 { t * (1.0 - e) + (1.0 - (1.0 - t) * (1.0 - t)) * e } else if e < 0.0 { t * (1.0 + e) - t * t * e } else { t }
+}
+
+/// نقاط على مسافات متساوية على طول الخط (مغلق أو مفتوح).
+fn resample(p: &[(f32, f32)], n: usize, closed: bool) -> Vec<(f32, f32)> {
+    if p.is_empty() { return vec![(0.0, 0.0); n]; }
+    let mut pts = p.to_vec();
+    if closed && pts.len() > 1 && pts[0] != *pts.last().unwrap() { pts.push(pts[0]); }
+    let mut acc = vec![0.0f32];
+    for w in pts.windows(2) { let l = ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt(); acc.push(acc.last().unwrap() + l); }
+    let total = *acc.last().unwrap();
+    if total <= 1e-6 { return vec![pts[0]; n]; }
+    let steps = if closed { n } else { n.max(2) - 1 };
+    let mut out = Vec::with_capacity(n);
+    let mut j = 0;
+    for i in 0..n {
+        let d = total * i as f32 / steps as f32;
+        while j + 1 < acc.len() - 1 && acc[j + 1] < d { j += 1; }
+        let seg = (acc[j + 1] - acc[j]).max(1e-6);
+        let t = ((d - acc[j]) / seg).clamp(0.0, 1.0);
+        out.push((pts[j].0 + (pts[j + 1].0 - pts[j].0) * t, pts[j].1 + (pts[j + 1].1 - pts[j].1) * t));
+    }
+    out
+}
+
+fn lerp_col(a: u32, b: u32, t: f32) -> u32 {
+    let ch = |c: u32, s: u32| ((c >> s) & 0xFF) as f32;
+    let mut out = 0u32;
+    for s in [24, 16, 8, 0] { out |= ((ch(a, s) + (ch(b, s) - ch(a, s)) * t).round().clamp(0.0, 255.0) as u32) << s; }
+    out
+}
+fn fade(c: u32, k: f32) -> u32 { (c & 0x00FF_FFFF) | ((((c >> 24) as f32 * k).round() as u32) << 24) }
+
+/// شكل وسيط بين شكلين (Shape tween): كل خط يقابل الخط بنفس الترتيب، ونقاطه تنعاد بالتساوي
+/// والمغلق يندار حتى يبدي من أقرب نقطة، والخطوط الزايدة تختفي/تظهر تدريجياً.
+fn morph_geo(a: &Geo, b: &Geo, t: f32) -> Geo {
+    let mut out: Geo = vec![];
+    let n = a.len().max(b.len());
+    for i in 0..n {
+        match (a.get(i), b.get(i)) {
+            (Some(x), Some(y)) => {
+                let closed = x.4 && y.4;
+                let m = x.0.len().max(y.0.len()).clamp(8, 400);
+                let pa = resample(&x.0, m, closed);
+                let mut pb = resample(&y.0, m, closed);
+                if closed {
+                    // أحسن بداية واتجاه للمطابقة
+                    let cost = |q: &[(f32, f32)], off: usize| -> f32 { (0..m).step_by((m / 48).max(1)).map(|k| { let r = q[(k + off) % m]; (pa[k].0 - r.0).powi(2) + (pa[k].1 - r.1).powi(2) }).sum() };
+                    let mut rev = pb.clone(); rev.reverse();
+                    let mut best = (f32::MAX, 0usize, false);
+                    for off in 0..m { for (q, r) in [(&pb, false), (&rev, true)] { let c = cost(q, off); if c < best.0 { best = (c, off, r); } } }
+                    let src = if best.2 { rev } else { pb.clone() };
+                    pb = (0..m).map(|k| src[(k + best.1) % m]).collect();
+                }
+                let pts = pa.iter().zip(&pb).map(|(p, q)| (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t)).collect();
+                let fill = match (x.3, y.3) { (Some(f), Some(g)) => Some(lerp_col(f, g, t)), (Some(f), None) => Some(fade(f, 1.0 - t)), (None, Some(g)) => Some(fade(g, t)), _ => None };
+                let grad = if t < 0.5 { x.5 } else { y.5 };
+                out.push((pts, lerp_col(x.1, y.1, t), x.2 + (y.2 - x.2) * t, fill, closed, grad));
+            }
+            (Some(x), None) => { let mut e = x.clone(); e.1 = fade(e.1, 1.0 - t); e.3 = e.3.map(|f| fade(f, 1.0 - t)); out.push(e); }
+            (None, Some(y)) => { let mut e = y.clone(); e.1 = fade(e.1, t); e.3 = e.3.map(|f| fade(f, t)); out.push(e); }
+            _ => {}
+        }
+    }
+    out
 }
 
 fn wrap(a: f32) -> f32 {
@@ -533,6 +688,7 @@ fn svd(m: &Affine) -> (f32, f32, f32, f32) {
 
 struct NodeX {
     parent: Option<usize>,
+    fx: Vec<LayerFx>,
     name: String,
     mats: Vec<Option<Affine>>,
     alpha: Vec<f32>,
@@ -608,11 +764,17 @@ impl<'a> Eval<'a> {
             let (mut slot, mut islot) = (0usize, 0usize);
             let before = self.leaves.len();
             let els = &fr.els;
+            // إطار وسط تحويل الأشكال: الشكل المحسوب يحل محل أشكال المفتاح
+            let morph = if f > fr.index { fr.morph.get((f - fr.index - 1) as usize) } else { None };
+            let mut morph_done = false;
             for (ei, el) in els.iter().enumerate() {
                 match el {
                     El::Shape(s) => {
                         if run.is_empty() { run_pos = ei as u32; }
-                        run.push(*s);
+                        match morph {
+                            Some(m) => if !morph_done { run.extend_from_slice(m); morph_done = true; },
+                            None => run.push(*s),
+                        }
                     }
                     El::Inst(inst) => {
                         if !run.is_empty() {
@@ -638,7 +800,7 @@ impl<'a> Eval<'a> {
                             Some(&i) => i,
                             None => {
                                 let short = inst.sym.rsplit('/').next().unwrap_or(&inst.sym).to_string();
-                                self.nodes.push(NodeX { parent: if node == ROOT { None } else { Some(node) }, name: short, mats: vec![None; self.frames as usize], alpha: vec![1.0; self.frames as usize], first: None });
+                                self.nodes.push(NodeX { parent: if node == ROOT { None } else { Some(node) }, fx: inst.fx.clone(), name: short, mats: vec![None; self.frames as usize], alpha: vec![1.0; self.frames as usize], first: None });
                                 self.node_key.insert(key, self.nodes.len() - 1);
                                 self.nodes.len() - 1
                             }
@@ -829,6 +991,14 @@ pub fn import(title: &str, files: &HashMap<String, Vec<u8>>) -> Result<Imported,
         layer.visible = lf.visible && !lf.mask;
         if !lf.group.is_empty() { layer.group = Some(lf.group.clone()); }
         layer.clip = lf.clip.map(|c| layer_id[c]);
+        // فلاتر كل الرموز الي فوق هذي القطعة
+        let mut nd = lf.node;
+        let mut guard = 0;
+        while let Some(ni) = nd {
+            guard += 1; if guard > 64 { break; }
+            layer.effects.extend(nodes[ni].fx.iter().cloned());
+            nd = nodes[ni].parent;
+        }
         let mut last: Option<&Option<Vec<usize>>> = None;
         let mut cache: HashMap<Vec<usize>, Vec<Stroke>> = HashMap::new();
         for (g, c) in lf.content.iter().enumerate() {
@@ -884,6 +1054,9 @@ pub fn import(title: &str, files: &HashMap<String, Vec<u8>>) -> Result<Imported,
         lib.syms.len(), im.doc.layers.len(), strokes_n, moving, bone_count, frames, fps));
     let masks = leaves.iter().filter(|l| l.mask).count();
     if masks > 0 { im.notes.push(format!("{masks} طبقة قناع اشتغلت كأقنعة")); }
+    if let Some(n) = lib.unsupported.remove("__shape_tweens") { im.notes.push(format!("{n} تحويل أشكال (Shape tween) انحسب إطار بإطار")); }
+    if let Some(n) = lib.unsupported.remove("__filters") { im.notes.push(format!("{n} فلتر (ضبابية/ظل/توهج/تلوين) صار مؤثر طبقة بريشة")); }
+    if let Some(n) = lib.unsupported.remove("__texts") { im.notes.push(format!("{n} نص صار أشكال بخط Cairo (عربي وإنجليزي)")); }
     let mut un: Vec<(&&str, &usize)> = lib.unsupported.iter().collect();
     un.sort();
     for (k, v) in un { im.notes.push(format!("تقريب: {k} ×{v}")); }
@@ -931,4 +1104,72 @@ mod tests {
         assert!(!inside((5.0, 5.0), &polys[0]));
         assert!(inside((1.0, 1.0), &polys[0]));
     }
+    fn doc_xml(layers: &str) -> HashMap<String, Vec<u8>> {
+        let x = format!(r#"<DOMDocument width="200" height="200" frameRate="24"><timelines><DOMTimeline name="S"><layers>{layers}</layers></DOMTimeline></timelines></DOMDocument>"#);
+        [("p/DOMDocument.xml".to_string(), x.into_bytes())].into_iter().collect()
+    }
+    fn sq(x0: i32, y0: i32, w: i32, h: i32, col: &str) -> String {
+        let t = |v: i32| v * 20;
+        format!(r##"<DOMShape><fills><FillStyle index="1"><SolidColor color="{col}"/></FillStyle></fills><edges><Edge fillStyle1="1" edges="!{} {}|{} {}|{} {}|{} {}|{} {}"/></edges></DOMShape>"##,
+            t(x0), t(y0), t(x0 + w), t(y0), t(x0 + w), t(y0 + h), t(x0), t(y0 + h), t(x0), t(y0))
+    }
+
+    #[test]
+    fn shape_tween_morphs_geometry_and_color() {
+        let l = format!(r#"<DOMLayer name="L"><frames>
+            <DOMFrame index="0" duration="10" tweenType="shape"><elements>{}</elements></DOMFrame>
+            <DOMFrame index="10" duration="1"><elements>{}</elements></DOMFrame></frames></DOMLayer>"#,
+            sq(0, 0, 20, 20, "#FF0000"), sq(100, 100, 80, 40, "#0000FF"));
+        let im = import("t", &doc_xml(&l)).unwrap();
+        assert!(im.notes.iter().any(|n| n.contains("تحويل أشكال")), "{:?}", im.notes);
+        // نص الطريق: المربع صار بنص المكان واللون خليط
+        let d = &im.doc;
+        let mid: Vec<_> = d.layers.iter().flat_map(|l| l.cells.iter()).filter(|c| c.frame == 5).flat_map(|c| c.strokes.iter()).collect();
+        assert!(!mid.is_empty(), "إطار وسطي مرسوم");
+        let st = mid[0];
+        let xs: Vec<f32> = st.points.iter().map(|p| p.x).collect();
+        let minx = xs.iter().cloned().fold(f32::MAX, f32::min);
+        let maxx = xs.iter().cloned().fold(f32::MIN, f32::max);
+        assert!(minx > 30.0 && minx < 70.0, "يسار الشكل بالنص: {minx}");
+        assert!((maxx - minx) > 30.0 && (maxx - minx) < 70.0, "عرض بين 20 و80: {}", maxx - minx);
+        let f = st.fill.unwrap();
+        assert!((f >> 16) & 0xFF > 60 && f & 0xFF > 60, "لون بين الأحمر والأزرق {f:08x}");
+    }
+
+    #[test]
+    fn instance_filters_become_layer_effects() {
+        let l = r##"<DOMLayer name="L"><frames><DOMFrame index="0" duration="3"><elements>
+            <DOMSymbolInstance libraryItemName="Ball"><filters>
+              <DropShadowFilter distance="10" angle="90" blurX="8" blurY="8" color="#000000" alpha="0.5"/>
+              <GlowFilter blurX="6" blurY="6" color="#FFCC00" strength="2"/>
+              <AdjustColorFilter brightness="20" saturation="-50"/>
+              <BevelFilter/></filters></DOMSymbolInstance></elements></DOMFrame></frames></DOMLayer>"##;
+        let mut files = doc_xml(l);
+        let sym = format!(r#"<DOMSymbolItem name="Ball"><timeline><DOMTimeline name="Ball"><layers><DOMLayer name="s"><frames><DOMFrame index="0"><elements>{}</elements></DOMFrame></frames></DOMLayer></layers></DOMTimeline></timeline></DOMSymbolItem>"#, sq(0, 0, 40, 40, "#FF0000"));
+        files.insert("p/LIBRARY/Ball.xml".into(), sym.into_bytes());
+        let im = import("t", &files).unwrap();
+        let fx: Vec<&LayerFx> = im.doc.layers.iter().flat_map(|l| l.effects.iter()).collect();
+        assert!(fx.iter().any(|f| matches!(f, LayerFx::Shadow { dy, .. } if (*dy - 10.0).abs() < 0.01)), "{fx:?}");
+        assert!(fx.iter().any(|f| matches!(f, LayerFx::Glow { .. })));
+        assert!(fx.iter().any(|f| matches!(f, LayerFx::Adjust { brightness, saturation, .. } if (*brightness - 0.2).abs() < 1e-3 && (*saturation + 0.5).abs() < 1e-3)));
+        assert!(im.notes.iter().any(|n| n.contains("3 فلتر")), "{:?}", im.notes);
+        assert!(im.notes.iter().any(|n| n.contains("Bevel")));
+    }
+
+    #[test]
+    fn static_text_becomes_filled_shapes() {
+        let l = r##"<DOMLayer name="T"><frames><DOMFrame index="0"><elements>
+            <DOMStaticText left="0" width="300"><matrix><Matrix tx="20" ty="30"/></matrix><textRuns>
+              <DOMTextRun><characters>مرحبا Risha</characters><textAttrs><DOMTextAttrs size="32" fillColor="#3366FF" alignment="center"/></textAttrs></DOMTextRun>
+            </textRuns></DOMStaticText></elements></DOMFrame></frames></DOMLayer>"##;
+        let im = import("t", &doc_xml(l)).unwrap();
+        let st: Vec<_> = im.doc.layers.iter().flat_map(|l| l.cells.iter()).flat_map(|c| c.strokes.iter()).collect();
+        assert!(st.len() >= 8, "حروف مرسومة: {}", st.len());
+        assert!(st.iter().all(|s| s.fill == Some(0xFF3366FF)));
+        let xs: Vec<f32> = st.iter().flat_map(|s| s.points.iter().map(|p| p.x)).collect();
+        let (a, b) = (xs.iter().cloned().fold(f32::MAX, f32::min), xs.iter().cloned().fold(f32::MIN, f32::max));
+        assert!(a > 20.0 && b < 322.0 && ((a + b) / 2.0 - 170.0).abs() < 25.0, "بالنص: {a}..{b}");
+        assert!(im.notes.iter().any(|n| n.contains("نص صار أشكال")));
+    }
+
 }

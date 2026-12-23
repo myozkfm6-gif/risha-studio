@@ -125,6 +125,11 @@ private fun SettingsPage() {
         Switch(bub, { bub = com.risha.studio.bubble.Bubble.set(ctx, it) && it })
     }
     HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Brand.Line)
+    // حالة الرسم بكرت الشاشة: معلومات حقيقية من الجهاز، مو وعود
+    val gpu = remember { GpuInfo.read(ctx) }
+    Text("الرسم بكرت الشاشة", fontWeight = FontWeight.Bold)
+    Text(gpu, fontSize = 12.sp, color = Brand.Muted)
+    HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Brand.Line)
     val ver = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
     Text("الإصدار $ver", color = Brand.Muted, fontSize = 13.sp)
     Text("مكان المشاريع: ذاكرة التطبيق الداخلية (projects).", color = Brand.Muted, fontSize = 13.sp)
@@ -214,3 +219,19 @@ private const val GUIDE = """
 # العصي الدائرية
 اسحب مقبض العصا بوضع التحريك: ينسجل مفتاح بالإطار الحالي. نقرتين ترجعها للوسط.
 """
+
+/** يقرا من الجهاز: هل الشاشة تنرسم بكرت الشاشة، ومستوى دعم Vulkan. أندرويد هو الي يختار Vulkan أو OpenGL للرسم، التطبيق ما يقدر يفرضه. */
+object GpuInfo {
+    fun read(ctx: android.content.Context): String {
+        val pm = ctx.packageManager
+        val act = ctx as? android.app.Activity
+        val hw = act?.window?.decorView?.isHardwareAccelerated == true
+        val vkLevel = pm.systemAvailableFeatures.firstOrNull { it.name == android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL }?.version ?: -1
+        val vkVer = pm.systemAvailableFeatures.firstOrNull { it.name == android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }?.version ?: 0
+        val vk = if (vkLevel >= 0) "يدعم Vulkan ${vkVer shr 22}.${(vkVer shr 12) and 0x3FF} (مستوى $vkLevel)" else "ما يدعم Vulkan"
+        val disp = act?.display ?: @Suppress("DEPRECATION") act?.windowManager?.defaultDisplay
+        val hz = disp?.supportedModes?.maxOfOrNull { it.refreshRate }?.toInt() ?: 60
+        return (if (hw) "اللوحة تنرسم بكرت الشاشة (تسريع العتاد شغال)." else "تسريع العتاد مطفي بهذي الشاشة.") +
+            " جوالك $vk؛ أندرويد يختار Vulkan أو OpenGL للرسم تلقائياً. شاشتك لحد $hz إطار/ثانية والتشغيل يمشي على سرعتها."
+    }
+}

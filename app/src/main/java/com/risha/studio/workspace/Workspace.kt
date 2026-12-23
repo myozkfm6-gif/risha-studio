@@ -337,7 +337,8 @@ private fun BrushBar(st: WorkState) {
                 leadingIcon = { Icon(Ic.Brush, Brand.SunnyOrange, 16.dp) })
             BrushKind.entries.forEach { b ->
                 FilterChip(st.brushPreset == null && st.brush == b, { st.usePreset(null); st.brush = b }, { Text(b.label, fontSize = 12.sp) }, leadingIcon = {
-                    Icon(when (b) { BrushKind.Pen -> Ic.Pen; BrushKind.Ink -> Ic.Brush; BrushKind.Pencil -> Ic.Pencil; BrushKind.Marker -> Ic.Marker }, panelTitle(), 16.dp)
+                    Icon(when (b) { BrushKind.Pen -> Ic.Pen; BrushKind.Ink -> Ic.Brush; BrushKind.Pencil -> Ic.Pencil; BrushKind.Marker -> Ic.Marker
+                        BrushKind.Chalk, BrushKind.Crayon -> Ic.Pencil; BrushKind.Charcoal -> Ic.Thick; BrushKind.Watercolor -> Ic.Bucket; BrushKind.Spray -> Ic.Spark }, panelTitle(), 16.dp)
                 })
             }
         }

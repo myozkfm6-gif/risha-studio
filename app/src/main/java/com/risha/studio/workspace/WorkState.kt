@@ -18,7 +18,10 @@ import kotlin.math.sin
 enum class Mode(val label: String) { Draw("رسم"), Rig("عظام"), Animate("تحريك") }
 enum class Tool(val label: String) { Brush("فرشاة"), Eraser("ممحاة"), Fill("تعبئة لاسو"), Line("خط"), Rect("مستطيل"), Ellipse("بيضوي"), Select("تحديد"), Picker("قطّارة"),
     Bucket("تعبئة ذكية"), Text("كتابة"), Smooth("كيّ الخط"), Magnet("مغناطيس"), Thicken("تثخين"), Thin("ترقيق"), Cut("قص الخط"), Smudge("إصبع"), Hook("خطاف"), Pen("قلم المنحنيات") }
-enum class BrushKind(val id: String, val label: String) { Pen("pen", "قلم"), Ink("ink", "حبر"), Pencil("pencil", "رصاص"), Marker("marker", "ماركر") }
+enum class BrushKind(val id: String, val label: String) {
+    Pen("pen", "قلم"), Ink("ink", "حبر"), Pencil("pencil", "رصاص"), Marker("marker", "ماركر"),
+    Chalk("chalk", "طباشير"), Charcoal("charcoal", "فحم"), Watercolor("watercolor", "مائي"), Spray("spray", "بخاخ"), Crayon("crayon", "شمع")
+}
 enum class RigTool(val label: String) { Add("إضافة عظمة"), Pose("تحريك العظمة") }
 enum class PoseMode(val id: String, val label: String) { Rotate("rotate", "دوران"), Ik("ik", "IK"), Move("move", "تحريك") }
 

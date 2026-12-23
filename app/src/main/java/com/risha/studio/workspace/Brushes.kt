@@ -130,6 +130,11 @@ object Brushes {
         listOf(0.2f to "رجفة خفيفة", 0.5f to "رجفة", 1f to "خربشة").forEach { (j, jn) ->
             sizesAr.take(4).forEach { (s, sn) -> add(BrushPreset("jit_${(j * 10).toInt()}_${s.toInt()}", "$jn · $sn", "خربشة وتأثيرات", BrushKind.Pencil, size = s, jitter = j, stabilizer = 0f)) }
         }
+        // ١٢ فرش بملمس حقيقي (حبيبات الورق تبين بالخط، بالمعاينة وبالتصدير)
+        listOf(Triple(BrushKind.Chalk, "طباشير", 0.85f), Triple(BrushKind.Charcoal, "فحم", 0.9f), Triple(BrushKind.Watercolor, "ألوان مائية", 0.7f),
+            Triple(BrushKind.Spray, "بخاخ", 0.9f), Triple(BrushKind.Crayon, "ألوان شمع", 1f)).forEach { (k, n, o) ->
+            sizesAr.forEach { (s, sn) -> add(BrushPreset("tex_${k.id}_${s.toInt()}", "$n · $sn", "فرش بملمس", k, size = s * if (k == BrushKind.Spray || k == BrushKind.Watercolor) 2.5f else 1.4f, opacity = o, gamma = 0.9f, stabilizer = 0.3f)) }
+        }
         return out
     }
 

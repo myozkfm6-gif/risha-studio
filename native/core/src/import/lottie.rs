@@ -83,23 +83,34 @@ fn transform(ks: &Value, t: f32) -> (f32, f32, f32, f32, f32, f32, f32, f32) {
      a.first().copied().unwrap_or(0.0), a.get(1).copied().unwrap_or(0.0), o.first().copied().unwrap_or(100.0) / 100.0)
 }
 
-struct Style { fill: Option<u32>, stroke: Option<(u32, f32)> }
+struct Style { fill: Option<u32>, stroke: Option<(u32, f32)>, grad: Option<Gradient> }
 
 /// أشكال مجموعة عند الزمن t → خطوط بإحداثيات الطبقة (بعد طرح المرساة)، من الأسفل للأعلى.
-fn shapes(items: &[Value], t: f32, m: Affine, inherited: &[Style], out: &mut Vec<(Vec<(f32, f32)>, bool, Option<u32>, Option<(u32, f32)>)>, notes: &mut Vec<String>) {
+fn shapes(items: &[Value], t: f32, m: Affine, inherited: &[Style], out: &mut Vec<(Vec<(f32, f32)>, bool, Option<u32>, Option<(u32, f32)>, Option<Gradient>)>, notes: &mut Vec<String>) {
     let mut styles: Vec<Style> = vec![];
     for it in items {
         match it["ty"].as_str().unwrap_or("") {
             "fl" => { let c = pad4(prop(&it["c"], t)); let o = prop(&it["o"], t).first().copied().unwrap_or(100.0) / 100.0;
-                styles.push(Style { fill: Some(argb(c[0], c[1], c[2], o * c.get(3).copied().unwrap_or(1.0))), stroke: None }); }
+                styles.push(Style { fill: Some(argb(c[0], c[1], c[2], o * c.get(3).copied().unwrap_or(1.0))), stroke: None, grad: None }); }
             "st" => { let c = pad4(prop(&it["c"], t)); let o = prop(&it["o"], t).first().copied().unwrap_or(100.0) / 100.0; let w = prop(&it["w"], t).first().copied().unwrap_or(1.0);
-                styles.push(Style { fill: None, stroke: Some((argb(c[0], c[1], c[2], o), w)) }); }
+                styles.push(Style { fill: None, stroke: Some((argb(c[0], c[1], c[2], o), w)), grad: None }); }
             "gf" | "gs" => {
-                // التدرج يتحول للون المتوسط الموزون لنقاط ألوانه (أقرب لون حقيقي).
+                // تدرج حقيقي بكل ألوانه (لحد 8) للتعبئة؛ الخط المتدرج ياخذ اللون المتوسط الموزون.
                 let n = it["g"]["p"].as_u64().unwrap_or(0) as usize;
                 let v = prop(&it["g"]["k"], t);
                 let o = prop(&it["o"], t).first().copied().unwrap_or(100.0) / 100.0;
-                let c = if n > 0 && v.len() >= n * 4 {
+                // شفافية النقاط (إن وجدت) بعد ألوانها: [موضع، شفافية]…
+                let alpha_at = |pos: f32| -> f32 {
+                    let a = &v[(n * 4).min(v.len())..];
+                    if a.len() < 4 { return 1.0; }
+                    let m = a.len() / 2;
+                    for k in 0..m - 1 { if pos <= a[(k + 1) * 2] { let (p0, p1) = (a[k * 2], a[(k + 1) * 2]); let u = ((pos - p0) / (p1 - p0).max(1e-6)).clamp(0.0, 1.0); return a[k * 2 + 1] + (a[(k + 1) * 2 + 1] - a[k * 2 + 1]) * u; } }
+                    a[(m - 1) * 2 + 1]
+                };
+                let stops: Vec<(f32, u32)> = if n > 0 && v.len() >= n * 4 {
+                    (0..n).map(|i| (v[i * 4], argb(v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3], o * alpha_at(v[i * 4])))).collect()
+                } else { vec![] };
+                let avg = if stops.is_empty() { 0xFF888888 } else {
                     let (mut r, mut g, mut b, mut wsum) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
                     for i in 0..n {
                         let lo = if i == 0 { 0.0 } else { (v[i * 4] + v[(i - 1) * 4]) / 2.0 };
@@ -108,17 +119,24 @@ fn shapes(items: &[Value], t: f32, m: Affine, inherited: &[Style], out: &mut Vec
                         r += v[i * 4 + 1] * w; g += v[i * 4 + 2] * w; b += v[i * 4 + 3] * w; wsum += w;
                     }
                     argb(r / wsum, g / wsum, b / wsum, o)
-                } else { 0xFF888888 };
-                let s2 = "تدرج لوني تحول للونه المتوسط".to_string();
-                if !notes.contains(&s2) { notes.push(s2); }
-                if it["ty"] == "gf" { styles.push(Style { fill: Some(c), stroke: None }); }
-                else { let w = prop(&it["w"], t).first().copied().unwrap_or(1.0); styles.push(Style { fill: None, stroke: Some((c, w)) }); }
+                };
+                if it["ty"] == "gf" && stops.len() >= 2 {
+                    let (sp, ep) = (prop(&it["s"], t), prop(&it["e"], t));
+                    let ang = if sp.len() >= 2 && ep.len() >= 2 { (ep[1] - sp[1]).atan2(ep[0] - sp[0]).to_degrees() } else { 0.0 };
+                    let (c0, g) = Gradient::from_stops(it["t"].as_u64() == Some(2), ang, &stops);
+                    styles.push(Style { fill: Some(c0), stroke: None, grad: Some(g) });
+                } else if it["ty"] == "gf" { styles.push(Style { fill: Some(avg), stroke: None, grad: None }); }
+                else {
+                    let s2 = "خط متدرج اللون تحول للونه المتوسط".to_string();
+                    if !notes.contains(&s2) { notes.push(s2); }
+                    let w = prop(&it["w"], t).first().copied().unwrap_or(1.0); styles.push(Style { fill: None, stroke: Some((avg, w)), grad: None });
+                }
             }
             "tm" | "rp" | "rd" | "mm" | "pb" | "zz" | "op" | "tw" => { let s = format!("مؤثر شكل «{}» بـLottie ما مدعوم وانهمل", it["ty"].as_str().unwrap_or("")); if !notes.contains(&s) { notes.push(s); } }
             _ => {}
         }
     }
-    if styles.is_empty() { styles = inherited.iter().map(|s| Style { fill: s.fill, stroke: s.stroke }).collect(); }
+    if styles.is_empty() { styles = inherited.iter().map(|s| Style { fill: s.fill, stroke: s.stroke, grad: s.grad }).collect(); }
     // تحويل المجموعة (tr)
     let mut gm = m;
     if let Some(tr) = items.iter().find(|i| i["ty"] == "tr") {
@@ -160,7 +178,7 @@ fn shapes(items: &[Value], t: f32, m: Affine, inherited: &[Style], out: &mut Vec
         };
         if let Some((pts, closed)) = geo {
             for s in styles.iter().rev() {
-                out.push((pts.clone(), closed, s.fill, s.stroke.map(|(c, w)| (c, w * { let (a, b) = gm.scale_xy(); (a.abs() + b.abs()) * 0.5 }))));
+                out.push((pts.clone(), closed, s.fill, s.stroke.map(|(c, w)| (c, w * { let (a, b) = gm.scale_xy(); (a.abs() + b.abs()) * 0.5 })), s.grad));
             }
         }
     }
@@ -303,10 +321,12 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
                     let mut out = vec![];
                     shapes(&items, tmap(ip + f as f32 * im.step), Affine::translate(-ax, -ay), &[], &mut out, &mut im.notes);
                     let mut strokes = vec![];
-                    for (pts, closed, fill, stc) in out {
+                    for (pts, closed, fill, stc, grad) in out {
                         if pts.len() < 2 { continue; }
                         let sid = im.doc.alloc();
-                        strokes.push(stroke(sid, &pts, stc.map(|s| s.0).or(fill).unwrap_or(0xFF000000), stc.map(|s| s.1).unwrap_or(0.0), if pts.len() >= 3 { fill } else { None }, closed, 1.0));
+                        let mut st = stroke(sid, &pts, stc.map(|s| s.0).or(fill).unwrap_or(0xFF000000), stc.map(|s| s.1).unwrap_or(0.0), if pts.len() >= 3 { fill } else { None }, closed, 1.0);
+                        if st.fill.is_some() { st.gradient = grad; }
+                        strokes.push(st);
                     }
                     layer.cells.push(Cell { frame: f, strokes });
                 }

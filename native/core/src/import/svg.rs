@@ -7,18 +7,29 @@ use usvg::tiny_skia_path::PathSegment;
 fn paint_color(p: &usvg::Paint, op: f32, notes: &mut Vec<String>) -> Option<u32> {
     match p {
         usvg::Paint::Color(c) => Some(argb(c.red as f32 / 255.0, c.green as f32 / 255.0, c.blue as f32 / 255.0, op)),
-        usvg::Paint::LinearGradient(g) => {
-            note(notes, "تدرج لوني تحول إلى لون واحد متوسط");
-            avg(g.stops(), op)
-        }
-        usvg::Paint::RadialGradient(g) => {
-            note(notes, "تدرج لوني تحول إلى لون واحد متوسط");
-            avg(g.stops(), op)
-        }
+        usvg::Paint::LinearGradient(g) => avg(g.stops(), op),
+        usvg::Paint::RadialGradient(g) => avg(g.stops(), op),
         usvg::Paint::Pattern(_) => {
             note(notes, "نقشة (pattern) تحولت إلى رمادي");
             Some(argb(0.5, 0.5, 0.5, op))
         }
+    }
+}
+
+/// تدرج التعبئة بكل ألوانه (لحد 8). الاتجاه من نقطتي التدرج بعد التحويلات.
+fn paint_gradient(p: &usvg::Paint, op: f32, t: usvg::Transform) -> Option<(u32, Gradient)> {
+    let stops_of = |st: &[usvg::Stop]| -> Vec<(f32, u32)> {
+        st.iter().map(|s| (s.offset().get(), argb(s.color().red as f32 / 255.0, s.color().green as f32 / 255.0, s.color().blue as f32 / 255.0, s.opacity().get() * op))).collect()
+    };
+    match p {
+        usvg::Paint::LinearGradient(g) if g.stops().len() >= 2 => {
+            let m = t.pre_concat(g.transform());
+            let (dx, dy) = (g.x2() - g.x1(), g.y2() - g.y1());
+            let (vx, vy) = (m.sx * dx + m.kx * dy, m.ky * dx + m.sy * dy);
+            Some(Gradient::from_stops(false, vy.atan2(vx).to_degrees(), &stops_of(g.stops())))
+        }
+        usvg::Paint::RadialGradient(g) if g.stops().len() >= 2 => Some(Gradient::from_stops(true, 0.0, &stops_of(g.stops()))),
+        _ => None,
     }
 }
 
@@ -56,8 +67,13 @@ fn path(p: &usvg::Path, c: &mut Ctx, op: f32) {
     let map = |x: f32, y: f32| { let mut pt = usvg::tiny_skia_path::Point::from_xy(x, y); t.map_point(&mut pt); (pt.x * k, pt.y * k) };
     let scale = ((t.sx * t.sx + t.ky * t.ky).sqrt() + (t.kx * t.kx + t.sy * t.sy).sqrt()) * 0.5 * k;
     let fill = p.fill().and_then(|f| paint_color(f.paint(), f.opacity().get() * op, &mut c.im.notes));
+    let grad = p.fill().and_then(|f| paint_gradient(f.paint(), f.opacity().get() * op, t));
+    let fill = grad.map(|g| g.0).or(fill);
     let (scol, sw) = match p.stroke() {
-        Some(s) => (paint_color(s.paint(), s.opacity().get() * op, &mut c.im.notes), s.width().get() * scale),
+        Some(s) => {
+            if !matches!(s.paint(), usvg::Paint::Color(_)) { note(&mut c.im.notes, "خط متدرج اللون تحول للونه المتوسط"); }
+            (paint_color(s.paint(), s.opacity().get() * op, &mut c.im.notes), s.width().get() * scale)
+        }
         None => (None, 0.0),
     };
     if fill.is_none() && scol.is_none() { return; }
@@ -89,6 +105,8 @@ fn path(p: &usvg::Path, c: &mut Ctx, op: f32) {
         let id = c.im.doc.alloc();
         let st = stroke(id, &pts, scol.unwrap_or(fill.unwrap_or(0xFF000000)), if scol.is_some() { sw.max(0.3) } else { 0.0 },
                         if pts.len() >= 3 { fill } else { None }, closed || fill.is_some(), 1.0);
+        let mut st = st;
+        if st.fill.is_some() { st.gradient = grad.map(|g| g.1); }
         c.im.doc.layers[li].cells[0].strokes.push(st);
         c.count += 1;
     }

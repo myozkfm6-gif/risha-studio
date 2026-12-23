@@ -22,6 +22,7 @@ pub mod smart;
 mod rig_api;
 pub mod weights;
 pub mod stroke;
+pub mod text;
 pub mod strokeops;
 
 use command::{Command, History};

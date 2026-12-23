@@ -28,6 +28,7 @@ object Native {
     @JvmStatic external fun nImport(name: String, data: ByteArray): ByteArray
     /** حزمة بيها أكثر من مشروع (مثل ملفات موهو كثيرة بـzip): كل مشروع (عنوان، بيانات). */
     @JvmStatic external fun nImportMany(name: String, data: ByteArray): ByteArray
+    @JvmStatic external fun nGrainTile(kind: Int): IntArray?
     fun importMany(name: String, data: ByteArray): List<Pair<String, ByteArray>> {
         val b = nImportMany(name, data)
         if (b.isEmpty()) error(nLastError())

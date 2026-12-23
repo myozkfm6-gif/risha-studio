@@ -1,6 +1,6 @@
 //! جسر JNI ضيق بين Kotlin ونواة ريشة. كل دالة تلتقط الـpanic حتى لا ينهار التطبيق.
 use jni::objects::{JByteArray, JClass, JString};
-use jni::sys::{jbyteArray, jfloat, jfloatArray, jint, jlong, jstring};
+use jni::sys::{jbyteArray, jfloat, jfloatArray, jint, jintArray, jlong, jstring};
 use jni::JNIEnv;
 use risha_core::{model::Document, Engine};
 use std::cell::RefCell;
@@ -256,5 +256,19 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nImport(mut env: JNIE
     match res {
         Ok(b) => bytes(&mut env, &b),
         Err(e) => { set_err(e); bytes(&mut env, &[]) }
+    }
+}
+
+/// مربع ملمس الفرشاة (GRAIN_TILE²) كألوان ARGB بيضاء شفافيتها = كثافة الحبيبات. نفس دالة المحرك، فالمعاينة = التصدير.
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nGrainTile(env: JNIEnv, _c: JClass, kind: jint) -> jintArray {
+    let n = risha_core::model::GRAIN_TILE;
+    let px: Vec<i32> = (0..n * n).map(|i| {
+        let g = risha_core::model::grain(kind as u8, (i % n) as f32, (i / n) as f32);
+        ((((g.clamp(0.0, 1.0) * 255.0).round() as u32) << 24) | 0x00FFFFFF) as i32
+    }).collect();
+    match env.new_int_array(px.len() as i32) {
+        Ok(a) => { let _ = env.set_int_array_region(&a, 0, &px); a.into_raw() }
+        Err(_) => std::ptr::null_mut(),
     }
 }
