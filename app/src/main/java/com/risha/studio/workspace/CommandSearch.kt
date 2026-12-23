@@ -46,6 +46,7 @@ fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<C
     out += Cmd("مساعد المسافات (مخطط التوقيت)", "spacing chart تسهيل وسيط") { st.spacingOpen = true }
     out += Cmd("سوّي نسخة رمز", "symbol رمز") { st.symbolInstance(st.layerId) }
     out += Cmd("الخط الذكي (يعدّل الأشكال)", "smart شكل دائره مربع") { st.smartStroke = !st.smartStroke }
+    out += Cmd("الماكرو: سجّل خطوات وأعدها", "macro تسجيل اعاده") { st.macroOpen = true }
     return out
 }
 

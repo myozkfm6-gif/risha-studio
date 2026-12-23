@@ -238,6 +238,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     }
 
     if (st.spacingOpen) SpacingDialog(st) { st.spacingOpen = false }
+    if (st.macroOpen) MacroDialog(st) { st.macroOpen = false }
     st.textAt?.let { (tx, ty) -> TextDialog(onDismiss = { st.textAt = null }) { t, size, bold, anim, hold -> st.textAt = null
         when (anim) { 0 -> st.addText(t, size, tx, ty, bold); else -> st.animateText(t, size, tx, ty, bold, anim == 2, hold) } } }
     if (exportOpen) ExportDialog(st, onDismiss = { exportOpen = false }) { fmt, scale, transparent, progress, done ->

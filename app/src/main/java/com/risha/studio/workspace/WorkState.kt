@@ -68,6 +68,10 @@ class WorkState(val project: Project) {
     /** الخط الذكي: الخط/الدائرة/المربع المرسوم باليد ينعدل تلقائياً. */
     var smartStroke by mutableStateOf(false)
     var spacingOpen by mutableStateOf(false)
+    var macroOpen by mutableStateOf(false)
+    /** خطوات الماكرو الجاري تسجيله (null = ماكو تسجيل). */
+    var macroSteps by mutableStateOf<JSONArray?>(null)
+    var macroBase: Pair<Long, Int> = 0L to 0
     /** الرسم على كذا إطار مرة وحدة (1 = الإطار الحالي بس). */
     var multiFrames by mutableStateOf(1)
     /** مساطر الرسم: 0 بدون، 1 متوازي (زاوية + عمودها)، 2 منظور نقطة وحدة، 3 منظور نقطتين. */

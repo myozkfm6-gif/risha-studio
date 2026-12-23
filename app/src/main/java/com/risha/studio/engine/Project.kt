@@ -51,6 +51,8 @@ class Project private constructor(private var handle: Long, var file: File?) {
     init { refresh() }
 
     companion object {
+        /** أوامر ما تنسجّل بالماكرو (تنقّل وتراجع وحفظ). */
+        val NOT_RECORDED = setOf("undo", "redo", "begin", "commit", "rollback", "set_reveal", "save", "autosave_snapshot")
         fun create(name: String, w: Int, h: Int, fps: Int, frames: Int, file: File?): Project {
             Native.load()
             val h0 = Native.nCreate(name, w, h, fps, frames)
@@ -83,11 +85,15 @@ class Project private constructor(private var handle: Long, var file: File?) {
         bitmaps.clear()
     }
 
+    /** مسجّل الماكرو: إذا مو null ينادى بكل أمر يغيّر المشروع ونجح (حتى نعيده بعدين). */
+    @Volatile var recorder: ((String, JSONObject?) -> Unit)? = null
+
     /** نداء عام للنواة. يرمي [EngineError] عند الخطأ (المشروع لا يتغير). */
     fun call(method: String, args: JSONObject? = null, touch: Boolean = true): Any? {
         check(handle != 0L) { "closed" }
         val r = Native.nCall(handle, method, args?.toString() ?: "")
         if (r.startsWith("err:")) throw EngineError(r.substring(4))
+        if (touch && method !in NOT_RECORDED) recorder?.invoke(method, args?.let { JSONObject(it.toString()) })
         val body = r.removePrefix("ok:")
         if (touch) refresh()
         return when {
