@@ -74,7 +74,7 @@ fun MohoControlsDialog(st: WorkState, onDismiss: () -> Unit) {
                 Text(if (tab == 0) "حرّك المؤشر: العظمة تدور والشخصية تتغير حيّ (عيون، فم، لفة راس...) ويتسجل مفتاح بهالإطار."
                      else "اختار خيار: يظهر من هالإطار وينخفى الباقي (مثل تبديل الإيد بموهو).", fontSize = 11.sp, color = panelMuted())
                 if (tab == 0) {
-                    val list = rig.smart.filter { query.isBlank() || it.name.contains(query, true) }
+                    val list = rig.smart.filter { query.isBlank() || (it.name.contains(query, true) || ArNames.ar(it.name).contains(query)) }
                     if (list.isEmpty()) Text("ماكو عظام ذكية بهالمشروع.", Modifier.padding(8.dp))
                     LazyColumn {
                         itemsIndexed(list, key = { _, s -> s.index }) { _, s ->
@@ -82,7 +82,7 @@ fun MohoControlsDialog(st: WorkState, onDismiss: () -> Unit) {
                             var started by remember { mutableStateOf(false) }
                             Column(Modifier.padding(vertical = 2.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(s.name, Modifier.weight(1f), fontSize = 13.sp, color = Color(0xFF16B8C8), fontWeight = FontWeight.Bold)
+                                    Text(ArNames.ar(s.name), Modifier.weight(1f), fontSize = 13.sp, color = Color(0xFF16B8C8), fontWeight = FontWeight.Bold)
                                     Text("${(v * 100).roundToInt()}٪", fontSize = 11.sp)
                                 }
                                 Slider(v, { nv ->
@@ -100,12 +100,12 @@ fun MohoControlsDialog(st: WorkState, onDismiss: () -> Unit) {
                         items(list.size) { k ->
                             val (si, sw) = list[k]
                             Column(Modifier.padding(vertical = 3.dp)) {
-                                Text(sw.name, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(ArNames.ar(sw.name), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     sw.options.forEachIndexed { oi, name ->
                                         FilterChip(sel.getOrNull(si) == oi, {
                                             st.run { st.project.call("switch_set", obj("id" to sw.id, "option" to oi, "frame" to st.frame)) }
-                                        }, { Text(name.ifBlank { "خيار ${oi + 1}" }, fontSize = 12.sp) })
+                                        }, { Text(ArNames.ar(name).ifBlank { "خيار ${oi + 1}" }, fontSize = 12.sp) })
                                     }
                                 }
                             }

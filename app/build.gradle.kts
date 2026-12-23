@@ -13,8 +13,8 @@ android {
         applicationId = "com.risha.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "2.8.2"
+        versionCode = 30
+        versionName = "2.8.3"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
@@ -91,6 +91,17 @@ val rustAndroid by tasks.registering(Exec::class) {
 }
 android.sourceSets["main"].jniLibs.srcDir(jniOut)
 tasks.named("preBuild") { dependsOn(rustAndroid) }
+
+// ───── أمثلة موهو: تنبني من ملفاتها الأصلية بمستورد ريشة الحالي ويا كل بناء ─────
+// أي إصلاح بالمستورد يوصل للأمثلة المرفقة بنفس النسخة (examples-src/moho → assets/examples)
+val mohoSrc = rootProject.file("examples-src/moho")
+val mohoExamples by tasks.registering(Exec::class) {
+    inputs.dir(mohoSrc); inputs.dir(nativeDir.resolve("core/src")); inputs.file(rootProject.file("tools/build_moho_examples.py"))
+    outputs.file(file("src/main/assets/examples/index.json"))
+    workingDir(rootProject.projectDir)
+    commandLine("sh", "-c", "cd native && cargo build --release -p risha-cli -q && cd .. && python3 tools/build_moho_examples.py native/target/release/risha")
+}
+tasks.named("preBuild") { dependsOn(mohoExamples) }
 
 val hostLib by tasks.registering(Exec::class) {
     inputs.dir(nativeDir.resolve("core/src")); inputs.dir(nativeDir.resolve("ffi/src"))

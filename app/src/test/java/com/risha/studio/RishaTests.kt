@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import com.risha.studio.engine.Native
 import com.risha.studio.engine.Project
 import com.risha.studio.engine.Renderer
@@ -268,6 +270,40 @@ class RishaTests {
         val ex = Examples.ensureIndex(ctx)
         ex.take(12).forEach { com.risha.studio.home.Examples.thumb(ctx, it) }
         shot("12_examples_grid.png") { com.risha.studio.home.ExampleGridContent(ex, "", {}, "", {}, ex.map { it.group }.distinct(), {}, {}, ctx) }
+    }
+
+    /** عصي لكل العظام على شخصية موهو: لوحة يسار بثلاث أقسام، والسحب يحرك العظمة فعلاً، وحذف/إضافة الإطارات. */
+    @Test fun boneSticksPanelMovesBonesAndFrameSection() {
+        val ex = Examples.ensureIndex(ctx)
+        val (p, _) = Project.openBytes(Examples.bytes(ctx, ex.first { it.file == "moho_officer.risha" }), null)
+        val st = com.risha.studio.workspace.WorkState(p)
+        st.generateBoneSticks()
+        val sticks = st.controllerList().filter { it.kind == "bone" }
+        assertTrue("عصا لكل عظمة: ${sticks.size}", sticks.size >= p.summary.bones.size - 1 && sticks.isNotEmpty())
+        assertTrue(sticks.all { it.dial })
+        assertTrue("الأقسام 0..2", sticks.all { it.ux.toInt() in 0..2 } && sticks.map { it.ux.toInt() }.toSet().size >= 2)
+        val before = Renderer().renderFrame(p, 0f, 0.4f)
+        // لف أول عصا بالقسم الثاني (الجسم) لـ90°
+        val c = sticks.firstOrNull { it.ux.toInt() == 1 } ?: sticks.first()
+        val t0 = System.nanoTime()
+        st.dragController(c.id, androidx.compose.ui.geometry.Offset(0f, 1f))
+        val ms = (System.nanoTime() - t0) / 1e6
+        val after = Renderer().renderFrame(p, 0f, 0.4f)
+        assertFalse("لف العصا لازم يحرك الشخصية", before.sameAs(after))
+        assertTrue("أمر السحب سريع: $ms ms", ms < 50)
+        st.releaseController(c.id, androidx.compose.ui.geometry.Offset(0f, 1f))
+        st.mode = com.risha.studio.workspace.Mode.Animate
+        shotWide("16_bone_sticks_panel.png") { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF2A2A33))) { com.risha.studio.workspace.JoystickOverlay(st) } }
+        // قسم حذف وإضافة إطار
+        st.layerId = p.summary.layers.first { it.cells.isNotEmpty() }.id
+        st.frame = 7
+        st.addFrameIfMissing()
+        assertTrue(p.summary.layers.first { it.id == st.layerId }.cells.any { it.frame == 7 })
+        st.clearAllFrames()
+        assertTrue(p.summary.layers.all { it.cells.size <= 1 })
+        p.undo()
+        assertTrue("التراجع يرجع الإطارات", p.summary.layers.first { it.id == st.layerId }.cells.any { it.frame == 7 })
+        p.close()
     }
 
     @Test fun physicsAndEffectsLiveInEngine() {

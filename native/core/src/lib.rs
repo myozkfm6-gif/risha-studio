@@ -1187,6 +1187,31 @@ impl Engine {
                 if n > 0 { self.exec(Command::ReplaceTracks { tracks })?; }
                 Ok(json!(n))
             }
+            // «إضافة إطار إذا مو موجود»: خلية رسم بهالإطار للطبقة؛ إذا موجودة ما يصير شي
+            "add_frame_if_missing" => {
+                let layer = u(a, "layer")?;
+                let frame = f(a, "frame")?.max(0.0).round() as u32;
+                let l = self.doc.layers.iter().find(|l| l.id == layer).ok_or("الطبقة غير موجودة")?;
+                if l.cells.iter().any(|c| c.frame == frame) { return Ok(json!({"added": false})); }
+                let copy = a.get("copy").and_then(|v| v.as_bool()).unwrap_or(false);
+                self.exec(Command::AddCell { layer, frame, copy })?;
+                Ok(json!({"added": true}))
+            }
+            // «حذف كل الإطارات»: كل مفاتيح الحركة + كل خلايا الرسم بعد الأولى بكل طبقة، بخطوة وحدة (تتراجع مرة وحدة)
+            "clear_all_frames" => {
+                let mut cmds = vec![];
+                let keys: usize = self.doc.tracks.iter().map(|t| t.keys.len()).sum();
+                if !self.doc.tracks.is_empty() { cmds.push(Command::ReplaceTracks { tracks: vec![] }); }
+                let mut cells = 0;
+                for l in &self.doc.layers {
+                    let first = l.cells.iter().map(|c| c.frame).min();
+                    for c in &l.cells {
+                        if Some(c.frame) != first { cmds.push(Command::RemoveCell { layer: l.id, frame: c.frame }); cells += 1; }
+                    }
+                }
+                if !cmds.is_empty() { self.exec(Command::Batch { cmds })?; }
+                Ok(json!({"keys": keys, "cells": cells}))
+            }
             "clear_keys_at" => {
                 let fr = f(a, "frame")?.round();
                 let only = a.get("bone").and_then(|v| v.as_u64());

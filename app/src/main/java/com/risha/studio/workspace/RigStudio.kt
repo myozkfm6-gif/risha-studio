@@ -2,6 +2,8 @@ package com.risha.studio.workspace
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -43,7 +45,7 @@ data class SkeletonTree(val character: String?, val bones: List<TreeBone>, val l
 data class Ctl(
     val id: Long, val name: String, val kind: String, val x: Float, val y: Float,
     val ux: Float, val uy: Float, val radius: Float, val visible: Boolean, val locked: Boolean,
-    val keyed: Boolean, val bindings: Int, val actions: Int,
+    val keyed: Boolean, val bindings: Int, val actions: Int, val dial: Boolean = false,
 )
 
 data class PartGuess(val layer: Long, val name: String, val part: String, val confidence: Float, val source: String, val alternatives: List<String>)
@@ -81,7 +83,7 @@ fun WorkState.controllerList(): List<Ctl> {
         val v = c.getJSONArray("value"); val ui = c.getJSONArray("ui")
         Ctl(c.getLong("id"), c.getString("name"), c.getString("kind"), v.getDouble(0).toFloat(), v.getDouble(1).toFloat(),
             ui.getDouble(0).toFloat(), ui.getDouble(1).toFloat(), ui.getDouble(2).toFloat(), c.getBoolean("visible"), c.getBoolean("locked"),
-            c.getBoolean("keyed"), c.getInt("bindings"), c.getInt("actions"))
+            c.getBoolean("keyed"), c.getInt("bindings"), c.getInt("actions"), c.optBoolean("dial"))
     }
 }
 
@@ -182,7 +184,7 @@ fun SkeletonPanel(st: WorkState, onClose: () -> Unit) {
                         Icon(Ic.Bone, if (b.hidden) Brand.Muted else Brand.VividPurple, 14.dp)
                         Spacer(Modifier.width(4.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(b.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(ArNames.ar(b.name), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(listOfNotNull(b.part?.let { partAr(it) }, if (b.layers.isNotEmpty()) "${b.layers.size} طبقة" else null).joinToString(" · "), fontSize = 10.sp, color = Brand.Muted)
                         }
                         Box(Modifier.size(26.dp).clickable { st.boneSet(b.id, "hidden" to !b.hidden) }, contentAlignment = Alignment.Center) { Icon(if (b.hidden) Ic.EyeOff else Ic.Eye, Brand.DeepPurple, 15.dp) }
@@ -234,7 +236,7 @@ fun CharacterPanel(st: WorkState, onClose: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp)).background(if (amb) Color(0x22F43D4E) else Color.White)
                     .border(1.dp, if (amb) Brand.RoosterRed else Brand.Line, RoundedCornerShape(10.dp)).clickable { pick = p }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(p.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(ArNames.ar(p.name), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${partAr(p.part)} · ${(p.confidence * 100).roundToInt()}٪ · ${if (p.source == "user") "من المستخدم" else if (p.source == "name") "من الاسم" else "من الشكل"}", fontSize = 10.sp, color = Brand.Muted)
                     }
                     if (amb) Text("اختر", fontSize = 11.sp, color = Brand.RoosterRed, fontWeight = FontWeight.Bold)
@@ -279,7 +281,7 @@ fun ViewsPanel(st: WorkState, onClose: () -> Unit) {
         AssistChip({ st.rigOp("viewset_auto", JSONObject()) { "انبنت مجموعة الاتجاهات وانربطت بعصا" } }, { Text("بناء مجموعة الاتجاهات") }, leadingIcon = { Icon(Ic.Turn, Brand.SunnyOrange, 16.dp) })
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
             sets.forEach { vs ->
-                Text("${vs.name} · الزاوية الآن ${vs.yaw.roundToInt()}°", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Brand.DeepPurple, modifier = Modifier.padding(top = 6.dp))
+                Text("${ArNames.ar(vs.name)} · الزاوية الآن ${vs.yaw.roundToInt()}°", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Brand.DeepPurple, modifier = Modifier.padding(top = 6.dp))
                 vs.views.forEachIndexed { i, (n, yaw) ->
                     val w = vs.weights.getOrElse(i) { 0f }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -297,62 +299,150 @@ fun ViewsPanel(st: WorkState, onClose: () -> Unit) {
 
 // ───────────── العصي الدائرية فوق اللوحة ─────────────
 
-/** طبقة العصي: كل عصا دائرة بمقبض. السحب = تحريك حي، الإفلات = أمر حقيقي (مفتاح بوضع التحريك). */
+/** طبقة العصي: كل عصا دائرة بمقبض. السحب = تحريك حي فوري، الإفلات = أمر حقيقي (مفتاح بوضع التحريك).
+ *  عصي العظام تنعرض بلوحة يسار بثلاث أقسام (الرأس، الجسم والإيدين، الرجلين والباقي) دائرة تحت دائرة. */
 @Composable
 fun JoystickOverlay(st: WorkState, modifier: Modifier = Modifier) {
     if (!st.showControllers) return
     val ctls = remember(st.tick, st.frame) { runCatching { st.controllerList() }.getOrDefault(emptyList()) }
-    var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val dens = LocalDensity.current
+    val free = ctls.filter { it.visible && it.kind != "bone" }
+    val bones = ctls.filter { it.visible && it.kind == "bone" }
     // مواقع العصي محفوظة كنسبة من يسار اللوحة: نثبّت الاتجاه حتى ما تنعكس بالواجهة العربية
     CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
-        Box(modifier.fillMaxSize().onSizeChanged { box = it }) {
-            if (box.width == 0) return@Box
-            ctls.filter { it.visible }.forEach { c -> Joystick(st, c, box.width.toFloat(), box.height.toFloat(), dens.density) }
+        // المقاس يتعرف من أول رسمة (بدون انتظار إطار ثاني) حتى العصي تبين فوراً
+        BoxWithConstraints(modifier.fillMaxSize()) {
+            val bw = constraints.maxWidth.toFloat(); val bh = constraints.maxHeight.toFloat()
+            if (bw > 0f) free.forEach { c -> key(c.id) { Joystick(st, c, bw, bh, dens.density) } }
+            if (bones.isNotEmpty() && st.boneSticks) BoneStickPanel(st, bones)
+            if (bones.isNotEmpty()) {
+                // زر صغير يطوي/يفتح لوحة عصي العظام
+                Box(Modifier.align(Alignment.TopStart).padding(start = if (st.boneSticks) 0.dp else 4.dp, top = 4.dp).offset(x = if (st.boneSticks) 232.dp else 0.dp)
+                    .size(30.dp).clip(CircleShape).background(Color(0xDD1B1B24)).clickable { st.boneSticks = !st.boneSticks }, contentAlignment = Alignment.Center) {
+                    Text(if (st.boneSticks) "‹" else "›", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
+    }
+}
+
+private val SECTION_NAMES = listOf("الرأس والوجه", "الجسم والإيدين", "الرجلين والباقي")
+
+/** لوحة يسار بثلاث أعمدة: كل عمود قسم، والعصي دائرة تحت دائرة وتنسحب لفوق وجوه إذا كثرت. */
+@Composable
+private fun BoxScope.BoneStickPanel(st: WorkState, bones: List<Ctl>) {
+    val cols = (0..2).map { sec -> bones.filter { it.ux.toInt().coerceIn(0, 2) == sec }.sortedBy { it.uy } }
+    Row(Modifier.align(Alignment.TopStart).width(230.dp).fillMaxHeight().background(Color(0xB0101016)).padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        cols.forEachIndexed { sec, list ->
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(SECTION_NAMES[sec], color = Color(0xFF16B8C8), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(vertical = 3.dp))
+                if (list.isEmpty()) Text("—", color = Color(0x66FFFFFF), fontSize = 10.sp)
+                list.forEach { c -> key(c.id) { StickDial(st, c, 60.dp) } }
+            }
+        }
+    }
+}
+
+/** شكل العصا مثل موهو: قرص غامق بتدريجات، حلقة ملونة، وإبرة (للعجلة) أو مقبض حر (للعصا). */
+@Composable
+private fun StickDial(st: WorkState, c: Ctl, sizeDp: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, editMove: ((Offset) -> Unit)? = null, editEnd: (() -> Unit)? = null) {
+    // حالة المقبض مربوطة بالعصا فقط (مو بقيمتها) حتى ما تضيع أثناء السحب، وتتزامن ويا المحرك من ما نكون ساحبين
+    var knob by remember(c.id) { mutableStateOf(Offset(c.x, c.y)) }
+    var dragging by remember(c.id) { mutableStateOf(false) }
+    if (!dragging && (knob.x != c.x || knob.y != c.y)) knob = Offset(c.x, c.y)
+    val cur by rememberUpdatedState(c)
+    val sel = st.selController == c.id
+    val ring = if (c.locked) Brand.Muted else if (c.keyed) Brand.SunnyOrange else if (c.dial) Color(0xFF16B8C8) else Brand.VividPurple
+    Column(modifier.padding(vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(Modifier.size(sizeDp).pointerInput(c.id, st.ctlEdit) {
+            var lastTap = 0L
+            awaitEachGesture {
+                // لمسة أولى = استجابة فورية (بدون مسافة بدء)، حتى العصا تتحرك من أول بكسل
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                val r = size.width / 2f
+                val now = System.currentTimeMillis()
+                if (st.ctlEdit && editMove != null) {
+                    var last = down.position
+                    while (true) {
+                        val ev = awaitPointerEvent(); val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        editMove(ch.position - last); last = ch.position; ch.consume()
+                    }
+                    editEnd?.invoke(); return@awaitEachGesture
+                }
+                st.selController = c.id
+                if (cur.locked) return@awaitEachGesture
+                val startKnob = knob
+                var moved = false
+                dragging = true
+                fun at(p: Offset) { knob = toKnob(p, r, cur.dial); st.dragController(c.id, knob) }
+                // العجلة تبدأ من مكان اللمسة؛ العصا الحرة كذلك (مثل موهو: المقبض يلحق الإصبع)
+                while (true) {
+                    val ev = awaitPointerEvent(); val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!ch.pressed) { ch.consume(); break }
+                    if (!moved && (ch.position - down.position).getDistance() > 2f) moved = true
+                    if (moved) at(ch.position)
+                    ch.consume()
+                }
+                dragging = false
+                if (moved) st.releaseController(c.id, knob)
+                else if (now - lastTap < 320) { knob = Offset(if (cur.dial) 1f else 0f, 0f); st.dragController(c.id, knob); st.releaseController(c.id, knob); lastTap = 0L }
+                else { lastTap = now; if (startKnob != knob) knob = startKnob }
+            }
+        }) {
+            val center = Offset(size.width / 2, size.height / 2)
+            val rad = size.minDimension / 2
+            drawCircle(Color(0xD91B1B24), rad, center)
+            drawCircle(Color(0x22FFFFFF), rad * 0.62f, center, style = Stroke(1.2f))
+            // تدريجات كل 30°
+            for (i in 0 until 12) {
+                val a = Math.toRadians(i * 30.0); val cs = kotlin.math.cos(a).toFloat(); val sn = kotlin.math.sin(a).toFloat()
+                val inner = if (i % 3 == 0) rad - 9f else rad - 6f
+                drawLine(Color(0x88FFFFFF), Offset(center.x + cs * inner, center.y + sn * inner), Offset(center.x + cs * (rad - 2f), center.y + sn * (rad - 2f)), if (i % 3 == 0) 2f else 1f)
+            }
+            drawCircle(ring, rad - 1.5f, center, style = Stroke(if (sel) 4.5f else 2.5f))
+            val reach = rad - 10f
+            // العجلة بقيمة صفر = زاوية صفر (الإبرة لليمين)
+            val kv = if (cur.dial && hypot(knob.x, knob.y) < 0.05f) Offset(1f, 0f) else knob
+            val k = Offset(center.x + kv.x * reach, center.y + kv.y * reach)
+            val hot = if (dragging) Brand.SunnyOrange else ring
+            if (cur.dial) {
+                // إبرة العجلة: تبين زاوية العظمة
+                drawLine(hot, center, k, 4f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawCircle(hot, 5f, center)
+                drawCircle(Color.White, 5f, k)
+            } else {
+                drawLine(Color(0x33FFFFFF), Offset(center.x, 6f), Offset(center.x, size.height - 6f), 1f)
+                drawLine(Color(0x33FFFFFF), Offset(6f, center.y), Offset(size.width - 6f, center.y), 1f)
+                drawLine(hot.copy(alpha = 0.7f), center, k, 3f)
+                drawCircle(hot, if (st.ctlEdit) 6f else rad * 0.22f, k)
+                drawCircle(Color.White, if (st.ctlEdit) 3f else rad * 0.09f, k)
+            }
+        }
+        Text(ArNames.ar(c.name), fontSize = 9.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = sizeDp + 14.dp).clip(RoundedCornerShape(50)).background(Color(0xAA5B124F)).padding(horizontal = 5.dp, vertical = 1.dp))
     }
 }
 
 @Composable
 private fun Joystick(st: WorkState, c: Ctl, w: Float, h: Float, density: Float) {
     val rPx = c.radius * density
-    var knob by remember(c.id, c.x, c.y) { mutableStateOf(Offset(c.x, c.y)) }
-    var pos by remember(c.id, c.ux, c.uy) { mutableStateOf(Offset(c.ux * w, c.uy * h)) }
-    var dragging by remember { mutableStateOf(false) }
-    val sel = st.selController == c.id
-    val ring = if (c.locked) Brand.Muted else if (c.keyed) Brand.SunnyOrange else Brand.VividPurple
-    Column(Modifier.offset { IntOffset((pos.x - rPx).roundToInt(), (pos.y - rPx).roundToInt()) }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Canvas(Modifier.size((c.radius * 2).dp).pointerInput(c.id, st.ctlEdit, st.mode, c.locked) {
-            if (st.ctlEdit) {
-                detectDragGestures(onDragEnd = { st.moveController(c.id, pos.x / w, pos.y / h) }) { ch, d -> ch.consume(); pos = Offset((pos.x + d.x).coerceIn(0f, w), (pos.y + d.y).coerceIn(0f, h)) }
-            } else if (!c.locked) {
-                detectDragGestures(
-                    onDragStart = { p -> dragging = true; st.selController = c.id; knob = toKnob(p, rPx); st.dragController(c.id, knob) },
-                    onDragEnd = { dragging = false; st.releaseController(c.id, knob) },
-                    onDragCancel = { dragging = false; st.releaseController(c.id, knob) },
-                ) { ch, _ -> ch.consume(); knob = toKnob(ch.position, rPx); st.dragController(c.id, knob) }
-            }
-        }.pointerInput(c.id, "tap") {
-            detectTapGestures(onTap = { st.selController = c.id }, onDoubleTap = { if (!c.locked) { st.dragController(c.id, Offset.Zero); st.releaseController(c.id, Offset.Zero) } })
-        }) {
-            val center = Offset(size.width / 2, size.height / 2)
-            drawCircle(Color(0x66FFFFFF), size.minDimension / 2, center)
-            drawCircle(ring, size.minDimension / 2 - 2f, center, style = Stroke(if (sel) 5f else 3f))
-            drawLine(Color(0x335B124F), Offset(center.x, 4f), Offset(center.x, size.height - 4f), 1.5f)
-            drawLine(Color(0x335B124F), Offset(4f, center.y), Offset(size.width - 4f, center.y), 1.5f)
-            val k = Offset(center.x + knob.x * (size.minDimension / 2 - 10f), center.y + knob.y * (size.minDimension / 2 - 10f))
-            drawLine(ring.copy(alpha = 0.6f), center, k, 3f)
-            drawCircle(if (dragging) Brand.SunnyOrange else ring, if (st.ctlEdit) 6f else 14f, k)
-            drawCircle(Color.White, if (st.ctlEdit) 3f else 6f, k)
-        }
-        Text(c.name, fontSize = 10.sp, color = Color.White, maxLines = 1,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xAA5B124F)).padding(horizontal = 6.dp, vertical = 1.dp))
-    }
+    var pos by remember(c.id) { mutableStateOf(Offset(c.ux * w, c.uy * h)) }
+    var moving by remember(c.id) { mutableStateOf(false) }
+    if (!moving && pos != Offset(c.ux * w, c.uy * h)) pos = Offset(c.ux * w, c.uy * h)
+    StickDial(st, c, (c.radius * 2).dp, Modifier.offset { IntOffset((pos.x - rPx).roundToInt(), (pos.y - rPx).roundToInt()) },
+        editMove = { d -> moving = true; pos = Offset((pos.x + d.x).coerceIn(0f, w), (pos.y + d.y).coerceIn(0f, h)) },
+        editEnd = { st.moveController(c.id, pos.x / w, pos.y / h); moving = false })
 }
 
-private fun toKnob(p: Offset, r: Float): Offset {
-    var x = (p.x - r) / (r - 10f); var y = (p.y - r) / (r - 10f)
+/** من مكان الإصبع لقيمة المقبض (−1..1). العجلة دايماً على الحافة (اتجاه فقط). */
+private fun toKnob(p: Offset, r: Float, dial: Boolean): Offset {
+    val reach = (r - 10f).coerceAtLeast(1f)
+    var x = (p.x - r) / reach; var y = (p.y - r) / reach
     val d = hypot(x, y)
+    if (dial) { return if (d < 1e-3f) Offset(1f, 0f) else Offset(x / d, y / d) }
     if (d > 1f) { x /= d; y /= d }
     return Offset(x, y)
 }
@@ -371,8 +461,10 @@ fun ControllerBar(st: WorkState) {
             FilterChip(st.showControllers, { st.showControllers = !st.showControllers }, { Text("إظهار العصي") }, leadingIcon = { Icon(Ic.Joystick, panelTitle(), 16.dp) })
             FilterChip(st.ctlEdit, { st.ctlEdit = !st.ctlEdit }, { Text("ترتيب العصي") })
             AssistChip({ st.rigOp("generate_controllers", JSONObject()) { "انضافت ${(it as JSONObject).getInt("added")} عصا" } }, { Text("توليد العصي") })
+            AssistChip({ st.generateBoneSticks() }, { Text("عصي لكل العظام", color = Color(0xFF16B8C8)) })
+            if (ctls.any { it.kind == "bone" }) FilterChip(st.boneSticks, { st.boneSticks = !st.boneSticks }, { Text("لوحة عصي العظام") })
             if (sel != null) {
-                Text(sel.name, fontWeight = FontWeight.Bold, color = panelTitle(), fontSize = 13.sp)
+                Text(ArNames.ar(sel.name), fontWeight = FontWeight.Bold, color = panelTitle(), fontSize = 13.sp)
                 AssistChip({ st.rigOp("controller_set", obj("id" to sel.id, "locked" to !sel.locked)) { null } }, { Text(if (sel.locked) "فتح القفل" else "قفل") })
                 AssistChip({ st.rigOp("controller_set", obj("id" to sel.id, "visible" to false)) { null } }, { Text("إخفاء") })
                 AssistChip({ st.rigOp("controller_dial", obj("id" to sel.id)) { "صارت العصا عجلة دوران كاملة 360°: لف المقبض حول الدائرة" } }, { Text("دوران 360°") })
@@ -439,6 +531,23 @@ fun WorkState.jointTest() = run {
 
 fun WorkState.addControllerFor(bone: Long) = rigOp("add_controller", obj("name" to (project.summary.bones.firstOrNull { it.id == bone }?.name ?: "عصا"), "kind" to "custom", "bones" to JSONArray(listOf(bone)))) {
     showControllers = true; "انضافت عصا مربوطة بالعظمة"
+}
+
+/** عصا دوران لكل عظمة: تنرتب باللوحة اليسرى بثلاث أقسام. */
+fun WorkState.generateBoneSticks() = rigOp("generate_bone_sticks", JSONObject()) {
+    showControllers = true; boneSticks = true
+    val n = (it as JSONObject).getInt("added")
+    if (n == 0) "كل العظام عندها عصي (افتح لوحة العصي من زر العصي)" else "انضافت $n عصا: لف المقبض وتدور العظمة"
+}
+fun WorkState.boneSticksCount(): Int = runCatching { controllerList().count { it.kind == "bone" } }.getOrDefault(0)
+
+/** «إضافة إطار إذا مو موجود»: خلية رسم للطبقة الحالية بهالإطار. */
+fun WorkState.addFrameIfMissing() = rigOp("add_frame_if_missing", obj("layer" to layerId, "frame" to frame)) {
+    if ((it as JSONObject).getBoolean("added")) "انضاف إطار رسم عند ${frame + 1}" else "الإطار ${frame + 1} موجود من قبل"
+}
+fun WorkState.clearAllFrames() = rigOp("clear_all_frames", JSONObject()) {
+    val o = it as JSONObject
+    "انحذفت ${o.getInt("keys")} مفتاح حركة و${o.getInt("cells")} إطار رسم (التراجع يرجعها)"
 }
 
 fun WorkState.dragController(id: Long, k: Offset) {

@@ -232,6 +232,7 @@ impl Engine {
                 Ok(json!(self.doc.controllers.iter().enumerate().map(|(i, c)| json!({
                     "id": c.id, "name": c.name, "kind": c.kind, "value": pose.controllers[i], "rest": c.value, "ui": c.ui,
                     "visible": c.visible, "locked": c.locked, "bindings": c.bindings.len(), "actions": c.actions.len(),
+                    "dial": !c.bindings.is_empty() && c.bindings.iter().all(|b| b.axis == crate::model::Axis::Angle),
                     "keyed": self.doc.tracks.iter().any(|t| t.target == Target::Controller(c.id)),
                 })).collect::<Vec<_>>()))
             })(),
@@ -282,6 +283,8 @@ impl Engine {
                 })
             })(),
             "generate_controllers" => self.edit(|d| Ok(crate::control_gen::generate(d))).map(|n| json!({"added": n})),
+            "generate_bone_sticks" => self.edit(|d| Ok(crate::control_gen::generate_all(d))).map(|n| json!({"added": n})),
+            "remove_bone_sticks" => self.edit(|d| Ok(crate::control_gen::remove_all_bone_sticks(d))).map(|n| json!({"removed": n})),
             "controller_set" => (|| {
                 let id = u(a, "id")?;
                 self.edit(|d| {

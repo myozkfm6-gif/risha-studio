@@ -116,3 +116,60 @@ pub fn generate(doc: &mut Document) -> usize {
     }
     doc.controllers.len() - before
 }
+
+/// قسم العظمة باللوحة الجانبية: 0 الرأس والتحكم، 1 الجسم والإيدين، 2 الرجلين والباقي.
+pub fn bone_section(doc: &Document, b: &Bone) -> u8 {
+    if doc.smart_bones.iter().any(|s| s.bone == b.id) { return 0; }
+    let s = format!("{} {}", b.part.as_deref().unwrap_or(""), b.name).to_lowercase();
+    let has = |ws: &[&str]| ws.iter().any(|w| s.contains(w));
+    if has(&["head", "neck", "eye", "brow", "mouth", "jaw", "ear", "hair", "face", "nose", "lip", "teeth", "tongue", "cheek", "chin",
+        "pupil", "lid", "blink", "smile", "look", "turn", "头", "眼", "眉", "嘴", "耳", "发", "脸", "鼻", "眨", "笑",
+        "رأس", "راس", "رقبة", "عين", "حاجب", "فم", "فك", "أذن", "اذن", "شعر", "وجه", "أنف", "انف", "شفة"]) { return 0; }
+    if has(&["leg", "foot", "feet", "knee", "toe", "thigh", "shin", "calf", "ankle", "heel", "tail", "腿", "脚", "足", "膝",
+        "رجل", "قدم", "ركبة", "اصبع القدم", "فخذ", "ساق", "كعب", "ذيل"]) { return 2; }
+    if has(&["arm", "hand", "finger", "thumb", "shoulder", "elbow", "wrist", "palm", "spine", "chest", "body", "torso", "hip", "pelvis",
+        "root", "waist", "belly", "臂", "手", "指", "肩", "身", "腰", "胸", "腋",
+        "ذراع", "يد", "ايد", "إيد", "إصبع", "اصبع", "كتف", "كوع", "رسغ", "عمود", "صدر", "جسم", "ورك", "حوض", "خصر", "بطن"]) { return 1; }
+    // بدون اسم معروف: العظام القريبة من الجذر للجسم، والبعيدة للباقي
+    let mut depth = 0; let mut p = b.parent;
+    while let Some(id) = p { depth += 1; p = doc.bones.iter().find(|x| x.id == id).and_then(|x| x.parent); if depth > 64 { break; } }
+    if depth <= 1 { 1 } else { 2 }
+}
+
+/// عصا دوران (عجلة 360°) لكل عظمة ما عندها وحدة: تنرتب باللوحة الجانبية بثلاث أقسام، دائرة تحت دائرة.
+/// لفّ المقبض = دوران العظمة نفسها حيّ (وعظام موهو الذكية تشغّل حركاتها مباشرة).
+pub fn generate_all(doc: &mut Document) -> usize {
+    let mut counts = [0usize; 3];
+    for c in doc.controllers.iter().filter(|c| c.kind == "bone") {
+        let s = (c.ui[0] as usize).min(2); counts[s] = counts[s].max(c.ui[1] as usize + 1);
+    }
+    let have: std::collections::HashSet<Id> = doc.controllers.iter().filter(|c| c.kind == "bone")
+        .flat_map(|c| c.bindings.iter().filter_map(|b| if let Target::Bone(id) = b.target { Some(id) } else { None })).collect();
+    // الذكية أول، وبعدين حسب ترتيب الشجرة
+    let mut order: Vec<usize> = (0..doc.bones.len()).collect();
+    order.sort_by_key(|&i| (!doc.smart_bones.iter().any(|s| s.bone == doc.bones[i].id), i));
+    let mut added = 0;
+    for i in order {
+        let b = doc.bones[i].clone();
+        if have.contains(&b.id) { continue; }
+        let sec = bone_section(doc, &b) as usize;
+        let id = doc.alloc();
+        doc.controllers.push(Controller {
+            id, name: b.name.clone(), kind: "bone".into(), value: [0.0, 0.0], ui: [sec as f32, counts[sec] as f32, 26.0],
+            visible: true, locked: false,
+            bindings: vec![CtlBinding { target: Target::Bone(b.id), channel: Channel::Rot, axis: Axis::Angle, scale: 1.0, offset: 0.0 }],
+            actions: vec![],
+        });
+        counts[sec] += 1;
+        added += 1;
+    }
+    added
+}
+
+/// يشيل كل عصي العظام المولّدة (ومفاتيحها).
+pub fn remove_all_bone_sticks(doc: &mut Document) -> usize {
+    let ids: Vec<Id> = doc.controllers.iter().filter(|c| c.kind == "bone").map(|c| c.id).collect();
+    doc.controllers.retain(|c| c.kind != "bone");
+    doc.tracks.retain(|t| !matches!(t.target, Target::Controller(id) if ids.contains(&id)));
+    ids.len()
+}

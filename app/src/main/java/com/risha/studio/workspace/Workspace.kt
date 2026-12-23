@@ -364,7 +364,7 @@ private fun RigBar(st: WorkState) {
     val bone = st.project.summary.bones.firstOrNull { it.id == st.selBone }
     Row(Modifier.fillMaxWidth().background(panelBg()).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(bone?.name ?: "لا عظمة مختارة", fontWeight = FontWeight.Bold, color = panelTitle(), fontSize = 13.sp)
+        Text(bone?.name?.let { ArNames.ar(it) } ?: "لا عظمة مختارة", fontWeight = FontWeight.Bold, color = panelTitle(), fontSize = 13.sp)
         AssistChip({ st.bindLayerAuto() }, { Text("ربط مرن للطبقة") }, leadingIcon = { Icon(Ic.Link, panelTitle(), 16.dp) })
         AssistChip({ st.attachLayerRigid() }, { Text("تثبيت الطبقة بالعظمة") }, enabled = bone != null)
         AssistChip({ st.makeIk() }, { Text("سلسلة IK") }, enabled = bone != null)
@@ -514,7 +514,7 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                         Icon(if (l.kind == "image") Ic.Image else Ic.Brush, Brand.VividPurple, 16.dp)
                         Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(l.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(ArNames.ar(l.name), fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val bone = l.bone?.let { b -> s.bones.firstOrNull { it.id == b }?.name }
                             Text(listOfNotNull("${l.cells.sumOf { it.strokes }} خط", bone?.let { "🦴 $it" }, l.blend.takeIf { it != "normal" }).joinToString(" · "), fontSize = 10.sp, color = Brand.Muted)
                         }
@@ -580,10 +580,10 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                                 var mix by remember(l.id) { mutableFloatStateOf(l.parents.getOrNull(1)?.second?.let { w -> w / (w + (l.parents[0].second)) } ?: 0.5f) }
                                 Text("تتبع عظمتين بنفس الوقت (مثل كوب بإيدين):", fontSize = 12.sp, color = Brand.Muted)
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    s.bones.forEach { b -> FilterChip(pa == b.id, { pa = b.id }, { Text("١: ${b.name}", fontSize = 11.sp) }) }
+                                    s.bones.forEach { b -> FilterChip(pa == b.id, { pa = b.id }, { Text("١: ${ArNames.ar(b.name)}", fontSize = 11.sp) }) }
                                 }
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    s.bones.forEach { b -> FilterChip(pb == b.id, { pb = b.id }, { Text("٢: ${b.name}", fontSize = 11.sp) }) }
+                                    s.bones.forEach { b -> FilterChip(pb == b.id, { pb = b.id }, { Text("٢: ${ArNames.ar(b.name)}", fontSize = 11.sp) }) }
                                 }
                                 LabeledSlider("الميل للعظمة الثانية", mix, 0f..1f, "${(mix * 100).toInt()}٪") { mix = it }
                                 Row {
@@ -1028,7 +1028,7 @@ fun XSheetContent(st: WorkState) {
     Column(Modifier.heightIn(max = 420.dp).verticalScroll(scroll).horizontalScroll(rememberScrollState())) {
         Row {
             Text("#", Modifier.width(32.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            layers.forEach { l -> Text(l.name, Modifier.width(64.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+            layers.forEach { l -> Text(ArNames.ar(l.name), Modifier.width(64.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
         }
         for (f in 0 until s.frames) {
             Row(Modifier.background(if (f == st.frame) Brand.SunnyOrange.copy(alpha = 0.25f) else Color.Transparent)) {

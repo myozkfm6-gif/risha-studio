@@ -1766,3 +1766,55 @@ Frame Time: 0.5
     assert!((p1[1].0 - p1[0].0).abs() < 1.0 && p1[1].1 < p1[0].1 - 20.0, "{p1:?}");
     assert!(risha_core::import::import_any("x.bvh", b"HIERARCHY\nROOT a {").is_err());
 }
+
+/// زر «عصي لكل العظام»: عصا لكل عظمة بثلاث أقسام، ولف المقبض يدوّر العظمة نفسها حيّاً، والإفلات بالتحريك يسجّل مفتاح.
+#[test]
+fn bone_sticks_for_every_bone_rotate_their_bone() {
+    let mut e = engine();
+    let (i1, i2, i3) = (e.doc.alloc(), e.doc.alloc(), e.doc.alloc());
+    let mut head = bone(i1, None, 100.0, 100.0, 0.0, 50.0); head.name = "Head".into();
+    let mut arm = bone(i2, None, 200.0, 100.0, 0.0, 50.0); arm.name = "Arm_L".into();
+    let mut leg = bone(i3, None, 300.0, 100.0, 0.0, 50.0); leg.name = "LegR".into();
+    e.doc.bones = vec![head, arm, leg];
+    let r = e.call("generate_bone_sticks", &json!({})).unwrap();
+    assert_eq!(r["added"], 3);
+    let secs: Vec<f32> = e.doc.controllers.iter().map(|c| c.ui[0]).collect();
+    assert_eq!(secs, vec![0.0, 1.0, 2.0], "الرأس بالقسم الأول، الذراع بالثاني، الرجل بالثالث");
+    // مرة ثانية ما يكرر
+    assert_eq!(e.call("generate_bone_sticks", &json!({})).unwrap()["added"], 0);
+    // لف مقبض عصا الذراع لـ90° (للأسفل): العظمة تدور 90° بالعرض الحي
+    let cid = e.doc.controllers[1].id;
+    e.call("controller_drag", &json!({"id": cid, "x": 0.0, "y": 1.0})).unwrap();
+    let p = risha_core::anim::evaluate(&e.doc, 0.0);
+    let bi = e.doc.bone_index(i2).unwrap();
+    assert!((p.locals[bi].rot - std::f32::consts::FRAC_PI_2).abs() < 1e-3, "دوران {}", p.locals[bi].rot);
+    // الإفلات بوضع التحريك يسجّل مفتاح بالإطار 10، والإطار 0 يبقى بدون دوران
+    e.call("controller_release", &json!({"id": cid, "x": 0.0, "y": 1.0, "key": true, "frame": 10})).unwrap();
+    let p10 = risha_core::anim::evaluate(&e.doc, 10.0);
+    let p0 = risha_core::anim::evaluate(&e.doc, 0.0);
+    assert!((p10.locals[bi].rot - std::f32::consts::FRAC_PI_2).abs() < 1e-3);
+    assert!(p0.locals[bi].rot.abs() < 1e-3);
+    assert_eq!(e.call("remove_bone_sticks", &json!({})).unwrap()["removed"], 3);
+    assert!(e.doc.controllers.is_empty());
+}
+
+/// قسم «حذف وإضافة إطار»: إضافة إطار بس إذا مو موجود، وحذف كل الإطارات بخطوة وحدة ويرجع بتراجع واحد.
+#[test]
+fn add_frame_if_missing_and_clear_all_frames_undo() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    assert_eq!(e.call("add_frame_if_missing", &json!({"layer": l, "frame": 5})).unwrap()["added"], true);
+    assert_eq!(e.call("add_frame_if_missing", &json!({"layer": l, "frame": 5})).unwrap()["added"], false, "موجود: ما يتكرر");
+    e.call("add_frame_if_missing", &json!({"layer": l, "frame": 9})).unwrap();
+    let b = e.doc.alloc();
+    e.doc.bones.push(bone(b, None, 10.0, 10.0, 0.0, 30.0));
+    e.call("set_key", &json!({"target": {"bone": b}, "channel": "rot", "frame": 3, "value": 0.5})).ok();
+    let cells_before = e.doc.layers[0].cells.len();
+    assert_eq!(cells_before, 3);
+    let r = e.call("clear_all_frames", &json!({})).unwrap();
+    assert_eq!(r["cells"], 2);
+    assert_eq!(e.doc.layers[0].cells.len(), 1);
+    assert!(e.doc.tracks.iter().all(|t| t.keys.is_empty()));
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.layers[0].cells.len(), 3, "التراجع يرجع كل الإطارات");
+}

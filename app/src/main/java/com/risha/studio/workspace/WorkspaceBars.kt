@@ -57,6 +57,7 @@ fun WideBars(
     fun toggle(p: String) = setPanel(if (panel == p) null else p)
     var menu by remember { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
+    var clearAsk by remember { mutableStateOf(false) }
     val imagePicker = rememberImageLayerPicker(st)
     val refPicker = rememberImageLayerPicker(st, 0.5f)
     val stopMotion = rememberStopMotionCamera(st)
@@ -152,8 +153,20 @@ fun WideBars(
                 DropdownMenuItem({ Text("ذهاب وإياب (ترجع بالعكس)") }, { addMenu = false; st.pingPong() })
                 DropdownMenuItem({ Text("عصا تحكم للعظمة المختارة") }, { addMenu = false; st.selBone?.let { st.addControllerFor(it) } ?: run { st.message = "اختر عظمة أولاً" } })
                 DropdownMenuItem({ Text("توليد كل العصي") }, { addMenu = false; st.rigOp("generate_controllers", JSONObject()) { "انضافت ${(it as JSONObject).getInt("added")} عصا" } })
+                DropdownMenuItem({ Text("عصي تحكم كاملة لكل العظام (يسار، 3 أقسام)", color = Color(0xFF16B8C8), fontWeight = FontWeight.Bold) }, {
+                    addMenu = false; st.generateBoneSticks()
+                })
+                if (st.boneSticksCount() > 0) DropdownMenuItem({ Text("شيل عصي العظام") }, { addMenu = false; st.rigOp("remove_bone_sticks", JSONObject()) { "انشالت ${(it as JSONObject).getInt("removed")} عصا" } })
+                // ── قسم حذف وإضافة إطار ──
+                HorizontalDivider()
+                Text("حذف وإضافة إطار", Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Brand.SunnyOrange)
+                DropdownMenuItem({ Text("إضافة إطار هنا (إذا مو موجود)") }, { addMenu = false; st.addFrameIfMissing() })
+                DropdownMenuItem({ Text("حذف كل الإطارات", color = Brand.RoosterRed) }, { addMenu = false; clearAsk = true })
             }
         }
+        if (clearAsk) com.risha.studio.ui.ConfirmDialog("حذف كل الإطارات؟",
+            "تنحذف كل مفاتيح الحركة، وكل خلايا الرسم بعد الأولى بكل طبقة. الرسم الأول يبقى. تكدر ترجع كلشي بزر التراجع مرة وحدة.",
+            "حذف الكل", onDismiss = { clearAsk = false }) { clearAsk = false; st.clearAllFrames() }
         Sep()
         WBtn(Ic.Grid, "الشبكة", st.showGrid, text = true) { st.showGrid = !st.showGrid }
         WBtn(Ic.Flip, "قلب العرض", st.view.flipped, text = true) { st.toggleFlipView() }

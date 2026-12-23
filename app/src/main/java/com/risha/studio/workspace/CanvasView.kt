@@ -293,7 +293,7 @@ fun DocCanvas(
                     labels[id]?.let { name ->
                         labelP.textSize = 13f / st.view.scale
                         labelP.color = if (sel) 0xFFFFC93C.toInt() else 0xFF16B8C8.toInt()
-                        c.drawText(name, x1 + 4f / st.view.scale, y1 - 4f / st.view.scale, labelP)
+                        c.drawText(com.risha.studio.ui.ArNames.ar(name), x1 + 4f / st.view.scale, y1 - 4f / st.view.scale, labelP)
                     }
                 }
             }

@@ -130,6 +130,8 @@ class WorkState(val project: Project) {
     var message by mutableStateOf<String?>(null)
     // استوديو العظام والعصي
     var showControllers by mutableStateOf(true)
+    /** لوحة عصي العظام اليسرى (ثلاث أقسام). */
+    var boneSticks by mutableStateOf(true)
     // خيارات العرض (الشريط الثالث)
     var showGrid by mutableStateOf(false)
     var showBones by mutableStateOf(true)

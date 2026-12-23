@@ -95,7 +95,7 @@ fun FxPanel(st: WorkState, onClose: () -> Unit) {
                 Text("نظر نحو عظمة هدف:", fontSize = 11.sp)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     bones.filter { it.id != sel }.take(40).forEach { b ->
-                        FilterChip(lookTarget == b.id, { lookTarget = b.id }, { Text(b.name, fontSize = 11.sp) })
+                        FilterChip(lookTarget == b.id, { lookTarget = b.id }, { Text(ArNames.ar(b.name), fontSize = 11.sp) })
                     }
                 }
                 lookTarget?.let { t ->
