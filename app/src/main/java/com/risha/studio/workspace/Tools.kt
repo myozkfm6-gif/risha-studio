@@ -21,7 +21,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
     private var latIdx = 0
     private var hookId = 0L
 
-    private enum class Action { None, Sculpt, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose, MeshRigid, Lattice, Hook }
+    private enum class Action { None, Sculpt, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose, MeshRigid, Lattice, Hook, Pen }
 
     private fun doc(x: Float, y: Float) = st.view.toDoc(x, y)
     private fun tol(px: Float) = px / st.view.scale
@@ -71,6 +71,13 @@ class ToolController(private val st: WorkState) : CanvasInput {
                     st.project.call("bucket_fill", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "gap" to st.fillGap, "ref_all" to st.fillRefAll,
                         "color" to (st.color.toLong() and 0xFFFFFFFFL))); st.rememberColor() }; return false }
                 Tool.Text -> { st.textAt = dx to dy; return false }
+                Tool.Pen -> {
+                    if (!drawableLayer()) return false
+                    val f = st.penPts.firstOrNull()
+                    // لمسة على أول نقطة تسكّر الشكل
+                    if (f != null && st.penPts.size >= 3 && kotlin.math.hypot(f.first - dx, f.second - dy) < tol(18f)) { st.penCommit(closed = true, filled = st.penFill); return false }
+                    st.penPts.add(dx to dy); action = Action.Pen; st.penPreview()
+                }
                 Tool.Cut -> { if (!drawableLayer()) return false; st.run {
                     st.project.call(if (st.trimMode) "trim_stroke" else "cut_stroke", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "tol" to tol(24f))) }; return false }
                 Tool.Hook -> {
@@ -143,6 +150,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
             Action.MeshRigid -> st.run { st.project.call("mesh_rigid", obj("layer" to st.layerId, "x" to dx, "y" to dy, "r" to tol(40f), "amount" to 0.25f)) }
             Action.Hook -> st.run { st.project.call("hook_set", obj("layer" to st.layerId, "hook" to hookId, "frame" to st.frame, "x" to dx, "y" to dy)) }
             Action.Lattice -> st.run { st.project.call("lattice_move", obj("layer" to st.layerId, "frame" to st.frame, "index" to latIdx, "dx" to dx - lx, "dy" to dy - ly)) }
+            Action.Pen -> { if (st.penPts.isNotEmpty()) { st.penPts[st.penPts.size - 1] = dx to dy; st.penPreview() } }
             Action.None -> {}
         }
         lx = dx; ly = dy
@@ -152,6 +160,12 @@ class ToolController(private val st: WorkState) : CanvasInput {
         val a = action; action = Action.None
         when (a) {
             Action.Stroke -> {
+                if (st.rulerCapture) {
+                    // هالخط يصير المسطرة المنحنية بدل ما ينرسم
+                    st.curveRuler = FloatArray(pts.size / 3 * 2).also { o -> for (i in 0 until pts.size / 3) { o[2 * i] = pts[3 * i]; o[2 * i + 1] = pts[3 * i + 1] } }
+                    st.rulerCapture = false; st.preview = null; pts.clear(); st.message = "صارت المسطرة جاهزة: ارسم يمها والخط يمشي عليها"
+                    return
+                }
                 if (pts.size == 3) pts += listOf(pts[0] + 0.01f, pts[1], pts[2])
                 val b = st.brushPreset
                 // الخط الذكي: نعدّل الشكل المرسوم باليد قبل ما ينحفظ
@@ -209,6 +223,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                 r?.optLong("id")?.takeIf { it > 0 }?.let { st.selBone = it }
             }
             Action.BonePose, Action.MeshRigid, Action.Lattice, Action.Hook -> commit()
+            Action.Pen -> { pts.clear(); st.penPreview(); return }
             Action.None -> {}
         }
         pts.clear(); st.preview = null
@@ -275,6 +290,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
 
     /** المسطرة: الخط يلصق على أقرب اتجاه مسموح (متوازي أو نحو نقطة التلاشي) من نقطة بدايته. */
     private fun ruled(p: List<List<Float>>): List<List<Float>> {
+        if (st.ruler == 4) return st.curveRuler?.takeIf { !st.rulerCapture }?.let { curveRuled(it, p) } ?: p
         if (st.ruler == 0 || p.size < 2) return p
         val sx = p[0][0]; val sy = p[0][1]
         val ex = p.last()[0] - sx; val ey = p.last()[1] - sy

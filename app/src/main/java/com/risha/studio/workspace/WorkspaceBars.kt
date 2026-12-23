@@ -141,6 +141,7 @@ fun WideBars(
                 DropdownMenuItem({ Text("رسومات وسيطة (كل إطار)") }, { addMenu = false; st.inbetween(1) })
                 DropdownMenuItem({ Text("رسومات وسيطة (كل إطارين)") }, { addMenu = false; st.inbetween(2) })
                 DropdownMenuItem({ Text("مساعد المسافات…") }, { addMenu = false; st.spacingOpen = true })
+                DropdownMenuItem({ Text("مرجع ثلاثي الأبعاد (مانيكان، راس...)…") }, { addMenu = false; st.ref3dOpen = true })
                 DropdownMenuItem({ Text(if (st.macroSteps != null) "● الماكرو (جاري التسجيل)…" else "الماكرو…") }, { addMenu = false; st.macroOpen = true })
                 DropdownMenuItem({ Text("خطوط تركيز نحو الوسط") }, { addMenu = false; st.speedLines("radial") })
                 DropdownMenuItem({ Text("خطوط سرعة أفقية") }, { addMenu = false; st.speedLines("parallel") })
@@ -327,7 +328,7 @@ fun AudioPanelContent(st: WorkState) {
 fun toolIcon(t: Tool): Ic = when (t) {
     Tool.Brush -> Ic.Brush; Tool.Eraser -> Ic.Eraser; Tool.Fill -> Ic.Fill; Tool.Line -> Ic.Line; Tool.Rect -> Ic.Rect
     Tool.Ellipse -> Ic.Ellipse; Tool.Select -> Ic.Lasso; Tool.Picker -> Ic.Eyedropper
-    Tool.Bucket -> Ic.Bucket; Tool.Text -> Ic.Shapes; Tool.Smooth -> Ic.Iron; Tool.Magnet -> Ic.Magnet; Tool.Thicken -> Ic.Thick; Tool.Thin -> Ic.Thin; Tool.Cut -> Ic.Scissors; Tool.Smudge -> Ic.Finger; Tool.Hook -> Ic.Hook
+    Tool.Bucket -> Ic.Bucket; Tool.Text -> Ic.Shapes; Tool.Smooth -> Ic.Iron; Tool.Magnet -> Ic.Magnet; Tool.Thicken -> Ic.Thick; Tool.Thin -> Ic.Thin; Tool.Cut -> Ic.Scissors; Tool.Smudge -> Ic.Finger; Tool.Hook -> Ic.Hook; Tool.Pen -> Ic.Pen
 }
 
 val EASINGS = listOf("linear" to "ثابتة", "ease" to "ناعمة", "ease_in" to "تتسارع", "ease_out" to "تتباطأ", "step" to "قفزة بدون حركة",

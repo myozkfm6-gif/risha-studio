@@ -166,7 +166,21 @@ fun DocCanvas(
                 line.alpha = 150; line.strokeWidth = 1.6f / st.view.scale
                 c.drawLine(s.width / 2f, 0f, s.width / 2f, s.height.toFloat(), line); c.drawLine(0f, s.height / 2f, s.width.toFloat(), s.height / 2f, line)
             }
-            if (st.ruler != 0) {
+            if (st.ruler == 4) st.curveRuler?.let { cr ->
+                // المسطرة المنحنية: خط أزرق متقطع
+                line.color = 0xFF2EA8E6.toInt(); line.alpha = 200; line.strokeWidth = 3f / st.view.scale
+                line.pathEffect = android.graphics.DashPathEffect(floatArrayOf(12f / st.view.scale, 8f / st.view.scale), 0f)
+                val pp = android.graphics.Path(); pp.moveTo(cr[0], cr[1]); var i = 2; while (i + 1 < cr.size) { pp.lineTo(cr[i], cr[i + 1]); i += 2 }
+                c.drawPath(pp, line); line.pathEffect = null
+            }
+            // نقاط أداة القلم
+            if (st.mode == Mode.Draw && st.tool == Tool.Pen && st.penPts.isNotEmpty()) {
+                fillP.color = 0xFFFFFFFF.toInt(); fillP.alpha = 255; line.color = 0xFF9B2C7A.toInt(); line.alpha = 255; line.strokeWidth = 2f / st.view.scale
+                st.penPts.forEachIndexed { k, q -> val r = (if (k == 0) 9f else 6f) / st.view.scale; c.drawCircle(q.first, q.second, r, fillP); c.drawCircle(q.first, q.second, r, line) }
+            }
+            st.ref3d?.let { r -> line.color = 0xFF7A4CC2.toInt(); line.alpha = 170; line.strokeWidth = 1.6f / st.view.scale
+                r.segments2d(s.width.toFloat(), s.height.toFloat()).forEach { g -> c.drawLine(g[0], g[1], g[2], g[3], line) } }
+            if (st.ruler in 1..3) {
                 // خطوط المسطرة: أشعة من نقاط التلاشي أو خطوط متوازية
                 line.color = 0xFF2EA8E6.toInt(); line.alpha = 90; line.strokeWidth = 1.2f / st.view.scale
                 val w = s.width.toFloat(); val h = s.height.toFloat(); val hy = st.horizon * h

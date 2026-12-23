@@ -129,7 +129,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         ToolButton(Ic.Ellipse, "بيضوي", st.tool == Tool.Ellipse) { st.tool = Tool.Ellipse }
                         ToolButton(Ic.Lasso, "تحديد", st.tool == Tool.Select) { st.tool = Tool.Select }
                         ToolButton(Ic.Eyedropper, "قطّارة", st.tool == Tool.Picker) { st.tool = Tool.Picker }
-                        listOf(Tool.Bucket, Tool.Text, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook).forEach { t -> ToolButton(toolIcon(t), t.label, st.tool == t) { st.tool = t } }
+                        listOf(Tool.Bucket, Tool.Text, Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook).forEach { t -> ToolButton(toolIcon(t), t.label, st.tool == t) { st.tool = t } }
                     }
                     Mode.Rig -> {
                         ToolButton(Ic.Plus, "إضافة عظمة", st.rigTool == RigTool.Add) { st.rigTool = RigTool.Add }
@@ -219,7 +219,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         if (wide && st.sidePanel) DarkPanel { Column(Modifier.width(230.dp).fillMaxHeight().background(Pro.Bar).border(width = 1.dp, color = Pro.Line).verticalScroll(rememberScrollState())) {
             Text(when (st.mode) { Mode.Draw -> "خصائص الأداة"; Mode.Rig -> "العظمة"; Mode.Animate -> "التحريك" }, fontWeight = FontWeight.Bold,
                 color = Pro.Text, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Pro.Bar2).padding(horizontal = 10.dp, vertical = 7.dp))
-            if (st.mode == Mode.Draw) { if (st.tool in setOf(Tool.Bucket, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)) LineToolBar(st) else BrushBar(st) }
+            if (st.mode == Mode.Draw) { if (st.tool in setOf(Tool.Bucket, Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)) LineToolBar(st) else BrushBar(st) }
             if (st.mode == Mode.Rig) RigBar(st)
             if (st.mode != Mode.Draw) ControllerBar(st)
             if (st.mode != Mode.Draw) RigHint(st, Modifier.padding(8.dp))
@@ -228,7 +228,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         // ───── خيارات الأداة ─────
         if (!wide) {
             if (st.mode == Mode.Draw && st.tool in setOf(Tool.Brush, Tool.Eraser, Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Fill)) BrushBar(st)
-            if (st.mode == Mode.Draw && st.tool in setOf(Tool.Bucket, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)) LineToolBar(st)
+            if (st.mode == Mode.Draw && st.tool in setOf(Tool.Bucket, Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)) LineToolBar(st)
             if (st.mode == Mode.Rig) RigBar(st)
             if (st.mode == Mode.Animate || (st.mode == Mode.Rig && st.ctlEdit)) ControllerBar(st)
         }
@@ -239,6 +239,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
 
     if (st.spacingOpen) SpacingDialog(st) { st.spacingOpen = false }
     if (st.macroOpen) MacroDialog(st) { st.macroOpen = false }
+    if (st.ref3dOpen) Ref3DDialog(st) { st.ref3dOpen = false }
     st.textAt?.let { (tx, ty) -> TextDialog(onDismiss = { st.textAt = null }) { t, size, bold, anim, hold -> st.textAt = null
         when (anim) { 0 -> st.addText(t, size, tx, ty, bold); else -> st.animateText(t, size, tx, ty, bold, anim == 2, hold) } } }
     if (exportOpen) ExportDialog(st, onDismiss = { exportOpen = false }) { fmt, scale, transparent, progress, done ->
@@ -283,9 +284,15 @@ private fun BrushBar(st: WorkState) {
     Column(Modifier.fillMaxWidth().background(panelBg()).padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("مسطرة:", fontSize = 12.sp, color = Color(0xFF6B6470))
-            listOf(0 to "بدون", 1 to "متوازي", 2 to "منظور نقطة", 3 to "منظور نقطتين").forEach { (m, l) ->
+            listOf(0 to "بدون", 1 to "متوازي", 2 to "منظور نقطة", 3 to "منظور نقطتين", 4 to "منحنية").forEach { (m, l) ->
                 FilterChip(st.ruler == m, { st.ruler = m }, { Text(l, fontSize = 12.sp) })
             }
+        }
+        if (st.ruler == 4) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (st.curveRuler == null) "ماكو مسطرة بعد" else "المسطرة جاهزة", fontSize = 12.sp, color = Color(0xFF6B6470))
+            FilterChip(st.rulerCapture, { st.rulerCapture = !st.rulerCapture; if (st.rulerCapture) st.message = "ارسم شكل المسطرة هسه (ما ينحسب رسم)" }, { Text("ارسم المسطرة", fontSize = 12.sp) })
+            listOf("قوس" to 0, "موجة" to 1, "دائرة" to 2).forEach { (n, k) -> AssistChip({ st.presetCurveRuler(k) }, { Text(n, fontSize = 12.sp) }) }
+            if (st.curveRuler != null) AssistChip({ st.curveRuler = null }, { Text("شيلها", fontSize = 12.sp) })
         }
         if (st.ruler == 1) LabeledSlider("زاوية المسطرة", st.rulerAngle, -90f..90f, "${st.rulerAngle.toInt()}°") { st.rulerAngle = it }
         if (st.ruler >= 2) {
@@ -784,6 +791,16 @@ fun DarkPanel(content: @Composable () -> Unit) {
 fun LineToolBar(st: WorkState) {
     Column(Modifier.fillMaxWidth().background(Brand.Surface).padding(horizontal = 12.dp, vertical = 4.dp)) {
         when (st.tool) {
+            Tool.Pen -> Column {
+                Text("المس لتحط نقطة (اسحب حتى تعدّلها)، الخط يمر ناعم بكل النقاط. المس أول نقطة حتى تسكّر الشكل.", fontSize = 12.sp, color = Color(0xFF6B6470))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AssistChip({ st.penCommit(closed = false, filled = false) }, { Text("خلّص الخط (${st.penPts.size} نقطة)", fontSize = 12.sp) })
+                    AssistChip({ st.penCommit(closed = true, filled = st.penFill) }, { Text("سكّر الشكل", fontSize = 12.sp) })
+                    FilterChip(st.penFill, { st.penFill = !st.penFill }, { Text("مملوء", fontSize = 12.sp) })
+                    AssistChip({ if (st.penPts.isNotEmpty()) st.penPts.removeAt(st.penPts.size - 1); st.penPreview() }, { Text("امسح آخر نقطة", fontSize = 12.sp) })
+                    AssistChip({ st.penPts.clear(); st.penPreview() }, { Text("إلغاء", fontSize = 12.sp) })
+                }
+            }
             Tool.Bucket -> Column {
                 LabeledSlider("سد الفجوات", st.fillGap, 0f..40f, "${st.fillGap.toInt()} بكسل") { st.fillGap = it }
                 FilterChip(st.fillRefAll, { st.fillRefAll = !st.fillRefAll }, { Text("عبّي حسب خطوط كل الطبقات (التلوين بطبقة لوحده)", fontSize = 12.sp) })

@@ -17,7 +17,7 @@ import kotlin.math.sin
 
 enum class Mode(val label: String) { Draw("رسم"), Rig("عظام"), Animate("تحريك") }
 enum class Tool(val label: String) { Brush("فرشاة"), Eraser("ممحاة"), Fill("تعبئة لاسو"), Line("خط"), Rect("مستطيل"), Ellipse("بيضوي"), Select("تحديد"), Picker("قطّارة"),
-    Bucket("تعبئة ذكية"), Text("كتابة"), Smooth("كيّ الخط"), Magnet("مغناطيس"), Thicken("تثخين"), Thin("ترقيق"), Cut("قص الخط"), Smudge("إصبع"), Hook("خطاف") }
+    Bucket("تعبئة ذكية"), Text("كتابة"), Smooth("كيّ الخط"), Magnet("مغناطيس"), Thicken("تثخين"), Thin("ترقيق"), Cut("قص الخط"), Smudge("إصبع"), Hook("خطاف"), Pen("قلم المنحنيات") }
 enum class BrushKind(val id: String, val label: String) { Pen("pen", "قلم"), Ink("ink", "حبر"), Pencil("pencil", "رصاص"), Marker("marker", "ماركر") }
 enum class RigTool(val label: String) { Add("إضافة عظمة"), Pose("تحريك العظمة") }
 enum class PoseMode(val id: String, val label: String) { Rotate("rotate", "دوران"), Ik("ik", "IK"), Move("move", "تحريك") }
@@ -69,6 +69,15 @@ class WorkState(val project: Project) {
     var smartStroke by mutableStateOf(false)
     var spacingOpen by mutableStateOf(false)
     var macroOpen by mutableStateOf(false)
+    var ref3dOpen by mutableStateOf(false)
+    /** نقاط أداة القلم بالمنحنيات (بإحداثيات المشهد). */
+    val penPts = androidx.compose.runtime.mutableStateListOf<Pair<Float, Float>>()
+    /** المسطرة المنحنية (نقاط x,y) ونرسمها بالخط الجاي إذا rulerCapture. */
+    var curveRuler by mutableStateOf<FloatArray?>(null)
+    var rulerCapture by mutableStateOf(false)
+    var penFill by mutableStateOf(false)
+    /** المرجع ثلاثي الأبعاد الظاهر فوق اللوحة (null = مخفي). */
+    var ref3d by mutableStateOf<Ref3D?>(null)
     /** خطوات الماكرو الجاري تسجيله (null = ماكو تسجيل). */
     var macroSteps by mutableStateOf<JSONArray?>(null)
     var macroBase: Pair<Long, Int> = 0L to 0

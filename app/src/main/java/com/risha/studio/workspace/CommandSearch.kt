@@ -47,6 +47,9 @@ fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<C
     out += Cmd("سوّي نسخة رمز", "symbol رمز") { st.symbolInstance(st.layerId) }
     out += Cmd("الخط الذكي (يعدّل الأشكال)", "smart شكل دائره مربع") { st.smartStroke = !st.smartStroke }
     out += Cmd("الماكرو: سجّل خطوات وأعدها", "macro تسجيل اعاده") { st.macroOpen = true }
+    out += Cmd("مرجع ثلاثي الأبعاد", "3d مانيكان راس مكعب كره مجسم") { st.ref3dOpen = true }
+    out += Cmd("أداة القلم بالمنحنيات", "pen bezier منحني نقاط") { st.mode = Mode.Draw; st.tool = Tool.Pen }
+    out += Cmd("المسطرة المنحنية", "french curve مسطره منحنيه") { st.ruler = 4 }
     return out
 }
 
