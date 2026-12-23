@@ -200,7 +200,30 @@ fn import_zip(name: &str, title: &str, bytes: &[u8]) -> Result<(Vec<u8>, String,
     }
     if let Some((_, v)) = files.iter().find(|(k, _)| k.ends_with(".mohoproj") || k.ends_with(".animeproj")) {
         let j: serde_json::Value = serde_json::from_slice(v).map_err(|e| format!("مشروع موهو تالف: {e}"))?;
-        return moho::import(title, &j)?.finish();
+        return moho::import_with(title, &j, &files)?.finish();
+    }
+    // حزمة بيها ملفات موهو (‎.moho‎ مضغوطة بداخلها): ناخذ أول وحدة هنا، و import_many تفتحها كلها
+    if let Some(k) = moho_entries(&files).first() {
+        return import_moho_entry(k, &files);
+    }
+    // دمية Character Animator (‎.puppet‎ = zip بيه رسمة الدمية PSD أو AI ويا بيانات الربط)
+    let is_puppet = name.to_lowercase().ends_with(".puppet");
+    let mut psds: Vec<(&String, &Vec<u8>)> = files.iter().filter(|(k, v)| k.to_lowercase().ends_with(".psd") && psd::is_psd(v)).collect();
+    if !psds.is_empty() && (is_puppet || !files.keys().any(|k| k.ends_with(".json") || k.ends_with(".png"))) {
+        psds.sort_by_key(|(_, v)| std::cmp::Reverse(v.len()));
+        let mut im = psd::import(title, psds[0].1)?;
+        if is_puppet {
+            im.format = "Character Animator";
+            im.notes.insert(0, format!("دمية Character Animator: انفتحت رسمتها ({}) بكل طبقاتها ومجموعاتها", psds[0].0.rsplit('/').next().unwrap_or(psds[0].0)));
+            note(&mut im.notes, "سلوكيات الدمية (تتبع الكاميرا، الرمش، مزامنة الفم التلقائية، الدبابيس) خاصة ببرنامج أدوبي وما تنقرا. استخدم «فهم الشخصية» بريشة حتى تنبني عظامها من أسماء الطبقات");
+        }
+        return im.finish();
+    }
+    if is_puppet {
+        if files.keys().any(|k| k.to_lowercase().ends_with(".ai")) {
+            return Err("دمية Character Animator رسمتها بصيغة Illustrator (‎.ai‎)، وريشة ما تقرا AI. افتح الرسمة بـIllustrator وصدّرها SVG أو PSD وافتحها هنا.".into());
+        }
+        return Err("ملف ‎.puppet‎ ما بيه رسمة PSD نكدر نقراها".into());
     }
     if files.get("mimetype").map(|m| m.starts_with(b"image/openraster")).unwrap_or(false) || files.contains_key("stack.xml") {
         return raster::ora(title, &files)?.finish();
@@ -237,6 +260,74 @@ fn import_zip(name: &str, title: &str, bytes: &[u8]) -> Result<(Vec<u8>, String,
         return raster::sequence(title, &seq.iter().map(|(_, v)| v.as_slice()).collect::<Vec<_>>())?.finish();
     }
     Err(format!("ملف zip «{name}» ما بيه صيغة نعرفها"))
+}
+
+/// ملفات موهو داخل حزمة zip (مرتبة بالاسم).
+fn moho_entries(files: &HashMap<String, Vec<u8>>) -> Vec<String> {
+    let mut v: Vec<String> = files.keys().filter(|k| { let l = k.to_lowercase(); l.ends_with(".moho") || l.ends_with(".anime") || l.ends_with(".mohoproj") }).cloned().collect();
+    v.sort_by(|a, b| natural(a).cmp(&natural(b)).then(a.cmp(b)));
+    v
+}
+
+/// يستورد ملف موهو واحد من حزمة، ويلگه صوره وأصواته من باقي ملفات الحزمة.
+fn import_moho_entry(k: &str, files: &HashMap<String, Vec<u8>>) -> Result<(Vec<u8>, String, Vec<String>), String> {
+    use std::io::Read;
+    let title = k.rsplit('/').next().unwrap_or(k);
+    let title = title.rsplit_once('.').map(|(a, _)| a).unwrap_or(title);
+    let data = &files[k];
+    let proj: Vec<u8> = if data.starts_with(b"PK") {
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(data.as_slice())).map_err(|e| format!("{k}: {e}"))?;
+        let name = (0..z.len()).filter_map(|i| z.by_index(i).ok().map(|f| f.name().to_string())).find(|n| n.ends_with(".mohoproj") || n.ends_with(".animeproj"))
+            .ok_or(format!("{k}: ما بيه Project.mohoproj"))?;
+        let mut v = Vec::new();
+        z.by_name(&name).map_err(|e| e.to_string())?.read_to_end(&mut v).map_err(|e| e.to_string())?;
+        v
+    } else { data.clone() };
+    let j: serde_json::Value = serde_json::from_slice(&proj).map_err(|e| format!("{k}: مشروع موهو تالف (ملفات موهو القديمة قبل نسخة 14 ما مدعومة): {e}"))?;
+    let (b, t, mut notes) = moho::import_with(title, &j, files)?.finish()?;
+    notes.insert(0, format!("من الحزمة: {k}"));
+    Ok((b, t, notes))
+}
+
+/// مثل import_any بس الحزمة الي بيها أكثر من مشروع (مثل ملفات موهو كثيرة بـzip) ترجع كل المشاريع.
+/// الملفات الي تفشل تنكتب أسبابها بملاحظات أول مشروع.
+pub fn import_many(name: &str, bytes: &[u8]) -> Result<Vec<(Vec<u8>, String, Vec<String>)>, String> {
+    if bytes.starts_with(b"PK") {
+        if let Ok(mut z) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) {
+            let names: Vec<String> = (0..z.len()).filter_map(|i| z.by_index(i).ok().map(|f| f.name().to_string())).collect();
+            let has_proj = names.iter().any(|n| n.ends_with(".mohoproj") || n.ends_with(".animeproj"));
+            let mohos = names.iter().filter(|n| { let l = n.to_lowercase(); l.ends_with(".moho") || l.ends_with(".anime") }).count();
+            if !has_proj && mohos > 1 {
+                use std::io::Read;
+                let mut files: HashMap<String, Vec<u8>> = HashMap::new();
+                for i in 0..z.len() {
+                    let mut f = z.by_index(i).map_err(|e| e.to_string())?;
+                    if f.is_dir() || f.size() > 256 << 20 { continue; }
+                    let l = f.name().to_lowercase();
+                    // نقرا ملفات موهو والصور والأصوات بس (الحزم بيها برامج وسكربتات كبيرة ما نحتاجها)
+                    let media = [".moho", ".anime", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".wav", ".mp3", ".m4a", ".ogg", ".aac", ".aif", ".aiff", ".flac"];
+                    if !media.iter().any(|e| l.ends_with(e)) { continue; }
+                    let mut v = Vec::new();
+                    f.read_to_end(&mut v).map_err(|e| e.to_string())?;
+                    files.insert(f.name().to_string(), v);
+                }
+                let mut out = vec![];
+                let mut failed = vec![];
+                for k in moho_entries(&files) {
+                    match import_moho_entry(&k, &files) {
+                        Ok(r) => out.push(r),
+                        Err(e) => failed.push(format!("{}: {e}", k.rsplit('/').next().unwrap_or(&k))),
+                    }
+                }
+                if out.is_empty() { return Err(format!("ولا ملف موهو بالحزمة انفتح: {}", failed.join(" | "))); }
+                let n = out.len();
+                out[0].2.insert(0, format!("الحزمة بيها {} ملف موهو: انفتح {n} كمشاريع منفصلة{}", n + failed.len(),
+                    if failed.is_empty() { String::new() } else { format!("، وما انفتح {}: {}", failed.len(), failed.join(" | ")) }));
+                return Ok(out);
+            }
+        }
+    }
+    import_any(name, bytes).map(|r| vec![r])
 }
 
 fn natural(s: &str) -> (String, u64) {

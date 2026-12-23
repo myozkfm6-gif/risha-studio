@@ -226,6 +226,29 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nCompose(mut env: JNI
 
 /// محرك الاستيراد الشامل: أي ملف مدعوم → بايتات ‎.risha‎ (فارغة عند الخطأ، والسبب بـ nLastError).
 #[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nImportMany(mut env: JNIEnv, _c: JClass, name: JString, data: JByteArray) -> jbyteArray {
+    // حزمة بيها أكثر من مشروع: [عدد][لكل مشروع: طول العنوان، العنوان، طول البيانات، البيانات] (أرقام 4 بايت little-endian)
+    let n = jstr(&mut env, &name);
+    let d = env.convert_byte_array(&data).unwrap_or_default();
+    let res = guard(Err("panic".to_string()), || risha_core::import::import_many(&n, &d));
+    match res {
+        Ok(all) => {
+            let mut out = Vec::new();
+            out.extend_from_slice(&(all.len() as u32).to_le_bytes());
+            for (b, _, notes) in &all {
+                let t = notes.iter().find_map(|x| x.strip_prefix("من الحزمة: ")).map(|k| k.rsplit('/').next().unwrap_or(k).trim_end_matches(".moho").to_string()).unwrap_or_default();
+                out.extend_from_slice(&(t.len() as u32).to_le_bytes());
+                out.extend_from_slice(t.as_bytes());
+                out.extend_from_slice(&(b.len() as u32).to_le_bytes());
+                out.extend_from_slice(b);
+            }
+            bytes(&mut env, &out)
+        }
+        Err(e) => { set_err(e); bytes(&mut env, &[]) }
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_risha_studio_engine_Native_nImport(mut env: JNIEnv, _c: JClass, name: JString, data: JByteArray) -> jbyteArray {
     let n = jstr(&mut env, &name);
     let d = env.convert_byte_array(&data).unwrap_or_default();

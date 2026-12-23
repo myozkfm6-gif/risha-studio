@@ -27,6 +27,19 @@ fn main() {
         println!("created {}", args[2]);
         return;
     }
+    if args[1] == "import-many" {
+        // import-many IN DIR — حزمة بيها أكثر من مشروع (مثل ملفات موهو كثيرة)
+        if args.len() < 4 { die("usage: risha import-many IN DIR"); }
+        let b = std::fs::read(&args[2]).unwrap_or_else(|e| die(&e.to_string()));
+        let all = risha_core::import::import_many(&args[2], &b).unwrap_or_else(|e| die(&e));
+        std::fs::create_dir_all(&args[3]).unwrap_or_else(|e| die(&e.to_string()));
+        for (i, (out, fmt, notes)) in all.iter().enumerate() {
+            let f = format!("{}/{:02}.risha", args[3], i + 1);
+            std::fs::write(&f, out).unwrap_or_else(|e| die(&e.to_string()));
+            println!("{}", serde_json::json!({"file": f, "format": fmt, "notes": notes}));
+        }
+        return;
+    }
     if args[1] == "import" {
         // import IN OUT.risha — محرك الاستيراد الشامل (SVG، Lottie، Synfig، OpenRaster، GIF، صور، zip)
         if args.len() < 4 { die("usage: risha import IN OUT.risha"); }

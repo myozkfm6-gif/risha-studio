@@ -105,8 +105,11 @@ class RishaTests {
 
     @Test fun examplesOpenRenderAndExport() {
         val ex = Examples.ensureIndex(ctx)
-        assertTrue("أكثر من 150 مثال", ex.size >= 150)
-        assertTrue("أكثر من 100 مثال متحرك مختلف", ex.count { it.kind == "anim" } >= 100)
+        // بطلب صاحب ريشة: الأمثلة شخصيات بالعظام بس (موهو، دمى، حيوانات، روبوتات) بدون أماكن وتعابير
+        assertTrue("20 شخصية أو أكثر", ex.size >= 20)
+        assertTrue("كلها شخصيات بالعظام", ex.all { it.kind == "rig" })
+        assertTrue("بدون أماكن وتعابير", ex.none { it.file.startsWith("noto_") || it.file.startsWith("kenney") || (it.file.startsWith("set_") && "moho" !in it.file) })
+        ex.forEach { assertTrue(it.file, Examples.thumb(ctx, it) != null) }
         assertEquals("كل الأمثلة بأسماء مختلفة", ex.size, ex.map { it.title }.distinct().size)
         for ((i, e) in ex.withIndex()) {
             if (e.file.startsWith("noto_") && i % 6 != 0) {
@@ -123,7 +126,8 @@ class RishaTests {
             val bms = frames.map { Renderer().renderFrame(p, it.toFloat(), 0.5f) }
             // الحركة حقيقية: الإطارات مختلفة
             // الأماكن خلفيات ثابتة؛ باقي الأمثلة لازم تتحرك
-            if (!e.file.startsWith("set_")) assertFalse(e.file, bms[0].sameAs(bms[1]) && bms[0].sameAs(bms[2]))
+            // ملفات موهو الأصلية (توني والدمية الهيكلية) وقفات للتحريك بالعظام الذكية؛ باقي الأمثلة لازم تتحرك
+            if ("moho" !in e.file) assertFalse(e.file, bms[0].sameAs(bms[1]) && bms[0].sameAs(bms[2]))
             val sheet = Bitmap.createBitmap(bms.sumOf { it.width }, bms[0].height, Bitmap.Config.ARGB_8888)
             val c = android.graphics.Canvas(sheet); var x = 0f
             bms.forEach { c.drawBitmap(it, x, 0f, null); x += it.width }

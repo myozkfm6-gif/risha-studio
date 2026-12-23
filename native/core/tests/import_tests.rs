@@ -185,3 +185,29 @@ fn spine_without_images_explains_what_to_do() {
     let e = import_any("x.json", j).err().unwrap();
     assert!(e.contains("zip"), "{e}");
 }
+
+/// حزمة zip بيها أكثر من ملف ‎.moho‎: كل ملف يصير مشروع مستقل، والملف الخربان ينذكر بملاحظة.
+#[test]
+fn zip_with_many_moho_files_opens_each_project() {
+    let proj = |w: u32| serde_json::json!({"project_data":{"width":w,"height":200,"fps":24,"start_frame":1,"end_frame":5},
+        "layers":[{"type":"BoneLayer","name":"rig","visible":true,"skeleton":{"bones":[
+            {"name":"b","parent":-1,"length":0.5,"anim_pos":{"type":"Vec2","when":[0],"val":[{"x":0,"y":0}]},
+             "anim_angle":{"type":"Val","when":[0],"val":[0.0]}}]},"layers":[]}]}).to_string().into_bytes();
+    let moho = |w| zip_of(&[("Project.mohoproj", proj(w))]);
+    let z = zip_of(&[("lessons/one.moho", moho(300)), ("lessons/two.moho", moho(500)), ("lessons/bad.moho", b"xx".to_vec())]);
+    let out = risha_core::import::import_many("course.zip", &z).unwrap();
+    assert_eq!(out.len(), 2, "مشروعان صالحان");
+    assert_eq!(open(&out[0].0).width, 300);
+    assert_eq!(open(&out[1].0).width, 500);
+    assert!(out[0].2.iter().any(|n| n.contains("bad.moho")), "ملاحظة بالملف الخربان: {:?}", out[0].2);
+    // ملف واحد عادي يرجع مشروع واحد
+    assert_eq!(risha_core::import::import_many("x.moho", &moho(320)).unwrap().len(), 1);
+}
+
+/// دمية Character Animator بدون رسمة PSD: رسالة واضحة بدل مشروع فارغ.
+#[test]
+fn puppet_without_psd_explains() {
+    let z = zip_of(&[("Puppet/rig.json", b"{}".to_vec()), ("Puppet/art.ai", b"%PDF".to_vec())]);
+    let e = import_any("Bob.puppet", &z).err().unwrap();
+    assert!(e.contains("PSD") || e.contains("SVG"), "{e}");
+}

@@ -144,6 +144,35 @@ struct Ctx<'a> {
     /// قرار كل ثقب (ضربة الأساس، نقطة الجسر، نقطة الفتحة، عكس) يتثبّت من وضع الراحة حتى تبقى ترتيب النقاط نفسها بكل حالات العظام الذكية
     holes: HashMap<(usize, i64, usize), (usize, usize, usize, bool)>,
     switches: usize,
+    dynamics: usize,
+    controls: usize,
+    targets: Vec<Id>,
+    /// ملفات الحزمة (zip) حتى نلگه الصور والأصوات الي يشير إلها المشروع.
+    files: &'a HashMap<String, Vec<u8>>,
+    /// صور وأصوات انستوردت / ما انلگت.
+    media: (usize, usize, Vec<String>),
+}
+
+/// ملف من الحزمة بنفس الاسم (بدون مسار، بدون حالة الأحرف).
+fn find_file<'f>(files: &'f HashMap<String, Vec<u8>>, path: &str) -> Option<&'f Vec<u8>> {
+    let base = path.rsplit(['/', '\\']).next().unwrap_or(path).to_lowercase();
+    if base.is_empty() { return None; }
+    files.iter().find(|(k, _)| k.rsplit(['/', '\\']).next().unwrap_or(k).to_lowercase() == base).map(|(_, v)| v)
+}
+
+/// أول قيمة نصية بالطبقة تنتهي بامتداد من هاي (مسار الملف الخارجي).
+fn file_ref(l: &Value, exts: &[&str]) -> Option<String> {
+    let mut found = None;
+    fn walk(v: &Value, exts: &[&str], out: &mut Option<String>, d: usize) {
+        if out.is_some() || d > 3 { return; }
+        match v {
+            Value::String(t) => { let lt = t.to_lowercase(); if exts.iter().any(|e| lt.ends_with(e)) { *out = Some(t.clone()); } }
+            Value::Object(m) => for (k, x) in m { if k != "actions" && k != "layers" { walk(x, exts, out, d + 1); } },
+            _ => {}
+        }
+    }
+    walk(l, exts, &mut found, 0);
+    found
 }
 
 impl Ctx<'_> {
@@ -205,6 +234,44 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         let (wx, wy, wa) = wpos(i, bs, &mut world, 0);
         let l = f0(b.get("length"), 0.1);
         c.bone_seg.push((c.px(wx, wy), c.px(wx + l * wa.cos(), wy + l * wa.sin())));
+    }
+    // فيزياء موهو (ديناميكية الزاوية)، أهداف العظام (IK مثل تثبيت الرجل)، والتحكم بزاوية عظمة ثانية
+    let on = |v: Option<&Value>| match v { Some(Value::Bool(b)) => *b, Some(x) => x.get("val").and_then(|a| a.as_array()).map_or(false, |a| a.iter().any(|b| b.as_bool() == Some(true))), None => false };
+    for (i, b) in bs.iter().enumerate() {
+        let id = c.bones[base + i];
+        if on(b.get("bone_dynamics")) && b.get("angle_dynamics").and_then(|v| v.as_bool()).unwrap_or(false) {
+            let spring = f0(b.get("spring_force"), 2.0) as f32;
+            let damp = f0(b.get("damping_force"), 1.0) as f32;
+            let fid = c.im.doc.alloc();
+            c.im.doc.fx.push(crate::fx::Fx::Spring { id: fid, bone: id, stiffness: (spring / 10.0).clamp(0.02, 0.6), damping: (damp * 0.15).clamp(0.05, 0.9), gravity: 0.0, wind: 0.0, influence: 1.0 });
+            c.dynamics += 1;
+        }
+        // الهدف: قناة (ممكن تتحرك)؛ ناخذ أول عظمة هدف بيها
+        let tgt = match b.get("target_bone") {
+            Some(Value::Number(n)) => n.as_f64(),
+            Some(v) => v.get("val").and_then(|a| a.as_array()).and_then(|a| a.iter().filter_map(|x| x.as_f64()).find(|t| *t >= 0.0)),
+            None => None,
+        }.unwrap_or(-1.0);
+        if tgt >= 0.0 && (tgt as usize) < bs.len() && tgt as usize != i {
+            let target = c.bones[base + tgt as usize];
+            let p = b.get("parent").and_then(|p| p.as_i64()).unwrap_or(-1);
+            let mut chain = vec![id];
+            if p >= 0 && (p as usize) < bs.len() && p as usize != tgt as usize { chain.insert(0, c.bones[base + p as usize]); }
+            if chain.len() == 2 {
+                let cid = c.im.doc.alloc();
+                let nm = format!("هدف {}", b.get("name").and_then(|n| n.as_str()).unwrap_or(""));
+                c.im.doc.ik_chains.push(IkChain { id: cid, name: nm, bones: chain, bend: 1.0 });
+                let fid = c.im.doc.alloc();
+                c.im.doc.fx.push(crate::fx::Fx::IkPin { id: fid, chain: cid, target });
+                c.targets.push(cid);
+            }
+        }
+        let acp = b.get("angle_control_parent").and_then(|v| v.as_i64()).unwrap_or(-1);
+        if acp >= 0 && (acp as usize) < bs.len() && acp as usize != i {
+            let fid = c.im.doc.alloc();
+            c.im.doc.fx.push(crate::fx::Fx::CopyRot { id: fid, bone: id, source: c.bones[base + acp as usize], factor: f0(b.get("angle_control_scale"), 1.0) as f32, offset: 0.0 });
+            c.controls += 1;
+        }
     }
     // العظام الذكية: حركة باسم العظمة، وقتها يتحدد من زاوية العظمة نفسها (حية بريشة مثل موهو)
     for (i, b) in bs.iter().enumerate() {
@@ -765,8 +832,36 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 let ids: Vec<Id> = c.im.doc.layers[first..].iter().map(|x| x.id).collect();
                 smart_vis(c, l, &ids);
             }
-            "ImageLayer" => { super::note(&mut c.im.notes, "طبقات الصور بموهو تشير لملفات برّا المشروع، فما انستوردت"); }
-            "AudioLayer" => { super::note(&mut c.im.notes, "الصوت بموهو ملف خارجي، ما انستورد"); }
+            "ImageLayer" => {
+                let path = l.pointer("/image_fileref/path").and_then(|p| p.as_str()).map(String::from)
+                    .or_else(|| l.get("image_path").and_then(|p| p.as_str()).map(String::from)).unwrap_or_default();
+                let Some(img) = find_file(c.files, &path).and_then(|b| super::raster::decode_any(b).ok()) else { c.media.2.push(path); continue };
+                let t = l.pointer("/transforms/translation").map(|ch| sample(ch, c.frame_of as f64)).unwrap_or_default();
+                let (cx, cy) = c.px(t.first().copied().unwrap_or(0.0), t.get(1).copied().unwrap_or(0.0));
+                let wu = f0(l.get("width"), 2.0) as f32 * c.k;
+                let k = if img.w > 0 { wu / img.w as f32 } else { 1.0 };
+                let a = c.im.add_png(&name, img.w, img.h, crate::raster::encode_png(&img));
+                let lid = super::raster::image_layer(c.im, &name, a, vec![[0.0, 0.0, img.w as f32, img.h as f32]], cx, cy, k);
+                if let Some(x) = c.im.doc.layers.iter_mut().find(|x| x.id == lid) {
+                    x.group = group.clone();
+                    x.visible = l.get("visible").and_then(|v| v.as_bool()).unwrap_or(true);
+                }
+                c.media.0 += 1;
+            }
+            "AudioLayer" => {
+                let exts = [".wav", ".mp3", ".m4a", ".ogg", ".aac", ".aif", ".aiff", ".flac"];
+                let path = file_ref(l, &exts).unwrap_or_default();
+                let Some(bytes) = find_file(c.files, &path) else { c.media.2.push(if path.is_empty() { name.clone() } else { path }); continue };
+                let ext = path.rsplit('.').next().unwrap_or("wav").to_lowercase();
+                let mime = match ext.as_str() { "mp3" => "audio/mpeg", "m4a" | "aac" => "audio/mp4", "ogg" => "audio/ogg", "flac" => "audio/flac", "aif" | "aiff" => "audio/aiff", _ => "audio/wav" };
+                let aid = c.im.doc.alloc();
+                c.im.doc.assets.push(AssetRef { id: aid, name: name.clone(), mime: mime.into(), width: 0, height: 0 });
+                c.im.assets.insert(aid, bytes.clone());
+                let start = f0(l.get("timing_offset"), 0.0) as f32 * -1.0;
+                let cid = c.im.doc.alloc();
+                c.im.doc.audio.push(AudioClip { id: cid, asset: aid, name: name.clone(), start: start.max(0.0), volume: 1.0, trim: 0.0, muted: false });
+                c.media.1 += 1;
+            }
             _ => {}
         }
     }
@@ -777,7 +872,10 @@ pub fn is_moho_json(v: &Value) -> bool {
         || (v.get("project_data").is_some() && v.get("layers").is_some())
 }
 
-pub fn import(title: &str, v: &Value) -> Result<Imported, String> {
+pub fn import(title: &str, v: &Value) -> Result<Imported, String> { import_with(title, v, &HashMap::new()) }
+
+/// مثل import بس ويا ملفات الحزمة (صور وأصوات المشروع).
+pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> Result<Imported, String> {
     let pd = v.get("project_data").ok_or("مشروع موهو بدون project_data")?;
     let w = pd.get("width").and_then(|x| x.as_u64()).unwrap_or(1280) as u32;
     let h = pd.get("height").and_then(|x| x.as_u64()).unwrap_or(720) as u32;
@@ -788,12 +886,15 @@ pub fn import(title: &str, v: &Value) -> Result<Imported, String> {
     let mut im = Imported::new("Moho", title, w, h, fps, frames);
     let styles: HashMap<String, Value> = v.get("styles").and_then(|s| s.as_array()).map(|a| a.iter()
         .filter_map(|s| Some((s.get("name")?.as_str()?.to_string(), s.clone()))).collect()).unwrap_or_default();
-    let (bones, curves, shapes, switches, last, smart, cells, masks) = {
-        let mut c = Ctx { k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0 };
+    let (bones, curves, shapes, switches, last, smart, cells, masks, dynamics, controls, targets, media) = {
+        let mut c = Ctx { k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0,
+            dynamics: 0, controls: 0, targets: vec![], files, media: (0, 0, vec![]) };
         let ls = v.get("layers").and_then(|l| l.as_array()).ok_or("مشروع موهو بدون طبقات")?;
         layers(&mut c, ls, None, None, &styles, None, &[]);
-        (c.bones.len(), c.curves, c.shapes, c.switches, c.frames, c.smart.len(), c.cells, c.masks)
+        (c.bones.len(), c.curves, c.shapes, c.switches, c.frames, c.smart.len(), c.cells, c.masks, c.dynamics, c.controls, c.targets.clone(), c.media.clone())
     };
+    // اتجاه ثني كل ركبة: نختار الاتجاه الي يخلي الركبة بمكانها بوضع الراحة
+    for cid in &targets { pick_bend(&mut im.doc, *cid); }
     im.doc.frames = frames.max(last);
     if masks > 0 { im.notes.push(format!("{masks} طبقة مقنّعة بقناع مجموعتها (مثل موهو)")); }
     if smart > 0 { im.notes.push(format!("{smart} عظمة ذكية حية: دوّر العظمة وتتحرك الشخصية مثل موهو ({cells} شكل يتغير بالنقاط)")); }
@@ -807,8 +908,38 @@ pub fn import(title: &str, v: &Value) -> Result<Imported, String> {
     im.notes.insert(0, format!("{} طبقة رسم، {curves} منحنى، {shapes} شكل، {bones} عظمة{}", im.doc.layers.len(),
         if switches > 0 { format!("، {switches} طبقة تبديل (كل خيار طبقة)") } else { String::new() }));
     if im.doc.tracks.iter().any(|t| matches!(t.target, Target::Bone(_))) { im.notes.push("حركة العظام على الخط الزمني انستوردت بمفاتيحها".into()); }
-    super::note(&mut im.notes, "الفيزياء والصور والأصوات الخارجية ما انستوردت");
+    if !targets.is_empty() { im.notes.push(format!("{} هدف عظام (مثل تثبيت الرجل): حرّك عظمة الهدف وتنثني الرجل لها", targets.len())); }
+    if dynamics > 0 { im.notes.push(format!("{dynamics} عظمة بيها فيزياء (تتأرجح وترجع، مثل الشعر)")); }
+    if controls > 0 { im.notes.push(format!("{controls} عظمة تتبع زاوية عظمة ثانية")); }
+    if media.0 > 0 { im.notes.push(format!("{} صورة انستوردت من الحزمة", media.0)); }
+    if media.1 > 0 { im.notes.push(format!("{} صوت انستورد من الحزمة", media.1)); }
+    if !media.2.is_empty() {
+        im.notes.push(format!("ملفات يشير إلها المشروع وما كانت ويا الملف: {} — حطها ويا ملف موهو بنفس ملف zip وتنستورد", media.2.iter().map(|p| p.rsplit(['/', '\\']).next().unwrap_or(p).to_string()).collect::<Vec<_>>().join("، ")));
+    }
+    if v.to_string().contains("\"physics\":{\"enabled\":true") { super::note(&mut im.notes, "فيزياء الأجسام الصلبة بموهو (طبقات تطيح وتتصادم) ما انستوردت"); }
     Ok(im)
+}
+
+/// يختار اتجاه ثني سلسلة الهدف حتى الركبة تبقى بنفس جهتها بوضع الراحة.
+fn pick_bend(doc: &mut Document, cid: Id) {
+    let Some(ci) = doc.ik_chains.iter().position(|c| c.id == cid) else { return };
+    let ids = doc.ik_chains[ci].bones.clone();
+    let (Some(b1), Some(b2)) = (doc.bone_index(ids[0]), doc.bone_index(ids[1])) else { return };
+    let target = doc.fx.iter().find_map(|f| match f { crate::fx::Fx::IkPin { chain, target, .. } if *chain == cid => Some(*target), _ => None });
+    let Some(t) = target.and_then(|t| doc.bone_index(t)) else { return };
+    let rest = crate::anim::Pose::rest(doc);
+    let w = crate::rig::world(doc, &rest.locals);
+    let knee = w[b2].apply(0.0, 0.0);
+    let (tx, ty) = w[t].apply(0.0, 0.0);
+    let mut best = (f32::MAX, 1.0);
+    for bend in [1.0f32, -1.0] {
+        let mut l = rest.locals.clone();
+        crate::rig::solve_two_bone(doc, &mut l, b1, b2, tx, ty, bend);
+        let k = crate::rig::world(doc, &l)[b2].apply(0.0, 0.0);
+        let d = (k.0 - knee.0).hypot(k.1 - knee.1);
+        if d < best.0 { best = (d, bend); }
+    }
+    doc.ik_chains[ci].bend = best.1;
 }
 
 #[cfg(test)]
@@ -857,6 +988,44 @@ mod tests {
         let p3 = crate::anim::evaluate(d, 3.0);
         assert!(p0.layer_opacity[1] > 0.5 && p0.layer_opacity[2] < 0.5);
         assert!(p3.layer_opacity[1] < 0.5 && p3.layer_opacity[2] > 0.5);
+    }
+}
+
+#[cfg(test)]
+mod leg_tests {
+    use super::*;
+    use serde_json::json;
+    fn bone(name: &str, parent: i64, x: f64, y: f64, a: f64) -> Value {
+        json!({"name":name,"parent":parent,"length":0.3,"anim_pos":{"type":"Vec2","when":[0],"val":[{"x":x,"y":y}]},
+               "anim_angle":{"type":"Val","when":[0],"val":[a]},"anim_scale":{"type":"Val","when":[0],"val":[1.0]}})
+    }
+    #[test]
+    fn targets_dynamics_image_and_sound() {
+        // ورك ← ساق (هدفها «القدم») + عظمة شعر بفيزياء + صورة وصوت من داخل الحزمة
+        let mut shin = bone("shin", 0, 0.3, 0.0, 0.3);
+        shin["target_bone"] = json!({"type":"Int","when":[0],"val":[2]});
+        let mut hair = bone("hair", -1, 0.0, 0.5, 1.5);
+        hair["bone_dynamics"] = json!(true); hair["angle_dynamics"] = json!(true);
+        hair["spring_force"] = json!({"type":"Val","when":[0],"val":[3.0]});
+        let doc = json!({"project_data":{"width":400,"height":200,"fps":24,"start_frame":1,"end_frame":10},
+          "layers":[{"type":"BoneLayer","name":"rig","visible":true,"skeleton":{"bones":[
+              bone("thigh", -1, 0.0, 0.0, -1.2), shin, bone("foot", -1, 0.4, -0.5, 0.0), hair]},
+            "layers":[
+              {"type":"ImageLayer","name":"bg","visible":true,"image_fileref":{"path":"C:/x/Images/sky.PNG"}},
+              {"type":"ImageLayer","name":"ghost","visible":true,"image_path":"missing.jpg"},
+              {"type":"AudioLayer","name":"voice","visible":true,"audio_path":"Sounds/hi.wav","timing_offset":{"type":"Val","when":[0],"val":[-12.0]}}]}]});
+        let px = crate::raster::encode_png(&crate::raster::Rgba { w: 4, h: 2, px: vec![200; 32] });
+        let files: HashMap<String, Vec<u8>> = [("proj/Images/sky.png".to_string(), px), ("proj/Sounds/hi.wav".to_string(), b"RIFF0000WAVE".to_vec())].into_iter().collect();
+        let im = import_with("t", &doc, &files).unwrap();
+        let d = &im.doc;
+        assert_eq!(d.ik_chains.len(), 1, "سلسلة هدف للساق");
+        assert_eq!(d.ik_chains[0].bones.len(), 2);
+        assert!(d.fx.iter().any(|f| matches!(f, crate::fx::Fx::IkPin { .. })));
+        assert!(d.fx.iter().any(|f| matches!(f, crate::fx::Fx::Spring { .. })), "فيزياء الشعر");
+        assert_eq!(d.layers.iter().filter(|l| l.image.is_some()).count(), 1, "الصورة الموجودة بس");
+        assert_eq!(d.audio.len(), 1);
+        assert!((d.audio[0].start - 12.0).abs() < 1e-3);
+        assert!(im.notes.iter().any(|n| n.contains("missing.jpg")), "ملاحظة بالملف الناقص: {:?}", im.notes);
     }
 }
 

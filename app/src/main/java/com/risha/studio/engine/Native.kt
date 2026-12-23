@@ -26,4 +26,16 @@ object Native {
     @JvmStatic external fun nSaveBytes(h: Long): ByteArray
     @JvmStatic external fun nCompose(bg: ByteArray, ch: ByteArray, recipe: String): ByteArray
     @JvmStatic external fun nImport(name: String, data: ByteArray): ByteArray
+    /** حزمة بيها أكثر من مشروع (مثل ملفات موهو كثيرة بـzip): كل مشروع (عنوان، بيانات). */
+    @JvmStatic external fun nImportMany(name: String, data: ByteArray): ByteArray
+    fun importMany(name: String, data: ByteArray): List<Pair<String, ByteArray>> {
+        val b = nImportMany(name, data)
+        if (b.isEmpty()) error(nLastError())
+        val buf = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        return List(buf.int) {
+            val t = ByteArray(buf.int).also { buf.get(it) }
+            val d = ByteArray(buf.int).also { buf.get(it) }
+            String(t, Charsets.UTF_8) to d
+        }
+    }
 }

@@ -95,10 +95,15 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                     val isRisha = raw.size > 4 && raw[0] == 'P'.code.toByte() && raw[1] == 'K'.code.toByte() &&
                         String(raw, Charsets.ISO_8859_1).contains("document/document.json")
                     // أي صيغة ثانية (SVG، Lottie، GIF، صور، OpenRaster، zip) تمر بمحرك الاستيراد بالنواة
-                    val bytes = if (isRisha) raw else com.risha.studio.engine.Native.nImport(full, raw).also {
-                        if (it.isEmpty()) error(com.risha.studio.engine.Native.nLastError())
+                    val base = full.substringBeforeLast('.').ifBlank { "مستورد" }
+                    if (isRisha) store.import(raw, base) else {
+                        // الحزمة الي بيها أكثر من مشروع (مثل ملفات موهو كثيرة) تنفتح كلها كمشاريع منفصلة، ونفتح الأول
+                        val all = com.risha.studio.engine.Native.importMany(full, raw)
+                        val opened = all.mapIndexed { i, (t, b) ->
+                            store.import(b, if (all.size == 1) base else t.ifBlank { "$base ${i + 1}" }).also { if (i > 0) it.first.close() } }
+                        if (all.size > 1) opened[0].let { (p, w) -> p to "انفتح ${all.size} مشروع من الحزمة وتلگاها بقائمة المشاريع. ${w}".trim() }
+                        else opened[0]
                     }
-                    store.import(bytes, full.substringBeforeLast('.').ifBlank { "مستورد" })
                 }
             }
             busy = false
