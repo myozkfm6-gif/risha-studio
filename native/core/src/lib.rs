@@ -18,6 +18,7 @@ pub mod presets;
 pub mod compose;
 pub mod render;
 pub mod rig;
+pub mod smart;
 mod rig_api;
 pub mod weights;
 pub mod stroke;

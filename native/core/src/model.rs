@@ -37,6 +37,12 @@ pub struct Document {
     /// مجموعات الاتجاهات (رسومات أمام/جانب/خلف لنفس الجزء).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub view_sets: Vec<ViewSet>,
+    /// عظام ذكية مثل موهو: تدوير العظمة المحركة يشغّل حركة (عظام، شكل نقاط، تبديل، ظهور) بشكل حي.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub smart_bones: Vec<SmartBone>,
+    /// طبقات التبديل: كل خيار مجموعة طبقات، ويظهر خيار واحد بس (مثل أشكال الإيد بموهو).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub switches: Vec<SwitchSet>,
     /// الفيزياء والمؤثرات الحية (نوابض، نظر، اهتزاز، جسيمات، اهتزاز كاميرا، عمق طبقات...).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fx: Vec<crate::fx::Fx>,
@@ -156,6 +162,51 @@ pub struct Controller {
 
 fn default_ui() -> [f32; 3] { [0.85, 0.8, 56.0] }
 fn yes() -> bool { true }
+
+/// عظمة ذكية: زاوية العظمة المحركة تتحول لوقت t عبر `curve`، والحالات `samples` تنمزج خطياً حسب t.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SmartBone {
+    pub bone: Id,
+    pub name: String,
+    /// (زاوية العظمة بالراديان، وقت الحركة) مرتبة حسب الوقت.
+    pub curve: Vec<[f32; 2]>,
+    pub samples: Vec<SmartSample>,
+}
+
+/// حالة العظمة الذكية بوقت t: إزاحات عظام [x, y, دوران, حجم]، إزاحة نقاط خطوط، اختيار تبديل، ظهور طبقات.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct SmartSample {
+    pub t: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bones: Vec<(Id, [f32; 4])>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<(Id, Vec<[f32; 2]>)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub switch: Vec<(Id, u32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub vis: Vec<(Id, bool)>,
+    /// تغيير ترتيب رسم الطبقات (مثل الشعر قدام/ورا الوجه وقت لفة الراس).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub z: Vec<(Id, f32)>,
+}
+
+/// طبقة تبديل: خيارات بأسماء، كل خيار طبقاته (مع المتداخلة)، والمختار بكل إطار من `keys` (إطار، خيار).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SwitchSet {
+    pub id: Id,
+    pub name: String,
+    pub options: Vec<SwitchOption>,
+    #[serde(default)]
+    pub keys: Vec<[u32; 2]>,
+    #[serde(default)]
+    pub default: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SwitchOption {
+    pub name: String,
+    pub layers: Vec<Id>,
+}
 
 /// رسمة اتجاه واحد داخل مجموعة اتجاهات.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -895,6 +946,8 @@ impl Document {
             character: None,
             controllers: vec![],
             view_sets: vec![],
+            smart_bones: vec![],
+            switches: vec![],
             fx: vec![],
             camera: None,
             audio: vec![],

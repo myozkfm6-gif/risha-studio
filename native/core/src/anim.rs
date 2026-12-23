@@ -122,6 +122,10 @@ pub struct Pose {
     pub camera_z: f32,
     /// حركة الطبقة كلها [dx, dy, دوران بالراديان, حجم] (مسار الحركة المرسوم والرموز).
     pub layer_move: Vec<[f32; 4]>,
+    /// إزاحة نقاط خطوط من العظام الذكية (معرّف الخط → إزاحة كل نقطة) قبل التشويه بالعظام.
+    pub stroke_off: std::collections::HashMap<Id, Vec<[f32; 2]>>,
+    /// الخيار المختار بكل طبقة تبديل (نفس ترتيب doc.switches).
+    pub switch_sel: Vec<u32>,
 }
 
 impl Pose {
@@ -135,6 +139,8 @@ impl Pose {
             controllers: doc.controllers.iter().map(|c| c.value).collect(),
             camera: doc.camera.as_ref().map_or([0.0, 0.0, 1.0, 0.0], |c| [c.x, c.y, c.zoom, c.rot]),
             camera_z: 0.0,
+            stroke_off: Default::default(),
+            switch_sel: doc.switches.iter().map(|s| s.default).collect(),
         }
     }
 }
@@ -221,6 +227,7 @@ pub fn evaluate_keys(doc: &Document, frame0: f32) -> Pose {
     }
     apply_strips(doc, frame0, &mut pose);
     crate::control::apply(doc, &mut pose);
+    crate::smart::apply(doc, frame0, &mut pose);
     pose
 }
 

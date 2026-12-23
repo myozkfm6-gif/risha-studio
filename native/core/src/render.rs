@@ -94,6 +94,16 @@ pub fn frame_ctx(doc: &Document, frame: f32) -> FrameCtx {
 
 /// نقاط الخط بعد التشويه.
 pub fn posed_points(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -> Vec<(f32, f32, f32)> {
+    // العظام الذكية تغيّر شكل النقاط (فم، جفون) قبل التشويه بالعظام
+    if let Some(off) = ctx.pose.stroke_off.get(&s.id) {
+        let mut t = s.clone();
+        for (p, o) in t.points.iter_mut().zip(off) { p.x += o[0]; p.y += o[1]; }
+        return posed_points_raw(doc, ctx, layer, &t);
+    }
+    posed_points_raw(doc, ctx, layer, s)
+}
+
+fn posed_points_raw(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -> Vec<(f32, f32, f32)> {
     let bone_m = layer.bone.and_then(|b| doc.bone_index(b)).map(|i| ctx.skin[i]);
     match &s.skin {
         Some(w) if w.len() == s.points.len() => s
