@@ -107,10 +107,7 @@ class RishaTests {
         val ex = Examples.ensureIndex(ctx)
         // بطلب صاحب ريشة: الأمثلة شخصيات بالعظام بس (موهو، دمى، حيوانات، روبوتات) بدون أماكن وتعابير
         assertTrue("20 شخصية أو أكثر", ex.size >= 20)
-        // شخصيات بالعظام، وأماكن كارتونية مرسومة بريشة (طلب صاحب ريشة 2.8)
-        assertTrue("كلها شخصيات بالعظام أو أماكن كارتونية", ex.all { it.kind == "rig" || (it.kind == "scene" && it.file.startsWith("cartoon_")) })
-        assertTrue("4 أماكن كارتونية", ex.count { it.kind == "scene" } >= 4)
-        assertTrue("شخصية زعتر بالفيزياء", ex.any { it.file == "cartoon_zaatar.risha" })
+        assertTrue("كلها شخصيات بالعظام", ex.all { it.kind == "rig" })
         assertTrue("بدون أماكن وتعابير", ex.none { it.file.startsWith("noto_") || it.file.startsWith("kenney") || (it.file.startsWith("set_") && "moho" !in it.file) })
         ex.forEach { assertTrue(it.file, Examples.thumb(ctx, it) != null) }
         assertEquals("كل الأمثلة بأسماء مختلفة", ex.size, ex.map { it.title }.distinct().size)

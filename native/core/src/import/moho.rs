@@ -127,6 +127,10 @@ struct Ctx<'a> {
     cy: f32,
     /// عظام كل طبقة عظام: فهرس موهو → معرّف ريشة.
     bones: Vec<Id>,
+    /// تحويل طبقات العظام الأب (موهو يحجّم ويزيح طبقة العظام كلها؛ مثل الورقة المصغرة لـ0.14).
+    root: Aff,
+    /// كم طبقة عظام إحنا جوّاها؛ برّا طبقة العظام الأشكال ما تنربط بالعظام (مثل موهو).
+    in_bones: usize,
     /// موضع العظام بالعالم وقت الراحة (للربط بالأقرب).
     bone_seg: Vec<((f32, f32), (f32, f32))>,
     frame_of: i64,
@@ -176,7 +180,15 @@ fn file_ref(l: &Value, exts: &[&str]) -> Option<String> {
 }
 
 impl Ctx<'_> {
-    fn px(&self, x: f64, y: f64) -> (f32, f32) { (self.cx + x as f32 * self.k, self.cy - y as f32 * self.k) }
+    fn px(&self, x: f64, y: f64) -> (f32, f32) {
+        // تحويل طبقة العظام (حجم وإزاحة ودوران) ينطبق على كل شي تحتها: العظام والأشكال والحركة
+        let (x, y) = self.root.apply(x, y);
+        (self.cx + x as f32 * self.k, self.cy - y as f32 * self.k)
+    }
+    /// حجم تحويل طبقة العظام الحالي (للأطوال والإزاحات النسبية وسمك الخط).
+    fn rs(&self) -> f32 { (self.root.0[0] * self.root.0[3] - self.root.0[1] * self.root.0[2]).abs().sqrt() as f32 }
+    /// دوران طبقة العظام الحالي (وحدات موهو، عكس عقرب الساعة).
+    fn rr(&self) -> f64 { self.root.0[1].atan2(self.root.0[0]) }
     /// أقرب عظمة لنقطة (للنقاط غير المربوطة بعظمة معيّنة).
     fn nearest(&self, p: (f32, f32)) -> Option<usize> {
         let mut best = None; let mut bd = f32::MAX;
@@ -217,11 +229,12 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
     for (i, b) in bs.iter().enumerate() {
         let (x, y) = xy0(b.get("anim_pos"));
         let a = f0(b.get("anim_angle"), 0.0);
-        let len = f0(b.get("length"), 0.1) as f32 * c.k;
+        let len = f0(b.get("length"), 0.1) as f32 * c.k * c.rs();
         let p = b.get("parent").and_then(|p| p.as_i64()).unwrap_or(-1);
         let parent = if p >= 0 && (p as usize) < bs.len() { Some(c.bones[base + p as usize]) } else { None };
         // الجذر بإحداثيات المشهد، والأبناء نسبة للأب (y مقلوبة والزاوية سالبة)
-        let (bx, by) = if parent.is_none() { c.px(x, y) } else { (x as f32 * c.k, -y as f32 * c.k) };
+        let (bx, by) = if parent.is_none() { c.px(x, y) } else { (x as f32 * c.k * c.rs(), -y as f32 * c.k * c.rs()) };
+        let a = if parent.is_none() { a + c.rr() } else { a };
         let name = b.get("name").and_then(|n| n.as_str()).unwrap_or("عظمة").to_string();
         let mut bone = Bone::new(c.bones[base + i], &name, parent, bx, by, -a as f32, len.max(1.0));
         bone.sx = f0(b.get("anim_scale"), 1.0) as f32;
@@ -303,7 +316,7 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
             let own_driver = b.get("name").and_then(|n| n.as_str()) == Some(an.as_str());
             let d0 = |ch: Option<&Value>, t: f64, k: usize| ch.map(|p| sample(p, t).get(k).copied().unwrap_or(0.0) - sample(p, 0.0).get(k).copied().unwrap_or(0.0)).unwrap_or(0.0);
             let ds: Vec<[f32; 4]> = ts.iter().map(|&t| [
-                (d0(pa, t, 0) as f32) * c.k, -(d0(pa, t, 1) as f32) * c.k,
+                (d0(pa, t, 0) as f32) * c.k * c.rs(), -(d0(pa, t, 1) as f32) * c.k * c.rs(),
                 if own_driver { 0.0 } else { -(d0(aa, t, 0) as f32) }, d0(sa, t, 0) as f32]).collect();
             if ds.iter().all(|d| d.iter().all(|x| x.abs() < 1e-5)) { continue; }
             let id = c.bones[base + i];
@@ -321,9 +334,10 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         for r in 0..n {
             let p = val("anim_pos", r, c);
             let (x, y) = (p.first().copied().unwrap_or(0.0), p.get(1).copied().unwrap_or(0.0));
-            let (px, py) = if parent.is_none() { c.px(x, y) } else { (x as f32 * c.k, -y as f32 * c.k) };
+            let (px, py) = if parent.is_none() { c.px(x, y) } else { (x as f32 * c.k * c.rs(), -y as f32 * c.k * c.rs()) };
             chans[0].1.push(px); chans[1].1.push(py);
-            chans[2].1.push(-val("anim_angle", r, c).first().copied().unwrap_or(0.0) as f32);
+            let rr = if parent.is_none() { c.rr() } else { 0.0 };
+            chans[2].1.push(-(val("anim_angle", r, c).first().copied().unwrap_or(0.0) + rr) as f32);
             chans[3].1.push(val("anim_scale", r, c).first().copied().unwrap_or(1.0) as f32);
         }
         let rests = [rest.0, rest.1, rest.2, rest.3];
@@ -442,7 +456,7 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
     let lm = xf.mul(&Aff::of_layer(l));
     let xf = |x: f64, y: f64| lm.apply(x, y);
     // سمك الخط يتصغر/يتكبر ويا حجم الطبقة مثل موهو
-    let lscale = (lm.0[0] * lm.0[3] - lm.0[1] * lm.0[2]).abs().sqrt() as f32;
+    let lscale = (lm.0[0] * lm.0[3] - lm.0[1] * lm.0[2]).abs().sqrt() as f32 * c.rs();
     let pos: Vec<(f32, f32)> = points.iter().map(|p| {
         let (x, y) = xy0(p.get("position"));
         let (x, y) = xf(x, y); c.px(x, y)
@@ -451,7 +465,8 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
         let i = p.get("parent").and_then(|v| v.as_i64()).unwrap_or(-1);
         if i >= 0 && (i as usize) < c.bones.len() { Some(c.bones[i as usize]) }
         else if layer_bone.is_some() { layer_bone }
-        else { c.nearest(q).map(|k| c.bones[k]) }
+        else if c.in_bones > 0 { c.nearest(q).map(|k| c.bones[k]) }
+        else { None }
     }).collect();
     let pwidth: Vec<f32> = points.iter().map(|p| f0(p.get("width"), 1.0) as f32).collect();
     let curves: Vec<Option<CurveGeo>> = m.get("curves").and_then(|v| v.as_array()).map(|a| a.iter().map(|cv| curve_geo(cv, &pos, lm.0[0] * lm.0[3] - lm.0[1] * lm.0[2] < 0.0)).collect()).unwrap_or_default();
@@ -493,6 +508,8 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
         // نسلسل القطع بحلقات مسكّرة (نقلب القطعة إذا لزم)
         let mut used = vec![false; segs.len()];
         let mut loops: Vec<Vec<((f32, f32), Option<SkinW>, f32)>> = vec![];
+        // هل الحلقة مسكّرة فعلاً؟ المنحنى المفتوح (خط بس) ما ينرسم إله ضلع راجع من آخره لأوله
+        let mut loop_closed: Vec<bool> = vec![];
         let mut outline_runs: Vec<Vec<((f32, f32), Option<SkinW>, f32)>> = vec![];
         for start in 0..segs.len() {
             if used[start] { continue; }
@@ -523,7 +540,7 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
                 push(&mut ring, &mut run, &mut outline_runs, &segs[j], rev);
             }
             if run.len() > 1 { outline_runs.push(run); }
-            if ring.len() > 2 { loops.push(ring); }
+            if ring.len() > 2 { loops.push(ring); loop_closed.push(end == first); }
         }
         let width = lw.max(0.0);
         // سمك كل نقطة (موهو يخلي لكل نقطة سمك) → ضغط النقطة نسبة لأعرض نقطة بالخط
@@ -554,11 +571,22 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             }
             continue;
         }
-        for ring in &loops {
+        for (li, ring) in loops.iter().enumerate() {
             if fill.is_none() && !(line.is_some() && all_on) { continue; }
+            let closed = loop_closed[li];
+            if !closed && line.is_some() && all_on && width > 0.0 {
+                // خط مفتوح: نرسمه مفتوح، والتعبئة (إذا موجودة) بدون حافة
+                let id = c.im.doc.alloc();
+                let pts: Vec<(f32, f32)> = ring.iter().map(|r| r.0).collect();
+                let mut s = stroke(id, &pts, argb(line.unwrap()), width, None, false, 1.0);
+                let mx = press(ring, &mut s); s.width = (width * mx).max(0.3);
+                s.skin = if ring.iter().all(|r| r.1.is_some()) { Some(ring.iter().map(|r| r.1.clone().unwrap()).collect()) } else { None };
+                out.push(s);
+                if fill.is_none() { if rest { c.shapes += 1; } continue; }
+            }
             let id = c.im.doc.alloc();
             let pts: Vec<(f32, f32)> = ring.iter().map(|r| r.0).collect();
-            let (col, w) = match (line, all_on) { (Some(lc), true) => (argb(lc), width), _ => (fill.unwrap_or(0xFF000000), 0.0) };
+            let (col, w) = match (line, all_on && closed) { (Some(lc), true) => (argb(lc), width), _ => (fill.unwrap_or(0xFF000000), 0.0) };
             let mut s = stroke(id, &pts, col, w, fill, true, 1.0);
             if w > 0.0 { let mx = press(ring, &mut s); s.width = (w * mx).max(0.3); }
             s.skin = if ring.iter().all(|r| r.1.is_some()) { Some(ring.iter().map(|r| r.1.clone().unwrap()).collect()) } else { None };
@@ -768,8 +796,15 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 }
             }
             "BoneLayer" | "GroupLayer" | "SwitchLayer" => {
-                if ty == "BoneLayer" { skeleton(c, l); }
-                let Some(kids) = l.get("layers").and_then(|k| k.as_array()) else { continue };
+                // طبقة العظام: تحويلها (مع آبائها) يصير جذر لكل شي تحتها
+                let saved_root = c.root;
+                if ty == "BoneLayer" {
+                    let up = chain.iter().fold(Aff::ID, |m, x| m.mul(&Aff::of_layer(x)));
+                    c.root = c.root.mul(&up).mul(&Aff::of_layer(l));
+                    skeleton(c, l);
+                    c.in_bones += 1;
+                }
+                let Some(kids) = l.get("layers").and_then(|k| k.as_array()) else { c.root = saved_root; if ty == "BoneLayer" { c.in_bones -= 1; } continue };
                 let first = c.im.doc.layers.len();
                 if ty == "SwitchLayer" {
                     c.switches += 1;
@@ -810,7 +845,7 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                     let saved = (c.mask_on, c.mask);
                     let b_group = c.im.doc.layers.len();
                     if gm != 0 { c.mask_on = true; c.mask = None; }
-                    let gch: Vec<&Value> = if ty == "BoneLayer" { chain.to_vec() } else { chain.iter().copied().chain(std::iter::once(l)).collect() };
+                    let gch: Vec<&Value> = if ty == "BoneLayer" { vec![] } else { chain.iter().copied().chain(std::iter::once(l)).collect() };
                     let mut ranges: Vec<(String, usize, usize)> = vec![];
                     for kid in kids {
                         let b0 = c.im.doc.layers.len();
@@ -831,6 +866,8 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 }
                 let ids: Vec<Id> = c.im.doc.layers[first..].iter().map(|x| x.id).collect();
                 smart_vis(c, l, &ids);
+                c.root = saved_root;
+                if ty == "BoneLayer" { c.in_bones -= 1; }
             }
             "ImageLayer" => {
                 let path = l.pointer("/image_fileref/path").and_then(|p| p.as_str()).map(String::from)
@@ -838,7 +875,7 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 let Some(img) = find_file(c.files, &path).and_then(|b| super::raster::decode_any(b).ok()) else { c.media.2.push(path); continue };
                 let t = l.pointer("/transforms/translation").map(|ch| sample(ch, c.frame_of as f64)).unwrap_or_default();
                 let (cx, cy) = c.px(t.first().copied().unwrap_or(0.0), t.get(1).copied().unwrap_or(0.0));
-                let wu = f0(l.get("width"), 2.0) as f32 * c.k;
+                let wu = f0(l.get("width"), 2.0) as f32 * c.k * c.rs();
                 let k = if img.w > 0 { wu / img.w as f32 } else { 1.0 };
                 let a = c.im.add_png(&name, img.w, img.h, crate::raster::encode_png(&img));
                 let lid = super::raster::image_layer(c.im, &name, a, vec![[0.0, 0.0, img.w as f32, img.h as f32]], cx, cy, k);
@@ -887,7 +924,7 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
     let styles: HashMap<String, Value> = v.get("styles").and_then(|s| s.as_array()).map(|a| a.iter()
         .filter_map(|s| Some((s.get("name")?.as_str()?.to_string(), s.clone()))).collect()).unwrap_or_default();
     let (bones, curves, shapes, switches, last, smart, cells, masks, dynamics, controls, targets, media) = {
-        let mut c = Ctx { k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0,
+        let mut c = Ctx { root: Aff::ID, in_bones: 0, k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0,
             dynamics: 0, controls: 0, targets: vec![], files, media: (0, 0, vec![]) };
         let ls = v.get("layers").and_then(|l| l.as_array()).ok_or("مشروع موهو بدون طبقات")?;
         layers(&mut c, ls, None, None, &styles, None, &[]);
@@ -956,6 +993,37 @@ mod tests {
             "points":ps,"curves":[{"num_points":4,"closed":true,"points":cps}],
             "shapes":[{"id":0,"has_fill":true,"has_outline":true,"edges":{"curve":[0,0,0,0],"segment":[0,1,2,3]},
               "style":{"fill_color":{"r":fill[0],"g":fill[1],"b":fill[2],"a":1.0},"line_color":{"r":0,"g":0,"b":0,"a":1},"line_width":0.01}}]}})
+    }
+    #[test]
+    fn bone_layer_scale_and_open_curve() {
+        // طبقة عظام مصغّرة لربع حجمها ومزاحة (مثل ملف الورقة الساقطة): الرسم لازم يتصغّر وياها ويبقى بالورقة
+        let tr = |sx: f64, tx: f64, ty: f64| serde_json::json!({"translation":{"type":"Vec3","when":[0],"val":[{"x":tx,"y":ty,"z":0}]},
+            "scale":{"type":"Vec3","when":[0],"val":[{"x":sx,"y":sx,"z":sx}]}});
+        let zig: Vec<Value> = [(-2.0, 0.6), (2.0, 0.4), (-2.0, 0.2), (2.0, 0.0)].iter().map(|(x, y)| pt(*x, *y, -1)).collect();
+        let cps: Vec<Value> = (0..4).map(|i| serde_json::json!({"point":i,"segments_on":true,"smoothness":val(0.0)})).collect();
+        let guide = serde_json::json!({"type":"MeshLayer","name":"guide","visible":true,"parent_bone":-1,"mesh":{
+            "points":zig,"curves":[{"num_points":4,"closed":false,"points":cps}],
+            "shapes":[{"id":0,"has_fill":false,"has_outline":true,"edges":{"curve":[0,0,0],"segment":[0,1,2]},
+              "style":{"line_color":{"r":0,"g":0,"b":0,"a":1},"line_width":0.01}}]}});
+        let doc = serde_json::json!({"project_data":{"width":400,"height":200,"fps":24,"start_frame":1,"end_frame":10},
+          "layers":[{"type":"BoneLayer","name":"rig","visible":true,"transforms":tr(0.25, 0.5, 0.25),"skeleton":{"bones":[
+              {"name":"root","parent":-1,"length":0.5,"anim_pos":{"type":"Vec2","when":[0],"val":[{"x":4.0,"y":0}]},
+               "anim_angle":val(0.0),"anim_scale":val(1.0)}]},
+            "layers":[mesh("leaf",4.0,0,[0.0,1.0,0.0])]},
+            {"type":"GroupLayer","name":"spacing","visible":true,"layers":[guide]}]});
+        let d = import("t", &doc).unwrap().doc;
+        let pts = |n: &str| -> Vec<(f32, f32)> { d.layers.iter().filter(|l| l.name == n).flat_map(|l| l.cells.iter().flat_map(|c| c.strokes.iter().flat_map(|s| s.points.iter().map(|p| (p.x, p.y))))).collect() };
+        // الورقة: x=4 بموهو ← 4*0.25+0.5 = 1.5 ← 200 + 1.5*100 = 350 (داخل الورقة 400)
+        let leaf = pts("leaf");
+        assert!(!leaf.is_empty());
+        for (x, y) in &leaf { assert!(*x > 340.0 && *x < 360.0 && *y > 0.0 && *y < 200.0, "الورقة بره مكانها: {x},{y}"); }
+        let b = &d.bones[0];
+        assert!((b.x - 350.0).abs() < 1.0 && (b.length - 12.5).abs() < 0.5, "العظمة ما تحجّمت ويا طبقتها: {} {}", b.x, b.length);
+        // خط الإرشاد برا طبقة العظام: ما ينربط بالعظام، ومفتوح (بدون ضلع راجع من آخره لأوله)
+        let g: Vec<&Stroke> = d.layers.iter().filter(|l| l.name == "guide").flat_map(|l| l.cells.iter().flat_map(|c| c.strokes.iter())).collect();
+        assert!(!g.is_empty());
+        assert!(g.iter().all(|s| s.skin.is_none()), "خط الإرشاد انربط بعظمة");
+        assert!(g.iter().all(|s| !s.closed), "الخط المفتوح انرسم مسكّر");
     }
     #[test]
     fn moho_bones_shapes_switch() {

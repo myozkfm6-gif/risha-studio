@@ -1,50 +1,5 @@
 [
  {
-  "file": "cartoon_garden.risha",
-  "title": "حديقة كارتونية وفراشة",
-  "kind": "scene",
-  "group": "أماكن كارتونية",
-  "credit": "ريشة (رسم أصلي)",
-  "license": "CC0",
-  "thumb": "thumbs/cartoon_garden.png"
- },
- {
-  "file": "cartoon_city.risha",
-  "title": "مدينة كارتونية بالغروب",
-  "kind": "scene",
-  "group": "أماكن كارتونية",
-  "credit": "ريشة (رسم أصلي)",
-  "license": "CC0",
-  "thumb": "thumbs/cartoon_city.png"
- },
- {
-  "file": "cartoon_street.risha",
-  "title": "شارع كارتوني وسيارة تمشي",
-  "kind": "scene",
-  "group": "أماكن كارتونية",
-  "credit": "ريشة (رسم أصلي)",
-  "license": "CC0",
-  "thumb": "thumbs/cartoon_street.png"
- },
- {
-  "file": "cartoon_house.risha",
-  "title": "بيت كارتوني بالريف",
-  "kind": "scene",
-  "group": "أماكن كارتونية",
-  "credit": "ريشة (رسم أصلي)",
-  "license": "CC0",
-  "thumb": "thumbs/cartoon_house.png"
- },
- {
-  "file": "cartoon_zaatar.risha",
-  "title": "زعتر — شخصية كاريكاتير بـ34 عظمة وفيزياء للشعر والوشاح",
-  "kind": "rig",
-  "group": "شخصيات كارتون",
-  "credit": "ريشة (رسم أصلي)",
-  "license": "CC0",
-  "thumb": "thumbs/cartoon_zaatar.png"
- },
- {
   "file": "set_moho_tony.risha",
   "title": "توني — شخصية موهو بالعظام الذكية والإيدين المتبدلة",
   "kind": "rig",
@@ -70,6 +25,24 @@
   "credit": "ملف موهو أصلي أرسله صاحب ريشة",
   "license": "من صاحب المشروع",
   "thumb": "thumbs/moho_mannequin.png"
+ },
+ {
+  "file": "moho_leave.risha",
+  "title": "الورقة الساقطة — موهو بمسار السقوط",
+  "kind": "rig",
+  "group": "شخصيات موهو",
+  "credit": "ملف موهو أصلي أرسله صاحب ريشة",
+  "license": "من صاحب المشروع",
+  "thumb": "thumbs/moho_leave.png"
+ },
+ {
+  "file": "moho_sack.risha",
+  "title": "الكيس — موهو بالعظام الذكية (12 عظمة)",
+  "kind": "rig",
+  "group": "شخصيات موهو",
+  "credit": "ملف موهو أصلي أرسله صاحب ريشة",
+  "license": "من صاحب المشروع",
+  "thumb": "thumbs/moho_sack.png"
  },
  {
   "file": "db_dragon.risha",
