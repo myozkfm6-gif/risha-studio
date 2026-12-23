@@ -18,6 +18,10 @@ data class LayerInfo(
     val id: Long, val name: String, val kind: String, val visible: Boolean, val locked: Boolean,
     val opacity: Float, val blend: String, val bone: Long?, val cells: List<CellInfo>, val asset: Long?,
     val clip: Long? = null, val clipInvert: Boolean = false, val symbolOf: Long? = null,
+    /** أكثر من أب بأوزان: (عظمة، وزن). */
+    val parents: List<Pair<Long, Float>> = emptyList(),
+    /** العمق ثلاثي الأبعاد. */
+    val z3d: Float = 0f,
 )
 data class BoneInfo(val id: Long, val name: String, val parent: Long?, val length: Float, val color: Int)
 data class TrackInfo(val targetType: String, val targetId: Long, val channel: String, val keys: List<Float>)
@@ -158,7 +162,9 @@ class Project private constructor(private var handle: Long, var file: File?) {
                 val cells = l.getJSONArray("cells").let { c -> (0 until c.length()).map { j -> c.getJSONArray(j).let { CellInfo(it.getInt(0), it.getInt(1)) } } }
                 LayerInfo(l.getLong("id"), l.getString("name"), l.getString("kind"), l.getBoolean("visible"), l.getBoolean("locked"),
                     l.getDouble("opacity").toFloat(), l.getString("blend"), l.optLongOrNull("bone"), cells, l.optLongOrNull("asset"),
-                    l.optLongOrNull("clip"), l.optBoolean("clip_invert", false), l.optLongOrNull("symbol_of"))
+                    l.optLongOrNull("clip"), l.optBoolean("clip_invert", false), l.optLongOrNull("symbol_of"),
+                    l.optJSONArray("parents")?.let { p -> (0 until p.length()).map { k -> p.getJSONArray(k).let { it.getLong(0) to it.getDouble(1).toFloat() } } } ?: emptyList(),
+                    l.optDouble("z3d", 0.0).toFloat())
             }
         }
         val bones = o.getJSONArray("bones").let { a ->

@@ -137,6 +137,14 @@ fun FxPanel(st: WorkState, onClose: () -> Unit) {
                 AssistChip({ st.addFx(obj("type" to "shake", "from" to st.frame, "to" to st.frame + 18, "amp" to 10f, "freq" to 14f), "انضاف اهتزاز كاميرا من الإطار ${st.frame}") }, { Text("اهتزاز", fontSize = 11.sp) })
             }
 
+            Section("كاميرا ثلاثية الأبعاد")
+            Text("كل طبقة إلها عمق (من لوحة الطبقة)، والكاميرا تتقرب لكدام أو ترجع لورا. البعيد يصغر ويتحرك أبطأ.", fontSize = 11.sp, color = Brand.Muted)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(0f to "بمكانها", 300f to "تقدّم شوية", 800f to "تقدّم هواية", -400f to "ارجع لورا").forEach { (z, n) ->
+                    AssistChip({ st.cameraKey("z", z); st.message = "مفتاح كاميرا «$n» على الإطار ${st.frame}" }, { Text(n, fontSize = 11.sp) })
+                }
+            }
+
             Section("عمق الطبقة الحالية مع الكاميرا")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(0f to "ثابتة (سماء)", 0.3f to "بعيدة", 0.6f to "وسط", 1f to "عادية", 1.4f to "مقدمة").forEach { (d, n) ->

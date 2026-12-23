@@ -555,6 +555,28 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 listOf("wiggle(3, 10)" to "رجفة", "sin(t*2*pi)*30" to "تموّج", "abs(sin(t*pi*2))*-60" to "نطّ", "t*90" to "لف مستمر").forEach { (e, n) -> AssistChip({ exprTxt = e }, { Text(n, fontSize = 11.sp) }) }
                             }
+                            // العمق ثلاثي الأبعاد
+                            var zd by remember(l.id) { mutableFloatStateOf(l.z3d) }
+                            LabeledSlider("العمق (3D): ${if (zd > 0) "أبعد" else if (zd < 0) "أقرب" else "بالمسرح"}", zd, -1500f..6000f, "${zd.toInt()}") { zd = it }
+                            if (zd != l.z3d) TextButton({ st.setZ3d(l.id, zd) }) { Text("ثبّت العمق") }
+                            // أكثر من أب بأوزان
+                            if (l.kind == "draw" && s.bones.size >= 2) {
+                                var pa by remember(l.id) { mutableStateOf(l.parents.getOrNull(0)?.first) }
+                                var pb by remember(l.id) { mutableStateOf(l.parents.getOrNull(1)?.first) }
+                                var mix by remember(l.id) { mutableFloatStateOf(l.parents.getOrNull(1)?.second?.let { w -> w / (w + (l.parents[0].second)) } ?: 0.5f) }
+                                Text("تتبع عظمتين بنفس الوقت (مثل كوب بإيدين):", fontSize = 12.sp, color = Brand.Muted)
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    s.bones.forEach { b -> FilterChip(pa == b.id, { pa = b.id }, { Text("١: ${b.name}", fontSize = 11.sp) }) }
+                                }
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    s.bones.forEach { b -> FilterChip(pb == b.id, { pb = b.id }, { Text("٢: ${b.name}", fontSize = 11.sp) }) }
+                                }
+                                LabeledSlider("الميل للعظمة الثانية", mix, 0f..1f, "${(mix * 100).toInt()}٪") { mix = it }
+                                Row {
+                                    TextButton({ val a = pa; val b = pb; if (a != null && b != null && a != b) st.setParents(l.id, listOf(a to (1f - mix), b to mix)) else st.message = "اختار عظمتين مختلفات" }) { Text("اربط") }
+                                    if (l.parents.isNotEmpty()) TextButton({ st.setParents(l.id, emptyList()) }) { Text("فكّ") }
+                                }
+                            }
                             // المكرّر
                             if (l.symbolOf == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("كرّر كرمز:", fontSize = 12.sp, color = Brand.Muted)

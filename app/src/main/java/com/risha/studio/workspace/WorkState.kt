@@ -225,6 +225,14 @@ class WorkState(val project: Project) {
             ?: run { layerId = project.summary.layers.lastOrNull()?.id ?: layerId }
     }
 
+    /** أكثر من أب بأوزان (فاضي = يلغي). */
+    fun setParents(layer: Long, parents: List<Pair<Long, Float>>) = run {
+        project.call("set_parents", obj("layer" to layer, "parents" to JSONArray(parents.map { JSONArray().put(it.first).put(it.second.toDouble()) })))
+        message = if (parents.isEmpty()) "انلغى الربط بأكثر من أب" else "الطبقة هسه تتبع ${parents.size} عظام بأوزانها"
+    }
+    /** العمق ثلاثي الأبعاد للطبقة. */
+    fun setZ3d(layer: Long, z: Float) = run { project.call("set_z3d", obj("layer" to layer, "z" to z)) }
+
     /** دمج الطبقة ويا الي تحتها. */
     fun mergeDown(id: Long) = run {
         val below = project.call("merge_down", obj("layer" to id))
