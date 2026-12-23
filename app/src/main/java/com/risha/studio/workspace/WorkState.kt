@@ -139,12 +139,16 @@ class WorkState(val project: Project) {
     private val drawCache = HashMap<Int, FloatArray>()
     private var drawCacheTick = Int.MIN_VALUE
     fun cachedDrawList(frame: Int): FloatArray {
-        val t = tick
+        val t = tick + liveTick * 7919
         if (t != drawCacheTick) { drawCache.clear(); drawCacheTick = t }
         if (drawCache.size > 24) drawCache.clear()
         return drawCache.getOrPut(frame) { project.drawList(frame.toFloat()) }
     }
     fun touch() { localTick++ }
+    /** تحديث حي أثناء السحب (عظمة، عصا، شبكة): يعيد رسم اللوحة بس، مو كل الواجهة.
+     *  الواجهة (الخط الزمني، الطبقات...) تتحدث مرة وحدة بالإفلات. هذا الي يخلي السحب سلس. */
+    var liveTick by mutableIntStateOf(0)
+    fun live() { liveTick++ }
 
     val layer get() = project.summary.layers.firstOrNull { it.id == layerId }
 

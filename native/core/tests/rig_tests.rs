@@ -451,3 +451,22 @@ fn arabic_and_english_part_names() {
     assert_eq!(p("عين يمين"), "eye_r");
     assert_eq!(p("Wing L"), "wing_l");
 }
+
+/// عصا عظمة وحدة = عجلة 360°: لف المقبض حول الدائرة يلف العظمة نفس الزاوية، لكل الاتجاهات.
+#[test]
+fn single_bone_stick_turns_full_circle() {
+    let mut e = Engine::new(Document::new("dial", 600, 600, 24, 48));
+    let b = e.call("add_bone_world", &json!({"x0": 300.0, "y0": 300.0, "x1": 400.0, "y1": 300.0, "name": "ذراع"})).unwrap()["id"].as_u64().unwrap();
+    let c = e.call("add_controller", &json!({"name": "ذراع", "kind": "custom", "bones": [b]})).unwrap()["id"].as_u64().unwrap();
+    let bi = e.doc.bone_index(b).unwrap();
+    let rest = anim::evaluate(&e.doc, 0.0).locals[bi].rot;
+    for deg in [45.0f32, 90.0, 135.0, 180.0, -135.0, -90.0, -45.0, 170.0, -170.0] {
+        let a = deg.to_radians();
+        // المقبض يتسحب بنص المسافة بس: العجلة تاخذ الاتجاه
+        e.call("controller_drag", &json!({"id": c, "x": 0.5 * a.cos(), "y": 0.5 * a.sin()})).unwrap();
+        let rot = anim::evaluate(&e.doc, 0.0).locals[bi].rot - rest;
+        let d = (rot - a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        assert!(d.abs() < 1e-3, "زاوية {deg}: دارت {}", rot.to_degrees());
+    }
+    e.call("controller_release", &json!({"id": c, "x": -1.0, "y": 0.0})).unwrap();
+}

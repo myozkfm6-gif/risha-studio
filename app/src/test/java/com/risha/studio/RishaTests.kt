@@ -527,4 +527,19 @@ class RishaTests {
         assertTrue(segs.zip(turned).any { (a, b) -> kotlin.math.abs(a[0] - b[0]) > 1f })
         for (k in com.risha.studio.workspace.Ref3D.KINDS.indices) assertTrue(com.risha.studio.workspace.Ref3D.model(k).size >= 12)
     }
+
+    /** مقارنة رسم التطبيق برسم المحرك لملفات مستوردة (يشتغل بس إذا RISHA_CMP مجلد ملفات .risha). */
+    @Test fun importedFilesRenderInApp() {
+        val dir = System.getenv("RISHA_CMP")?.let { File(it) }?.takeIf { it.isDirectory } ?: return
+        val out = File(dir, "app").apply { mkdirs() }
+        dir.listFiles { f -> f.name.endsWith(".risha") }!!.sortedBy { it.name }.forEach { f ->
+            val (p, _) = Project.open(f)
+            val frames = System.getenv("RISHA_CMP_FRAMES")?.split(",")?.map { it.trim().toFloat() } ?: listOf(0f)
+            frames.forEach { fr ->
+                val b = Renderer().renderFrame(p, fr, 1f)
+                File(out, f.nameWithoutExtension + "_" + fr.toInt() + ".png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            p.close()
+        }
+    }
 }

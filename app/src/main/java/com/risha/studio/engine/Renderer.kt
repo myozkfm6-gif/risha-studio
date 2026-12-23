@@ -58,6 +58,25 @@ class Renderer {
     private val dst = RectF()
     private val mv = FloatArray(9)
 
+    private var layerAlpha = 1f
+
+    /** هل الطبقة (من الموضع k) بيها عنصر رسم واحد بس، بدون قناع أو مؤثرات؟ */
+    private fun singleItem(list: FloatArray, start: Int): Boolean {
+        var k = start; var n = 0
+        while (k < list.size) {
+            when (list[k].toInt()) {
+                2 -> return n <= 1
+                0 -> { n++; k += 8 + list[k + 7].toInt() * 2 }
+                1 -> { n++; k += 15 }
+                6 -> { n++; k += 11 + (list[k + 9].toInt() + 1) * (list[k + 10].toInt() + 1) * 2 }
+                5 -> k += 8
+                else -> return false // قناع أو مؤثرات: نخليها بالطريقة الكاملة
+            }
+            if (n > 1) return false
+        }
+        return n <= 1
+    }
+
     /** نمط دمج الطبقة: أندرويد 10 وفوق يدعم كل الأنماط؛ الأقدم يدعم 6 منها وبقيتها ترتسم عادي. */
     private fun setBlend(p: Paint, code: Float) {
         val c = code.toInt()
@@ -94,6 +113,7 @@ class Renderer {
         var fxOp = 1f; var fxBl = 0f
         var lastOp = 1f; var lastBl = 0f
         var grad: FloatArray? = null
+        layerAlpha = 1f
         fun flushFx() {
             val b = fxBmp ?: return
             @Suppress("DEPRECATION") val mtx = android.graphics.Matrix(root.matrix)
@@ -113,10 +133,16 @@ class Renderer {
                     val op = list[i + 2] * alphaMul
                     val bl = list[i + 3]
                     lastOp = op; lastBl = bl
+                    layerAlpha = 1f
                     if (op < 0.999f || bl != 0f) {
-                        layerPaint.alpha = (op.coerceIn(0f, 1f) * 255).toInt()
-                        setBlend(layerPaint, bl)
-                        saved = canvas.saveLayer(null, layerPaint)
+                        // طبقة شفافة بشكل واحد بس: الشفافية تنطبق على الشكل مباشرة بدل صورة جانبية بحجم الشاشة
+                        // (saveLayer غالي جداً على معالجات الرسوم المتوسطة)
+                        if (bl == 0f && singleItem(list, i + 4)) layerAlpha = op.coerceIn(0f, 1f)
+                        else {
+                            layerPaint.alpha = (op.coerceIn(0f, 1f) * 255).toInt()
+                            setBlend(layerPaint, bl)
+                            saved = canvas.saveLayer(null, layerPaint)
+                        }
                     }
                     i += 4
                 }
@@ -169,19 +195,19 @@ class Renderer {
                     }
                     path.fillType = Path.FillType.WINDING
                     val base = if (tint != 0) (tint and 0x00FFFFFF) or (color and 0xFF000000.toInt()) else color
-                    val ca = ((base ushr 24) and 0xFF) * a
+                    val ca = ((base ushr 24) and 0xFF) * a * layerAlpha
                     fill.color = base
                     fill.alpha = ca.toInt().coerceIn(0, 255)
                     val g = grad; grad = null
                     if (g != null && tint == 0 && g[0] > 1.5f) {
                         val c2 = (g[1].toInt() shl 16) or (g[2].toInt() and 0xFFFF)
                         fill.shader = patternShader((g[0] - 1f).roundToInt(), base, c2, g[3], g[4], g[5], g[6])
-                        fill.color = 0xFFFFFFFF.toInt(); fill.alpha = (255 * a).toInt().coerceIn(0, 255)
+                        fill.color = 0xFFFFFFFF.toInt(); fill.alpha = (255 * a * layerAlpha).toInt().coerceIn(0, 255)
                     } else if (g != null && tint == 0) {
                         val c2 = (g[1].toInt() shl 16) or (g[2].toInt() and 0xFFFF)
                         fill.shader = if (g[0] > 0.5f) android.graphics.RadialGradient(g[3], g[4], kotlin.math.hypot(g[5] - g[3], g[6] - g[4]).coerceAtLeast(1f), base, c2, android.graphics.Shader.TileMode.CLAMP)
                             else android.graphics.LinearGradient(g[3], g[4], g[5], g[6], base, c2, android.graphics.Shader.TileMode.CLAMP)
-                        fill.color = 0xFFFFFFFF.toInt(); fill.alpha = (255 * a).toInt().coerceIn(0, 255)
+                        fill.color = 0xFFFFFFFF.toInt(); fill.alpha = (255 * a * layerAlpha).toInt().coerceIn(0, 255)
                     }
                     canvas.drawPath(path, fill)
                     fill.shader = null
@@ -199,7 +225,7 @@ class Renderer {
                             else Bitmap.createBitmap(bmp, rx.coerceIn(0, bmp.width - 1), ry.coerceIn(0, bmp.height - 1), rw.coerceAtMost(bmp.width - rx), rh.coerceAtMost(bmp.height - ry))
                         }
                         val verts = FloatArray(n * 2) { list[i + 11 + it] }
-                        img.alpha = (list[i + 3] * 255).toInt().coerceIn(0, 255)
+                        img.alpha = (list[i + 3] * layerAlpha * 255).toInt().coerceIn(0, 255)
                         img.colorFilter = if (tint != 0) tintFilter(tint) else null
                         canvas.drawBitmapMesh(part, cols, rows, verts, 0, null, 0, img)
                     }
@@ -217,7 +243,7 @@ class Renderer {
                         m.setValues(mv)
                         canvas.save()
                         canvas.concat(m)
-                        img.alpha = (list[i + 3] * 255).toInt().coerceIn(0, 255)
+                        img.alpha = (list[i + 3] * layerAlpha * 255).toInt().coerceIn(0, 255)
                         img.colorFilter = if (tint != 0) tintFilter(tint) else null
                         canvas.drawBitmap(bmp, src, dst, img)
                         canvas.restore()

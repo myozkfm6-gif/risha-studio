@@ -34,10 +34,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        highestRefreshRate()
         com.risha.studio.bubble.Bubble.restore(this)
         com.risha.studio.ui.ThemePrefs.load(this)
         com.risha.studio.ui.Pro.light = getSharedPreferences("risha", 0).getBoolean("ws_light", false)
         setContent { RishaTheme { RishaApp() } }
+    }
+
+    /** نطلب أعلى معدل تحديث تدعمه الشاشة (90 أو 120 هرتز) بنفس الدقة؛ بدونها أندرويد يخلي التطبيق على 60 غالباً. */
+    private fun highestRefreshRate() = runCatching {
+        @Suppress("DEPRECATION") val d = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+        d ?: return@runCatching
+        val cur = d.mode
+        val best = d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.maxByOrNull { it.refreshRate } ?: return@runCatching
+        window.attributes = window.attributes.also { it.preferredDisplayModeId = best.modeId; it.preferredRefreshRate = best.refreshRate }
     }
 }
 

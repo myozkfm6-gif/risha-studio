@@ -144,12 +144,14 @@ class ToolController(private val st: WorkState) : CanvasInput {
             Action.MoveSel -> { st.dragDx = dx - sx; st.dragDy = dy - sy; st.touch() }
             Action.BoneAdd -> st.preview = PreviewStroke(floatArrayOf(sx, sy, dx, dy), 0xFF9B2C7A.toInt(), tol(4f))
             Action.BonePose -> st.run {
+                // بدون تحديث الواجهة كلها بكل حركة إصبع: اللوحة بس، والباقي بالإفلات
                 st.project.call("pose", obj("frame" to st.frame.toFloat(), "bone" to st.selBone, "x" to dx, "y" to dy,
-                    "mode" to st.poseMode.id, "setup" to (st.mode == Mode.Rig)))
+                    "mode" to st.poseMode.id, "setup" to (st.mode == Mode.Rig)), touch = false)
+                st.live()
             }
-            Action.MeshRigid -> st.run { st.project.call("mesh_rigid", obj("layer" to st.layerId, "x" to dx, "y" to dy, "r" to tol(40f), "amount" to 0.25f)) }
-            Action.Hook -> st.run { st.project.call("hook_set", obj("layer" to st.layerId, "hook" to hookId, "frame" to st.frame, "x" to dx, "y" to dy)) }
-            Action.Lattice -> st.run { st.project.call("lattice_move", obj("layer" to st.layerId, "frame" to st.frame, "index" to latIdx, "dx" to dx - lx, "dy" to dy - ly)) }
+            Action.MeshRigid -> st.run { st.project.call("mesh_rigid", obj("layer" to st.layerId, "x" to dx, "y" to dy, "r" to tol(40f), "amount" to 0.25f), touch = false); st.live() }
+            Action.Hook -> st.run { st.project.call("hook_set", obj("layer" to st.layerId, "hook" to hookId, "frame" to st.frame, "x" to dx, "y" to dy), touch = false); st.live() }
+            Action.Lattice -> st.run { st.project.call("lattice_move", obj("layer" to st.layerId, "frame" to st.frame, "index" to latIdx, "dx" to dx - lx, "dy" to dy - ly), touch = false); st.live() }
             Action.Pen -> { if (st.penPts.isNotEmpty()) { st.penPts[st.penPts.size - 1] = dx to dy; st.penPreview() } }
             Action.None -> {}
         }

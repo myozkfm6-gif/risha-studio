@@ -4,7 +4,7 @@ use crate::model::*;
 use crate::raster::{decode_png, encode_png, Rgba};
 use std::collections::HashMap;
 
-fn decode_any(b: &[u8]) -> Result<Rgba, String> {
+pub(crate) fn decode_any(b: &[u8]) -> Result<Rgba, String> {
     if b.starts_with(&[0x89, b'P', b'N', b'G']) {
         return decode_png(b).ok_or_else(|| "PNG تالف".to_string());
     }

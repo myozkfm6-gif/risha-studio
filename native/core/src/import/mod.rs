@@ -14,6 +14,7 @@ pub mod psd;
 pub mod bvh;
 pub mod moho;
 pub mod xfl;
+pub mod fbx;
 
 /// نتيجة الاستيراد: المستند + بيانات الصور + اسم الصيغة + ملاحظات صادقة عن أي تقريب.
 pub struct Imported {
@@ -80,12 +81,14 @@ impl Imported {
     }
 }
 
+fn bytes_is_bin(b: &[u8]) -> bool { b.starts_with(b"Kaydara FBX Binary") }
+
 /// الصيغ المعروفة الي ما يمكن قراءتها مباشرة، مع البديل الصادق.
 fn unsupported(name: &str, b: &[u8]) -> Option<String> {
     let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     let msg = |prog: &str, how: &str| format!("ملف {prog} بصيغته الأصلية مغلق/ثنائي وما نكدر نقراه بدقة. {how}");
     if b.starts_with(b"BLENDER") || ext == "blend" {
-        return Some(msg("Blender", "من Blender صدّر: File ▸ Export ▸ SVG (Grease Pencil) أو Lottie، أو صور PNG/GIF للإطارات، وافتحه هنا."));
+        return Some(msg("Blender", "من Blender صدّر: File ▸ Export ▸ FBX (شخصية بعظامها، فعّل Embed Textures) أو SVG (Grease Pencil) أو Lottie، وافتحه هنا."));
     }
     match ext.as_str() {
         "moho" | "mohoproj" if !b.starts_with(b"PK") && !b.starts_with(b"{") => Some("ملف Moho هذا مو بصيغة موهو 12 أو أحدث (zip بداخله Project.mohoproj). افتحه بموهو واحفظه من جديد، وبعدها يفتح هنا بعظامه وطبقاته.".into()),
@@ -97,6 +100,7 @@ fn unsupported(name: &str, b: &[u8]) -> Option<String> {
         "aep" => Some(msg("After Effects", "من After Effects صدّر Lottie (JSON) عبر Bodymovin وافتحه هنا.")),
         "kra" => Some(msg("Krita", "من Krita احفظ بصيغة OpenRaster ‎.ora‎ وافتحه هنا (الطبقات تبقى طبقات).")),
         "clip" => Some(msg("Clip Studio", "من Clip Studio صدّر PSD (File ▸ Export ▸ .psd) وافتحه هنا، الطبقات تبقى طبقات.")),
+        "fbx" if !bytes_is_bin(b) => Some("ملف FBX نصي (ASCII). صدّره FBX ثنائي (Binary) من بلندر أو Maya وافتحه هنا، يطلع بعظامه وألوانه.".into()),
         "skel" => Some(msg("Spine (ثنائي)", "من Spine صدّر بصيغة JSON ويا الأطلس، حطهم بملف zip وافتحه هنا.")),
         "dbbin" => Some(msg("DragonBones (ثنائي)", "من DragonBones صدّر JSON ويا ‎_tex.json‎ و‎_tex.png‎ بملف zip وافتحه هنا.")),
         "mp4" | "mov" | "webm" | "mkv" | "avi" => Some("ملفات الفيديو مو مشروع رسم. صدّرها GIF أو حوّلها لإطارات PNG وافتحها هنا.".into()),
@@ -118,6 +122,9 @@ pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<Stri
         use std::io::Read;
         flate2::read::GzDecoder::new(bytes).read_to_end(&mut out).map_err(|e| format!("ملف مضغوط تالف: {e}"))?;
         return import_any(name.trim_end_matches('z'), &out);
+    }
+    if fbx::is_fbx(bytes) {
+        return fbx::import(title, bytes)?.finish();
     }
     if psd::is_psd(bytes) {
         return psd::import(title, bytes)?.finish();

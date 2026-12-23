@@ -375,6 +375,7 @@ fun ControllerBar(st: WorkState) {
                 Text(sel.name, fontWeight = FontWeight.Bold, color = panelTitle(), fontSize = 13.sp)
                 AssistChip({ st.rigOp("controller_set", obj("id" to sel.id, "locked" to !sel.locked)) { null } }, { Text(if (sel.locked) "فتح القفل" else "قفل") })
                 AssistChip({ st.rigOp("controller_set", obj("id" to sel.id, "visible" to false)) { null } }, { Text("إخفاء") })
+                AssistChip({ st.rigOp("controller_dial", obj("id" to sel.id)) { "صارت العصا عجلة دوران كاملة 360°: لف المقبض حول الدائرة" } }, { Text("دوران 360°") })
                 AssistChip({ st.recordAction(sel.id, sel.x, sel.y) }, { Text("سجّل الوضعية كحالة") })
                 AssistChip({ del = true }, { Text("حذف", color = Brand.RoosterRed) })
             }
@@ -442,7 +443,7 @@ fun WorkState.addControllerFor(bone: Long) = rigOp("add_controller", obj("name" 
 
 fun WorkState.dragController(id: Long, k: Offset) {
     runCatching { project.call("controller_drag", obj("id" to id, "x" to k.x.toDouble(), "y" to k.y.toDouble()), touch = false) }
-    touch()
+    live()
 }
 
 fun WorkState.releaseController(id: Long, k: Offset) = run {

@@ -133,6 +133,7 @@ fun DocCanvas(
         }
     }) {
         @Suppress("UNUSED_EXPRESSION") st.tick // يعيد الرسم عند كل تغيير
+        @Suppress("UNUSED_EXPRESSION") st.liveTick // وأثناء السحب الحي
         val s = st.project.summary
         drawIntoCanvas { cc ->
             val c = cc.nativeCanvas

@@ -249,15 +249,36 @@ impl Engine {
                     // قالب افتراضي: X يلف العظمة الأولى، Y يلف الثانية (أو يكبّر الأولى)
                     let mut bindings = vec![];
                     if let Some(b0) = bones.first() {
-                        bindings.push(CtlBinding { target: Target::Bone(*b0), channel: Channel::Rot, axis: Axis::X, scale: 0.6, offset: 0.0 });
                         match bones.get(1) {
-                            Some(b1) => bindings.push(CtlBinding { target: Target::Bone(*b1), channel: Channel::Rot, axis: Axis::Y, scale: 0.8, offset: 0.0 }),
-                            None => bindings.push(CtlBinding { target: Target::Bone(*b0), channel: Channel::Sy, axis: Axis::Y, scale: -0.15, offset: 0.0 }),
+                            Some(b1) => {
+                                bindings.push(CtlBinding { target: Target::Bone(*b0), channel: Channel::Rot, axis: Axis::X, scale: 0.6, offset: 0.0 });
+                                bindings.push(CtlBinding { target: Target::Bone(*b1), channel: Channel::Rot, axis: Axis::Y, scale: 0.8, offset: 0.0 });
+                            }
+                            // عظمة وحدة: عجلة دوران كاملة 360° — زاوية المقبض حول المركز = دوران العظمة
+                            None => bindings.push(CtlBinding { target: Target::Bone(*b0), channel: Channel::Rot, axis: Axis::Angle, scale: 1.0, offset: 0.0 }),
                         }
                     }
                     d.controllers.push(Controller { id, name, kind, value: [0.0, 0.0], ui: [0.85, 0.15 + (n % 6.0) * 0.14, 46.0],
                         visible: true, locked: false, bindings, actions: vec![] });
                     Ok(json!({"id": id}))
+                })
+            })(),
+            "controller_dial" => (|| {
+                // يحوّل العصا لعجلة 360°: كل روابط الدوران تصير على زاوية المقبض (بنفس الاتجاه)
+                let id = u(a, "id")?;
+                self.edit(|d| {
+                    let c = d.controllers.iter_mut().find(|c| c.id == id).ok_or("وحدة التحكم غير موجودة")?;
+                    let mut seen = std::collections::HashSet::new();
+                    let mut nb = vec![];
+                    for b in c.bindings.iter() {
+                        if b.channel == Channel::Rot && seen.insert(format!("{:?}", b.target)) {
+                            nb.push(CtlBinding { target: b.target, channel: Channel::Rot, axis: Axis::Angle, scale: if b.scale < 0.0 { -1.0 } else { 1.0 }, offset: 0.0 });
+                        }
+                    }
+                    if nb.is_empty() { return Err("العصا ما بيها دوران عظمة".into()); }
+                    c.bindings = nb;
+                    c.value = [0.0, 0.0];
+                    Ok(Value::Null)
                 })
             })(),
             "generate_controllers" => self.edit(|d| Ok(crate::control_gen::generate(d))).map(|n| json!({"added": n})),
@@ -299,6 +320,7 @@ impl Engine {
                 let v = control::clamp_knob(f(a, "x")?, f(a, "y")?);
                 let c = self.doc.controllers.iter_mut().find(|c| c.id == id).ok_or("وحدة التحكم غير موجودة")?;
                 if c.locked { return Err("العصا مقفولة".into()); }
+                let v = control::dial_knob(c, v);
                 if self.drag_origin.as_ref().map_or(true, |o| o.0 != id) {
                     self.drag_origin = Some((id, c.value, self.doc.tracks.iter().filter(|t| t.target == Target::Controller(id)).cloned().collect()));
                 }
@@ -311,6 +333,7 @@ impl Engine {
             "controller_release" => (|| {
                 let id = u(a, "id")?;
                 let v = control::clamp_knob(f(a, "x")?, f(a, "y")?);
+                let v = self.doc.controllers.iter().find(|c| c.id == id).map_or(v, |c| control::dial_knob(c, v));
                 let key = a.get("key").and_then(|v| v.as_bool()).unwrap_or(false);
                 let frame = f(a, "frame").unwrap_or(0.0).max(0.0).round();
                 // نرجع الحالة الأصلية ثم ننفذ الأمر الحقيقي حتى يكون قابلاً للتراجع

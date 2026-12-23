@@ -14,6 +14,14 @@ pub fn axis_value(axis: Axis, v: [f32; 2]) -> f32 {
     }
 }
 
+/// عصا العجلة (كل روابطها على الزاوية): المقبض دايماً على حافة الدائرة، حتى الحركة بين مفتاحين
+/// تدور بالاتجاه الصحيح بدل ما تعبر المركز. المركز نفسه = وضع الراحة.
+pub fn dial_knob(c: &Controller, v: [f32; 2]) -> [f32; 2] {
+    let dial = !c.bindings.is_empty() && c.bindings.iter().all(|b| b.axis == Axis::Angle);
+    let d = (v[0] * v[0] + v[1] * v[1]).sqrt();
+    if dial && d > 0.05 { [v[0] / d, v[1] / d] } else { v }
+}
+
 /// يحدّ المقبض داخل الدائرة.
 pub fn clamp_knob(x: f32, y: f32) -> [f32; 2] {
     let d = (x * x + y * y).sqrt();
