@@ -70,6 +70,9 @@ class WorkState(val project: Project) {
     var spacingOpen by mutableStateOf(false)
     var macroOpen by mutableStateOf(false)
     var ref3dOpen by mutableStateOf(false)
+    var searchOpen by mutableStateOf(false)
+    /** زر القائمة الدائرية فوق اللوحة. */
+    var pieOn by mutableStateOf(true)
     /** نقاط أداة القلم بالمنحنيات (بإحداثيات المشهد). */
     val penPts = androidx.compose.runtime.mutableStateListOf<Pair<Float, Float>>()
     /** المسطرة المنحنية (نقاط x,y) ونرسمها بالخط الجاي إذا rulerCapture. */

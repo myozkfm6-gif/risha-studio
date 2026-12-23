@@ -116,6 +116,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         }) {
             DocCanvas(st, ctl, { st.view = it })
             if (st.mode != Mode.Draw) JoystickOverlay(st)
+            if (st.pieOn && st.mode == Mode.Draw) PieMenu(st)
             // شريط الأدوات الجانبي
             if (!wide) Column(Modifier.align(Alignment.CenterStart).padding(8.dp).shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
                 .background(Brand.Surface).padding(4.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -415,6 +416,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
             ToolButton(Ic.Viewer, "العارض السريع") { st.playing = false; quick = true }
             ToolButton(Ic.Flip, "قلب العرض (فحص المراية)", st.view.flipped) { st.toggleFlipView() }
             ToolButton(Ic.Gray, "عرض رمادي (فحص الضوء والظل)", st.grayView) { st.grayView = !st.grayView }
+            if (!compact) FlipStrip(st)
             if (quick) QuickViewer(st) { quick = false }
             Text("${st.frame + 1} / ${s.frames}", fontWeight = FontWeight.Bold, color = if (compact) Ws.Text else Brand.DeepPurple, fontSize = 13.sp,
                 modifier = Modifier.clickable { timing = true }.padding(horizontal = 6.dp))

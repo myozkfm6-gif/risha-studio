@@ -500,4 +500,31 @@ class RishaTests {
         assertEquals(m, back)
     }
 
+    @Test
+    fun penCurvePassesThroughAnchorsAndCurveRulerSnaps() {
+        val a = listOf(0f to 0f, 100f to 50f, 200f to 0f)
+        val c = com.risha.studio.workspace.penCurve(a, closed = false)
+        // يبدي ويخلص بأول وآخر نقطة ويمر بالوسطى
+        assertEquals(0f, c.first().first, 1e-3f); assertEquals(200f, c.last().first, 1e-3f)
+        assertTrue(c.any { kotlin.math.hypot(it.first - 100f, it.second - 50f) < 1e-2f })
+        assertTrue(c.size > 20)
+        val closed = com.risha.studio.workspace.penCurve(a, closed = true)
+        assertEquals(closed.first().first, closed.last().first, 1e-3f)
+        // المسطرة: خط أفقي y=100. نقطة تبدي على بعد 10 فوكه، كل الخط يمشي موازي على y=90
+        val ruler = floatArrayOf(0f, 100f, 500f, 100f)
+        val out = com.risha.studio.workspace.curveRuled(ruler, listOf(listOf(50f, 90f, 1f), listOf(200f, 140f, 1f), listOf(300f, 60f, 1f)))
+        out.forEach { assertEquals(90f, it[1], 1e-3f) }
+        assertEquals(200f, out[1][0], 1e-3f)
+    }
+
+    @Test
+    fun ref3dProjectsAndRotates() {
+        val r = com.risha.studio.workspace.Ref3D(kind = 0, yaw = 0f, pitch = 0f)
+        val segs = r.segments2d(800f, 600f)
+        assertEquals(12, segs.size) // مكعب = 12 حافة
+        segs.forEach { g -> g.forEach { v -> assertTrue(v.isFinite()) } }
+        val turned = r.copy(yaw = 45f).segments2d(800f, 600f)
+        assertTrue(segs.zip(turned).any { (a, b) -> kotlin.math.abs(a[0] - b[0]) > 1f })
+        for (k in com.risha.studio.workspace.Ref3D.KINDS.indices) assertTrue(com.risha.studio.workspace.Ref3D.model(k).size >= 12)
+    }
 }

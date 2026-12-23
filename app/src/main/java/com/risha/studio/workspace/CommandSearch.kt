@@ -50,6 +50,7 @@ fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<C
     out += Cmd("مرجع ثلاثي الأبعاد", "3d مانيكان راس مكعب كره مجسم") { st.ref3dOpen = true }
     out += Cmd("أداة القلم بالمنحنيات", "pen bezier منحني نقاط") { st.mode = Mode.Draw; st.tool = Tool.Pen }
     out += Cmd("المسطرة المنحنية", "french curve مسطره منحنيه") { st.ruler = 4 }
+    out += Cmd("إظهار/إخفاء القائمة الدائرية", "pie دائريه قائمه") { st.pieOn = !st.pieOn }
     return out
 }
 
