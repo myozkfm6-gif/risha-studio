@@ -23,7 +23,12 @@ class ToolController(private val st: WorkState) : CanvasInput {
 
     private enum class Action { None, Sculpt, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose, MeshRigid, Lattice, Hook, Pen }
 
-    private fun doc(x: Float, y: Float) = st.view.toDoc(x, y)
+    /** نقطة اللمس بإحداثيات المشهد، محصورة داخل الورقة: الرسم والسحب ما يطلعون برا الخلفية أبداً. */
+    private fun doc(x: Float, y: Float): Pair<Float, Float> {
+        val (a, b) = st.view.toDoc(x, y)
+        val s = st.project.summary
+        return a.coerceIn(0f, s.width.toFloat()) to b.coerceIn(0f, s.height.toFloat())
+    }
     private fun tol(px: Float) = px / st.view.scale
 
     /** إذا الطبقة الحالية صورة أو مقفلة أو مخفية: ننتقل لأعلى طبقة رسم صالحة، وإذا ماكو نسوي وحدة جديدة فوق كلشي. */
@@ -39,9 +44,24 @@ class ToolController(private val st: WorkState) : CanvasInput {
         return st.layer?.kind == "draw"
     }
 
-    override fun down(x: Float, y: Float, p: Float, stylus: Boolean): Boolean {
+    /** كل لمسة محمية: أي خطأ بالأداة يطلع رسالة وتنلغي الحركة الجارية، والتطبيق ما ينغلق. */
+    private inline fun <T> safe(fallback: T, block: () -> T): T = try { block() } catch (e: Throwable) {
+        if (e is VirtualMachineError && e !is OutOfMemoryError) throw e
+        android.util.Log.w("Risha", "tool error", e)
+        if (txn) { runCatching { st.project.rollback() }; txn = false }
+        action = Action.None; pts.clear(); st.preview = null; st.dragDx = 0f; st.dragDy = 0f
+        st.message = "صار خطأ بالأداة وانلغت الحركة: " + (e.message ?: e.javaClass.simpleName)
+        fallback
+    }
+    override fun down(x: Float, y: Float, p: Float, stylus: Boolean): Boolean = safe(false) { downImpl(x, y, p, stylus) }
+    override fun move(x: Float, y: Float, p: Float) = safe(Unit) { moveImpl(x, y, p) }
+    override fun up() = safe(Unit) { upImpl() }
+
+    private fun downImpl(x: Float, y: Float, p: Float, stylus: Boolean): Boolean {
         if (st.playing) st.playing = false
         val (dx, dy) = doc(x, y)
+        // للمس الأشياء الموجودة (عظام وخطوط قديمة برا الورقة) نستعمل النقطة الحقيقية
+        val (rx, ry) = st.view.toDoc(x, y)
         sx = dx; sy = dy; lx = dx; ly = dy
         pts.clear()
         action = Action.None
@@ -99,7 +119,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                     if (b != null && dx in b[0] - tol(20f)..b[2] + tol(20f) && dy in b[1] - tol(20f)..b[3] + tol(20f)) {
                         action = Action.MoveSel
                     } else {
-                        val hit = st.project.query("pick", obj("frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "tol" to tol(14f))) as? JSONObject
+                        val hit = st.project.query("pick", obj("frame" to st.frame.toFloat(), "x" to rx, "y" to ry, "tol" to tol(14f))) as? JSONObject
                         if (hit != null && hit.optLong("stroke") > 0) {
                             st.layerId = hit.getLong("layer")
                             st.selIds = listOf(hit.getLong("stroke")); st.refreshBox()
@@ -112,7 +132,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
             }
             Mode.Rig, Mode.Animate -> {
                 if (st.mode == Mode.Rig && st.rigTool == RigTool.Add) { action = Action.BoneAdd; return true }
-                val hit = st.project.query("pick_bone", obj("frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "tol" to tol(36f))) as? JSONObject
+                val hit = st.project.query("pick_bone", obj("frame" to st.frame.toFloat(), "x" to rx, "y" to ry, "tol" to tol(36f))) as? JSONObject
                 if (hit == null) { st.selBone = null; return false }
                 st.selBone = hit.getLong("bone")
                 action = Action.BonePose; begin()
@@ -121,7 +141,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
         return true
     }
 
-    override fun move(x: Float, y: Float, p: Float) {
+    private fun moveImpl(x: Float, y: Float, p: Float) {
         val (dx, dy) = doc(x, y)
         when (action) {
             Action.Stroke -> {
@@ -158,7 +178,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
         lx = dx; ly = dy
     }
 
-    override fun up() {
+    private fun upImpl() {
         val a = action; action = Action.None
         when (a) {
             Action.Stroke -> {

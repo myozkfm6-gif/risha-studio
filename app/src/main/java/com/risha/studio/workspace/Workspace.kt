@@ -416,6 +416,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
             var quick by remember { mutableStateOf(false) }
             ToolButton(Ic.Viewer, "العارض السريع") { st.playing = false; quick = true }
             ToolButton(Ic.Flip, "قلب العرض (فحص المراية)", st.view.flipped) { st.toggleFlipView() }
+            ToolButton(Ic.FlipV, "قلب الطول (فوق ↔ جوه)", st.view.flippedV) { st.toggleFlipViewV() }
             ToolButton(Ic.Gray, "عرض رمادي (فحص الضوء والظل)", st.grayView) { st.grayView = !st.grayView }
             if (!compact) FlipStrip(st)
             if (quick) QuickViewer(st) { quick = false }
@@ -495,10 +496,12 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
     var rename by remember { mutableStateOf<Long?>(null) }
     PanelBox("الطبقات", onClose) {
         val pickImage = rememberImageLayerPicker(st)
+        val pickRef = rememberImageLayerPicker(st, 0.5f)
         val stopMotion = rememberStopMotionCamera(st)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AssistChip({ st.addLayer() }, { Text("طبقة جديدة") }, leadingIcon = { Icon(Ic.Plus, Brand.SunnyOrange, 16.dp) })
             AssistChip({ pickImage() }, { Text("صورة من المعرض") }, leadingIcon = { Icon(Ic.Plus, Brand.SunnyOrange, 16.dp) })
+            AssistChip({ pickRef() }, { Text("صورة مرجع شفافة") }, leadingIcon = { Icon(Ic.Image, Brand.SunnyOrange, 16.dp) })
             AssistChip({ stopMotion() }, { Text("لقطة كاميرا") }, leadingIcon = { Icon(Ic.Plus, Brand.SunnyOrange, 16.dp) })
         }
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {

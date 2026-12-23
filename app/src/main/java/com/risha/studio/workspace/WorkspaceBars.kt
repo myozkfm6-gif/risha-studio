@@ -58,6 +58,7 @@ fun WideBars(
     var menu by remember { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
     val imagePicker = rememberImageLayerPicker(st)
+    val refPicker = rememberImageLayerPicker(st, 0.5f)
     val stopMotion = rememberStopMotionCamera(st)
     val audioPicker = rememberAudioPicker(st)
     // ── الشريط 1 ──
@@ -134,6 +135,7 @@ fun WideBars(
             DropdownMenu(addMenu, { addMenu = false }) {
                 DropdownMenuItem({ Text("طبقة رسم") }, { addMenu = false; st.addLayer() })
                 DropdownMenuItem({ Text("صورة من المعرض") }, { addMenu = false; imagePicker() })
+                DropdownMenuItem({ Text("صورة مرجع شفافة (ارسم فوقها)") }, { addMenu = false; refPicker() })
                 DropdownMenuItem({ Text("لقطة كاميرا (إيقاف الحركة)") }, { addMenu = false; stopMotion() })
                 DropdownMenuItem({ Text("صوت (يبدي من هذا الإطار)") }, { addMenu = false; audioPicker() })
                 DropdownMenuItem({ Text("خلية رسم بهذا الإطار") }, { addMenu = false; st.newCell(false) })
@@ -155,6 +157,7 @@ fun WideBars(
         Sep()
         WBtn(Ic.Grid, "الشبكة", st.showGrid, text = true) { st.showGrid = !st.showGrid }
         WBtn(Ic.Flip, "قلب العرض", st.view.flipped, text = true) { st.toggleFlipView() }
+        WBtn(Ic.FlipV, "قلب الطول", st.view.flippedV, text = true) { st.toggleFlipViewV() }
         WBtn(Ic.Gray, "رمادي", st.grayView, text = true) { st.grayView = !st.grayView }
         WBtn(Ic.Bone, "العظام", st.showBones, text = true) { st.showBones = !st.showBones }
         WBtn(Ic.MotionPath, "المسارات", st.showPaths, text = true) { st.showPaths = !st.showPaths }
@@ -215,7 +218,7 @@ fun PresetDialog(st: WorkState, onDismiss: () -> Unit) {
 
 /** يفتح معرض الجوال ويضيف الصورة المختارة كطبقة. */
 @Composable
-fun rememberImageLayerPicker(st: WorkState): () -> Unit {
+fun rememberImageLayerPicker(st: WorkState, opacity: Float = 1f): () -> Unit {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -223,7 +226,7 @@ fun rememberImageLayerPicker(st: WorkState): () -> Unit {
             val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
             }
-            if (bmp == null) st.message = "ما كدرت أقرا الصورة" else st.addImageLayer("صورة ${st.project.summary.layers.size + 1}", bmp)
+            if (bmp == null) st.message = "ما كدرت أقرا الصورة" else st.addImageLayer((if (opacity < 1f) "مرجع " else "صورة ") + "${st.project.summary.layers.size + 1}", bmp, opacity)
         }
     }
     return { launcher.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }

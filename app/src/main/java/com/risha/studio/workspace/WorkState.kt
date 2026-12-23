@@ -30,6 +30,11 @@ class WorkState(val project: Project) {
     var view by mutableStateOf(View())
     /** العرض الرمادي (فحص الضوء والظل) — للعرض بس، الرسمة ما تتغير. */
     var grayView by mutableStateOf(false)
+    /** يقلب العرض فوق ↔ جوه (نفس المقاس، الراس يصير جوه). العرض بس، الرسمة ما تتغير. */
+    fun toggleFlipViewV() {
+        val h = project.summary.height.toFloat()
+        view = if (view.flippedV) view.copy(flipH = 0f) else view.copy(flipH = h)
+    }
     /** يقلب العرض يمين ↔ يسار (فحص المراية). */
     fun toggleFlipView() {
         val w = project.summary.width.toFloat()
@@ -282,13 +287,18 @@ class WorkState(val project: Project) {
     }
 
     /** صورة من معرض الجوال تصير طبقة صورة بنص اللوحة (تتحرك وتنربط بعظمة مثل أي طبقة). */
-    fun addImageLayer(name: String, src: android.graphics.Bitmap) = run {
+    fun addImageLayer(name: String, src: android.graphics.Bitmap, opacity: Float = 1f) = run {
         val k = (2048f / maxOf(src.width, src.height)).coerceAtMost(1f)
         val bmp = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(src, (src.width * k).toInt().coerceAtLeast(1), (src.height * k).toInt().coerceAtLeast(1), true) else src
         val asset = project.addImageAsset(name, bmp)
         val r = project.call("add_image_layer", JSONObject().put("asset", asset).put("name", name)) as? JSONObject
         r?.optLong("id")?.takeIf { it > 0 }?.let { layerId = it }
-        message = "انضافت الصورة كطبقة. تكدر تحركها أو تربطها بعظمة من لوحة الطبقات."
+        if (opacity < 1f) {
+            // صورة مرجع: شفافة حتى ترسم فوقها، وطبقة رسم جديدة فوقها جاهزة
+            project.exec(cmd("set_layer", "id" to layerId, "opacity" to opacity.toDouble()))
+            addLayer()
+            message = "انضافت الصورة شفافة ${(opacity * 100).toInt()}٪ وفوقها طبقة رسم. غير شفافيتها من لوحة الطبقات."
+        } else message = "انضافت الصورة كطبقة. شفافيتها تغيرها من لوحة الطبقات، وتكدر تحركها أو تربطها بعظمة."
     }
 
     /** إيقاف الحركة: صورة الكاميرا تصير طبقة صورة تبين بس بهالإطار، وبعدها نروح للإطار الجاي. */

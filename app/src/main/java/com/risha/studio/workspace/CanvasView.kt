@@ -19,17 +19,21 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /** تحويل العرض: إزاحة، تكبير، دوران حول مركز اللوحة. */
-data class View(val ox: Float = 0f, val oy: Float = 0f, val scale: Float = 1f, val rot: Float = 0f, val flipW: Float = 0f) {
+data class View(val ox: Float = 0f, val oy: Float = 0f, val scale: Float = 1f, val rot: Float = 0f, val flipW: Float = 0f, val flipH: Float = 0f) {
     /** العرض مقلوب (فحص المراية): flipW = عرض المشروع، 0 = مو مقلوب. الرسمة نفسها ما تتغير. */
     val flipped get() = flipW > 0f
+    /** مقلوب فوق ↔ جوه: flipH = طول المشروع. */
+    val flippedV get() = flipH > 0f
     fun toDoc(x: Float, y: Float): Pair<Float, Float> {
         val dx = (x - ox) / scale; val dy = (y - oy) / scale
         val c = cos(-rot); val s = sin(-rot)
         val px = dx * c - dy * s
-        return (if (flipped) flipW - px else px) to (dx * s + dy * c)
+        val py = dx * s + dy * c
+        return (if (flipped) flipW - px else px) to (if (flippedV) flipH - py else py)
     }
-    fun toScreen(x0: Float, y: Float): Pair<Float, Float> {
+    fun toScreen(x0: Float, y0: Float): Pair<Float, Float> {
         val x = if (flipped) flipW - x0 else x0
+        val y = if (flippedV) flipH - y0 else y0
         val c = cos(rot); val s = sin(rot)
         return (ox + (x * c - y * s) * scale) to (oy + (x * s + y * c) * scale)
     }
@@ -142,6 +146,7 @@ fun DocCanvas(
             c.rotate(Math.toDegrees(st.view.rot.toDouble()).toFloat())
             c.scale(st.view.scale, st.view.scale)
             if (st.view.flipped) { c.translate(st.view.flipW, 0f); c.scale(-1f, 1f) }
+            if (st.view.flippedV) { c.translate(0f, st.view.flipH); c.scale(1f, -1f) }
             // العرض الرمادي: يبين الضوء والظل بدون ألوان (للعرض بس)
             val grayLayer = if (st.grayView) c.saveLayer(null, grayPaint) else -1
             c.drawRect(6f / st.view.scale, 8f / st.view.scale, s.width + 6f / st.view.scale, s.height + 8f / st.view.scale, shadow)
@@ -159,7 +164,8 @@ fun DocCanvas(
                     if (shifted) c.restore()
                 }
             }
-            renderer.draw(c, if (st.frame.toFloat() == fr) st.cachedDrawList(st.frame) else st.project.drawList(fr), st.project::bitmap)
+            runCatching { renderer.draw(c, if (st.frame.toFloat() == fr) st.cachedDrawList(st.frame) else st.project.drawList(fr), st.project::bitmap) }
+                .onFailure { android.util.Log.w("Risha", "draw failed", it) }
             if (grayLayer >= 0) c.restoreToCount(grayLayer)
             if (st.showGrid) {
                 line.color = 0x405B124F; line.alpha = 70; line.strokeWidth = 1f / st.view.scale
@@ -196,6 +202,8 @@ fun DocCanvas(
                 }
             }
             c.restore()
+            // مسار الحركة ومعاينة الضربة الجارية: كلها داخل الورقة
+            c.save(); c.clipRect(0f, 0f, s.width.toFloat(), s.height.toFloat())
             path?.let { pts ->
                 if (pts.size >= 4) {
                     line.color = 0xFF2EA8E6.toInt(); line.alpha = 220; line.strokeWidth = 2f / st.view.scale
@@ -221,6 +229,7 @@ fun DocCanvas(
                     line.pathEffect = null
                 }
             }
+            c.restore()
             // إطار التحديد
             st.selBox?.let { b ->
                 line.color = 0xFF2EA8E6.toInt(); line.alpha = 255; line.strokeWidth = 2f / st.view.scale
