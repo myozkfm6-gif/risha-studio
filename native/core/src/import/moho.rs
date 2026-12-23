@@ -1,0 +1,655 @@
+//! Moho / Anime Studio (‎.moho‎ = zip بداخله Project.mohoproj بصيغة JSON، و‎.mohoproj‎ مباشرة).
+//!
+//! نقرا المشروع بعناصره الأصلية:
+//! - طبقات الرسم (MeshLayer): النقاط والمنحنيات (بيزيه بنعومة كل نقطة)، والأشكال المملوءة الي تتجمع
+//!   من قطع منحنيات مختلفة، والخطوط بلونها وسمكها وترتيب رسمها.
+//! - العظام (BoneLayer): الشجرة كاملة بأطوالها وزواياها، وكل نقطة مربوطة بعظمتها مثل موهو
+//!   (والقطعة بين نقطتين على عظمتين تنمزج بالتدريج)، والطبقة المربوطة بعظمة كلها تتبعها.
+//! - حركة العظام على الخط الزمني (الموضع والزاوية والحجم) بمفاتيحها.
+//! - طبقات التبديل (SwitchLayer): كل خيار طبقة، والظاهر يتبدل بمفاتيح الشفافية حسب الوقت.
+//! - المجاميع تبقى مجاميع (مجلدات طبقات).
+//! - العظام الذكية: وقت كل حركة يتحدد من زاوية عظمتها، وأثرها على العظام والظهور والتبديل ينخبز.
+//! ما نقراه (ونگول بصراحة): تشويه النقاط داخل الحركات الذكية وحركات النقاط نفسها، الفيزياء، الصور والأصوات الخارجية، والأفعال (Actions).
+//! الإحداثيات: وحدة موهو = نص ارتفاع الشاشة، و y لفوگ؛ نحولها لبكسل و y لجوه.
+use super::{key, stroke, Imported};
+use crate::model::*;
+use serde_json::Value;
+use std::collections::HashMap;
+
+/// قيمة قناة موهو بالإطار صفر (وضع الراحة).
+fn v0(v: &Value) -> &Value {
+    if let Some(a) = v.get("val").and_then(|a| a.as_array()) {
+        if let Some(f) = a.first() { return f; }
+    }
+    v
+}
+fn f0(v: Option<&Value>, d: f64) -> f64 { v.map(v0).and_then(|x| x.as_f64()).unwrap_or(d) }
+fn xy0(v: Option<&Value>) -> (f64, f64) {
+    let v = v.map(v0);
+    (v.and_then(|p| p.get("x")).and_then(|x| x.as_f64()).unwrap_or(0.0), v.and_then(|p| p.get("y")).and_then(|x| x.as_f64()).unwrap_or(0.0))
+}
+fn color(v: Option<&Value>) -> Option<[f32; 4]> {
+    let c = v.map(v0)?;
+    let g = |k: &str| c.get(k).and_then(|x| x.as_f64()).map(|x| x as f32);
+    Some([g("r")?, g("g")?, g("b")?, g("a").unwrap_or(1.0)])
+}
+fn argb(c: [f32; 4]) -> u32 { super::argb(c[0], c[1], c[2], c[3]) }
+
+/// تحويل مستوي بوحدات موهو: x' = a x + c y + e ، y' = b x + d y + f
+#[derive(Clone, Copy)]
+struct Aff([f64; 6]);
+impl Aff {
+    const ID: Aff = Aff([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    fn mul(&self, o: &Aff) -> Aff {
+        let (a, b) = (self.0, o.0);
+        Aff([a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
+            a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]])
+    }
+    fn apply(&self, x: f64, y: f64) -> (f64, f64) { let m = self.0; (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]) }
+    /// تحويل طبقة موهو: إزاحة، ثم حول نقطة الأصل: دوران وحجم وقلب.
+    fn of_layer(l: &Value) -> Aff {
+        let tr = l.get("transforms");
+        let (tx, ty) = tr.and_then(|t| t.get("translation")).map(|v| xy0(Some(v))).unwrap_or((0.0, 0.0));
+        let (mut sx, mut sy) = tr.and_then(|t| t.get("scale")).map(|v| xy0(Some(v))).filter(|s| s.0 != 0.0 || s.1 != 0.0).unwrap_or((1.0, 1.0));
+        if tr.and_then(|t| t.get("flip_h")).map(v0).and_then(|b| b.as_bool()).unwrap_or(false) { sx = -sx; }
+        if tr.and_then(|t| t.get("flip_v")).map(v0).and_then(|b| b.as_bool()).unwrap_or(false) { sy = -sy; }
+        let rz = f0(tr.and_then(|t| t.get("rotation_z")), 0.0);
+        let (ox, oy) = xy0(l.get("origin"));
+        let (s, c) = rz.sin_cos();
+        let m = Aff([c * sx, s * sx, -s * sy, c * sy, 0.0, 0.0]);
+        let o = Aff([1.0, 0.0, 0.0, 1.0, ox + tx, oy + ty]).mul(&m).mul(&Aff([1.0, 0.0, 0.0, 1.0, -ox, -oy]));
+        o
+    }
+}
+
+/// مكونات قيمة: رقم، أو x,y، أو صح/خطأ.
+fn comp(v: &Value) -> Vec<f64> {
+    if let Some(n) = v.as_f64() { return vec![n]; }
+    if let Some(b) = v.as_bool() { return vec![if b { 1.0 } else { 0.0 }]; }
+    if v.is_object() {
+        return ["x", "y", "z"].iter().filter_map(|k| v.get(*k).and_then(|x| x.as_f64())).collect();
+    }
+    vec![]
+}
+/// قيمة القناة بإطار معيّن (خطي بين المفاتيح، وثابت للنصوص والصح/خطأ).
+fn sample(ch: &Value, f: f64) -> Vec<f64> {
+    let (Some(w), Some(v)) = (ch.get("when").and_then(|a| a.as_array()), ch.get("val").and_then(|a| a.as_array())) else { return comp(ch) };
+    if v.is_empty() { return vec![]; }
+    let step = matches!(ch.get("type").and_then(|t| t.as_str()), Some("Bool") | Some("String") | Some("Int"));
+    let t: Vec<f64> = w.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect();
+    let Some(i) = (0..t.len().min(v.len())).rev().find(|&i| t[i] <= f) else { return comp(&v[0]) };
+    if step || i + 1 >= t.len().min(v.len()) || t[i] == f { return comp(&v[i]); }
+    let im = ch.get("interp").and_then(|a| a.get(i)).and_then(|o| o.get("im")).and_then(|m| m.as_i64()).unwrap_or(1);
+    if im == 2 { return comp(&v[i]); }
+    let u = (f - t[i]) / (t[i + 1] - t[i]);
+    let u = if im == 0 { u * u * (3.0 - 2.0 * u) } else { u };
+    comp(&v[i]).iter().zip(comp(&v[i + 1])).map(|(a, b)| a + (b - a) * u).collect()
+}
+fn sample_str(ch: &Value, f: f64) -> String {
+    let (Some(w), Some(v)) = (ch.get("when").and_then(|a| a.as_array()), ch.get("val").and_then(|a| a.as_array())) else { return v0(ch).as_str().unwrap_or("").into() };
+    let i = (0..w.len().min(v.len())).rev().find(|&i| w[i].as_f64().unwrap_or(0.0) <= f).unwrap_or(0);
+    v.get(i).and_then(|x| x.as_str()).unwrap_or("").into()
+}
+/// منحنى حركة ذكية معيّنة داخل قناة.
+fn action<'a>(ch: &'a Value, name: &str) -> Option<&'a Value> {
+    ch.get("actions")?.as_array()?.iter().find(|a| a.get("name").and_then(|n| n.as_str()) == Some(name))?.get("pose").filter(|p| p.is_object())
+}
+
+struct Ctx<'a> {
+    im: &'a mut Imported,
+    k: f32,
+    cx: f32,
+    cy: f32,
+    /// عظام كل طبقة عظام: فهرس موهو → معرّف ريشة.
+    bones: Vec<Id>,
+    /// موضع العظام بالعالم وقت الراحة (للربط بالأقرب).
+    bone_seg: Vec<((f32, f32), (f32, f32))>,
+    frame_of: i64,
+    frames: u32,
+    /// وقت كل حركة ذكية بكل إطار (تتحدد من زاوية عظمتها).
+    smart: Vec<(String, Vec<f64>)>,
+    curves: usize,
+    shapes: usize,
+    /// رسومات إضافية من حركة النقاط.
+    cells: usize,
+    /// قناع المجموعة الحالية: شغّال؟ وأي طبقة هي القناع الحالي.
+    mask_on: bool,
+    mask: Option<Id>,
+    masks: usize,
+    switches: usize,
+}
+
+impl Ctx<'_> {
+    fn px(&self, x: f64, y: f64) -> (f32, f32) { (self.cx + x as f32 * self.k, self.cy - y as f32 * self.k) }
+    /// أقرب عظمة لنقطة (للنقاط غير المربوطة بعظمة معيّنة).
+    fn nearest(&self, p: (f32, f32)) -> Option<usize> {
+        let mut best = None; let mut bd = f32::MAX;
+        for (i, (a, b)) in self.bone_seg.iter().enumerate() {
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let l2 = dx * dx + dy * dy;
+            let t = if l2 > 0.0 { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+            let (qx, qy) = (a.0 + dx * t - p.0, a.1 + dy * t - p.1);
+            let d = qx * qx + qy * qy;
+            if d < bd { bd = d; best = Some(i); }
+        }
+        best
+    }
+}
+
+/// يبني الهيكل من طبقة عظام موهو.
+fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
+    let Some(bs) = layer.pointer("/skeleton/bones").and_then(|b| b.as_array()) else { return 0 };
+    if bs.is_empty() { return 0; }
+    let base = c.bones.len();
+    for _ in bs { let id = c.im.doc.alloc(); c.bones.push(id); }
+    // الموضع بالعالم (وحدات موهو، y لفوگ) لكل عظمة حتى نحسب أقرب عظمة
+    let mut world: Vec<Option<(f64, f64, f64)>> = vec![None; bs.len()];
+    fn wpos(i: usize, bs: &[Value], world: &mut Vec<Option<(f64, f64, f64)>>, depth: usize) -> (f64, f64, f64) {
+        if let Some(w) = world[i] { return w; }
+        let b = &bs[i];
+        let (x, y) = xy0(b.get("anim_pos"));
+        let a = f0(b.get("anim_angle"), 0.0);
+        let p = b.get("parent").and_then(|p| p.as_i64()).unwrap_or(-1);
+        let r = if p >= 0 && (p as usize) < bs.len() && depth < 256 {
+            let (px, py, pa) = wpos(p as usize, bs, world, depth + 1);
+            let (s, co) = pa.sin_cos();
+            (px + x * co - y * s, py + x * s + y * co, pa + a)
+        } else { (x, y, a) };
+        world[i] = Some(r);
+        r
+    }
+    for (i, b) in bs.iter().enumerate() {
+        let (x, y) = xy0(b.get("anim_pos"));
+        let a = f0(b.get("anim_angle"), 0.0);
+        let len = f0(b.get("length"), 0.1) as f32 * c.k;
+        let p = b.get("parent").and_then(|p| p.as_i64()).unwrap_or(-1);
+        let parent = if p >= 0 && (p as usize) < bs.len() { Some(c.bones[base + p as usize]) } else { None };
+        // الجذر بإحداثيات المشهد، والأبناء نسبة للأب (y مقلوبة والزاوية سالبة)
+        let (bx, by) = if parent.is_none() { c.px(x, y) } else { (x as f32 * c.k, -y as f32 * c.k) };
+        let name = b.get("name").and_then(|n| n.as_str()).unwrap_or("عظمة").to_string();
+        let mut bone = Bone::new(c.bones[base + i], &name, parent, bx, by, -a as f32, len.max(1.0));
+        bone.sx = f0(b.get("anim_scale"), 1.0) as f32;
+        bone.hidden = b.get("hidden").and_then(|h| h.as_bool()).unwrap_or(false) || b.get("shy").and_then(|h| h.as_bool()).unwrap_or(false);
+        if b.get("constraints").and_then(|v| v.as_bool()).unwrap_or(false) {
+            let (lo, hi) = (f0(b.get("min_constraint"), -3.14) as f32, f0(b.get("max_constraint"), 3.14) as f32);
+            bone.limit = Some([-hi, -lo]);
+        }
+        c.im.doc.bones.push(bone);
+        let (wx, wy, wa) = wpos(i, bs, &mut world, 0);
+        let l = f0(b.get("length"), 0.1);
+        c.bone_seg.push((c.px(wx, wy), c.px(wx + l * wa.cos(), wy + l * wa.sin())));
+    }
+    // العظام الذكية: كل حركة باسم عظمة، وقتها يتحدد من زاوية العظمة نفسها بكل إطار
+    let n = c.frames as usize;
+    for b in bs.iter() {
+        let Some(name) = b.get("name").and_then(|n| n.as_str()) else { continue };
+        let Some(main) = b.get("anim_angle") else { continue };
+        let Some(own) = action(main, name) else { continue };
+        let (Some(w), Some(v)) = (own.get("when").and_then(|a| a.as_array()), own.get("val").and_then(|a| a.as_array())) else { continue };
+        let kt: Vec<f64> = w.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect();
+        let kv: Vec<f64> = v.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect();
+        if kt.len() < 2 || kv.len() != kt.len() { continue; }
+        let ts: Vec<f64> = (0..n).map(|r| {
+            let a = sample(main, (c.frame_of + r as i64) as f64).first().copied().unwrap_or(0.0);
+            for k in 0..kt.len() - 1 {
+                let (a0, a1) = (kv[k], kv[k + 1]);
+                if (a0 - a1).abs() > 1e-9 && (a - a0) * (a - a1) <= 0.0 { return kt[k] + (a - a0) / (a1 - a0) * (kt[k + 1] - kt[k]); }
+            }
+            let j = (0..kv.len()).min_by(|&x, &y| (kv[x] - a).abs().partial_cmp(&(kv[y] - a).abs()).unwrap()).unwrap();
+            kt[j]
+        }).collect();
+        if ts.iter().any(|&t| t > 0.0) { c.smart.push((name.to_string(), ts)); }
+    }
+    // الحركة على الخط الزمني (الأساسية + أثر الحركات الذكية) تنخبز مفتاح لكل إطار يتغير
+    for (i, b) in bs.iter().enumerate() {
+        let id = c.bones[base + i];
+        let own = b.get("name").and_then(|n| n.as_str()).unwrap_or("");
+        let parent = c.im.doc.bones.iter().find(|x| x.id == id).and_then(|x| x.parent);
+        let rest = c.im.doc.bones.iter().find(|x| x.id == id).map(|x| (x.x, x.y, x.rot, x.sx)).unwrap();
+        let val = |key: &str, r: usize, c: &Ctx| -> Vec<f64> {
+            let Some(ch) = b.get(key) else { return vec![] };
+            let f = (c.frame_of + r as i64) as f64;
+            let mut v = sample(ch, f);
+            for (an, ts) in &c.smart {
+                if an == own || ts[r] <= 0.0 { continue; }
+                if let Some(p) = action(ch, an) {
+                    let (now, zero) = (sample(p, ts[r]), sample(p, 0.0));
+                    for k in 0..v.len().min(now.len()).min(zero.len()) { v[k] += now[k] - zero[k]; }
+                }
+            }
+            v
+        };
+        let mut chans: Vec<(Channel, Vec<f32>)> = vec![(Channel::X, vec![]), (Channel::Y, vec![]), (Channel::Rot, vec![]), (Channel::Sx, vec![])];
+        for r in 0..n {
+            let p = val("anim_pos", r, c);
+            let (x, y) = (p.first().copied().unwrap_or(0.0), p.get(1).copied().unwrap_or(0.0));
+            let (px, py) = if parent.is_none() { c.px(x, y) } else { (x as f32 * c.k, -y as f32 * c.k) };
+            chans[0].1.push(px); chans[1].1.push(py);
+            chans[2].1.push(-val("anim_angle", r, c).first().copied().unwrap_or(0.0) as f32);
+            chans[3].1.push(val("anim_scale", r, c).first().copied().unwrap_or(1.0) as f32);
+        }
+        let rests = [rest.0, rest.1, rest.2, rest.3];
+        for (ci, (ch, vals)) in chans.into_iter().enumerate() {
+            let tol = if ci < 2 { 0.05 } else { 0.0005 };
+            if vals.iter().all(|v| (v - rests[ci]).abs() < tol) { continue; }
+            let mut keys = vec![];
+            for r in 0..vals.len() {
+                // نشيل المفاتيح الي على خط مستقيم بين جيرانها
+                if r > 0 && r + 1 < vals.len() && ((vals[r - 1] + vals[r + 1]) * 0.5 - vals[r]).abs() < tol * 0.5 { continue; }
+                keys.push(key(r as f32, vals[r], Interp::Linear));
+            }
+            c.im.doc.tracks.push(Track { target: Target::Bone(id), channel: ch, keys });
+        }
+    }
+    bs.len()
+}
+
+/// منحنى موهو → قطع بيزيه بين نقاطه (المقابض من النعومة والأوزان والإزاحات).
+struct CurveGeo { pts: Vec<usize>, closed: bool, on: Vec<bool>, h_out: Vec<(f32, f32)>, h_in: Vec<(f32, f32)> }
+
+fn curve_geo(cv: &Value, pos: &[(f32, f32)]) -> Option<CurveGeo> {
+    let cps = cv.get("points")?.as_array()?;
+    let closed = cv.get("closed").and_then(|b| b.as_bool()).unwrap_or(false);
+    let pts: Vec<usize> = cps.iter().filter_map(|p| p.get("point")?.as_u64().map(|x| x as usize)).filter(|&i| i < pos.len()).collect();
+    if pts.len() < 2 || pts.len() != cps.len() { return None; }
+    let n = pts.len();
+    let mut h_out = vec![(0.0, 0.0); n]; let mut h_in = vec![(0.0, 0.0); n]; let mut on = vec![true; n];
+    let rot = |v: (f32, f32), a: f32| { let (s, c) = a.sin_cos(); (v.0 * c - v.1 * s, v.0 * s + v.1 * c) };
+    for i in 0..n {
+        let cp = &cps[i];
+        on[i] = cp.get("segments_on").and_then(|b| b.as_bool()).unwrap_or(true);
+        let sm = f0(cp.get("smoothness"), 0.3) as f32;
+        let (wi, wo) = (f0(cp.get("weight_in"), 1.0) as f32, f0(cp.get("weight_out"), 1.0) as f32);
+        // الإزاحة بموهو بزاوية y لفوگ؛ إحنا y لجوه فنعكسها
+        let (oi, oo) = (-f0(cp.get("offset_in"), 0.0) as f32, -f0(cp.get("offset_out"), 0.0) as f32);
+        let p = pos[pts[i]];
+        let prev = if i > 0 { Some(pos[pts[i - 1]]) } else if closed { Some(pos[pts[n - 1]]) } else { None };
+        let next = if i + 1 < n { Some(pos[pts[i + 1]]) } else if closed { Some(pos[pts[0]]) } else { None };
+        let (a, b) = (prev.unwrap_or(p), next.unwrap_or(p));
+        let d = (b.0 - a.0, b.1 - a.1);
+        let dl = (d.0 * d.0 + d.1 * d.1).sqrt();
+        let t = if dl > 1e-6 { (d.0 / dl, d.1 / dl) } else { (0.0, 0.0) };
+        let lo = next.map(|q| ((q.0 - p.0).powi(2) + (q.1 - p.1).powi(2)).sqrt()).unwrap_or(0.0);
+        let li = prev.map(|q| ((q.0 - p.0).powi(2) + (q.1 - p.1).powi(2)).sqrt()).unwrap_or(0.0);
+        let to = rot(t, oo); let ti = rot(t, oi);
+        h_out[i] = (p.0 + to.0 * sm * wo * lo, p.1 + to.1 * sm * wo * lo);
+        h_in[i] = (p.0 - ti.0 * sm * wi * li, p.1 - ti.1 * sm * wi * li);
+    }
+    Some(CurveGeo { pts, closed, on, h_out, h_in })
+}
+
+/// نقاط القطعة s من المنحنى (من نقطة s إلى s+1)، ويا معامل t لكل نقطة (للربط المتدرج).
+fn segment(g: &CurveGeo, s: usize, pos: &[(f32, f32)]) -> Option<(usize, usize, Vec<((f32, f32), f32)>)> {
+    let n = g.pts.len();
+    let e = if s + 1 < n { s + 1 } else if g.closed { 0 } else { return None };
+    let (p0, p3) = (pos[g.pts[s]], pos[g.pts[e]]);
+    let (p1, p2) = (g.h_out[s], g.h_in[e]);
+    let len = ((p3.0 - p0.0).powi(2) + (p3.1 - p0.1).powi(2)).sqrt();
+    let steps = ((len / 5.0) as usize).clamp(2, 24);
+    let mut out = Vec::with_capacity(steps + 1);
+    for i in 0..=steps {
+        let t = i as f32 / steps as f32;
+        let u = 1.0 - t;
+        let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+        out.push(((a * p0.0 + b * p1.0 + c * p2.0 + d * p3.0, a * p0.1 + b * p1.1 + c * p2.1 + d * p3.1), t));
+    }
+    Some((g.pts[s], g.pts[e], out))
+}
+
+/// يربط كل نقطة مرسومة بالعظام: القطعة بين نقطة على عظمة A ونقطة على عظمة B تنمزج بالتدريج.
+fn skin_for(a: Option<Id>, b: Option<Id>, t: f32) -> Option<SkinW> {
+    match (a, b) {
+        (Some(x), Some(y)) if x == y => Some(SkinW::from_pairs(vec![(x, 1.0)])),
+        (Some(x), Some(y)) => Some(SkinW::from_pairs(vec![(x, 1.0 - t), (y, t)])),
+        (Some(x), None) | (None, Some(x)) => Some(SkinW::from_pairs(vec![(x, 1.0)])),
+        _ => None,
+    }
+}
+
+/// الحركات الذكية الي تحرك نقاط هاي الطبقة.
+fn point_actions(l: &Value) -> Vec<String> {
+    let mut v: Vec<String> = vec![];
+    for p in l.pointer("/mesh/points").and_then(|p| p.as_array()).into_iter().flatten() {
+        for a in p.pointer("/position/actions").and_then(|a| a.as_array()).into_iter().flatten() {
+            if let Some(n) = a.get("name").and_then(|n| n.as_str()) { if a.get("pose").map(|p| p.is_object()).unwrap_or(false) && !v.iter().any(|x| x == n) { v.push(n.into()); } }
+        }
+    }
+    v
+}
+
+/// إزاحة نقاط الطبقة بإطار معيّن من الحركات الذكية (وحدات موهو).
+fn point_offsets(c: &Ctx, l: &Value, r: usize) -> Vec<(f64, f64)> {
+    let pts = l.pointer("/mesh/points").and_then(|p| p.as_array()).cloned().unwrap_or_default();
+    pts.iter().map(|p| {
+        let mut o = (0.0, 0.0);
+        let Some(ch) = p.get("position") else { return o };
+        for (an, ts) in &c.smart {
+            if ts[r] <= 0.0 { continue; }
+            if let Some(a) = action(ch, an) {
+                let (now, zero) = (sample(a, ts[r]), sample(a, 0.0));
+                if now.len() >= 2 && zero.len() >= 2 { o.0 += now[0] - zero[0]; o.1 += now[1] - zero[1]; }
+            }
+        }
+        o
+    }).collect()
+}
+
+fn mesh_layer(c: &mut Ctx, l: &Value, li: usize, layer_bone: Option<Id>, styles: &HashMap<String, Value>, ci: usize, offs: Option<&[(f64, f64)]>, xf: Aff) {
+    let Some(m) = l.get("mesh") else { return };
+    let Some(points) = m.get("points").and_then(|p| p.as_array()) else { return };
+    // تحويل الطبقة مع كل آبائها (مجاميع وطبقات تبديل)
+    let lm = xf.mul(&Aff::of_layer(l));
+    let xf = |x: f64, y: f64| lm.apply(x, y);
+    // سمك الخط يتصغر/يتكبر ويا حجم الطبقة مثل موهو
+    let lscale = (lm.0[0] * lm.0[3] - lm.0[1] * lm.0[2]).abs().sqrt() as f32;
+    let pos: Vec<(f32, f32)> = points.iter().enumerate().map(|(i, p)| {
+        let (mut x, mut y) = xy0(p.get("position"));
+        if let Some(o) = offs.and_then(|o| o.get(i)) { x += o.0; y += o.1; }
+        let (x, y) = xf(x, y); c.px(x, y)
+    }).collect();
+    let pbone: Vec<Option<Id>> = points.iter().zip(&pos).map(|(p, &q)| {
+        let i = p.get("parent").and_then(|v| v.as_i64()).unwrap_or(-1);
+        if i >= 0 && (i as usize) < c.bones.len() { Some(c.bones[i as usize]) }
+        else if layer_bone.is_some() { layer_bone }
+        else { c.nearest(q).map(|k| c.bones[k]) }
+    }).collect();
+    let pwidth: Vec<f32> = points.iter().map(|p| f0(p.get("width"), 1.0) as f32).collect();
+    let curves: Vec<Option<CurveGeo>> = m.get("curves").and_then(|v| v.as_array()).map(|a| a.iter().map(|cv| curve_geo(cv, &pos)).collect()).unwrap_or_default();
+    if ci == 0 { c.curves += curves.iter().flatten().count(); }
+    let Some(shapes) = m.get("shapes").and_then(|v| v.as_array()) else { return };
+    // ترتيب رسم الأشكال
+    let order: Vec<i64> = m.get("shape_order").map(v0).and_then(|v| v.as_str()).map(|s| s.split('|').filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
+    let mut sorted: Vec<&Value> = shapes.iter().collect();
+    if !order.is_empty() {
+        sorted.sort_by_key(|sh| { let id = sh.get("id").and_then(|i| i.as_i64()).unwrap_or(0); order.iter().position(|&o| o == id).unwrap_or(usize::MAX) });
+    }
+    let h = c.im.doc.height as f32;
+    for sh in sorted {
+        let st = sh.get("style");
+        let inh = sh.get("inherited_style_name").and_then(|s| s.as_str()).and_then(|n| styles.get(n));
+        let pick = |own: Option<&Value>, def: &str, key: &str| -> Option<[f32; 4]> {
+            if let Some(s) = inh { if s.get(def).and_then(|b| b.as_bool()).unwrap_or(false) { return color(s.get(key)); } }
+            color(own.and_then(|s| s.get(key)))
+        };
+        let has_fill = sh.get("has_fill").and_then(|b| b.as_bool()).unwrap_or(false);
+        let has_line = sh.get("has_outline").and_then(|b| b.as_bool()).unwrap_or(false);
+        let fill = if has_fill { pick(st, "define_fill_color", "fill_color").map(argb) } else { None };
+        let line = if has_line { pick(st, "define_line_col", "line_color") } else { None };
+        let lw = inh.filter(|s| s.get("define_line_width").and_then(|b| b.as_bool()).unwrap_or(false)).and_then(|s| s.get("line_width"))
+            .or_else(|| st.and_then(|s| s.get("line_width"))).map(|v| f0(Some(v), 0.0)).unwrap_or(0.0) as f32 * h * lscale;
+        // قطع الشكل: (منحنى، قطعة)
+        let Some(e) = sh.get("edges") else { continue };
+        let ec: Vec<usize> = e.get("curve").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as usize)).collect()).unwrap_or_default();
+        let es: Vec<usize> = e.get("segment").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as usize)).collect()).unwrap_or_default();
+        let mut segs: Vec<(usize, usize, Vec<((f32, f32), f32)>, bool, usize, usize)> = vec![];
+        for (ci, si) in ec.iter().zip(&es) {
+            let Some(Some(g)) = curves.get(*ci) else { continue };
+            if let Some((a, b, pts)) = segment(g, *si, &pos) { segs.push((a, b, pts, g.on[*si], *ci, *si)); }
+        }
+        if segs.is_empty() { continue; }
+        // نسلسل القطع بحلقات مسكّرة (نقلب القطعة إذا لزم)
+        let mut used = vec![false; segs.len()];
+        let mut loops: Vec<Vec<((f32, f32), Option<SkinW>, f32)>> = vec![];
+        let mut outline_runs: Vec<Vec<((f32, f32), Option<SkinW>, f32)>> = vec![];
+        for start in 0..segs.len() {
+            if used[start] { continue; }
+            used[start] = true;
+            let mut ring: Vec<((f32, f32), Option<SkinW>, f32)> = vec![];
+            let mut run: Vec<((f32, f32), Option<SkinW>, f32)> = vec![];
+            let push = |ring: &mut Vec<_>, run: &mut Vec<_>, runs: &mut Vec<Vec<_>>, sg: &(usize, usize, Vec<((f32, f32), f32)>, bool, usize, usize), rev: bool| {
+                let (a, b) = (sg.0, sg.1);
+                let it: Vec<((f32, f32), f32)> = if rev { sg.2.iter().rev().cloned().collect() } else { sg.2.clone() };
+                for (k, (p, t)) in it.into_iter().enumerate() {
+                    let t = if rev { 1.0 - t } else { t };
+                    let sk = skin_for(pbone[a], pbone[b], t);
+                    let w = pwidth[a] + (pwidth[b] - pwidth[a]) * t;
+                    if k > 0 || ring.is_empty() { ring.push((p, sk.clone(), w)); }
+                    if sg.3 { if k > 0 || run.is_empty() { run.push((p, sk, w)); } }
+                }
+                if !sg.3 && run.len() > 1 { runs.push(std::mem::take(run)); } else if !sg.3 { run.clear(); }
+            };
+            push(&mut ring, &mut run, &mut outline_runs, &segs[start], false);
+            let first = segs[start].0;
+            let mut end = segs[start].1;
+            let mut guard = 0;
+            while end != first && guard < 10_000 {
+                guard += 1;
+                let Some((j, rev)) = (0..segs.len()).filter(|&j| !used[j]).find_map(|j| if segs[j].0 == end { Some((j, false)) } else if segs[j].1 == end { Some((j, true)) } else { None }) else { break };
+                used[j] = true;
+                end = if rev { segs[j].0 } else { segs[j].1 };
+                push(&mut ring, &mut run, &mut outline_runs, &segs[j], rev);
+            }
+            if run.len() > 1 { outline_runs.push(run); }
+            if ring.len() > 2 { loops.push(ring); }
+        }
+        let width = lw.max(0.0);
+        // سمك كل نقطة (موهو يخلي لكل نقطة سمك) → ضغط النقطة نسبة لأعرض نقطة بالخط
+        let press = |r: &[((f32, f32), Option<SkinW>, f32)], s: &mut Stroke| -> f32 {
+            let mx = r.iter().map(|x| x.2).fold(0.0f32, f32::max).max(1e-3);
+            for (pt, x) in s.points.iter_mut().zip(r) { pt.p = (x.2 / mx).clamp(0.05, 1.0); }
+            mx
+        };
+        let all_on = segs.iter().all(|s| s.3);
+        for ring in &loops {
+            if fill.is_none() && !(line.is_some() && all_on) { continue; }
+            let id = c.im.doc.alloc();
+            let pts: Vec<(f32, f32)> = ring.iter().map(|r| r.0).collect();
+            let (col, w) = match (line, all_on) { (Some(lc), true) => (argb(lc), width), _ => (fill.unwrap_or(0xFF000000), 0.0) };
+            let mut s = stroke(id, &pts, col, w, fill, true, 1.0);
+            if w > 0.0 { let mx = press(ring, &mut s); s.width = (w * mx).max(0.3); }
+            s.skin = if ring.iter().all(|r| r.1.is_some()) { Some(ring.iter().map(|r| r.1.clone().unwrap()).collect()) } else { None };
+            c.im.doc.layers[li].cells[ci].strokes.push(s);
+            if ci == 0 { c.shapes += 1; }
+        }
+        if let (Some(lc), false) = (line, all_on) {
+            for run in outline_runs {
+                let id = c.im.doc.alloc();
+                let pts: Vec<(f32, f32)> = run.iter().map(|r| r.0).collect();
+                let mut s = stroke(id, &pts, argb(lc), width, None, false, 1.0);
+                let mx = press(&run, &mut s); s.width = (width * mx).max(0.3);
+                s.skin = if run.iter().all(|r| r.1.is_some()) { Some(run.iter().map(|r| r.1.clone().unwrap()).collect()) } else { None };
+                c.im.doc.layers[li].cells[ci].strokes.push(s);
+            }
+        }
+    }
+}
+
+/// اسم الخيار الظاهر بطبقة التبديل بكل إطار: [(إطار ريشة، اسم)].
+fn switch_sel(l: &Value, c: &Ctx) -> Vec<String> {
+    let Some(sk) = l.get("switch_keys") else { return vec![String::new(); c.frames as usize] };
+    (0..c.frames as usize).map(|r| {
+        let mut s = sample_str(sk, (c.frame_of + r as i64) as f64);
+        for (an, ts) in &c.smart {
+            if ts[r] <= 0.0 { continue; }
+            if let Some(p) = action(sk, an) { let v = sample_str(p, ts[r]); if !v.is_empty() { s = v; } }
+        }
+        s
+    }).collect()
+}
+/// ظهور الطبقة بكل إطار (قناة الظهور + أثر الحركات الذكية).
+fn layer_vis(l: &Value, c: &Ctx) -> Vec<bool> {
+    let base = l.get("visible").and_then(|b| b.as_bool()).unwrap_or(true);
+    let ch = l.pointer("/layer_effects/visibility");
+    (0..c.frames as usize).map(|r| {
+        let Some(ch) = ch else { return base };
+        let mut v = sample(ch, (c.frame_of + r as i64) as f64).first().map(|x| *x > 0.5).unwrap_or(true);
+        for (an, ts) in &c.smart {
+            if ts[r] <= 0.0 { continue; }
+            if let Some(p) = action(ch, an) { if let Some(x) = sample(p, ts[r]).first() { v = *x > 0.5; } }
+        }
+        base && v
+    }).collect()
+}
+fn vis_track(c: &mut Ctx, id: Id, vis: &[bool]) {
+    if vis.iter().all(|v| *v) { return; }
+    let mut keys = vec![];
+    for (r, v) in vis.iter().enumerate() {
+        if r == 0 || vis[r - 1] != *v { keys.push(key(r as f32, if *v { 1.0 } else { 0.0 }, Interp::Step)); }
+    }
+    c.im.doc.tracks.push(Track { target: Target::Layer(id), channel: Channel::Opacity, keys });
+}
+
+fn layers(c: &mut Ctx, ls: &[Value], group: Option<String>, parent_bone: Option<Id>, styles: &HashMap<String, Value>, pvis: Option<Vec<bool>>, pxf: Aff) {
+    for l in ls {
+        let ty = l.get("type").and_then(|t| t.as_str()).unwrap_or("");
+        let name = l.get("name").and_then(|n| n.as_str()).unwrap_or("طبقة").to_string();
+        if l.get("edit_only").and_then(|b| b.as_bool()).unwrap_or(false) { continue; }
+        let own = layer_vis(l, c);
+        let vis: Vec<bool> = match &pvis { Some(p) => own.iter().zip(p).map(|(a, b)| *a && *b).collect(), None => own };
+        let visible = vis.iter().any(|v| *v);
+        // الطبقة المربوطة بعظمة كلها تتبعها
+        let pb = l.get("parent_bone").and_then(|v| v.as_i64()).unwrap_or(-1);
+        let lbone = if pb >= 0 && (pb as usize) < c.bones.len() { Some(c.bones[pb as usize]) } else { parent_bone };
+        let path = match &group { Some(g) => format!("{g}/{name}"), None => name.clone() };
+        match ty {
+            "MeshLayer" => {
+                let id = c.im.doc.alloc();
+                let mut layer = Layer::new_draw(id, &name);
+                layer.visible = true;
+                layer.group = group.clone();
+                c.im.doc.layers.push(layer);
+                let li = c.im.doc.layers.len() - 1;
+                let acts = point_actions(l);
+                let relevant: Vec<usize> = c.smart.iter().enumerate().filter(|(_, (n, _))| acts.contains(n)).map(|(i, _)| i).collect();
+                if relevant.is_empty() {
+                    mesh_layer(c, l, li, lbone, styles, 0, None, pxf);
+                } else {
+                    // رسمة جديدة بكل إطار يتغير بيه شكل النقاط (مكمّم لنص إطار من وقت الحركة)
+                    c.im.doc.layers[li].cells.clear();
+                    let mut last: Option<Vec<i64>> = None;
+                    for r in 0..c.frames as usize {
+                        if !vis[r] && r > 0 { continue; }
+                        let k: Vec<i64> = relevant.iter().map(|&i| (c.smart[i].1[r] * 2.0).round() as i64).collect();
+                        if last.as_ref() == Some(&k) { continue; }
+                        last = Some(k);
+                        let offs = point_offsets(c, l, r);
+                        c.im.doc.layers[li].cells.push(Cell { frame: r as u32, strokes: vec![] });
+                        let ci = c.im.doc.layers[li].cells.len() - 1;
+                        mesh_layer(c, l, li, lbone, styles, ci, Some(&offs), pxf);
+                    }
+                    c.cells += c.im.doc.layers[li].cells.len().saturating_sub(1);
+                }
+                if c.im.doc.layers[li].cells.iter().all(|x| x.strokes.is_empty()) || !visible { c.im.doc.layers.pop(); continue; }
+                vis_track(c, id, &vis);
+                // أقنعة موهو داخل المجموعة: 0 مقنّعة، 1 بدون، 2/4/6 تضيف للقناع وتنرسم، 5/7 قناع مخفي
+                if c.mask_on {
+                    match l.get("masking").and_then(|m| m.as_i64()).unwrap_or(0) {
+                        0 => if let Some(m) = c.mask { let li = c.im.doc.layers.len() - 1; c.im.doc.layers[li].clip = Some(m); c.masks += 1; },
+                        2 | 4 | 6 => c.mask = Some(id),
+                        5 | 7 => { c.mask = Some(id); let li = c.im.doc.layers.len() - 1; c.im.doc.layers[li].visible = false; }
+                        _ => {}
+                    }
+                }
+            }
+            "BoneLayer" | "GroupLayer" | "SwitchLayer" => {
+                if ty == "BoneLayer" { skeleton(c, l); }
+                let Some(kids) = l.get("layers").and_then(|k| k.as_array()) else { continue };
+                if !visible { continue; }
+                if ty == "SwitchLayer" {
+                    c.switches += 1;
+                    let mut sel = switch_sel(l, c);
+                    // بدون اختيار مطابق: موهو يعرض الطبقة الفوگانية
+                    let kn: Vec<&str> = kids.iter().map(|k| k.get("name").and_then(|n| n.as_str()).unwrap_or("")).collect();
+                    if let Some(top) = kn.last() { for x in sel.iter_mut() { if !kn.contains(&x.as_str()) { *x = top.to_string(); } } }
+                    for kid in kids.iter() {
+                        let kn = kid.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                        let mine: Vec<bool> = sel.iter().zip(&vis).map(|(s, v)| *v && s == kn).collect();
+                        layers(c, std::slice::from_ref(kid), Some(path.clone()), lbone, styles, Some(mine), pxf.mul(&Aff::of_layer(l)));
+                    }
+                } else {
+                    let gm = l.get("group_mask").and_then(|m| m.as_i64()).unwrap_or(0);
+                    let saved = (c.mask_on, c.mask);
+                    if gm != 0 { c.mask_on = true; c.mask = None; }
+                    let gxf = if ty == "BoneLayer" { pxf } else { pxf.mul(&Aff::of_layer(l)) };
+                    layers(c, kids, Some(path), lbone, styles, Some(vis), gxf);
+                    (c.mask_on, c.mask) = saved;
+                }
+            }
+            "ImageLayer" => { super::note(&mut c.im.notes, "طبقات الصور بموهو تشير لملفات برّا المشروع، فما انستوردت"); }
+            "AudioLayer" => { super::note(&mut c.im.notes, "الصوت بموهو ملف خارجي، ما انستورد"); }
+            _ => {}
+        }
+    }
+}
+
+pub fn is_moho_json(v: &Value) -> bool {
+    v.get("mime_type").and_then(|m| m.as_str()).map(|m| m.contains("moho")).unwrap_or(false)
+        || (v.get("project_data").is_some() && v.get("layers").is_some())
+}
+
+pub fn import(title: &str, v: &Value) -> Result<Imported, String> {
+    let pd = v.get("project_data").ok_or("مشروع موهو بدون project_data")?;
+    let w = pd.get("width").and_then(|x| x.as_u64()).unwrap_or(1280) as u32;
+    let h = pd.get("height").and_then(|x| x.as_u64()).unwrap_or(720) as u32;
+    let fps = pd.get("fps").and_then(|x| x.as_f64()).unwrap_or(24.0).round().max(1.0) as u32;
+    let start = pd.get("start_frame").and_then(|x| x.as_i64()).unwrap_or(1);
+    let end = pd.get("end_frame").and_then(|x| x.as_i64()).unwrap_or(start + 47);
+    let frames = (end - start + 1).clamp(1, 10_000) as u32;
+    let mut im = Imported::new("Moho", title, w, h, fps, frames);
+    let styles: HashMap<String, Value> = v.get("styles").and_then(|s| s.as_array()).map(|a| a.iter()
+        .filter_map(|s| Some((s.get("name")?.as_str()?.to_string(), s.clone()))).collect()).unwrap_or_default();
+    let (bones, curves, shapes, switches, last, smart, cells, masks) = {
+        let mut c = Ctx { k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, curves: 0, shapes: 0, switches: 0 };
+        let ls = v.get("layers").and_then(|l| l.as_array()).ok_or("مشروع موهو بدون طبقات")?;
+        layers(&mut c, ls, None, None, &styles, None, Aff::ID);
+        (c.bones.len(), c.curves, c.shapes, c.switches, c.frames, c.smart.len(), c.cells, c.masks)
+    };
+    im.doc.frames = frames.max(last);
+    if masks > 0 { im.notes.push(format!("{masks} طبقة مقنّعة بقناع مجموعتها (مثل موهو)")); }
+    if smart > 0 { im.notes.push(format!("{smart} عظمة ذكية: أثرها على العظام والظهور والتبديل وشكل النقاط انخبز على الخط الزمني ({cells} رسمة متتالية)")); }
+    if im.doc.layers.is_empty() {
+        if im.doc.bones.is_empty() { return Err("مشروع موهو ما بيه رسم ولا عظام نكدر نستوردها".into()); }
+        // هيكل عظمي بس (بدون رسم): نخلي طبقة رسم فاضية حتى ترسم عليه وتربط
+        let id = im.doc.alloc();
+        im.doc.layers.push(Layer::new_draw(id, "رسم"));
+        im.notes.push("المشروع هيكل عظمي بس بدون رسم؛ ارسم على الطبقة وتنربط بالعظام".into());
+    }
+    im.notes.insert(0, format!("{} طبقة رسم، {curves} منحنى، {shapes} شكل، {bones} عظمة{}", im.doc.layers.len(),
+        if switches > 0 { format!("، {switches} طبقة تبديل (كل خيار طبقة)") } else { String::new() }));
+    if im.doc.tracks.iter().any(|t| matches!(t.target, Target::Bone(_))) { im.notes.push("حركة العظام على الخط الزمني انستوردت بمفاتيحها".into()); }
+    super::note(&mut im.notes, "الفيزياء والصور والأصوات الخارجية ما انستوردت");
+    Ok(im)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn val<T: serde::Serialize>(v: T) -> Value { serde_json::json!({"type":"Val","when":[0],"val":[v]}) }
+    fn pt(x: f64, y: f64, bone: i64) -> Value {
+        serde_json::json!({"position":{"type":"Vec2","when":[0],"val":[{"x":x,"y":y}]},"width":val(1.0),"parent":bone})
+    }
+    fn mesh(name: &str, cx: f64, bone: i64, fill: [f64; 3]) -> Value {
+        let ps: Vec<Value> = [(-0.1, -0.1), (0.1, -0.1), (0.1, 0.1), (-0.1, 0.1)].iter().map(|(x, y)| pt(cx + x, *y, bone)).collect();
+        let cps: Vec<Value> = (0..4).map(|i| serde_json::json!({"point":i,"segments_on":true,"smoothness":val(0.0)})).collect();
+        serde_json::json!({"type":"MeshLayer","name":name,"visible":true,"parent_bone":-1,"mesh":{
+            "points":ps,"curves":[{"num_points":4,"closed":true,"points":cps}],
+            "shapes":[{"id":0,"has_fill":true,"has_outline":true,"edges":{"curve":[0,0,0,0],"segment":[0,1,2,3]},
+              "style":{"fill_color":{"r":fill[0],"g":fill[1],"b":fill[2],"a":1.0},"line_color":{"r":0,"g":0,"b":0,"a":1},"line_width":0.01}}]}})
+    }
+    #[test]
+    fn moho_bones_shapes_switch() {
+        let doc = serde_json::json!({"project_data":{"width":400,"height":200,"fps":24,"start_frame":1,"end_frame":10},
+          "layers":[{"type":"BoneLayer","name":"rig","visible":true,"skeleton":{"bones":[
+              {"name":"root","parent":-1,"length":0.5,"anim_pos":{"type":"Vec2","when":[0],"val":[{"x":0,"y":0}]},
+               "anim_angle":{"type":"Val","when":[0,5],"val":[0.0,1.0]},"anim_scale":val(1.0)}]},
+            "layers":[mesh("body",0.0,0,[1.0,0.0,0.0]),
+              {"type":"SwitchLayer","name":"hands","visible":true,"switch_keys":{"type":"String","when":[0,3],"val":["a","b"]},
+               "layers":[mesh("a",0.5,-2,[0.0,1.0,0.0]), mesh("b",0.5,-2,[0.0,0.0,1.0])]}]}]});
+        assert!(is_moho_json(&doc));
+        let im = import("t", &doc).unwrap();
+        let d = &im.doc;
+        assert_eq!(d.bones.len(), 1);
+        assert_eq!(d.layers.len(), 3);
+        let body = &d.layers[0].cells[0].strokes[0];
+        assert_eq!(body.fill, Some(0xFFFF0000));
+        assert!(body.skin.is_some(), "النقاط مربوطة بالعظمة");
+        // مركز الشاشة = (0,0) بموهو، ووحدة = نص الارتفاع
+        let xs: Vec<f32> = body.points.iter().map(|p| p.x).collect();
+        assert!((xs.iter().cloned().fold(f32::MAX, f32::min) - 190.0).abs() < 1.5);
+        // حركة العظمة انخبزت، وطبقتا التبديل تتبادلان الظهور
+        assert!(d.tracks.iter().any(|t| matches!(t.target, Target::Bone(_)) && t.channel == Channel::Rot));
+        let op = |li: usize| d.tracks.iter().find(|t| t.target == Target::Layer(d.layers[li].id) && t.channel == Channel::Opacity).map(|t| t.keys.iter().map(|k| (k.frame as i32, k.value as i32)).collect::<Vec<_>>());
+        assert_eq!(op(1), Some(vec![(0, 1), (2, 0)]));
+        assert_eq!(op(2), Some(vec![(0, 0), (2, 1)]));
+    }
+}

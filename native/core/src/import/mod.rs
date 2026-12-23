@@ -12,6 +12,7 @@ pub mod synfig;
 pub mod skeletal;
 pub mod psd;
 pub mod bvh;
+pub mod moho;
 
 /// نتيجة الاستيراد: المستند + بيانات الصور + اسم الصيغة + ملاحظات صادقة عن أي تقريب.
 pub struct Imported {
@@ -71,7 +72,8 @@ fn unsupported(name: &str, b: &[u8]) -> Option<String> {
         return Some(msg("Blender", "من Blender صدّر: File ▸ Export ▸ SVG (Grease Pencil) أو Lottie، أو صور PNG/GIF للإطارات، وافتحه هنا."));
     }
     match ext.as_str() {
-        "moho" | "anme" | "anime" => Some(msg("Moho", "من Moho صدّر: File ▸ Export Animation بصيغة SVG أو PNG sequence أو GIF، وافتحه هنا.")),
+        "moho" | "mohoproj" if !b.starts_with(b"PK") && !b.starts_with(b"{") => Some("ملف Moho هذا مو بصيغة موهو 12 أو أحدث (zip بداخله Project.mohoproj). افتحه بموهو واحفظه من جديد، وبعدها يفتح هنا بعظامه وطبقاته.".into()),
+        "anme" | "anime" => Some(msg("Moho (قديم)", "افتحه بموهو 12 أو أحدث واحفظه ‎.moho‎ وافتحه هنا، يطلع بعظامه وطبقاته.")),
         "tnz" | "pli" | "tlv" => Some(msg("OpenToonz", "من OpenToonz صدّر المستوى كـSVG (Level ▸ Export Level) أو الإطارات PNG/GIF وافتحها هنا.")),
         "tbh" | "xstage" | "tpl" => Some(msg("Toon Boom", "من Toon Boom صدّر SVG أو PNG sequence أو GIF وافتحه هنا.")),
         "fla" | "xfl" => Some(msg("Animate/Flash", "من Adobe Animate صدّر SVG أو GIF أو PNG sequence، أو Lottie عبر Bodymovin.")),
@@ -136,6 +138,9 @@ pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<Stri
         if skeletal::is_spine(&v) || skeletal::is_dragonbones(&v) {
             return skeletal::import(title, &v, &HashMap::new())?.finish();
         }
+        if moho::is_moho_json(&v) {
+            return moho::import(title, &v)?.finish();
+        }
         return Err("ملف JSON ما تعرفنا على صيغته (المدعوم: Lottie، Spine، DragonBones)".into());
     }
     Err(format!("ما تعرفنا على صيغة الملف «{name}». المدعوم: PSD، BVH، SVG، Lottie، Spine، DragonBones، OpenRaster (ora)، GIF، PNG، JPG، WebP، وملفات zip تجمعها."))
@@ -148,7 +153,7 @@ fn import_zip(name: &str, title: &str, bytes: &[u8]) -> Result<(Vec<u8>, String,
     let mut files: HashMap<String, Vec<u8>> = HashMap::new();
     for i in 0..z.len() {
         let mut f = z.by_index(i).map_err(|e| e.to_string())?;
-        if f.is_dir() || f.size() > 64 << 20 {
+        if f.is_dir() || f.size() > 256 << 20 {
             continue;
         }
         let mut v = Vec::new();
@@ -157,6 +162,10 @@ fn import_zip(name: &str, title: &str, bytes: &[u8]) -> Result<(Vec<u8>, String,
     }
     if files.contains_key("document/document.json") {
         return Err("هذا مشروع ريشة: افتحه من «فتح مشروع»".into());
+    }
+    if let Some((_, v)) = files.iter().find(|(k, _)| k.ends_with(".mohoproj") || k.ends_with(".animeproj")) {
+        let j: serde_json::Value = serde_json::from_slice(v).map_err(|e| format!("مشروع موهو تالف: {e}"))?;
+        return moho::import(title, &j)?.finish();
     }
     if files.get("mimetype").map(|m| m.starts_with(b"image/openraster")).unwrap_or(false) || files.contains_key("stack.xml") {
         return raster::ora(title, &files)?.finish();
@@ -201,6 +210,11 @@ fn natural(s: &str) -> (String, u64) {
 }
 
 // ───── أدوات مشتركة ─────
+
+/// ملاحظة وحدة بدون تكرار.
+pub fn note(notes: &mut Vec<String>, s: &str) {
+    if !notes.iter().any(|n| n == s) { notes.push(s.into()); }
+}
 
 /// يحول نقاط مسار (بعد التسطيح) إلى خط ريشة.
 pub fn stroke(id: Id, pts: &[(f32, f32)], color: u32, width: f32, fill: Option<u32>, closed: bool, opacity: f32) -> Stroke {

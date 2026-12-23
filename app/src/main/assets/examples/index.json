@@ -1,5 +1,32 @@
 [
  {
+  "file": "set_moho_tony.risha",
+  "title": "توني — شخصية موهو بالعظام الذكية والإيدين المتبدلة",
+  "kind": "rig",
+  "group": "شخصيات موهو",
+  "credit": "ملف موهو أصلي أرسله صاحب ريشة",
+  "license": "من صاحب المشروع",
+  "thumb": "thumbs/moho_tony.png"
+ },
+ {
+  "file": "moho_officer.risha",
+  "title": "الشرطية تايلر بروكس — موهو",
+  "kind": "rig",
+  "group": "شخصيات موهو",
+  "credit": "ملف موهو أصلي أرسله صاحب ريشة",
+  "license": "من صاحب المشروع",
+  "thumb": "thumbs/moho_officer.png"
+ },
+ {
+  "file": "set_moho_mannequin.risha",
+  "title": "الدمية الهيكلية — 122 عظمة (موهو)",
+  "kind": "rig",
+  "group": "شخصيات موهو",
+  "credit": "ملف موهو أصلي أرسله صاحب ريشة",
+  "license": "من صاحب المشروع",
+  "thumb": "thumbs/moho_mannequin.png"
+ },
+ {
   "file": "fox.risha",
   "title": "الثعلب — شخصية بالعظام",
   "kind": "rig",
