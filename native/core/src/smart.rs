@@ -63,15 +63,25 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
                 l.x += d[0]; l.y += d[1]; l.rot += d[2]; l.sx += d[3];
             }
         }
-        // شكل النقاط
+        // شكل النقاط: الخط الغايب من عينة يعني إزاحته صفر (العينات مضغوطة)
+        let mut add = |sid: Id, pa: Option<&Vec<[f32; 2]>>, pb: Option<&Vec<[f32; 2]>>| {
+            let n = pa.map_or(0, |v| v.len()).max(pb.map_or(0, |v| v.len()));
+            let e = pose.stroke_off.entry(sid).or_insert_with(|| vec![[0.0, 0.0]; n]);
+            if e.len() < n { e.resize(n, [0.0, 0.0]); }
+            for (i, o) in e.iter_mut().enumerate().take(n) {
+                let p = pa.and_then(|v| v.get(i)).copied().unwrap_or([0.0, 0.0]);
+                let q = pb.and_then(|v| v.get(i)).copied().unwrap_or([0.0, 0.0]);
+                o[0] += p[0] + (q[0] - p[0]) * u;
+                o[1] += p[1] + (q[1] - p[1]) * u;
+            }
+        };
         for (k, (sid, pa)) in a.points.iter().enumerate() {
-            let pb = match b.points.get(k) { Some((i, p)) if i == sid => p, _ => b.points.iter().find(|x| x.0 == *sid).map_or(pa, |x| &x.1) };
-            let e = pose.stroke_off.entry(*sid).or_insert_with(|| vec![[0.0, 0.0]; pa.len()]);
-            if e.len() < pa.len() { e.resize(pa.len(), [0.0, 0.0]); }
-            for (n, p) in pa.iter().enumerate() {
-                let q = pb.get(n).unwrap_or(p);
-                e[n][0] += p[0] + (q[0] - p[0]) * u;
-                e[n][1] += p[1] + (q[1] - p[1]) * u;
+            let pb = match b.points.get(k) { Some((i, p)) if i == sid => Some(p), _ => b.points.iter().find(|x| x.0 == *sid).map(|x| &x.1) };
+            add(*sid, Some(pa), if std::ptr::eq(a, b) { Some(pa) } else { pb });
+        }
+        if !std::ptr::eq(a, b) {
+            for (sid, pb) in &b.points {
+                if !a.points.iter().any(|x| x.0 == *sid) { add(*sid, None, Some(pb)); }
             }
         }
         // الأشياء المتقطعة تاخذ قيمة الحالة الي وصلناها
@@ -96,6 +106,20 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
             if oi as u32 == pose.switch_sel[si] { continue; }
             for lid in &o.layers {
                 if let Some(li) = doc.layer_index(*lid) { pose.layer_opacity[li] = 0.0; }
+            }
+        }
+    }
+}
+
+/// يضغط عينات العظام الذكية: يشيل الخطوط الي ما تتحرك بعينة (إزاحة ~0) ويقرّب الأرقام.
+/// النتيجة نفسها بالضبط بالرسم (الغايب = صفر) والملف أصغر بكثير وأسرع بالفتح.
+pub fn compact(doc: &mut Document) {
+    for sb in &mut doc.smart_bones {
+        for smp in &mut sb.samples {
+            smp.points.retain(|(_, v)| v.iter().any(|p| p[0].abs() > 0.02 || p[1].abs() > 0.02));
+            for (_, v) in &mut smp.points {
+                for p in v.iter_mut() { p[0] = (p[0] * 100.0).round() / 100.0; p[1] = (p[1] * 100.0).round() / 100.0; }
+                while v.last().is_some_and(|p| p[0] == 0.0 && p[1] == 0.0) { v.pop(); }
             }
         }
     }

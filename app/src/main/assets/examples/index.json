@@ -27,6 +27,60 @@
   "thumb": "thumbs/moho_mannequin.png"
  },
  {
+  "file": "moho_char_walk.risha",
+  "title": "الديناصور الماشي — مشية بالعظام وأهداف الرجلين (موهو)",
+  "kind": "rig",
+  "group": "شخصيات موهو",
+  "credit": "João Pedro Durigan — godot_moho_importer",
+  "license": "MIT",
+  "thumb": "thumbs/moho_char_walk.png"
+ },
+ {
+  "file": "set_moho_mannequin_plus.risha",
+  "title": "الدمية الهيكلية الكاملة — 149 عظمة (موهو)",
+  "kind": "rig",
+  "group": "شخصيات موهو",
+  "credit": "ملف موهو أصلي أرسله صاحب ريشة",
+  "license": "من صاحب المشروع",
+  "thumb": "thumbs/moho_mannequin_plus.png"
+ },
+ {
+  "file": "set_moho_head.risha",
+  "title": "رأس بعظام ذكية — دوّر الراس والوجه يتبعه (موهو)",
+  "kind": "rig",
+  "group": "شخصيات موهو",
+  "credit": "ملف موهو أصلي أرسله صاحب ريشة",
+  "license": "من صاحب المشروع",
+  "thumb": "thumbs/moho_head.png"
+ },
+ {
+  "file": "set_moho_traveling_girl.risha",
+  "title": "البنت المسافرة — 105 عظمة وغمز العيون (موهو)",
+  "kind": "rig",
+  "group": "شخصيات موهو",
+  "credit": "ملف موهو أصلي أرسله صاحب ريشة",
+  "license": "من صاحب المشروع",
+  "thumb": "thumbs/moho_traveling_girl.png"
+ },
+ {
+  "file": "set_moho_milo.risha",
+  "title": "ميلو الفأر ويا المطرقة — رسم يدوي بالعظام (موهو)",
+  "kind": "rig",
+  "group": "شخصيات موهو",
+  "credit": "ملف موهو أصلي أرسله صاحب ريشة",
+  "license": "من صاحب المشروع",
+  "thumb": "thumbs/moho_milo.png"
+ },
+ {
+  "file": "set_moho_demo_man.risha",
+  "title": "الرجل الملتحي — شخصية 360 درجة بالتبديلات (موهو)",
+  "kind": "rig",
+  "group": "شخصيات موهو",
+  "credit": "ملف موهو أصلي أرسله صاحب ريشة",
+  "license": "من صاحب المشروع",
+  "thumb": "thumbs/moho_demo_man.png"
+ },
+ {
   "file": "moho_leave.risha",
   "title": "الورقة الساقطة — موهو بمسار السقوط",
   "kind": "rig",

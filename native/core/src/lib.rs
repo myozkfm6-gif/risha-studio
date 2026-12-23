@@ -1568,7 +1568,8 @@ impl Engine {
                 let want = (ty - o.1).atan2(tx - o.0);
                 let cur = w[bi].angle();
                 locals[bi].rot += geom::wrap_angle(want - cur);
-                if let Some([lo, hi]) = self.doc.bones[bi].limit {
+                // حدود مقلوبة (أصغر أكبر من الأكبر، تجي من بعض ملفات موهو) = بدون حد، وبدون انهيار
+                if let Some([lo, hi]) = self.doc.bones[bi].limit.filter(|[lo, hi]| lo <= hi && lo.is_finite() && hi.is_finite()) {
                     locals[bi].rot = locals[bi].rot.clamp(lo, hi);
                 }
             }

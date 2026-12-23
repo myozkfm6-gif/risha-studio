@@ -97,7 +97,7 @@ pub fn pick_bone(doc: &Document, w: &[Affine], x: f32, y: f32) -> Option<(usize,
 
 fn clamp_limit(b: &Bone, rot: f32) -> f32 {
     match b.limit {
-        Some([lo, hi]) if lo <= hi => rot.clamp(lo, hi),
+        Some([lo, hi]) if lo <= hi && lo.is_finite() && hi.is_finite() => rot.clamp(lo, hi),
         _ => rot,
     }
 }
@@ -117,7 +117,10 @@ pub fn solve_two_bone(doc: &Document, locals: &mut [Local], b1: usize, b2: usize
     let dy = ty - p0.1;
     let d_raw = (dx * dx + dy * dy).sqrt();
     let reachable = d_raw <= l1 + l2 && d_raw >= (l1 - l2).abs();
-    let d = d_raw.clamp((l1 - l2).abs() + 1e-3, l1 + l2 - 1e-3);
+    // عظمة طولها صفر (عظام التحكم بموهو) ما تنحل بالمثلث: نتركها، وبدون انهيار
+    let (lo, hi) = ((l1 - l2).abs() + 1e-3, l1 + l2 - 1e-3);
+    if !(l1 > 1e-4 && l2 > 1e-4 && hi > lo && d_raw.is_finite()) { return false; }
+    let d = d_raw.clamp(lo, hi);
     let base = dy.atan2(dx);
     let cos_a = ((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d)).clamp(-1.0, 1.0);
     let a = cos_a.acos() * if bend >= 0.0 { 1.0 } else { -1.0 };

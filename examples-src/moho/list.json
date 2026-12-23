@@ -1,0 +1,81 @@
+[
+ {
+  "src": "tony.moho",
+  "file": "set_moho_tony.risha",
+  "thumb": "moho_tony.png",
+  "frame": 0,
+  "title": "توني — شخصية موهو بالعظام الذكية والإيدين المتبدلة"
+ },
+ {
+  "src": "officer.moho",
+  "file": "moho_officer.risha",
+  "thumb": "moho_officer.png",
+  "frame": 0,
+  "title": "الشرطية تايلر بروكس — موهو"
+ },
+ {
+  "src": "mannequin.moho",
+  "file": "set_moho_mannequin.risha",
+  "thumb": "moho_mannequin.png",
+  "frame": 0,
+  "title": "الدمية الهيكلية — 122 عظمة (موهو)"
+ },
+ {
+  "src": "char_walk.moho",
+  "file": "moho_char_walk.risha",
+  "thumb": "moho_char_walk.png",
+  "frame": 12,
+  "title": "الديناصور الماشي — مشية بالعظام وأهداف الرجلين (موهو)",
+  "credit": "João Pedro Durigan — godot_moho_importer",
+  "license": "MIT"
+ },
+ {
+  "src": "mannequin_plus.moho",
+  "file": "moho_mannequin_plus.risha",
+  "thumb": "moho_mannequin_plus.png",
+  "frame": 0,
+  "title": "الدمية الهيكلية الكاملة — 149 عظمة (موهو)"
+ },
+ {
+  "src": "head.moho",
+  "file": "moho_head.risha",
+  "thumb": "moho_head.png",
+  "frame": 0,
+  "title": "رأس بعظام ذكية — دوّر الراس والوجه يتبعه (موهو)"
+ },
+ {
+  "src": "traveling_girl.moho",
+  "file": "moho_traveling_girl.risha",
+  "thumb": "moho_traveling_girl.png",
+  "frame": 0,
+  "title": "البنت المسافرة — 105 عظمة وغمز العيون (موهو)"
+ },
+ {
+  "src": "milo.moho",
+  "file": "moho_milo.risha",
+  "thumb": "moho_milo.png",
+  "frame": 0,
+  "title": "ميلو الفأر ويا المطرقة — رسم يدوي بالعظام (موهو)"
+ },
+ {
+  "src": "demo_man.moho",
+  "file": "moho_demo_man.risha",
+  "thumb": "moho_demo_man.png",
+  "frame": 0,
+  "title": "الرجل الملتحي — شخصية 360 درجة بالتبديلات (موهو)"
+ },
+ {
+  "src": "leave.moho",
+  "file": "moho_leave.risha",
+  "thumb": "moho_leave.png",
+  "frame": 120,
+  "title": "الورقة الساقطة — موهو بمسار السقوط"
+ },
+ {
+  "src": "sack.moho",
+  "file": "moho_sack.risha",
+  "thumb": "moho_sack.png",
+  "frame": 20,
+  "title": "الكيس — موهو بالعظام الذكية (12 عظمة)"
+ }
+]
