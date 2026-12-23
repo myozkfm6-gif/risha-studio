@@ -923,18 +923,22 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
     let mut im = Imported::new("Moho", title, w, h, fps, frames);
     let styles: HashMap<String, Value> = v.get("styles").and_then(|s| s.as_array()).map(|a| a.iter()
         .filter_map(|s| Some((s.get("name")?.as_str()?.to_string(), s.clone()))).collect()).unwrap_or_default();
-    // كاميرا موهو (مكانها وتقريبها ودورانها بأول إطار): الافتراضي z=3.732 وتقريب 2 = الورقة كلها.
-    // نطبّقها على الرسم كله حتى يطلع بنفس مكانه بالورقة مثل موهو.
-    let cam = {
-        let av = v.get("animated_values");
-        let tr = av.and_then(|a| a.get("camera_track")).map(|ch| sample(ch, start as f64)).unwrap_or_default();
+    // كاميرا موهو: الافتراضي z=3.732 وتقريب 2 = الورقة كلها.
+    // مكانها بأول إطار ينطبق على الرسم كله (حتى يطلع بنفس مكانه بالورقة)، وحركتها بعدين تصير مسارات كاميرا ريشة.
+    let av = v.get("animated_values");
+    let cam_at = |f: f64| -> (f64, f64, f64, f64) {
+        let tr = av.and_then(|a| a.get("camera_track")).map(|ch| sample(ch, f)).unwrap_or_default();
         let (cx, cy, cz) = (tr.first().copied().unwrap_or(0.0), tr.get(1).copied().unwrap_or(0.0), tr.get(2).copied().unwrap_or(3.732051));
-        let zoom = av.and_then(|a| a.get("camera_zoom")).map(|ch| sample(ch, start as f64)).and_then(|z| z.first().copied()).unwrap_or(2.0);
-        let roll = av.and_then(|a| a.get("camera_roll")).map(|ch| sample(ch, start as f64)).and_then(|z| z.first().copied()).unwrap_or(0.0);
+        let zoom = av.and_then(|a| a.get("camera_zoom")).map(|ch| sample(ch, f)).and_then(|z| z.first().copied()).unwrap_or(2.0);
+        let roll = av.and_then(|a| a.get("camera_roll")).map(|ch| sample(ch, f)).and_then(|z| z.first().copied()).unwrap_or(0.0);
         let sc = if cz > 1e-6 && zoom > 1e-6 { (3.732051 / cz) * (zoom / 2.0) } else { 1.0 };
         let sc = if sc.is_finite() && sc > 1e-3 && sc < 1e3 { sc } else { 1.0 };
-        let (sn, cs) = (-roll).sin_cos();
-        Aff([cs * sc, sn * sc, -sn * sc, cs * sc, 0.0, 0.0]).mul(&Aff([1.0, 0.0, 0.0, 1.0, -cx, -cy]))
+        (cx, cy, sc, roll)
+    };
+    let (c0x, c0y, s0, r0) = cam_at(start as f64);
+    let cam = {
+        let (sn, cs) = (-r0).sin_cos();
+        Aff([cs * s0, sn * s0, -sn * s0, cs * s0, 0.0, 0.0]).mul(&Aff([1.0, 0.0, 0.0, 1.0, -c0x, -c0y]))
     };
     let (bones, curves, shapes, switches, last, smart, cells, masks, dynamics, controls, targets, media) = {
         let mut c = Ctx { root: cam, in_bones: 0, k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0,
@@ -943,6 +947,38 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
         layers(&mut c, ls, None, None, &styles, None, &[]);
         (c.bones.len(), c.curves, c.shapes, c.switches, c.frames, c.smart.len(), c.cells, c.masks, c.dynamics, c.controls, c.targets.clone(), c.media.clone())
     };
+    // حركة الكاميرا بعد أول إطار (نسبةً لمكانها بأول إطار المطبّق على الرسم):
+    // ريشة: الشاشة = المركز + تدوير(-rot) × تقريب × (النقطة - المركز - (x,y))
+    {
+        let k = h as f64 / 2.0;
+        let (sn0, cs0) = (-r0).sin_cos();
+        let mut ch: [Vec<f32>; 4] = [vec![], vec![], vec![], vec![]];
+        for r in 0..frames as usize {
+            let (cx, cy, sc, roll) = cam_at((start + r as i64) as f64);
+            let (dx, dy) = (cx - c0x, cy - c0y);
+            let (rx, ry) = (dx * cs0 - dy * sn0, dx * sn0 + dy * cs0);
+            ch[0].push((k * s0 * rx) as f32);
+            ch[1].push((-k * s0 * ry) as f32);
+            ch[2].push((sc / s0) as f32);
+            ch[3].push((r0 - roll) as f32);
+        }
+        let rest = [0.0f32, 0.0, 1.0, 0.0];
+        let chans = [Channel::X, Channel::Y, Channel::Sx, Channel::Rot];
+        let mut moved = false;
+        for (ci, vals) in ch.iter().enumerate() {
+            let tol = if ci < 2 { 0.05 } else { 0.0005 };
+            if vals.iter().all(|v| (v - rest[ci]).abs() < tol) { continue; }
+            moved = true;
+            let mut keys = vec![];
+            for r in 0..vals.len() {
+                if r > 0 && r + 1 < vals.len() && ((vals[r - 1] + vals[r + 1]) * 0.5 - vals[r]).abs() < tol * 0.5 { continue; }
+                keys.push(key(r as f32, vals[r], Interp::Linear));
+            }
+            im.doc.tracks.retain(|t| !(t.target == Target::Camera && t.channel == chans[ci]));
+            im.doc.tracks.push(Track { target: Target::Camera, channel: chans[ci], keys });
+        }
+        if moved { im.notes.push("حركة كاميرا موهو انستوردت (تحريك وتقريب ودوران)".into()); }
+    }
     // اتجاه ثني كل ركبة: نختار الاتجاه الي يخلي الركبة بمكانها بوضع الراحة
     for cid in &targets { pick_bend(&mut im.doc, *cid); }
     im.doc.frames = frames.max(last);
@@ -1006,6 +1042,44 @@ mod tests {
             "points":ps,"curves":[{"num_points":4,"closed":true,"points":cps}],
             "shapes":[{"id":0,"has_fill":true,"has_outline":true,"edges":{"curve":[0,0,0,0],"segment":[0,1,2,3]},
               "style":{"fill_color":{"r":fill[0],"g":fill[1],"b":fill[2],"a":1.0},"line_color":{"r":0,"g":0,"b":0,"a":1},"line_width":0.01}}]}})
+    }
+    #[test]
+    fn camera_motion_matches_static_camera_each_frame() {
+        // كاميرا تتحرك (تحريك + تقريب + دوران) لازم ترسم كل إطار مثل ملف كاميرته ثابتة بنفس المكان
+        let doc_with = |cam: Value| serde_json::json!({"project_data":{"width":400,"height":200,"fps":24,"start_frame":1,"end_frame":11},
+            "animated_values": cam,
+            "layers":[mesh("a",-0.4,-1,[1.0,0.0,0.0]), mesh("b",0.5,-1,[0.0,0.0,1.0])]});
+        let cam_anim = serde_json::json!({
+            "camera_track":{"type":"Vec3","when":[1,11],"val":[{"x":0.1,"y":0.0,"z":3.732051},{"x":0.4,"y":0.3,"z":3.732051}]},
+            "camera_zoom":{"type":"Val","when":[1,11],"val":[2.0,3.0]},
+            "camera_roll":{"type":"Val","when":[1,11],"val":[0.0,0.4]}});
+        let moving = import("t", &doc_with(cam_anim)).unwrap();
+        assert!(moving.doc.tracks.iter().any(|t| t.target == Target::Camera), "ما انستوردت حركة الكاميرا");
+        let centroid = |im: &Imported, f: f32| -> [(f32, f32); 2] {
+            let assets = crate::raster::decode_assets(&HashMap::new());
+            let img = crate::raster::rasterize(&im.doc, &crate::render::draw_list(&im.doc, f, None), &assets, 1.0, true);
+            let mut acc = [(0.0f32, 0.0f32, 0.0f32); 2];
+            for y in 0..img.h { for x in 0..img.w {
+                let i = ((y * img.w + x) * 4) as usize;
+                let (r, g, b) = (img.px[i], img.px[i + 1], img.px[i + 2]);
+                let k = if r > 200 && g < 60 && b < 60 { 0 } else if b > 200 && r < 60 && g < 60 { 1 } else { continue };
+                acc[k].0 += x as f32; acc[k].1 += y as f32; acc[k].2 += 1.0;
+            }}
+            [(acc[0].0 / acc[0].2, acc[0].1 / acc[0].2), (acc[1].0 / acc[1].2, acc[1].1 / acc[1].2)]
+        };
+        for r in [0u32, 4, 10] {
+            let u = r as f64 / 10.0;
+            let st = serde_json::json!({
+                "camera_track":{"type":"Vec3","when":[0],"val":[{"x":0.1 + 0.3 * u,"y":0.3 * u,"z":3.732051}]},
+                "camera_zoom":{"type":"Val","when":[0],"val":[2.0 + u]},
+                "camera_roll":{"type":"Val","when":[0],"val":[0.4 * u]}});
+            let fixed = import("t", &doc_with(st)).unwrap();
+            let (a, b) = (centroid(&moving, r as f32), centroid(&fixed, 0.0));
+            for k in 0..2 {
+                let d = (a[k].0 - b[k].0).hypot(a[k].1 - b[k].1);
+                assert!(d < 2.0, "إطار {r} شكل {k}: الكاميرا المتحركة {:?} والثابتة {:?}", a[k], b[k]);
+            }
+        }
     }
     #[test]
     fn bone_layer_scale_and_open_curve() {
