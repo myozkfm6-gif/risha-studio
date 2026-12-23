@@ -37,6 +37,8 @@ pub enum Command {
     SetCycle { target: Target, on: bool },
     /// يبدّل قائمة طبقات الحركة كلها (إضافة/تعديل/حذف شريط = أمر وحد ينرجع).
     SetStrips { strips: Vec<Strip> },
+    /// يبدّل مفاتيح طبقة تبديل (اختيار خيار بإطار) — ينرجع بالتراجع.
+    SetSwitchKeys { id: Id, keys: Vec<[u32; 2]> },
     ReplaceLayer { layer: Layer },
     SetLayer {
         id: Id,
@@ -224,6 +226,13 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
             }
             let old = std::mem::replace(&mut doc.audio, clips);
             Ok(Outcome { inverse: SetAudio { clips: old }, result: json!(doc.audio) })
+        }
+        SetSwitchKeys { id, mut keys } => {
+            let sw = doc.switches.iter_mut().find(|s| s.id == id).ok_or("طبقة التبديل مو موجودة")?;
+            keys.sort_by_key(|k| k[0]);
+            keys.dedup_by_key(|k| k[0]);
+            let old = std::mem::replace(&mut sw.keys, keys);
+            Ok(Outcome { inverse: SetSwitchKeys { id, keys: old }, result: Value::Null })
         }
         SetStrips { strips } => {
             let old = std::mem::replace(&mut doc.strips, strips);

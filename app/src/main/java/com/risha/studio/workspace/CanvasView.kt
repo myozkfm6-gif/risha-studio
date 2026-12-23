@@ -58,6 +58,7 @@ fun DocCanvas(
     val shadow = Paint().apply { color = 0x22000000; style = Paint.Style.FILL }
     val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    val labelP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; isFakeBoldText = true; setShadowLayer(3f, 0f, 0f, 0xCC000000.toInt()) }
     // مسار الحركة: طرف العظمة المختارة (أو الجذر) عبر كل الإطارات
     val path = androidx.compose.runtime.remember(st.tick, st.selBone, st.showPaths) {
         if (!st.showPaths) null else {
@@ -257,6 +258,7 @@ fun DocCanvas(
             if (st.mode != Mode.Draw && st.showBones) {
                 val bones = st.project.bones(fr)
                 val n = if (bones.isEmpty()) 0 else bones[0].toInt()
+                val labels = st.smartLabels()
                 for (k in 0 until n) {
                     val o = 1 + k * 8
                     val id = bones[o].toLong()
@@ -277,6 +279,12 @@ fun DocCanvas(
                     fillP.color = 0xFFFFFFFF.toInt(); fillP.alpha = 255
                     c.drawCircle(x0, y0, 5f / st.view.scale, fillP)
                     line.color = col; c.drawCircle(x0, y0, 5f / st.view.scale, line)
+                    // اسم عظمة التحكم جنبها مثل موهو
+                    labels[id]?.let { name ->
+                        labelP.textSize = 13f / st.view.scale
+                        labelP.color = if (sel) 0xFFFFC93C.toInt() else 0xFF16B8C8.toInt()
+                        c.drawText(name, x1 + 4f / st.view.scale, y1 - 4f / st.view.scale, labelP)
+                    }
                 }
             }
             c.restore()

@@ -13,6 +13,7 @@ pub mod skeletal;
 pub mod psd;
 pub mod bvh;
 pub mod moho;
+pub mod xfl;
 
 /// نتيجة الاستيراد: المستند + بيانات الصور + اسم الصيغة + ملاحظات صادقة عن أي تقريب.
 pub struct Imported {
@@ -51,7 +52,22 @@ impl Imported {
                     s.width = (s.width * 100.0).round() / 100.0;
                 }
                 // نحذف النقاط المكررة المتتالية بعد التقريب
-                for s in c.strokes.iter_mut() { s.points.dedup_by(|a, b| a.x == b.x && a.y == b.y); }
+                for s in c.strokes.iter_mut() {
+                    // نحذف المكرر من النقاط ومن ربطها بالعظام سوية حتى ما يختلف العدد
+                    if s.skin.as_ref().map_or(false, |k| k.len() == s.points.len()) {
+                        let sk = s.skin.take().unwrap();
+                        let mut np: Vec<crate::model::Pt> = Vec::with_capacity(s.points.len());
+                        let mut ns: Vec<_> = Vec::with_capacity(sk.len());
+                        for (p, w) in s.points.drain(..).zip(sk.into_iter()) {
+                            if let Some(q) = np.last() { if q.x == p.x && q.y == p.y { continue; } }
+                            np.push(p); ns.push(w);
+                        }
+                        s.points = np; s.skin = Some(ns);
+                    } else {
+                        s.points.dedup_by(|a, b| a.x == b.x && a.y == b.y);
+                        if s.skin.as_ref().map_or(false, |k| k.len() != s.points.len()) { s.skin = None; }
+                    }
+                }
             }
         }
         for t in self.doc.tracks.iter_mut() { for k in t.keys.iter_mut() { k.value = (k.value * 1000.0).round() / 1000.0; } }
@@ -76,7 +92,8 @@ fn unsupported(name: &str, b: &[u8]) -> Option<String> {
         "anme" | "anime" => Some(msg("Moho (قديم)", "افتحه بموهو 12 أو أحدث واحفظه ‎.moho‎ وافتحه هنا، يطلع بعظامه وطبقاته.")),
         "tnz" | "pli" | "tlv" => Some(msg("OpenToonz", "من OpenToonz صدّر المستوى كـSVG (Level ▸ Export Level) أو الإطارات PNG/GIF وافتحها هنا.")),
         "tbh" | "xstage" | "tpl" => Some(msg("Toon Boom", "من Toon Boom صدّر SVG أو PNG sequence أو GIF وافتحه هنا.")),
-        "fla" | "xfl" => Some(msg("Animate/Flash", "من Adobe Animate صدّر SVG أو GIF أو PNG sequence، أو Lottie عبر Bodymovin.")),
+        "fla" if b.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) => Some(msg("Flash CS4 أو أقدم", "افتحه بـAdobe Animate واحفظه من جديد (‎.fla‎ الحديث)، وبعدها يفتح هنا برموزه وحركته.")),
+        "xfl" if !b.starts_with(b"PK") => Some("ملف ‎.xfl‎ هذا مجرد مؤشر للمجلد. اضغط مجلد المشروع كله (ويا DOMDocument.xml ومجلد LIBRARY) بملف zip وافتحه هنا، أو افتح ملف ‎.fla‎.".into()),
         "aep" => Some(msg("After Effects", "من After Effects صدّر Lottie (JSON) عبر Bodymovin وافتحه هنا.")),
         "kra" => Some(msg("Krita", "من Krita احفظ بصيغة OpenRaster ‎.ora‎ وافتحه هنا (الطبقات تبقى طبقات).")),
         "clip" => Some(msg("Clip Studio", "من Clip Studio صدّر PSD (File ▸ Export ▸ .psd) وافتحه هنا، الطبقات تبقى طبقات.")),
@@ -149,16 +166,27 @@ pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<Stri
 /// zip: إما OpenRaster، أو حزمة (Spine/DragonBones + صورها، أو إطارات PNG مرقمة).
 fn import_zip(name: &str, title: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<String>), String> {
     use std::io::Read;
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("zip تالف: {e}"))?;
     let mut files: HashMap<String, Vec<u8>> = HashMap::new();
-    for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
-        if f.is_dir() || f.size() > 256 << 20 {
-            continue;
+    let read_all = |files: &mut HashMap<String, Vec<u8>>| -> Result<(), String> {
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("zip تالف: {e}"))?;
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).map_err(|e| e.to_string())?;
+            if f.is_dir() || f.size() > 256 << 20 {
+                continue;
+            }
+            let mut v = Vec::new();
+            f.read_to_end(&mut v).map_err(|e| e.to_string())?;
+            files.insert(f.name().to_string(), v);
         }
-        let mut v = Vec::new();
-        f.read_to_end(&mut v).map_err(|e| e.to_string())?;
-        files.insert(f.name().to_string(), v);
+        Ok(())
+    };
+    if let Err(e) = read_all(&mut files) {
+        // فهرس zip تالف (يصير بملفات Animate): نقرا الملفات من رؤوسها
+        files = xfl::scan_zip(bytes);
+        if files.is_empty() { return Err(e); }
+    }
+    if xfl::find_root(&files).is_some() {
+        return xfl::import(title, &files)?.finish();
     }
     if files.contains_key("document/document.json") {
         return Err("هذا مشروع ريشة: افتحه من «فتح مشروع»".into());

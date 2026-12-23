@@ -283,10 +283,15 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
             }
             count += 1;
         }
-        if let Some(mi) = layer.clip.and_then(|c| doc.layer_index(c)) {
+        // القناع وأقنعة القناع (قناع جوّا قناع مثل البؤبؤ جوّا العين جوّا الوجه): كل قناع يتقاطع ويا الي قبله
+        let mut cur = layer.clip.and_then(|c| doc.layer_index(c));
+        let mut inv = layer.clip_invert;
+        let mut depth = 0;
+        while let Some(mi) = cur {
+            if depth >= 4 || mi == li { break; }
             let mview = crate::fx::view_matrix_3d(doc, cam, cam_z, crate::fx::depth_of(doc, doc.layers[mi].id), doc.layers[mi].z3d);
             let polys = layer_shapes(doc, &ctx, mi, fi, mview);
-            out.extend_from_slice(&[ITEM_MASK, li as f32, if layer.clip_invert { 1.0 } else { 0.0 }, polys.len() as f32]);
+            out.extend_from_slice(&[ITEM_MASK, li as f32, if inv { 1.0 } else { 0.0 }, polys.len() as f32]);
             for p in polys {
                 out.push(p.len() as f32);
                 for (x, y) in p {
@@ -295,6 +300,10 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                 }
             }
             count += 1;
+            let m = &doc.layers[mi];
+            cur = m.clip.and_then(|c| doc.layer_index(c));
+            inv = m.clip_invert;
+            depth += 1;
         }
         match layer.kind {
             LayerKind::Draw => {
@@ -415,11 +424,15 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
 /// تراكب العظام للواجهة: [n, لكل عظمة: id, x0,y0,x1,y1, لون(2), عمق].
 pub fn bones_overlay(doc: &Document, frame: f32) -> Vec<f32> {
     let ctx = frame_ctx(doc, frame);
-    let mut out = vec![doc.bones.len() as f32];
-    for (i, b) in doc.bones.iter().enumerate() {
+    // العظام المخفية (مثل عظام موهو «الخجولة») ما تنرسم، وعظام التحكم الذكية بلون فيروزي مثل موهو
+    let shown: Vec<usize> = (0..doc.bones.len()).filter(|&i| !doc.bones[i].hidden).collect();
+    let mut out = vec![shown.len() as f32];
+    for i in shown {
+        let b = &doc.bones[i];
         let ((x0, y0), (x1, y1)) = rig::bone_segment(doc, &ctx.world, i);
         out.extend_from_slice(&[b.id as f32, x0, y0, x1, y1]);
-        push_color(&mut out, if b.color == 0 { 0xFF9B2C7A } else { b.color });
+        let smart = doc.smart_bones.iter().any(|s| s.bone == b.id);
+        push_color(&mut out, if smart { 0xFF16B8C8 } else if b.color == 0 { 0xFF9B2C7A } else { b.color });
         let mut depth = 0.0;
         let mut cur = b.parent;
         while let Some(p) = cur {

@@ -363,8 +363,11 @@ fun ControllerBar(st: WorkState) {
     val ctls = remember(st.tick, st.frame) { runCatching { st.controllerList() }.getOrDefault(emptyList()) }
     val sel = ctls.firstOrNull { it.id == st.selController }
     var del by remember { mutableStateOf(false) }
+    var moho by remember { mutableStateOf(false) }
+    val rig = remember(st.tick) { st.mohoRig() }
     Column(Modifier.fillMaxWidth().background(panelBg()).padding(horizontal = 8.dp, vertical = 2.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!rig.isEmpty) AssistChip({ moho = true }, { Text("عظام التحكم (${rig.smart.size + rig.switches.size})", color = Color(0xFF16B8C8), fontWeight = FontWeight.Bold) })
             FilterChip(st.showControllers, { st.showControllers = !st.showControllers }, { Text("إظهار العصي") }, leadingIcon = { Icon(Ic.Joystick, panelTitle(), 16.dp) })
             FilterChip(st.ctlEdit, { st.ctlEdit = !st.ctlEdit }, { Text("ترتيب العصي") })
             AssistChip({ st.rigOp("generate_controllers", JSONObject()) { "انضافت ${(it as JSONObject).getInt("added")} عصا" } }, { Text("توليد العصي") })
@@ -381,6 +384,7 @@ fun ControllerBar(st: WorkState) {
         Text(if (st.mode == Mode.Animate) "اسحب مقبض العصا: يُسجَّل مفتاح عند الإطار ${st.frame + 1}. نقرتين = رجوع للوسط." else "بوضع العظام: العصا تغيّر وضعية الراحة (بدون مفاتيح).",
             fontSize = 10.sp, color = panelMuted())
     }
+    if (moho) MohoControlsDialog(st) { moho = false }
     if (del && sel != null) ConfirmDialog("حذف العصا؟", "تنحذف مفاتيحها وروابطها. تقدر تتراجع.", "حذف", onDismiss = { del = false }) {
         st.rigOp("controller_remove", obj("id" to sel.id)) { null }; st.selController = null
     }

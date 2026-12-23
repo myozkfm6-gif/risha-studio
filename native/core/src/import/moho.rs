@@ -141,6 +141,8 @@ struct Ctx<'a> {
     mask_on: bool,
     mask: Option<Id>,
     masks: usize,
+    /// قرار كل ثقب (ضربة الأساس، نقطة الجسر، نقطة الفتحة، عكس) يتثبّت من وضع الراحة حتى تبقى ترتيب النقاط نفسها بكل حالات العظام الذكية
+    holes: HashMap<(usize, i64, usize), (usize, usize, usize, bool)>,
     switches: usize,
 }
 
@@ -275,7 +277,7 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
 /// منحنى موهو → قطع بيزيه بين نقاطه (المقابض من النعومة والأوزان والإزاحات).
 struct CurveGeo { pts: Vec<usize>, closed: bool, on: Vec<bool>, h_out: Vec<(f32, f32)>, h_in: Vec<(f32, f32)> }
 
-fn curve_geo(cv: &Value, pos: &[(f32, f32)]) -> Option<CurveGeo> {
+fn curve_geo(cv: &Value, pos: &[(f32, f32)], mirror: bool) -> Option<CurveGeo> {
     let cps = cv.get("points")?.as_array()?;
     let closed = cv.get("closed").and_then(|b| b.as_bool()).unwrap_or(false);
     let pts: Vec<usize> = cps.iter().filter_map(|p| p.get("point")?.as_u64().map(|x| x as usize)).filter(|&i| i < pos.len()).collect();
@@ -289,7 +291,9 @@ fn curve_geo(cv: &Value, pos: &[(f32, f32)]) -> Option<CurveGeo> {
         let sm = f0(cp.get("smoothness"), 0.3) as f32;
         let (wi, wo) = (f0(cp.get("weight_in"), 1.0) as f32, f0(cp.get("weight_out"), 1.0) as f32);
         // الإزاحة بموهو بزاوية y لفوگ؛ إحنا y لجوه فنعكسها
-        let (oi, oo) = (-f0(cp.get("offset_in"), 0.0) as f32, -f0(cp.get("offset_out"), 0.0) as f32);
+        // الطبقة المقلوبة (مرآة) تعكس اتجاه دوران المقابض
+        let sg = if mirror { 1.0 } else { -1.0 };
+        let (oi, oo) = (sg * f0(cp.get("offset_in"), 0.0) as f32, sg * f0(cp.get("offset_out"), 0.0) as f32);
         let p = pos[pts[i]];
         let prev = if i > 0 { Some(pos[pts[i - 1]]) } else if closed { Some(pos[pts[n - 1]]) } else { None };
         let next = if i + 1 < n { Some(pos[pts[i + 1]]) } else if closed { Some(pos[pts[0]]) } else { None };
@@ -383,7 +387,7 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
         else { c.nearest(q).map(|k| c.bones[k]) }
     }).collect();
     let pwidth: Vec<f32> = points.iter().map(|p| f0(p.get("width"), 1.0) as f32).collect();
-    let curves: Vec<Option<CurveGeo>> = m.get("curves").and_then(|v| v.as_array()).map(|a| a.iter().map(|cv| curve_geo(cv, &pos)).collect()).unwrap_or_default();
+    let curves: Vec<Option<CurveGeo>> = m.get("curves").and_then(|v| v.as_array()).map(|a| a.iter().map(|cv| curve_geo(cv, &pos, lm.0[0] * lm.0[3] - lm.0[1] * lm.0[2] < 0.0)).collect()).unwrap_or_default();
     if rest { c.curves += curves.iter().flatten().count(); }
     let Some(shapes) = m.get("shapes").and_then(|v| v.as_array()) else { return out };
     // ترتيب رسم الأشكال
@@ -462,6 +466,27 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             mx
         };
         let all_on = segs.iter().all(|s| s.3);
+        // وضع الدمج بموهو: 2 = طرح (الشكل يثقب الأشكال الي جوّاه بنفس الطبقة، وما ينرسم هو نفسه)
+        let combo = sh.get("combo_mode").and_then(|v| v.as_i64()).unwrap_or(0);
+        if combo == 2 {
+            let sid = sh.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+            for (ri, ring) in loops.iter().enumerate() {
+                let hole: Vec<(f32, f32)> = ring.iter().map(|r| r.0).collect();
+                let key = (l as *const Value as usize, sid, ri);
+                if !punch_hole(&mut out, ring, &hole, c, key, rest) { continue; }
+                // حافة الفتحة (مثل خط الفم) تنرسم إذا الشكل إله خط
+                if let Some(lc) = line {
+                    if width > 0.0 {
+                        let id = c.im.doc.alloc();
+                        let mut s = stroke(id, &hole, argb(lc), width, None, true, 1.0);
+                        let mx = press(ring, &mut s); s.width = (width * mx).max(0.3);
+                        s.skin = if ring.iter().all(|r| r.1.is_some()) { Some(ring.iter().map(|r| r.1.clone().unwrap()).collect()) } else { None };
+                        out.push(s);
+                    }
+                }
+            }
+            continue;
+        }
         for ring in &loops {
             if fill.is_none() && !(line.is_some() && all_on) { continue; }
             let id = c.im.doc.alloc();
@@ -485,6 +510,87 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
         }
     }
     out
+}
+
+fn signed_area(p: &[(f32, f32)]) -> f32 {
+    let n = p.len();
+    (0..n).map(|i| { let (a, b) = (p[i], p[(i + 1) % n]); a.0 * b.1 - b.0 * a.1 }).sum::<f32>() * 0.5
+}
+fn inside(p: (f32, f32), poly: &[(f32, f32)]) -> bool {
+    let mut c = false;
+    let n = poly.len();
+    let mut j = n - 1;
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[j]);
+        if (a.1 > p.1) != (b.1 > p.1) && p.0 < (b.0 - a.0) * (p.1 - a.1) / (b.1 - a.1 + 1e-12) + a.0 { c = !c; }
+        j = i;
+    }
+    c
+}
+
+/// يثقب أعلى تعبئة سابقة بنفس الطبقة تحتوي مركز الفتحة: نضيف الفتحة كحلقة معكوسة موصولة بجسر صفري
+/// (تنرسم فتحة بقاعدتي التعبئة). إذا التعبئة إلها خط، الخط ينفصل بضربة خاصة حتى ما ينرسم الجسر.
+fn punch_hole(out: &mut Vec<Stroke>, ring: &[((f32, f32), Option<SkinW>, f32)], hole: &[(f32, f32)], c: &mut Ctx, key: (usize, i64, usize), rest: bool) -> bool {
+    // الحلقة أحياناً تعيد أول نقطة بآخرها: نشيلها حتى ما تنحذف كنقطة مكررة بعدين وتختلف الفهارس
+    let mut hn = hole.len();
+    while hn > 3 && (hole[hn - 1].0 - hole[0].0).abs() < 1e-3 && (hole[hn - 1].1 - hole[0].1).abs() < 1e-3 { hn -= 1; }
+    let hole = &hole[..hn];
+    if hole.len() < 3 { return false; }
+    let fixed = if rest { None } else { match c.holes.get(&key) { Some(v) => Some(*v), None => return false } };
+    let k = match fixed {
+        Some(f) if f.0 < out.len() && out[f.0].fill.is_some() => f.0,
+        Some(_) => return false,
+        None => {
+            let cen = (hole.iter().map(|p| p.0).sum::<f32>() / hole.len() as f32, hole.iter().map(|p| p.1).sum::<f32>() / hole.len() as f32);
+            let Some(k) = (0..out.len()).rev().find(|&k| {
+                let s = &out[k];
+                s.fill.is_some() && s.closed && s.points.len() > 2 && inside(cen, &s.points.iter().map(|p| (p.x, p.y)).collect::<Vec<_>>())
+            }) else { return false };
+            k
+        }
+    };
+    if out[k].width > 0.0 {
+        // نفصل الخط عن التعبئة
+        let mut ol = out[k].clone();
+        ol.id = c.im.doc.alloc();
+        ol.fill = None;
+        out[k].width = 0.0;
+        out[k].color = out[k].fill.unwrap_or(out[k].color);
+        out.insert(k + 1, ol);
+    }
+    let base: Vec<(f32, f32)> = out[k].points.iter().map(|p| (p.x, p.y)).collect();
+    let mut rev = (signed_area(&base) > 0.0) == (signed_area(hole) > 0.0);
+    // أقصر جسر بين الحلقتين (أقرب زوج نقاط) حتى ما يعبر الجسر الفتحة
+    let d2 = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).powi(2) + (a.1 - b.1).powi(2);
+    let (mut bi, mut hi, mut best) = (0usize, 0usize, f32::MAX);
+    for (i, &bpnt) in base.iter().enumerate() {
+        for (j, &hp) in hole.iter().enumerate() {
+            let d = d2(bpnt, hp);
+            if d < best { best = d; bi = i; hi = j; }
+        }
+    }
+    if let Some(f) = fixed { if f.1 < base.len() && f.2 < hole.len() { bi = f.1; hi = f.2; rev = f.3; } }
+    c.holes.insert(key, (k, bi, hi, rev));
+    let n = hole.len();
+    let idx: Vec<usize> = if rev { (0..n).map(|t| (hi + n - t) % n).collect() } else { (0..n).map(|t| (hi + t) % n).collect() };
+    let h0 = hole[idx[0]];
+    let s = &mut out[k];
+    let bp = s.points[bi];
+    let bskin = s.skin.as_ref().map(|v| v[bi].clone());
+    let mut ins_p: Vec<Pt> = idx.iter().map(|&i| Pt { x: hole[i].0, y: hole[i].1, p: 1.0 }).collect();
+    ins_p.push(Pt { x: h0.0, y: h0.1, p: 1.0 });
+    ins_p.push(bp);
+    let ok_skin = ring.iter().all(|r| r.1.is_some());
+    s.points.splice(bi + 1..bi + 1, ins_p);
+    // ربط نقاط الفتحة: ربطها الخاص، وإذا ما إلها ربط تاخذ ربط نقطة الجسر بالأساس (ما نشيل ربط الشكل كله)
+    if let (Some(sk), Some(b)) = (&mut s.skin, bskin) {
+        let get = |i: usize| if ok_skin { ring[i].1.clone().unwrap() } else { ring.get(i).and_then(|r| r.1.clone()).unwrap_or(b.clone()) };
+        let mut ins: Vec<SkinW> = idx.iter().map(|&i| get(i)).collect();
+        ins.push(get(idx[0]));
+        ins.push(b);
+        sk.splice(bi + 1..bi + 1, ins);
+    }
+    true
 }
 
 /// اسم الخيار الظاهر بطبقة التبديل بكل إطار (الخط الزمني بس).
@@ -635,6 +741,7 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 } else {
                     let gm = l.get("group_mask").and_then(|m| m.as_i64()).unwrap_or(0);
                     let saved = (c.mask_on, c.mask);
+                    let b_group = c.im.doc.layers.len();
                     if gm != 0 { c.mask_on = true; c.mask = None; }
                     let gch: Vec<&Value> = if ty == "BoneLayer" { chain.to_vec() } else { chain.iter().copied().chain(std::iter::once(l)).collect() };
                     let mut ranges: Vec<(String, usize, usize)> = vec![];
@@ -645,6 +752,15 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                     }
                     smart_order(c, l, &ranges);
                     (c.mask_on, c.mask) = saved;
+                    // مجموعة إلها قناعها الداخلي وهي نفسها «مقنّعة» بقناع أبوها (مثل العين جوّا الراس):
+                    // الطبقات الي ما إلها قناع داخلي تنقص بقناع الأب، حتى العين البعيدة ما تطلع برّا الوجه
+                    if gm != 0 && saved.0 && l.get("masking").and_then(|m| m.as_i64()).unwrap_or(0) == 0 {
+                        if let Some(m) = saved.1 {
+                            for x in c.im.doc.layers[b_group..].iter_mut() {
+                                if x.clip.is_none() && x.id != m { x.clip = Some(m); c.masks += 1; }
+                            }
+                        }
+                    }
                 }
                 let ids: Vec<Id> = c.im.doc.layers[first..].iter().map(|x| x.id).collect();
                 smart_vis(c, l, &ids);
@@ -673,7 +789,7 @@ pub fn import(title: &str, v: &Value) -> Result<Imported, String> {
     let styles: HashMap<String, Value> = v.get("styles").and_then(|s| s.as_array()).map(|a| a.iter()
         .filter_map(|s| Some((s.get("name")?.as_str()?.to_string(), s.clone()))).collect()).unwrap_or_default();
     let (bones, curves, shapes, switches, last, smart, cells, masks) = {
-        let mut c = Ctx { k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, curves: 0, shapes: 0, switches: 0 };
+        let mut c = Ctx { k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0 };
         let ls = v.get("layers").and_then(|l| l.as_array()).ok_or("مشروع موهو بدون طبقات")?;
         layers(&mut c, ls, None, None, &styles, None, &[]);
         (c.bones.len(), c.curves, c.shapes, c.switches, c.frames, c.smart.len(), c.cells, c.masks)

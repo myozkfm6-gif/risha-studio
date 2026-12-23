@@ -606,7 +606,19 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
                 fill_poly(&mut m, &pts, [1.0, 1.0, 1.0, 1.0]);
                 k += 1 + cnt * 2;
             }
-            mask = Some((m, inv));
+            // قناع ثاني لنفس الطبقة = تقاطع ويا الأول
+            mask = Some(match mask.take() {
+                Some((prev, pinv)) => {
+                    let mut out = Buf::new(w, h);
+                    for (o, (a, b)) in out.c.iter_mut().zip(prev.c.iter().zip(m.c.iter())) {
+                        let va = if pinv { 1.0 - a[3] } else { a[3] };
+                        let vb = if inv { 1.0 - b[3] } else { b[3] };
+                        *o = [1.0, 1.0, 1.0, va * vb];
+                    }
+                    (out, false)
+                }
+                None => (m, inv),
+            });
             i = k;
         } else if kind == crate::render::ITEM_MESH {
             let asset = list[i + 2] as u64;

@@ -109,6 +109,10 @@ impl Engine {
             "tracks": d.tracks.iter().map(|t| json!({"target": t.target, "channel": t.channel,
                 "keys": t.keys.iter().map(|k| k.frame).collect::<Vec<_>>()})).collect::<Vec<_>>(),
             "ik": d.ik_chains,
+            "smart": d.smart_bones.iter().map(|s| json!({"bone": s.bone, "name": s.name,
+                "t_max": s.curve.iter().map(|c| c[1]).fold(0.0f32, f32::max)})).collect::<Vec<_>>(),
+            "switches": d.switches.iter().map(|s| json!({"id": s.id, "name": s.name,
+                "options": s.options.iter().map(|o| o.name.clone()).collect::<Vec<_>>(), "keys": s.keys, "default": s.default})).collect::<Vec<_>>(),
             "fx": d.fx,
             "camera": d.camera,
             "assets": d.assets,
@@ -147,6 +151,51 @@ impl Engine {
                 Ok(Value::Null)
             }
             "summary" => Ok(self.summary()),
+            // يختار خيار طبقة تبديل من هذا الإطار (مثل لوحة «تبديل الإيد» بموهو)
+            "switch_set" => {
+                let id = a.get("id").and_then(|v| v.as_u64()).ok_or("id")? as Id;
+                let frame = a.get("frame").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0) as u32;
+                let opt = a.get("option").and_then(|v| v.as_u64()).ok_or("option")? as u32;
+                let sw = self.doc.switches.iter().find(|s| s.id == id).ok_or("طبقة التبديل مو موجودة")?;
+                if opt as usize >= sw.options.len() { return Err("خيار مو موجود".into()); }
+                let mut keys: Vec<[u32; 2]> = sw.keys.iter().filter(|k| k[0] != frame).cloned().collect();
+                keys.push([frame, opt]);
+                self.exec(Command::SetSwitchKeys { id, keys })
+            }
+            // قائمة عظام التحكم الذكية وطبقات التبديل (للوحة بالتطبيق)
+            "smart_list" => {
+                let d = &self.doc;
+                Ok(json!({
+                    "smart": d.smart_bones.iter().map(|s| json!({"bone": s.bone, "name": s.name})).collect::<Vec<_>>(),
+                    "switches": d.switches.iter().map(|s| json!({"id": s.id, "name": s.name,
+                        "options": s.options.iter().map(|o| o.name.clone()).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+                }))
+            }
+            // عظمة ذكية لقيمة معيّنة (0..1 من مداها): يدوّر العظمة المحركة ويحط مفتاح بهالإطار
+            "smart_set" => {
+                let i = a.get("index").and_then(|v| v.as_u64()).ok_or("index")? as usize;
+                let sb = self.doc.smart_bones.get(i).ok_or("العظمة الذكية مو موجودة")?.clone();
+                let u = a.get("value").and_then(|v| v.as_f64()).unwrap_or(0.0).clamp(0.0, 1.0) as f32;
+                let tmax = sb.curve.iter().map(|c| c[1]).fold(0.0f32, f32::max);
+                let ang = smart::angle_of(&sb.curve, u * tmax).ok_or("منحنى العظمة فاضي")?;
+                let frame = a.get("frame").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0) as f32;
+                self.exec(Command::SetKey { target: Target::Bone(sb.bone), channel: Channel::Rot, frame, value: ang, interp: Interp::Linear })
+            }
+            // قيمة كل عظمة ذكية الحالية (0..1) بإطار معيّن
+            "smart_state" => {
+                let frame = a.get("frame").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let p = anim::evaluate_keys(&self.doc, frame);
+                Ok(json!(self.doc.smart_bones.iter().map(|s| {
+                    let tmax = s.curve.iter().map(|c| c[1]).fold(0.0f32, f32::max).max(1e-6);
+                    self.doc.bone_index(s.bone).map_or(0.0, |bi| smart::time_of(&s.curve, p.locals[bi].rot) / tmax)
+                }).collect::<Vec<_>>()))
+            }
+            // الخيار الظاهر بكل طبقة تبديل بإطار معيّن (يشمل أثر العظام الذكية)
+            "switch_state" => {
+                let frame = a.get("frame").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let p = anim::evaluate(&self.doc, frame);
+                Ok(json!(p.switch_sel))
+            }
             "fx_presets" => Ok(json!({"particles": fx::PRESETS})),
             // يضيف نوابض تلقائية للذيل والأذن والشعر والملابس حسب أسماء العظام وأجزائها.
             "auto_physics" => {
