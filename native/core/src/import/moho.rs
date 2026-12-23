@@ -923,8 +923,21 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
     let mut im = Imported::new("Moho", title, w, h, fps, frames);
     let styles: HashMap<String, Value> = v.get("styles").and_then(|s| s.as_array()).map(|a| a.iter()
         .filter_map(|s| Some((s.get("name")?.as_str()?.to_string(), s.clone()))).collect()).unwrap_or_default();
+    // كاميرا موهو (مكانها وتقريبها ودورانها بأول إطار): الافتراضي z=3.732 وتقريب 2 = الورقة كلها.
+    // نطبّقها على الرسم كله حتى يطلع بنفس مكانه بالورقة مثل موهو.
+    let cam = {
+        let av = v.get("animated_values");
+        let tr = av.and_then(|a| a.get("camera_track")).map(|ch| sample(ch, start as f64)).unwrap_or_default();
+        let (cx, cy, cz) = (tr.first().copied().unwrap_or(0.0), tr.get(1).copied().unwrap_or(0.0), tr.get(2).copied().unwrap_or(3.732051));
+        let zoom = av.and_then(|a| a.get("camera_zoom")).map(|ch| sample(ch, start as f64)).and_then(|z| z.first().copied()).unwrap_or(2.0);
+        let roll = av.and_then(|a| a.get("camera_roll")).map(|ch| sample(ch, start as f64)).and_then(|z| z.first().copied()).unwrap_or(0.0);
+        let sc = if cz > 1e-6 && zoom > 1e-6 { (3.732051 / cz) * (zoom / 2.0) } else { 1.0 };
+        let sc = if sc.is_finite() && sc > 1e-3 && sc < 1e3 { sc } else { 1.0 };
+        let (sn, cs) = (-roll).sin_cos();
+        Aff([cs * sc, sn * sc, -sn * sc, cs * sc, 0.0, 0.0]).mul(&Aff([1.0, 0.0, 0.0, 1.0, -cx, -cy]))
+    };
     let (bones, curves, shapes, switches, last, smart, cells, masks, dynamics, controls, targets, media) = {
-        let mut c = Ctx { root: Aff::ID, in_bones: 0, k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0,
+        let mut c = Ctx { root: cam, in_bones: 0, k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0,
             dynamics: 0, controls: 0, targets: vec![], files, media: (0, 0, vec![]) };
         let ls = v.get("layers").and_then(|l| l.as_array()).ok_or("مشروع موهو بدون طبقات")?;
         layers(&mut c, ls, None, None, &styles, None, &[]);
