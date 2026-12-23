@@ -11,6 +11,7 @@ pub mod lottie;
 pub mod synfig;
 pub mod skeletal;
 pub mod psd;
+pub mod bvh;
 
 /// نتيجة الاستيراد: المستند + بيانات الصور + اسم الصيغة + ملاحظات صادقة عن أي تقريب.
 pub struct Imported {
@@ -113,6 +114,9 @@ pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<Stri
     }
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
     let h = head.trim_start_matches('\u{feff}').trim_start();
+    if bvh::is_bvh(h) {
+        return bvh::import(title, bytes)?.finish();
+    }
     if h.starts_with('<') {
         if head.contains("<canvas") {
             // قارئ سينفيغ تجريبي: ملفات سينفيغ بيها صيغ قديمة كثيرة وما نطابقها بعد بدقة، فما نعتمده.
@@ -134,7 +138,7 @@ pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<Stri
         }
         return Err("ملف JSON ما تعرفنا على صيغته (المدعوم: Lottie، Spine، DragonBones)".into());
     }
-    Err(format!("ما تعرفنا على صيغة الملف «{name}». المدعوم: PSD، SVG، Lottie، Spine، DragonBones، OpenRaster (ora)، GIF، PNG، JPG، WebP، وملفات zip تجمعها."))
+    Err(format!("ما تعرفنا على صيغة الملف «{name}». المدعوم: PSD، BVH، SVG، Lottie، Spine، DragonBones، OpenRaster (ora)، GIF، PNG، JPG، WebP، وملفات zip تجمعها."))
 }
 
 /// zip: إما OpenRaster، أو حزمة (Spine/DragonBones + صورها، أو إطارات PNG مرقمة).

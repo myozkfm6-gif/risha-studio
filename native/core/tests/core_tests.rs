@@ -1711,3 +1711,58 @@ fn camera_3d_perspective() {
     e.exec(Command::SetKey { target: Target::Camera, channel: Channel::Z, frame: 0.0, value: f + 400.0, interp: Interp::Linear }).unwrap();
     assert_eq!(e.draw_list(0.0, None)[0], 0.0, "ورا الكاميرا");
 }
+
+/// ملف حركة BVH صغير: ذراع تلف 90° حول Z فطرفها يصعد لفوك؛ نتأكد العظام والمفاتيح والهيكل يتبعون.
+#[test]
+fn bvh_motion_import() {
+    let src = "HIERARCHY
+ROOT Hips
+{
+  OFFSET 0 0 0
+  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+  JOINT Spine
+  {
+    OFFSET 0 10 0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    JOINT Head
+    {
+      OFFSET 0 10 0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      End Site
+      {
+        OFFSET 0 5 0
+      }
+    }
+    JOINT RightArm
+    {
+      OFFSET 0 8 0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      End Site
+      {
+        OFFSET 10 0 0
+      }
+    }
+  }
+}
+MOTION
+Frames: 2
+Frame Time: 0.5
+0 0 0 0 0 0  0 0 0  0 0 0  0 0 0
+0 0 0 0 0 0  0 0 0  0 0 0  90 0 0
+";
+    let (bytes, fmt, notes) = risha_core::import::import_any("رقص.bvh", src.as_bytes()).unwrap();
+    assert!(fmt.starts_with("BVH"), "{fmt}");
+    let e = Engine::from_bytes(&bytes).unwrap().0;
+    assert_eq!(e.doc.bones.len(), 4, "{notes:?}");
+    assert_eq!(e.doc.frames, 24);
+    let l = &e.doc.layers[0];
+    let arm = e.doc.bones.iter().find(|b| b.name == "RightArm").unwrap().id;
+    // خط الذراع: الي كل نقاطه على عظمة الذراع
+    let s = l.cells[0].strokes.iter().find(|s| s.skin.as_ref().map_or(false, |w| w.iter().all(|w| w.b0 == arm))).expect("خط الذراع");
+    let p0 = render::posed_points(&e.doc, &render::frame_ctx(&e.doc, 0.0), l, s);
+    let p1 = render::posed_points(&e.doc, &render::frame_ctx(&e.doc, 12.0), l, s);
+    // بالبداية الطرف يمين المفصل بنفس الارتفاع، وبالإطار 12 صار فوك المفصل
+    assert!((p0[1].1 - p0[0].1).abs() < 1.0 && p0[1].0 > p0[0].0 + 20.0, "{p0:?}");
+    assert!((p1[1].0 - p1[0].0).abs() < 1.0 && p1[1].1 < p1[0].1 - 20.0, "{p1:?}");
+    assert!(risha_core::import::import_any("x.bvh", b"HIERARCHY\nROOT a {").is_err());
+}
