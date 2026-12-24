@@ -233,6 +233,13 @@ pub fn evaluate_keys(doc: &Document, frame0: f32) -> Pose {
     }
     apply_strips(doc, frame0, &mut pose);
     crate::control::apply(doc, &mut pose);
+    if let Some(l) = &doc.live {
+        for (id, ch, v) in &l.bones {
+            let Some(i) = doc.bone_index(*id) else { continue };
+            let b = &mut pose.locals[i];
+            match ch { Channel::X => b.x = *v, Channel::Y => b.y = *v, Channel::Rot => b.rot = *v, Channel::Sx => b.sx = *v, Channel::Sy => b.sy = *v, _ => {} }
+        }
+    }
     crate::smart::apply(doc, frame0, &mut pose);
     pose
 }

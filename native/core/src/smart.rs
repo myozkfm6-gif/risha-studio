@@ -72,6 +72,7 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
     let fi = frame.max(0.0).floor() as u32;
     for (si, s) in doc.switches.iter().enumerate() {
         pose.switch_sel[si] = switch_at(s, fi);
+        if let Some(o) = doc.live.as_ref().and_then(|l| l.switches.iter().find(|x| x.0 == s.id)) { pose.switch_sel[si] = o.1; }
     }
     for sb in &doc.smart_bones {
         let Some(bi) = doc.bone_index(sb.bone) else { continue };

@@ -34,7 +34,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
-    packaging { jniLibs { useLegacyPackaging = false } }
+    // قارئ الوجه لأجهزة ARM بس (x86 = المحاكي)، حتى ما يكبر التطبيق
+    packaging { jniLibs { useLegacyPackaging = false; excludes += listOf("lib/x86_64/libmediapipe*", "lib/x86/**", "lib/**/libLiteRt*") } }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { t ->
@@ -62,6 +63,13 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // الأداء بالكاميرا: قراءة الوجه والجسم داخل الجهاز (Apache-2)
+    implementation("com.google.mediapipe:tasks-vision:1.5.0") {
+        // إحصائيات استعمال گوگل: ما نرسل شي
+        exclude(group = "com.google.android.datatransport")
+    }
+    implementation("androidx.camera:camera-camera2:1.5.1")
+    implementation("androidx.camera:camera-lifecycle:1.5.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
 }

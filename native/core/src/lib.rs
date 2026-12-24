@@ -16,6 +16,7 @@ pub mod import;
 pub mod intel;
 pub mod face;
 pub mod gaze;
+pub mod perform;
 pub mod fx;
 pub mod model;
 pub mod raster;
@@ -50,6 +51,8 @@ pub struct Engine {
     pub(crate) drag_origin: Option<(Id, [f32; 2], Vec<Track>)>,
     /// للفيديو المسرّع (تايم لابس): يعرض بس الخطوط الي رقمها ≤ هالرقم. مؤقت، ما ينحفظ.
     pub reveal: Option<Id>,
+    /// الي يحرك الشخصية من الكاميرا أو المايك، بين start و stop.
+    pub(crate) performer: Option<perform::Performer>,
 }
 
 fn f(v: &Value, k: &str) -> Result<f32, String> {
@@ -73,7 +76,7 @@ impl Engine {
     }
 
     pub fn new(doc: Document) -> Engine {
-        Engine { doc, assets: HashMap::new(), history: History::default(), revision: 0, saved_revision: 0, drag_origin: None, reveal: None }
+        Engine { doc, assets: HashMap::new(), history: History::default(), revision: 0, saved_revision: 0, drag_origin: None, reveal: None, performer: None }
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<(Engine, Vec<String>), String> {

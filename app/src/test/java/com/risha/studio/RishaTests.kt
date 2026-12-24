@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import com.risha.studio.engine.Native
@@ -158,6 +159,62 @@ class RishaTests {
         p.undo(); assertEquals("تراجع بخطوة", frames, p.summary.frames)
         shotDialog("19_speak.png") { com.risha.studio.workspace.SpeakDialog(st) {} }
         p.close()
+    }
+
+    /** الأداء الحي: القراءات تحرك الشخصية بدون ما تلمس المشروع، والتسجيل ويا الصوت خطوة تراجع وحدة. */
+    @Test fun performSession() {
+        val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null)
+        val before = p.summary.tracks.sumOf { it.keys.size }
+        val s = com.risha.studio.perform.PerformSession(p, 0, null, true, null)
+        s.start(); s.size(900, 700)
+        assertTrue("${s.parts}", "head" in s.parts && "arms" in s.parts)
+        fun head(r: Double) = JSONArray(listOf(Math.cos(r), Math.sin(r), 0.0, 0.0, -Math.sin(r), Math.cos(r), 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -60.0, 1.0))
+        fun raw(roll: Double) = JSONObject().put("t", s.now().toDouble()).put("aspect", 1.33).put("shapes", JSONObject().put("jawOpen", 0.1).put("eyeBlinkLeft", 0.05).put("eyeBlinkRight", 0.05)).put("head", head(roll))
+        repeat(12) { s.feed(raw(0.0)); Thread.sleep(20) }
+        val rest = p.bones(0f)
+        repeat(20) { s.feed(raw(0.4)); Thread.sleep(20) }
+        assertFalse("الراس يميل بالمعاينة", rest.contentEquals(p.bones(0f)))
+        assertEquals("المعاينة ما تكتب شي", before, p.summary.tracks.sumOf { it.keys.size })
+        val loop = Shadows.shadowOf(android.os.Looper.getMainLooper())
+        for (i in 0 until 60) { loop.idle(); if (s.stage != null && s.calibrated) break; Thread.sleep(50) }
+        assertNotNull("خيط الرسم يرسم الشخصية", s.stage); assertTrue(s.calibrated)
+        val shotFace = File(shots?.parentFile ?: File("/nope"), "mp/portrait.jpg").takeIf { it.isFile }?.let { android.graphics.BitmapFactory.decodeFile(it.path) }
+        val cam = (shotFace ?: Bitmap.createBitmap(480, 640, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF55606A.toInt()) })
+        val pts = File(shots?.parentFile ?: File("/nope"), "mp/points.json").takeIf { it.isFile }?.let { f -> JSONArray(f.readText()).let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } } }
+        val stage = s.stage!!
+        for (land in listOf(true, false)) {
+            RuntimeEnvironment.setQualifiers(if (land) "w891dp-h411dp-land" else "w411dp-h891dp-port")
+            shot(if (land) "23_perform.png" else "24_perform_port.png") { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
+                com.risha.studio.perform.PerformLayout(false, "تمام، حرك وجهك. من تجهز دوس تسجيل", false, !land, 0, false, true,
+                    camera = { com.risha.studio.perform.CameraStage(com.risha.studio.perform.CamShot(cam, pts, null)) },
+                    stage = { androidx.compose.foundation.Image(stage.asImageBitmap(), null, androidx.compose.ui.Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) },
+                    chips = { listOf("الوجه", "النص", "كلها", "الإيدين", "سجّل صوتي ويا").forEach { androidx.compose.material3.FilterChip(it == "النص", {}, { androidx.compose.material3.Text(it) }) } }, {}, {}, {})
+            } }
+        }
+        s.record()
+        repeat(25) { s.feed(raw(if (it > 8) 0.4 else 0.0)); Thread.sleep(30) }
+        val rate = 44100; val pcm = ShortArray(rate) { (8000 * Math.sin(it * 0.05)).toInt().toShort() }
+        val r = s.finish(com.risha.studio.perform.VoiceMeter.wav(pcm, pcm.size, rate))
+        assertTrue("$r", r!!.getInt("keys") > 3)
+        s.close()
+        assertTrue(p.summary.tracks.sumOf { it.keys.size } > before)
+        assertEquals(1, com.risha.studio.export.AudioMix.clips(p).size)
+        p.undo()
+        assertEquals("تراجع وحدة", before, p.summary.tracks.sumOf { it.keys.size })
+        assertEquals(0, com.risha.studio.export.AudioMix.clips(p).size)
+        p.close()
+    }
+
+    /** مقياس الصوت: يسكت ويا الهدوء، ينفتح ويا الكلام مهما چان المايك واطي، والسين أحد من الآ. */
+    @Test fun voiceMeter() {
+        val rate = 44100; val m = com.risha.studio.perform.VoiceMeter(rate); val rnd = java.util.Random(1)
+        fun tone(hz: Double, amp: Int, sec: Double): FloatArray { var last = floatArrayOf(0f, 0f); var i = 0; val b = ShortArray(1024)
+            repeat((sec * rate / 1024).toInt()) { for (k in b.indices) b[k] = ((if (hz > 0) amp * Math.sin(2 * Math.PI * hz * i++ / rate) else 0.0) + rnd.nextGaussian() * 25).toInt().toShort(); last = m.feed(b, b.size) }; return last }
+        assertEquals(0f, tone(0.0, 0, 1.0)[0], 0.05f)
+        val aa = tone(220.0, 1500, 0.6); assertTrue("${aa[0]}", aa[0] > 0.6f)
+        assertEquals(0f, tone(0.0, 0, 0.3)[0], 0.05f)
+        val ss = tone(6000.0, 1500, 0.4); assertTrue("${ss[1]} > ${aa[1]}", ss[1] > aa[1] + 0.3f)
+        assertTrue(m.works)
     }
 
     /** نافذة التعابير تنفتح، والأمر يغيّر الوجه فعلاً إذا الشخصية بيها وجه يتحرك، وإلا رسالة واضحة. */

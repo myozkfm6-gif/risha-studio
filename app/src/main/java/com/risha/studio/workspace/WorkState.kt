@@ -81,6 +81,8 @@ class WorkState(val project: Project) {
     var macroOpen by mutableStateOf(false)
     var speakOpen by mutableStateOf(false)
     var faceOpen by mutableStateOf(false)
+    /** الأداء الحي: "cam" بالكاميرا، "mic" بالصوت. */
+    var perform by mutableStateOf<String?>(null)
     /** الكلام المكتوب يبقى حتى لو انسدت النافذة. */
     var speakText by mutableStateOf("")
     var ref3dOpen by mutableStateOf(false)

@@ -657,6 +657,32 @@ impl Engine {
                 let who = who(a);
                 self.edit(|d| { let b = crate::cast::bones_of(d, who.as_deref())?; crate::gaze::look(d, &args, b.as_ref()) }).map(|(t, n)| json!({"target": t, "eyes": n}))
             })(),
+            // الأداء الحي: start يجهز الشخصية، frame يحركها هاللحظة، stop يرجعها، write يكتب المفاتيح
+            "perform_start" => (|| {
+                let on = |k: &str| a.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
+                let p = crate::perform::puppet_of(&self.doc, who(a).as_deref(), f(a, "frame").unwrap_or(0.0), on("body"), a.get("only").and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok()).as_deref())?;
+                let parts = p.parts();
+                let (all, head) = crate::perform::focus(&self.doc, who(a).as_deref(), f(a, "frame").unwrap_or(0.0));
+                self.performer = Some(crate::perform::Performer::new(p));
+                Ok(json!({"parts": parts, "bounds": all, "head": head}))
+            })(),
+            "perform_frame" => (|| {
+                let raw: crate::perform::Raw = serde_json::from_value(a.clone()).map_err(|e| format!("قراءة غير صالحة: {e}"))?;
+                let p = self.performer.as_mut().ok_or("ابدي الأداء أول")?;
+                if a.get("neutral").and_then(|v| v.as_bool()).unwrap_or(false) { p.neutral(&raw); }
+                let live = p.step(&self.doc, f(a, "frame").unwrap_or(0.0), &raw);
+                self.doc.live = Some(Box::new(live));
+                self.revision += 1;
+                Ok(serde_json::to_value(p.act).unwrap())
+            })(),
+            "perform_stop" => { self.performer = None; if self.doc.live.take().is_some() { self.revision += 1; } Ok(Value::Null) }
+            "perform_write" => (|| {
+                let args: crate::perform::WriteArgs = serde_json::from_value(a.clone()).map_err(|e| format!("تسجيل غير صالح: {e}"))?;
+                self.performer = None;
+                self.doc.live = None;
+                let who = who(a);
+                self.edit(|d| crate::perform::write(d, &args, who.as_deref())).map(|r| serde_json::to_value(r).unwrap())
+            })(),
             "eyes" => (|| {
                 let b = crate::cast::bones_of(&self.doc, who(a).as_deref())?;
                 Ok(serde_json::to_value(crate::gaze::find(&self.doc, f(a, "frame").unwrap_or(0.0), b.as_ref())).unwrap())

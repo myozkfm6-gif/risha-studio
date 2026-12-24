@@ -109,6 +109,8 @@ pub enum Fx {
         #[serde(default)] from: f32,
         #[serde(default, skip_serializing_if = "Option::is_none")] to: Option<f32>,
         #[serde(default = "one")] influence: f32,
+        /// العيون بنفس الاتجاه ومن مكان البؤبؤ المرسوم (نظرة مسجّلة من الكاميرا)، مو كل عين على نفس النقطة
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")] parallel: bool,
     },
     Shake {
         #[serde(default)] id: Id,

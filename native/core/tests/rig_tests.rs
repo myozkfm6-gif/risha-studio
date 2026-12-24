@@ -1255,3 +1255,28 @@ fn bones_travel_with_a_moving_character_layer() {
     let o = render::bones_overlay(&e.doc, 40.0);
     assert!((o[1 + 8 + 3] - 940.0).abs() < 0.5 && (o[1 + 8 + 4] - 220.0).abs() < 0.5, "{:?}", &o[9..17]);
 }
+
+/// الأداء الحي: المعاينة ما تلمس المشروع، والتسجيل خطوة تراجع وحدة، والراس يميل ويا راسك والإيد تتبع إيدك.
+#[test]
+fn camera_performance_previews_then_writes_one_undo_step() {
+    let (mut e, _) = face_doc();
+    let roll = |r: f32| vec![r.cos(), r.sin(), 0.0, 0.0, -r.sin(), r.cos(), 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -60.0, 1.0];
+    let neutral = json!({"t": 0.0, "shapes": {"jawOpen": 0.0}, "head": roll(0.0)});
+    let before = serde_json::to_string(&e.doc).unwrap();
+    e.call("perform_start", &json!({"body": true})).unwrap();
+    let mut first = neutral.clone();
+    first["neutral"] = json!(true);
+    e.call("perform_frame", &first).unwrap();
+    for i in 1..40 { e.call("perform_frame", &json!({"t": i as f32 / 30.0, "shapes": {"jawOpen": 0.0}, "head": roll(0.4)})).unwrap(); }
+    let live = risha_core::anim::evaluate_keys(&e.doc, 0.0);
+    assert_eq!(serde_json::to_string(&e.doc).unwrap(), before, "المعاينة ما تنحفظ");
+    e.call("perform_stop", &json!({})).unwrap();
+    let still = risha_core::anim::evaluate_keys(&e.doc, 0.0);
+    assert!(live.locals.iter().zip(&still.locals).any(|(a, b)| (a.rot - b.rot).abs() > 0.2), "الراس ما مال");
+    let samples: Vec<_> = (0..45).map(|i| json!({"t": i as f32 / 15.0, "shapes": {"jawOpen": 0.0}, "head": roll(if i > 10 { 0.4 } else { 0.0 })})).collect();
+    let r = e.call("perform_write", &json!({"samples": samples, "from": 0, "neutral": neutral})).unwrap();
+    assert!(r["keys"].as_u64().unwrap() > 2);
+    assert!(!e.doc.tracks.is_empty());
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(serde_json::to_string(&e.doc).unwrap(), before, "تراجع وحدة ترجع كلشي");
+}

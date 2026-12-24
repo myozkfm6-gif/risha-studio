@@ -117,16 +117,32 @@ pub fn find(doc: &Document, frame: f32, bones: Option<&BTreeSet<Id>>) -> Vec<Eye
 
 /// يحط البؤبؤ باتجاه الهدف. يشتغل بعد ما العظام والعظام الذكية تاخذ مكانها.
 pub fn apply(doc: &Document, ctx: &mut FrameCtx, frame: f32) {
-    if !doc.fx.iter().any(|f| matches!(f, Fx::Gaze { .. })) { return; }
+    let live = doc.live.as_ref().and_then(|l| l.look.as_ref());
+    if live.is_none() && !doc.fx.iter().any(|f| matches!(f, Fx::Gaze { .. })) { return; }
     let at: std::collections::HashMap<Id, (usize, &Stroke)> = doc.layers.iter().enumerate().filter(|(i, l)| l.visible && ctx.pose.layer_opacity[*i] > 0.02)
         .filter_map(|(i, l)| Some((i, &l.cells[Document::cell_index_at(l, frame.max(0.0) as u32)?].strokes))).flat_map(|(i, v)| v.iter().map(move |s| (s.id, (i, s)))).collect();
     let carry = crate::render::bone_carry(doc, ctx);
-    for f in &doc.fx {
-        let Fx::Gaze { target, eyes, from, to, influence, .. } = f else { continue };
+    // (العيون، القوة، نقطة بالمشهد أو اتجاه من مكان البؤبؤ المرسوم)
+    enum Aim { At(f32, f32), Turn(f32, f32) }
+    let mut jobs: Vec<(&Vec<Eye>, f32, Aim)> = vec![];
+    if let Some((eyes, x, y)) = live { jobs.push((eyes, 1.0, Aim::Turn(*x, *y))); }
+    for f in doc.fx.iter().filter(|_| live.is_none()) {
+        let Fx::Gaze { target, eyes, from, to, influence, parallel, .. } = f else { continue };
         let k = (((frame - from) / EASE + 1.0).min(to.map_or(1.0, |t| (t - frame) / EASE + 1.0))).clamp(0.0, 1.0);
         let k = k * k * (3.0 - 2.0 * k) * influence.clamp(0.0, 1.0);
         if k <= 0.0 { continue; }
-        let Some(t) = doc.bone_index(*target).map(|i| { let o = (ctx.world[i].tx, ctx.world[i].ty); carry.get(i).map_or(o, |m| m.apply(o.0, o.1)) }) else { continue };
+        let Some(i) = doc.bone_index(*target) else { continue };
+        let o = (ctx.world[i].tx, ctx.world[i].ty);
+        if *parallel {
+            // عظمة النظرة أصلها بنص العيون وتمشي ويا الراس؛ بُعدها عن أصلها على طولها = شكد مباوع
+            let b = &doc.bones[i];
+            let up = b.parent.and_then(|p| doc.bone_index(p)).map_or(crate::geom::Affine::IDENTITY, |p| ctx.world[p]);
+            let z = up.apply(b.x, b.y);
+            let unit = b.length.max(1.0) * up.det().abs().sqrt().max(1e-3);
+            jobs.push((eyes, k, Aim::Turn((o.0 - z.0) / unit, (o.1 - z.1) / unit)));
+        } else { jobs.push((eyes, k, { let t = carry.get(i).map_or(o, |m| m.apply(o.0, o.1)); Aim::At(t.0, t.1) })); }
+    }
+    for (eyes, k, aim) in jobs {
         for e in eyes {
             let pts = |id: &Id, ctx: &FrameCtx| at.get(id).map(|(li, s)| bbox(&posed_points(doc, ctx, &doc.layers[*li], s)));
             let Some(p) = e.pupil.iter().filter_map(|i| pts(i, ctx)).reduce(join) else { continue };
@@ -139,12 +155,15 @@ pub fn apply(doc: &Document, ctx: &mut FrameCtx, frame: f32) {
                 None => continue,
             };
             // الهدف بالمشهد، والعين بطبقة ممكن تكون ماشية: نرجعه لمكان العين قبل حركة طبقتها
-            let back = e.pupil.iter().find_map(|i| at.get(i)).and_then(|(li, _)| crate::render::layer_motion(&doc.layers[*li], ctx.pose.layer_move[*li])).and_then(|m| m.invert());
+            if let Aim::Turn(..) = aim { if shape.is_none() && !e.white.is_empty() { continue; } }
+            let c = if let Aim::Turn(..) = aim { mid(&p) } else { c };
+            let t = match aim { Aim::At(x, y) => (x, y), Aim::Turn(x, y) => (c.0 + x, c.1 + y) };
+            let back = if let Aim::Turn(..) = aim { None } else { Some(()) }.and_then(|_| e.pupil.iter().find_map(|i| at.get(i)).and_then(|(li, _)| crate::render::layer_motion(&doc.layers[*li], ctx.pose.layer_move[*li])).and_then(|m| m.invert()));
             let t = back.map_or(t, |m| m.apply(t.0, t.1));
             let v = (t.0 - c.0, t.1 - c.1);
             let d = v.0.hypot(v.1);
             // الهدف القريب من العين يحركها أقل (نظرة طبيعية بدل قفزة للحافة)
-            let far = d / (d + 2.0 * (pw + ph));
+            let far = if let Aim::Turn(..) = aim { d.min(1.0) } else { d / (d + 2.0 * (pw + ph)) };
             let u = if d > 1e-3 { (v.0 / d * far, v.1 / d * far) } else { (0.0, 0.0) };
             // شكد يگدر يمشي البؤبؤ بهالاتجاه: من مركز العين لحافة البياض الحقيقية (مو مستطيلها) ناقص حجم البؤبؤ
             let dir = if d > 1e-3 { (v.0 / d, v.1 / d) } else { (0.0, 0.0) };
@@ -229,6 +248,43 @@ pub fn look(doc: &mut Document, a: &LookArgs, bones: Option<&BTreeSet<Id>>) -> R
     doc.fx.retain(|f| !matches!(f, Fx::Gaze { eyes, from, to, .. } if eyes.iter().any(|e| e.pupil.iter().any(|p| mine.contains(p))) && *from < t0 && to.unwrap_or(f32::MAX) > f0));
     let id = doc.alloc();
     let n = eyes.len();
-    doc.fx.push(Fx::Gaze { id, target, eyes, from: a.from, to: a.to, influence: a.influence.unwrap_or(1.0) });
+    doc.fx.push(Fx::Gaze { id, target, eyes, from: a.from, to: a.to, influence: a.influence.unwrap_or(1.0), parallel: false });
     Ok((target, n))
+}
+
+/// مستطيل كل عين ظاهرة (البياض، أو البؤبؤ إذا ماكو بياض).
+pub(crate) fn boxes(doc: &Document, frame: f32) -> Vec<[f32; 4]> {
+    let ctx = crate::render::frame_ctx(doc, frame);
+    let at = |id: &Id| doc.layers.iter().enumerate().filter(|(i, l)| l.visible && ctx.pose.layer_opacity[*i] > 0.02).find_map(|(_, l)| l.cells.first()?.strokes.iter().find(|s| s.id == *id).map(|s| bbox(&posed_points(doc, &ctx, l, s))));
+    find(doc, frame, None).iter().filter_map(|e| if e.white.is_empty() { e.pupil.iter().filter_map(at).reduce(join) } else { e.white.iter().filter_map(at).reduce(join) }).collect()
+}
+
+/// يكتب نظرة مسجّلة (يمين/جوه من -1 لـ1 لكل إطار) على عظمة تمشي ويا الراس. يرجّع عدد المفاتيح.
+pub fn write_look(doc: &mut Document, eyes: &[Eye], head: Option<Id>, from: f32, look: &[(f32, f32)]) -> usize {
+    let ctx = crate::render::frame_ctx(doc, -1.0);
+    let all: Vec<Box4> = eyes.iter().flat_map(|e| e.pupil.iter()).filter_map(|id| doc.layers.iter().find_map(|l| l.cells.first()?.strokes.iter().find(|s| s.id == *id).map(|s| bbox(&posed_points(doc, &ctx, l, s))))).collect();
+    let Some(b) = all.into_iter().reduce(join) else { return 0 };
+    let (m, r) = (mid(&b), ((b[2] - b[0]) * 0.8).max(20.0));
+    let to = from + look.len() as f32 - 1.0;
+    let mine: BTreeSet<Id> = eyes.iter().flat_map(|e| e.pupil.iter().copied()).collect();
+    doc.fx.retain(|f| !matches!(f, Fx::Gaze { eyes, from: a, to: z, .. } if eyes.iter().any(|e| e.pupil.iter().any(|p| mine.contains(p))) && *a <= to && z.unwrap_or(f32::MAX) >= from));
+    let up = head.and_then(|h| doc.bone_index(h)).map(|i| ctx.world[i]).unwrap_or_default();
+    let inv = up.invert().unwrap_or_default();
+    let o = inv.apply(m.0, m.1);
+    let unit = r / up.det().abs().sqrt().max(1e-3);
+    let id = doc.alloc();
+    let n = doc.bones.iter().filter(|b| b.name.starts_with("نظرة")).count();
+    let mut bone = Bone::new(id, &format!("نظرة {}", n + 1), head, o.0, o.1, 0.0, unit);
+    bone.owner = head.and_then(|h| doc.bone(h)).and_then(|h| h.owner.clone());
+    doc.bones.push(bone);
+    let at: Vec<(f32, f32)> = look.iter().map(|(x, y)| { let p = inv.apply(m.0 + x * r, m.1 + y * r); (p.0, p.1) }).collect();
+    let mut keys = 0;
+    for (ch, v) in [(Channel::X, at.iter().map(|p| p.0).collect::<Vec<_>>()), (Channel::Y, at.iter().map(|p| p.1).collect())] {
+        let ks: Vec<Key> = crate::import::sparse_keys(&v, unit * 0.02).into_iter().map(|k| Key { frame: from + k.frame, ..k }).collect();
+        keys += ks.len();
+        doc.tracks.push(Track { target: Target::Bone(id), channel: ch, keys: ks });
+    }
+    let fid = doc.alloc();
+    doc.fx.push(Fx::Gaze { id: fid, target: id, eyes: eyes.to_vec(), from, to: Some(to), influence: 1.0, parallel: true });
+    keys
 }

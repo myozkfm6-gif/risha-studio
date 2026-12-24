@@ -52,6 +52,8 @@ fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<C
     out += Cmd("مساعد المسافات (مخطط التوقيت)", "spacing chart تسهيل وسيط") { st.spacingOpen = true }
     out += Cmd("سوّي نسخة رمز", "symbol رمز") { st.symbolInstance(st.layerId) }
     out += Cmd("الخط الذكي (يعدّل الأشكال)", "smart شكل دائره مربع") { st.smartStroke = !st.smartStroke }
+    out += Cmd("حرّك الشخصية بوجهك (كاميرا)", "camera face capture كامره كاميرا وجه اداء تصوير") { st.perform = "cam" }
+    out += Cmd("حرّك فم الشخصية بصوتك مباشر (مايك)", "mic voice live lipsync مايك صوت شفاه") { st.perform = "mic" }
     out += Cmd("خلّي الشخصية تحچي (كلام مكتوب)", "speak talk lipsync فم شفاه حجي كلام مزامنه") { st.speakOpen = true }
     out += Cmd("تعابير الوجه (فرحان، حزين، معصّب…)", "face expression mood تعبير حزين فرحان خايف متفاجئ نعسان زعلان وجه حواجب") { st.faceOpen = true }
     out += Cmd("رمش وتنفس تلقائي", "blink breathe عين ترمش نفس") { st.autoAlive(null) }

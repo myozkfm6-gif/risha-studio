@@ -349,8 +349,65 @@ fn go(doc: &mut Document, w: Way, back: Way, from: f32, ramp: f32, to: Option<f3
     }
 }
 
-fn between(a: Way, b: Way, u: f32) -> Way {
+pub(crate) fn between(a: Way, b: Way, u: f32) -> Way {
     match (a, b) { (Way::Dial { bone, angle: x }, Way::Dial { angle: y, .. }) => Way::Dial { bone, angle: x + (y - x) * u }, _ => if u >= 0.6 { b } else { a } }
+}
+
+/// جهة الرمش على الشاشة (-1 يسار، 1 يمين، 0 العينين): نقيس وين تغيرت الرسمة نسبة لكل العيون.
+pub(crate) fn blink_side(doc: &Document, frame: f32, open: Way, shut: Way) -> f32 {
+    let base = crate::anim::evaluate_keys(doc, frame);
+    let list: Vec<(usize, Option<Id>)> = match open {
+        Way::Dial { bone, .. } => match doc.smart_bones.iter().find(|s| s.bone == bone) { Some(s) => touched(doc, s), None => return 0.0 },
+        Way::Switch { id, .. } => match doc.switches.iter().find(|s| s.id == id) { Some(s) => option_layers(doc, s), None => return 0.0 },
+    };
+    let see = |w: Way| match w { Way::Dial { bone, angle } => shapes(doc, &ctx_at(doc, &base, Some((bone, angle)), None), &list), Way::Switch { id, option } => shapes(doc, &ctx_at(doc, &base, None, Some((id, option))), &list) };
+    let (a, b) = (see(open), see(shut));
+    let mut xs: Vec<f32> = vec![];
+    if a.len() == b.len() { for (p, q) in a.iter().zip(&b) { for (m, n) in p.iter().zip(q) { if (m.0 - n.0).hypot(m.1 - n.1) > 0.4 { xs.push(m.0); } } } }
+    if xs.is_empty() { xs = a.iter().chain(&b).flatten().map(|p| p.0).collect(); }
+    if xs.is_empty() { return 0.0; }
+    xs.sort_by(f32::total_cmp);
+    let eyes: Vec<[f32; 4]> = crate::gaze::boxes(doc, frame);
+    if eyes.len() != 2 { return 0.0; }
+    let (l, r) = if eyes[0][0] < eyes[1][0] { (eyes[0], eyes[1]) } else { (eyes[1], eyes[0]) };
+    let cut = (l[2] + r[0]) * 0.5;
+    let left = xs.iter().filter(|x| **x < cut).count() as f32 / xs.len() as f32;
+    if left > 0.85 { -1.0 } else if left < 0.15 { 1.0 } else { 0.0 }
+}
+
+/// وين ياخذ القرص الرسمة: (يمين، جوه، حجم الشي، زاوية أبعد لفة).
+pub(crate) fn dial_shift(doc: &Document, frame: f32, sb: &SmartBone) -> Option<(f32, f32, f32, f32)> {
+    let base = crate::anim::evaluate_keys(doc, frame);
+    let list = touched(doc, sb);
+    if list.is_empty() { return None; }
+    let at = |t: f32| { let angle = smart::angle_of(&sb.curve, t)?; Some((angle, shapes(doc, &ctx_at(doc, &base, Some((sb.bone, angle)), None), &list))) };
+    let (_, rest) = at(0.0)?;
+    let b = rest.iter().map(bbox).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])?;
+    let size = (b[2] - b[0]).max(b[3] - b[1]).max(1.0);
+    let mut best: Option<(f32, f32, f32, f32)> = None;
+    for t in times(sb).into_iter().skip(1) {
+        let Some((angle, s)) = at(t) else { continue };
+        if s.len() != rest.len() { continue; }
+        let (mut x, mut y, mut n) = (0.0, 0.0, 0.0);
+        for (p, q) in s.iter().zip(&rest) { if p.len() != q.len() { continue; } for (m, r) in p.iter().zip(q) { let (a, b) = (m.0 - r.0, m.1 - r.1); if a.hypot(b) > 0.3 { x += a; y += b; n += 1.0; } } }
+        // لفة راس حقيقية تحرك أغلب الرسمة؛ إذا بس البؤبؤ طفر فهذا مو لف
+        if n < 0.25 * rest.iter().map(|p| p.len()).sum::<usize>() as f32 { continue; }
+        let (x, y) = (x / n, y / n);
+        // أقرب زاوية توصل لنفس اللفة، حتى ما نمر بوضعيات ثانية بالطريق
+        if best.map_or(true, |o| x.hypot(y) > o.0.hypot(o.1) * 1.1) { best = Some((x, y, size, angle)); }
+    }
+    best
+}
+
+/// رفعة عظمة الحاجب بمحاور أبوها.
+pub(crate) fn brow_move(doc: &Document, rest: &[Affine], i: usize, raise: f32) -> (f32, f32) {
+    let b = &doc.bones[i];
+    let up = b.parent.and_then(|p| doc.bone_index(p)).map_or(Affine::IDENTITY, |p| rest[p]);
+    let tip = rest[i].apply(b.length, 0.0);
+    let len = (tip.0 - rest[i].tx).hypot(tip.1 - rest[i].ty).max(6.0);
+    let (wx, wy) = (0.0, -len * 0.28 * raise);
+    let det = up.det();
+    if det.abs() > 1e-6 { ((wx * up.d - wy * up.c) / det, (wy * up.a - wx * up.b) / det) } else { (0.0, 0.0) }
 }
 
 /// أي أجزاء من الوجه تشتغل بهالشخصية.
@@ -363,7 +420,7 @@ pub fn parts(f: &Face) -> Vec<&'static str> {
 }
 
 /// الفم الهادي: شكل الراحة، وإذا مرسوم مفتوح (أول شكل كلام مثلاً) فأسد شكل.
-fn calm(l: &[(Way, Shape)]) -> Way {
+pub(crate) fn calm(l: &[(Way, Shape)]) -> Way {
     if l[0].1.open < 0.35 { return l[0].0; }
     let k = |s: &Shape| s.open + 0.3 * (0.7 - s.wide).max(0.0) - (s.curve * 2.0).clamp(-0.15, 0.15);
     l.iter().min_by(|a, b| k(&a.1).total_cmp(&k(&b.1))).unwrap().0
@@ -406,11 +463,7 @@ pub fn express(doc: &mut Document, a: &MoodArgs) -> Result<Vec<&'static str>, St
         let rest = crate::presets::base_world(doc);
         for (i, side) in &f.brow_bones {
             let b = doc.bones[*i].clone();
-            let up = doc.bones[*i].parent.and_then(|p| doc.bone_index(p)).map_or(Affine::IDENTITY, |p| rest[p]);
-            let len = (rest[*i].apply(b.length, 0.0).0 - rest[*i].tx).hypot(rest[*i].apply(b.length, 0.0).1 - rest[*i].ty).max(6.0);
-            let (wx, wy) = (0.0, -len * 0.28 * m.raise * k);
-            let det = up.det();
-            let (dx, dy) = if det.abs() > 1e-6 { ((wx * up.d - wy * up.c) / det, (wy * up.a - wx * up.b) / det) } else { (0.0, 0.0) };
+            let (dx, dy) = brow_move(doc, &rest, *i, m.raise * k);
             let turn = side * 0.3 * m.tilt * k * crate::rig::turn_sign(doc, &rest, *i);
             for (ch, r, d) in [(Channel::X, b.x, dx), (Channel::Y, b.y, dy), (Channel::Rot, b.rot, turn)] {
                 let w = Way::Dial { bone: b.id, angle: r + d };

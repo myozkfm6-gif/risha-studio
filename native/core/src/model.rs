@@ -58,6 +58,9 @@ pub struct Document {
     /// أهداف حركتها تتكرر (مثل Cycles ببلندر): بعد آخر مفتاح ترجع تعيد من أول مفتاح.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cycles: Vec<Target>,
+    /// أداء الكاميرا أو المايك هاللحظة: يغلب المفاتيح بالمعاينة، وما ينحفظ.
+    #[serde(skip)]
+    pub live: Option<Box<crate::perform::Live>>,
     /// طبقات الحركة (NLA): حركات محفوظة تنحط على الخط الزمني فوق المفاتيح بدون ما تغيّرها.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub strips: Vec<Strip>,
@@ -1239,7 +1242,7 @@ impl Document {
             camera: None,
             audio: vec![],
             missing_audio: vec![],
-            cycles: vec![],
+            cycles: vec![], live: None,
             strips: vec![],
             drawers: vec![],
             backs: vec![],

@@ -123,6 +123,14 @@ pub fn bones_of(doc: &Document, who: Option<&str>) -> Result<Option<BTreeSet<Id>
     }
 }
 
+/// يقرا شخصية مختارة لوحدها.
+pub fn with<R>(doc: &Document, who: Option<&str>, f: impl FnOnce(&Document) -> R) -> Result<R, String> {
+    match who.filter(|w| !w.trim().is_empty()) {
+        Some(w) if !actors(doc).is_empty() => Ok(f(&solo(doc, &pick(doc, w)?.bones))),
+        _ => Ok(f(doc)),
+    }
+}
+
 /// يشغّل التعديل على شخصية وحدة ويرجع مفاتيح عظامها للمشهد؛ الباقي ما ينلمس.
 pub fn on<R>(doc: &mut Document, who: Option<&str>, f: impl FnOnce(&mut Document) -> Result<R, String>) -> Result<R, String> {
     let Some(who) = who.filter(|w| !w.trim().is_empty()) else { return f(doc) };
