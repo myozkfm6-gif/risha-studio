@@ -856,6 +856,7 @@ fn curve_geo(cv: &Value, pos: &[(f32, f32)], mirror: bool) -> Option<CurveGeo> {
 /// نقاط القطعة s من المنحنى (من نقطة s إلى s+1)، ويا معامل t لكل نقطة (للربط المتدرج).
 fn segment(g: &CurveGeo, s: usize, pos: &[(f32, f32)], fixed: Option<usize>) -> Option<(usize, usize, Vec<Samp>)> {
     let n = g.pts.len();
+    if s >= n { return None; } // رقم قطعة فاسد بالملف
     let e = if s + 1 < n { s + 1 } else if g.closed { 0 } else { return None };
     let (p0, p3) = (pos[g.pts[s]], pos[g.pts[e]]);
     let (p1, p2) = (g.h_out[s], g.h_in[e]);
@@ -1920,13 +1921,13 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
     let expanded = has_text(v).then(|| { let mut d = v.clone(); text_to_mesh(&mut d); d });
     let v = expanded.as_ref().unwrap_or(v);
     let pd = v.get("project_data").ok_or("مشروع موهو بدون project_data")?;
-    let w = pd.get("width").and_then(|x| x.as_u64()).unwrap_or(1280) as u32;
-    let h = pd.get("height").and_then(|x| x.as_u64()).unwrap_or(720) as u32;
-    let fps = pd.get("fps").and_then(|x| x.as_f64()).unwrap_or(24.0).round().max(1.0) as u32;
+    let w = pd.get("width").and_then(|x| x.as_u64()).unwrap_or(1280).clamp(1, 16384) as u32;
+    let h = pd.get("height").and_then(|x| x.as_u64()).unwrap_or(720).clamp(1, 16384) as u32;
+    let fps = pd.get("fps").and_then(|x| x.as_f64()).unwrap_or(24.0).round().clamp(1.0, 240.0) as u32;
     FPS.with(|x| x.set(fps as f64));
     let start = pd.get("start_frame").and_then(|x| x.as_i64()).unwrap_or(1);
     let end = pd.get("end_frame").and_then(|x| x.as_i64()).unwrap_or(start + 47);
-    let frames = (end - start + 1).clamp(1, 10_000) as u32;
+    let frames = end.saturating_sub(start).saturating_add(1).clamp(1, 10_000) as u32;
     let mut im = Imported::new("Moho", title, w, h, fps, frames);
     if let Some(k) = pd.get("back_color") {
         // قناة اللون: 0..255 بالمشروع، وبعض النسخ تكتبها كسور 0..1
