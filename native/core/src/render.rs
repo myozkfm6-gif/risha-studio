@@ -267,6 +267,44 @@ pub fn layer_shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Op
     out
 }
 
+/// خيال مجموعة كاملة بطبقة وحدة: الأشكال معتمة، والشفافية على الطبقة، فما يغمق اللون وين ما تتراكب القطع.
+fn group_back(doc: &Document, ctx: &FrameCtx, b: &GroupBack, li: usize, fi: u32, cam: [f32; 4], cam_z: f32) -> (Vec<f32>, u32) {
+    let alpha = ((b.color >> 24) & 0xFF) as f32 / 255.0;
+    if alpha <= 0.0 { return (vec![], 0); }
+    let mut out = vec![ITEM_LAYER, li as f32, alpha, 0.0];
+    let mut count = 1;
+    if b.blur > 0.05 {
+        out.extend_from_slice(&[ITEM_FX, 1.0]);
+        out.extend_from_slice(&LayerFx::Blur { radius: b.blur }.encode_at(0.0));
+        count += 1;
+    }
+    let head = count;
+    for (gi, l) in doc.layers.iter().enumerate() {
+        // المقنّع بطبقة من نفس المجموعة داخل خيالها أصلاً، ورسمه بدون قناعه يطلعه برا
+        if !l.visible || !b.layers.contains(&l.id) || (!l.clip_invert && l.clip.map_or(false, |c| b.layers.contains(&c))) { continue; }
+        let mv = Affine::translate(b.dx, b.dy);
+        let view = crate::fx::view_matrix_3d(doc, cam, cam_z, crate::fx::depth_of(doc, l.id), l.z3d).map_or(mv, |v| v.mul(&mv));
+        let mut put = |pts: Vec<(f32, f32)>| {
+            if pts.len() < 3 { return; }
+            out.extend_from_slice(&[ITEM_POLY, li as f32, 0.0]);
+            push_color(&mut out, b.color | 0xFF00_0000);
+            out.extend_from_slice(&[1.0, 0.0, pts.len() as f32]);
+            for (x, y) in pts { out.push(x); out.push(y); }
+            count += 1;
+        };
+        for poly in layer_shapes(doc, ctx, gi, fi, Some(view)) {
+            if b.grow > 0.01 && poly.len() >= 3 {
+                let mut ring: Vec<(f32, f32, f32)> = poly.iter().map(|p| (p.0, p.1, 1.0)).collect();
+                ring.push(ring[0]);
+                put(stroke::outline_caps(Brush::Ink, b.grow * 2.0, &ring, &[], false));
+            }
+            // تحديد بلا إزاحة: داخل الشكل تغطيه المجموعة نفسها، فالحلقة تكفي
+            if b.dx != 0.0 || b.dy != 0.0 || b.blur > 0.05 { put(poly); }
+        }
+    }
+    if count == head { (vec![], 0) } else { (out, count) }
+}
+
 /// قائمة الرسم المضغوطة. `only_layer`: لرسم طبقة واحدة (مثلاً للمعاينة).
 /// حركة الطبقة كلها (مسار الحركة): إزاحة ودوران حول نقطة الطبقة.
 fn layer_motion(layer: &Layer, mv: [f32; 4]) -> Option<Affine> {
@@ -330,8 +368,19 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
     if doc.layers.iter().any(|l| l.z3d != 0.0) {
         order.sort_by(|a, b| doc.layers[*b].z3d.partial_cmp(&doc.layers[*a].z3d).unwrap_or(std::cmp::Ordering::Equal));
     }
+    let mut backs: Vec<&GroupBack> = if only_layer.is_none() { doc.backs.iter().collect() } else { vec![] };
     for li in order {
         let layer = &doc.layers[li];
+        // خيال المجموعة ينرسم قبل أول طبقة ظاهرة منها
+        if !backs.is_empty() && layer.visible && ctx.pose.layer_opacity[li] > 0.0 {
+            backs.retain(|b| {
+                if !b.layers.contains(&layer.id) { return true; }
+                let (items, n) = group_back(doc, &ctx, b, li, fi, cam, cam_z);
+                out.extend(items);
+                count += n;
+                false
+            });
+        }
         if !layer.visible || only_layer.map_or(false, |o| o != layer.id) || crate::fx::behind_camera(doc, cam_z, layer.z3d) {
             continue;
         }
@@ -607,4 +656,35 @@ pub fn strokes_bbox(doc: &Document, frame: f32, layer_id: Id, ids: &[Id]) -> Opt
         }
     }
     b
+}
+
+#[cfg(test)]
+mod back_tests {
+    use crate::model::*;
+
+    /// ظل المجموعة: القطع المتراكبة ما تغمق الظل، والظل ينرسم ورا المجموعة، والتحديد يطلع برا بمقداره بس.
+    #[test]
+    fn group_shadow_is_one_flat_silhouette() {
+        let mut doc = Document::new("t", 200, 200, 12, 2);
+        doc.background = 0xFFFF_FFFF;
+        let mut ids = vec![];
+        for (x0, x1) in [(40.0, 100.0), (80.0, 140.0)] {
+            let id = doc.alloc();
+            let sid = doc.alloc();
+            let mut l = Layer::new_draw(id, "قطعة");
+            l.cells[0].strokes = vec![crate::import::stroke(sid, &[(x0, 40.0), (x1, 40.0), (x1, 100.0), (x0, 100.0)], 0, 0.0, Some(0xFFFF_0000), true, 1.0)];
+            doc.layers.push(l);
+            ids.push(id);
+        }
+        let px = |d: &Document, x: usize, y: usize| { let b = crate::raster::rasterize(d, &super::draw_list(d, 0.0, None), &Default::default(), 1.0, true).px; let i = (y * 200 + x) * 4; [b[i], b[i + 1], b[i + 2]] };
+        doc.backs = vec![GroupBack { layers: ids.clone(), dx: 0.0, dy: 30.0, blur: 0.0, grow: 0.0, color: 0x8000_0000 }];
+        let (one, both) = (px(&doc, 50, 115), px(&doc, 90, 115));
+        assert_eq!(one, both, "التراكب ما يغمق");
+        assert!((one[0] as i32 - 127).abs() < 4, "{one:?}");
+        assert_eq!(px(&doc, 90, 80), [255, 0, 0], "الظل ورا المجموعة");
+        doc.backs = vec![GroupBack { layers: ids, dx: 0.0, dy: 0.0, blur: 0.0, grow: 6.0, color: 0xFF00_00FF }];
+        assert_eq!(px(&doc, 70, 36), [0, 0, 255], "التحديد حوالي الحافة");
+        assert_eq!(px(&doc, 70, 31), [255, 255, 255]);
+        assert_eq!(px(&doc, 90, 70), [255, 0, 0]);
+    }
 }

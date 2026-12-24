@@ -64,6 +64,9 @@ pub struct Document {
     /// أدراج العظام (مثل إضافة Smart Bone Drawers بموهو): شخصيات ← أدراج ← عظام، تنحفظ ويا المشروع.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drawers: Vec<DrawerSet>,
+    /// ظل أو تحديد ورا مجموعة طبقات كاملة (كأنها قطعة وحدة).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub backs: Vec<GroupBack>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -167,6 +170,22 @@ pub struct Controller {
     pub bindings: Vec<CtlBinding>,
     #[serde(default)]
     pub actions: Vec<CtlAction>,
+}
+
+/// خيال مجموعة طبقات ينرسم وراها: ظل (إزاحة وتنعيم) أو تحديد خارجي (توسيع بدون إزاحة).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GroupBack {
+    pub layers: Vec<Id>,
+    #[serde(default)]
+    pub dx: f32,
+    #[serde(default)]
+    pub dy: f32,
+    #[serde(default)]
+    pub blur: f32,
+    /// كم بكسل يتوسع الخيال من كل جهة
+    #[serde(default)]
+    pub grow: f32,
+    pub color: u32,
 }
 
 fn default_ui() -> [f32; 3] { [0.85, 0.8, 56.0] }
@@ -1169,6 +1188,7 @@ impl Document {
             cycles: vec![],
             strips: vec![],
             drawers: vec![],
+            backs: vec![],
         };
         let id = d.alloc();
         d.layers.push(Layer::new_draw(id, "طبقة 1"));

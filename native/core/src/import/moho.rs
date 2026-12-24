@@ -1349,6 +1349,34 @@ fn smart_order(c: &mut Ctx, l: &Value, ranges: &[(String, usize, usize)]) {
     }
 }
 
+/// ظل الطبقة وتحديدها بموهو (layer_shadow / layer_outline): خيال المجموعة كلها كقطعة وحدة.
+fn group_backs(c: &mut Ctx, l: &Value, ids: &[Id]) {
+    if ids.is_empty() { return; }
+    // وحدة موهو نص ارتفاع المشهد (انقاس من ظل القبعة بفيديو موهو)
+    let h = c.im.doc.height as f32 / 2.0;
+    let on = |v: &Value| match v { Value::Bool(b) => *b, _ => v.get("val").and_then(|x| x.get(0)).and_then(|x| x.as_bool()).unwrap_or(false) };
+    let num = |b: &Value, k: &str| -> f32 {
+        let Some(v) = b.get(k) else { return 0.0 };
+        v.as_f64().or_else(|| v.get("val").and_then(|x| x.get(0)).and_then(|x| x.as_f64())).unwrap_or(0.0) as f32
+    };
+    let col = |b: &Value| -> u32 {
+        let Some(k) = b.get("color") else { return 0xFF00_0000 };
+        let k = k.get("val").and_then(|x| x.get(0)).unwrap_or(k);
+        let ch = |n: &str| (k.get(n).and_then(|x| x.as_f64()).unwrap_or(if n == "a" { 1.0 } else { 0.0 }).clamp(0.0, 1.0) * 255.0).round() as u32;
+        ch("a") << 24 | ch("r") << 16 | ch("g") << 8 | ch("b")
+    };
+    let mut add = |dx: f32, dy: f32, blur: f32, grow: f32, color: u32| {
+        c.im.doc.backs.push(GroupBack { layers: ids.to_vec(), dx, dy, blur, grow, color });
+    };
+    if let Some(b) = l.get("layer_shadow").filter(|b| b.get("on").map_or(false, on)) {
+        let (a, r) = (num(b, "angle"), num(b, "offset") * h);
+        add(r * a.cos(), -r * a.sin(), num(b, "blur") * h, (num(b, "expansion") * h).max(0.0), col(b));
+    }
+    if let Some(b) = l.get("layer_outline").filter(|b| b.get("on").map_or(false, on)) {
+        add(0.0, 0.0, 0.0, num(b, "width") * h, col(b));
+    }
+}
+
 /// أثر العظام الذكية على ظهور طبقة (أو مجموعة) → حالات ظهور للطبقات المرسومة تحتها.
 fn smart_vis(c: &mut Ctx, l: &Value, ids: &[Id]) {
     let Some(ch) = l.pointer("/layer_effects/visibility") else { return };
@@ -1478,7 +1506,7 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 c.im.doc.layers.push(layer);
                 if let Some(u) = l.get("uuid").and_then(|u| u.as_str()) { c.by_uuid.insert(u.to_string(), id); }
                 opacity_track(c, id, &vis, &alpha);
-                let main_li = c.im.doc.layers.len() - 1;
+                group_backs(c, l, &[id]);
                 let mut made = vec![id];
                 if let Some(l2) = inter_layer {
                     let id2 = l2.id;
@@ -1578,6 +1606,7 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 }
                 let ids: Vec<Id> = c.im.doc.layers[first..].iter().map(|x| x.id).collect();
                 smart_vis(c, l, &ids);
+                group_backs(c, l, &ids);
                 let par = saved_root.mul(&chain.iter().fold(Aff::ID, |m, x| m.mul(&Aff::of_layer(x))));
                 record_motion(c, l, par, &ids);
                 c.root = saved_root;
