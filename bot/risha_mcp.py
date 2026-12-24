@@ -115,7 +115,12 @@ def publish(path, caption="", telegram=False):
         shutil.copy2(path, os.path.join(OUTBOX, name))
         if caption:
             open(os.path.join(OUTBOX, os.path.splitext(name)[0] + ".txt"), "w", encoding="utf-8").write(caption)
-    url = f"{PUBLIC}/{token()}/files/{urllib.request.quote(name)}" if PUBLIC else ""
+    pub = PUBLIC
+    try:  # رابط النفق يتغير إذا انعاد تشغيله؛ السكربت يكتبه بهذا الملف
+        pub = open(os.path.join(ROOT, "mcp_public")).read().strip() or PUBLIC
+    except OSError:
+        pass
+    url = f"{pub}/{token()}/files/{urllib.request.quote(name)}" if pub else ""
     return name, url
 
 
