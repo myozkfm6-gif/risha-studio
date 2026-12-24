@@ -43,7 +43,8 @@ class RishaTests {
 
     @Before fun load() { Native.load() }
     /** شخصيات اختبار هندسية: مخزونة للاختبار فقط، مو ضمن المشاريع الجاهزة بالتطبيق. */
-    private fun rig(name: String) = javaClass.classLoader!!.getResourceAsStream("rigs/$name")!!.readBytes()
+    /** شخصيات الاختبار من الأمثلة الحقيقية بالتطبيق (بدون رسومات هندسية). */
+    private fun rig(name: String) = ctx.assets.open("examples/$name").readBytes()
 
     private fun stroke(pts: List<Pair<Float, Float>>, color: Long = 0xFF2B2333, width: Float = 10f, fill: Long? = null, closed: Boolean = false) =
         JSONObject().put("id", 0).put("color", color).put("width", width.toDouble()).put("brush", "pen").put("opacity", 1.0)
@@ -244,7 +245,7 @@ class RishaTests {
         shot("06_rig_dog_joysticks.png") { WorkspaceScreen(p, store, Mode.Animate) {} }
         shot("07_rig_tree.png") { WorkspaceScreen(p, store, Mode.Rig, "skeleton") {} }
         shot("08_rig_character.png") { WorkspaceScreen(p, store, Mode.Rig, "character") {} }
-        val (ex, _) = store.import(rig("rig_human.risha"), "إنسان")
+        val (ex, _) = store.import(rig("set_moho_mannequin.risha"), "إنسان")
         shot("09_rig_human_views.png") { WorkspaceScreen(ex, store, Mode.Animate, "views") {} }
     }
 
@@ -256,7 +257,7 @@ class RishaTests {
         assertEquals("walk_in_place", com.risha.studio.assistant.RishaAssistant.parse("خليه يمشي بمكانه")!!.preset)
         val store = ProjectStore(ctx)
         store.list().forEach { it.file.delete() }
-        val (dog, _) = store.import(rig("rig_dog.risha"), "كلب")
+        val (dog, _) = store.import(rig("goat.risha"), "ماعز")
         dog.close()
         val n = store.list().first().number
         val r = com.risha.studio.assistant.RishaAssistant.run(plan.copy(project = n), store, null)
