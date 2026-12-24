@@ -48,6 +48,9 @@ class SceneRenderer(private val st: WorkState) {
     private val renderer = Renderer()
     private val pool = ArrayDeque<Bitmap>()
     private var fullMs = 0f
+    init { com.risha.studio.engine.Mem.watch(this) { it.drop() } }
+    /** ضغط ذاكرة: الإطارات الجاهزة تنشال (تنرسم من جديد). الصورة المعروضة تبقى. */
+    private fun drop() { synchronized(film) { film.clear() } }
     // إطارات التشغيل الجاهزة: أول دورة ترسمهم والدورة الثانية تعرضهم بالسرعة الحقيقية
     private val film = HashMap<Int, Shot>()
     private var filmKey: Req? = null

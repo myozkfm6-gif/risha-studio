@@ -61,10 +61,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         highestRefreshRate()
         com.risha.studio.bubble.Bubble.restore(this)
+        com.risha.studio.engine.Mem.init(this)
         com.risha.studio.ui.ThemePrefs.load(this)
         com.risha.studio.ui.Lang.load(this)
         com.risha.studio.ui.Pro.light = getSharedPreferences("risha", 0).getBoolean("ws_light", false)
         setContent { RishaTheme { RishaApp() } }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // الجهاز ضايق بالذاكرة (أو التطبيق راح للخلفية): نفضي المخازن المؤقتة قبل ما أندرويد يسد التطبيق
+        @Suppress("DEPRECATION")
+        if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL || level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) com.risha.studio.engine.Mem.trim()
     }
 
     /** نطلب أعلى معدل تحديث تدعمه الشاشة (90 أو 120 هرتز) بنفس الدقة؛ بدونها أندرويد يخلي التطبيق على 60 غالباً. */

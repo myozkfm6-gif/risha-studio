@@ -196,6 +196,22 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nSave(mut env: JNIEnv
     new_jstring(&mut env, &out)
 }
 
+/// مسودة استرجاع: نسخة من الوضع الحالي بملف جانبي، بدون ما تنهي أي سحب مفتوح ولا تعتبر المشروع محفوظ.
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nDraft(mut env: JNIEnv, _c: JClass, h: jlong, path: JString) -> jstring {
+    let p = jstr(&mut env, &path);
+    let out = guard("خطأ داخلي".to_string(), || {
+        let Some(e) = engine(h) else { return "لا يوجد مشروع".into() };
+        let (doc, assets) = { let Ok(e) = e.lock() else { return "المحرك مشغول".into() }; (e.doc.clone(), e.assets.clone()) };
+        let tmp = format!("{p}.tmp");
+        match risha_core::io::encode(&doc, &assets, risha_core::APP_VERSION).and_then(|b| std::fs::write(&tmp, b).and_then(|_| std::fs::rename(&tmp, &p)).map_err(|e| e.to_string())) {
+            Ok(()) => String::new(),
+            Err(err) => err,
+        }
+    });
+    new_jstring(&mut env, &out)
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_risha_studio_engine_Native_nSaveBytes(mut env: JNIEnv, _c: JClass, h: jlong) -> jbyteArray {
     let v = guard(vec![], || {

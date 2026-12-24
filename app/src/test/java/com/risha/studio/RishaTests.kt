@@ -310,6 +310,33 @@ class RishaTests {
         p.undo(); assertEquals(old, p.summary.bones.size); assertEquals(was, p.summary.tracks.size)
     }
 
+    /** الشغل ما يضيع: مسودة وسط الشغل، انطفاء، استرجاع. والذاكرة: الصور ما تتعدى الحد ويبقى الرسم نفسه. */
+    @Test fun draftsAndMemory() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication(); val store = ProjectStore(ctx)
+        val p = store.create("انطفاء", 400, 300, 24, 24); val f = p.file!!; val lay = p.summary.layers[0].id
+        p.begin()
+        p.exec(cmd("add_strokes", "layer" to lay, "frame" to 0, "strokes" to JSONArray(listOf(stroke(listOf(10f to 10f, 90f to 90f), 0xFF112233, 8f)))))
+        val d = com.risha.studio.home.Drafts.of(f); assertTrue(p.draft(d)); assertTrue(p.summary.dirty)
+        p.rollback(); assertEquals("المسودة ما تنهي السحب المفتوح", 0, p.summary.layers[0].cells.sumOf { it.strokes })
+        p.close() // انطفاء بدون حفظ
+        d.setLastModified(System.currentTimeMillis() + 5000)
+        val (ff, dd) = com.risha.studio.home.Drafts.left(store.dir).single(); assertEquals(f, ff)
+        val r = com.risha.studio.home.Drafts.restore(ff, dd)
+        assertEquals(1, r.summary.layers[0].cells.sumOf { it.strokes }); assertEquals(f, r.file); assertFalse(r.summary.dirty)
+        assertTrue(com.risha.studio.home.Drafts.left(store.dir).isEmpty()); assertEquals(1, com.risha.studio.engine.Versions.list(f).size)
+        r.close(); assertEquals(1, Project.open(f).first.summary.layers[0].cells.sumOf { it.strokes })
+
+        val q = Project.create("صور", 400, 300, 24, 24, null); val keepB = com.risha.studio.engine.Mem.imageBudget
+        try {
+            com.risha.studio.engine.Mem.imageBudget = 5L * 200 * 200 * 4
+            val ids = (0 until 20).map { i -> q.addPngAsset("i$i", java.io.ByteArrayOutputStream().also { o -> Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF000000.toInt() or (i * 9999)) }.compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray()) }
+            ids.forEach { id -> assertNotNull(q.bitmap(id)); android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 2000) }
+            assertTrue("${q.imagesHeld}", q.imagesHeld <= com.risha.studio.engine.Mem.imageBudget)
+            assertEquals(0xFF000000.toInt() or (3 * 9999), q.bitmap(ids[3])!!.getPixel(5, 5))
+            com.risha.studio.engine.Mem.trim(); assertEquals(0L, q.imagesHeld); assertNotNull(q.bitmap(ids[0]))
+        } finally { com.risha.studio.engine.Mem.imageBudget = keepB }
+    }
+
     /** درس البداية: كل خطوة تكمل بالفعل الحقيقي بس، وما تعبر بدونه. */
     @Test fun starterLesson() {
         val p = Project.openBytes(rig("fox.risha"), null).first

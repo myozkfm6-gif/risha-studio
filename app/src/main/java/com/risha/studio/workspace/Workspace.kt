@@ -64,6 +64,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         saving = true
         val r = withContext(Dispatchers.IO) { runCatching { project.save(); store.writeThumb(project) } }
         saving = false
+        r.onSuccess { com.risha.studio.home.Drafts.clear(project.file) }
         r.onFailure { st.message = "فشل الحفظ: ${it.message}" }.onSuccess { then?.invoke() }
     }
 
@@ -72,9 +73,21 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     DisposableEffect(owner) {
         val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE && com.risha.studio.info.Prefs.autosave(ctx) && project.isOpen && project.summary.dirty)
             // بخيط ثاني: حفظ ملف ثقيل على خيط الشاشة يطلّع «التطبيق لا يستجيب»
-            kotlin.concurrent.thread(name = "risha-autosave") { runCatching { project.save(); store.writeThumb(project) } } }
+            kotlin.concurrent.thread(name = "risha-autosave") { runCatching { project.save(); com.risha.studio.home.Drafts.clear(project.file); store.writeThumb(project) } } }
         owner.lifecycle.addObserver(o)
         onDispose { owner.lifecycle.removeObserver(o) }
+    }
+    // مسودة استرجاع بخيط ثاني: إذا الجهاز طفى أو أندرويد سد التطبيق، الشغل يرجع
+    LaunchedEffect(project) {
+        var last = project.revision
+        while (true) {
+            delay(com.risha.studio.home.Drafts.EVERY)
+            val f = project.file ?: continue
+            if (!project.isOpen || !project.summary.dirty || project.revision == last || st.playing || saving) continue
+            last = project.revision
+            withContext(Dispatchers.IO) { runCatching { project.draft(com.risha.studio.home.Drafts.of(f)) } }
+            if (!project.summary.dirty) com.risha.studio.home.Drafts.clear(f)
+        }
     }
     // التشغيل الحقيقي بمعدل إطارات المشروع
     val audioPreview = remember(project) { com.risha.studio.export.AudioMix.Preview(ctx, project) }

@@ -23,6 +23,7 @@ object Native {
     @JvmStatic external fun nAddAsset(h: Long, name: String, mime: String, w: Int, hh: Int, data: ByteArray): Long
     @JvmStatic external fun nAsset(h: Long, id: Long): ByteArray
     @JvmStatic external fun nSave(h: Long, path: String): String
+    @JvmStatic external fun nDraft(h: Long, path: String): String
     @JvmStatic external fun nSaveBytes(h: Long): ByteArray
     @JvmStatic external fun nCompose(bg: ByteArray, ch: ByteArray, recipe: String): ByteArray
     /** يضيف شخصية مشروع ثاني للمشهد المفتوح: «ok:json» أو «err:السبب». */

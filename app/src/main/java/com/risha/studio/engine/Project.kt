@@ -46,14 +46,17 @@ class Project private constructor(private var handle: Long, var file: File?) {
         private set
     var summary by mutableStateOf(Summary())
         private set
-    private val bitmaps = HashMap<Long, Bitmap>()
+    /** صور المشروع المفتوحة: الأقدم استعمالاً تنشال من الذاكرة إذا تعدّت الحد، وترجع تنفتح من المشروع وقت الحاجة. */
+    private class Img(val b: Bitmap, var used: Long)
+    private val bitmaps = LinkedHashMap<Long, Img>(16, 0.75f, true)
+    private var held = 0L
     /** خيط الرسم والحفظ يقرون المشروع ويا الشاشة: الإغلاق ينتظرهم يخلصون (وإلا ينهار). */
     private val gate = java.util.concurrent.locks.ReentrantReadWriteLock()
     private inline fun <T> using(block: () -> T): T { val l = gate.readLock(); l.lock(); try { check(handle != 0L) { "closed" }; return block() } finally { l.unlock() } }
 
     private var have = JSONObject()
 
-    init { refresh() }
+    init { refresh(); Mem.watch(this) { it.dropImages() } }
 
     companion object {
         /** أوامر ما تنسجّل بالماكرو (تنقّل وتراجع وحفظ). */
@@ -87,8 +90,7 @@ class Project private constructor(private var handle: Long, var file: File?) {
     fun close() {
         val l = gate.writeLock(); l.lock()
         try { if (handle != 0L) { Native.nFree(handle); handle = 0 } } finally { l.unlock() }
-        bitmaps.values.forEach { it.recycle() }
-        bitmaps.clear()
+        synchronized(this) { bitmaps.values.forEach { it.b.recycle() }; bitmaps.clear(); held = 0 }
     }
 
     /** مسجّل الماكرو: إذا مو null ينادى بكل أمر يغيّر المشروع ونجح (حتى نعيده بعدين). */
@@ -153,7 +155,7 @@ class Project private constructor(private var handle: Long, var file: File?) {
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
         val id = Native.nAddAsset(handle, name, "image/png", bmp.width, bmp.height, out.toByteArray())
-        bitmaps[id] = bmp
+        keep(id, bmp)
         refresh()
         return id
     }
@@ -166,10 +168,32 @@ class Project private constructor(private var handle: Long, var file: File?) {
         return id
     }
 
-    @Synchronized fun bitmap(id: Long): Bitmap? = bitmaps[id] ?: run {
+    @Synchronized fun bitmap(id: Long): Bitmap? {
+        val now = android.os.SystemClock.uptimeMillis()
+        bitmaps[id]?.let { it.used = now; return it.b }
         val b = using { Native.nAsset(handle, id) }
-        if (b.isEmpty()) null else BitmapFactory.decodeByteArray(b, 0, b.size)?.also { bitmaps[id] = it }
+        if (b.isEmpty()) return null
+        val bmp = try { BitmapFactory.decodeByteArray(b, 0, b.size) } catch (e: OutOfMemoryError) {
+            // الذاكرة خلصت: نفرّغ كل شي ونجرب مرة ثانية، وإذا بعدها ما تكفي نعرض الصورة بنص الدقة (الأصل يبقى بالمشروع)
+            Mem.trim()
+            try { BitmapFactory.decodeByteArray(b, 0, b.size) } catch (e: OutOfMemoryError) {
+                runCatching { BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = 2 }) }.getOrNull()
+            }
+        } ?: return null
+        keep(id, bmp)
+        return bmp
     }
+    @Synchronized private fun keep(id: Long, b: Bitmap) {
+        val now = android.os.SystemClock.uptimeMillis()
+        bitmaps.put(id, Img(b, now))?.let { held -= it.b.allocationByteCount }
+        held += b.allocationByteCount
+        if (held <= Mem.imageBudget) return
+        val it = bitmaps.entries.iterator()
+        // الصور الي انرسمت قبل شوي (نفس الإطار) تبقى، حتى ما نفتحها ونسدها كل إطار
+        while (held > Mem.imageBudget && it.hasNext()) { val e = it.next(); if (e.key == id || now - e.value.used < Mem.FRESH) continue; held -= e.value.b.allocationByteCount; it.remove() }
+    }
+    @Synchronized fun dropImages() { bitmaps.clear(); held = 0 }
+    val imagesHeld @Synchronized get() = held
 
     private val saveLock = Any()
     /** حفظ ذري. */
@@ -182,6 +206,9 @@ class Project private constructor(private var handle: Long, var file: File?) {
         file = f
         refresh()
     }
+
+    /** مسودة الاسترجاع (للانطفاء المفاجئ): ما تلمس الملف الأصلي ولا حالة «محفوظ». */
+    fun draft(to: File): Boolean = using { Native.nDraft(handle, to.absolutePath) }.isEmpty()
 
     fun saveBytes(): ByteArray = Native.nSaveBytes(handle)
     /** تصدير بلغة محرك ثاني (moho | adobe | blender) لملف. يرجع JSON بالملاحظات أو error. */

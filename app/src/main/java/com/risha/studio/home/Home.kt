@@ -105,6 +105,18 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
         importUris(list)
     }
 
+    var draft by remember { mutableStateOf(Drafts.left(store.dir).firstOrNull()) }
+    draft?.let { (f, d) ->
+        com.risha.studio.ui.AlertDialog(onDismissRequest = {}, title = { Text("نرجّع شغلك؟") },
+            text = { Text("ريشة انطفت قبل ما ينحفظ «${f.nameWithoutExtension}». عندنا نسخة من آخر شغلك بيه.") },
+            confirmButton = { TextButton({ draft = null; scope.launch {
+                busy = true
+                val r = withContext(Dispatchers.IO) { runCatching { Drafts.restore(f, d) } }
+                busy = false
+                r.onSuccess { reload(); onOpen(it) }.onFailure { message = "تعذّر فتح المشروع: ${it.message}" }
+            } }) { Text("رجّعه") } },
+            dismissButton = { TextButton({ d.delete(); draft = Drafts.left(store.dir).firstOrNull() }) { Text("امسح النسخة") } })
+    }
     Box(Modifier.fillMaxSize().background(Brand.bgGradient)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).systemBarsPadding().padding(horizontal = 18.dp)) {
             // الرأس

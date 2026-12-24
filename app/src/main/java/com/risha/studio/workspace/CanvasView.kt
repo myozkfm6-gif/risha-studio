@@ -1,6 +1,7 @@
 package com.risha.studio.workspace
 
 import android.graphics.Paint
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -64,19 +65,22 @@ fun DocCanvas(
     val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     val labelP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; isFakeBoldText = true; setShadowLayer(3f, 0f, 0f, 0xCC000000.toInt()) }
     // مسار الحركة: طرف العظمة المختارة (أو الجذر) عبر كل الإطارات
-    val path = androidx.compose.runtime.remember(st.tick, st.selBone, st.showPaths) {
-        if (!st.showPaths) null else {
-            val n = st.project.summary.frames.coerceAtMost(600)
-            val pts = ArrayList<Float>(n * 2)
+    // بخيط ثاني: شخصية بمئات العظام × مئات الإطارات جانت توگف الشاشة بعد كل تعديل
+    val path by androidx.compose.runtime.produceState<FloatArray?>(null, st.tick, st.selBone, st.showPaths) {
+        if (!st.showPaths) { value = null; return@produceState }
+        val n = st.project.summary.frames.coerceAtMost(600); val sel = st.selBone
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching {
+            val pts = FloatArray(n * 2)
             for (f in 0 until n) {
+                kotlinx.coroutines.yield()
                 val b = st.project.bones(f.toFloat())
                 val cnt = if (b.isEmpty()) 0 else b[0].toInt()
-                if (cnt == 0) break
-                var k = (0 until cnt).firstOrNull { b[1 + it * 8].toLong() == st.selBone } ?: 0
-                pts.add(b[1 + k * 8 + 3]); pts.add(b[1 + k * 8 + 4])
+                if (cnt == 0) return@runCatching null
+                val k = (0 until cnt).firstOrNull { b[1 + it * 8].toLong() == sel } ?: 0
+                pts[f * 2] = b[1 + k * 8 + 3]; pts[f * 2 + 1] = b[1 + k * 8 + 4]
             }
-            pts.toFloatArray()
-        }
+            pts
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() }
     }
     Canvas(modifier.fillMaxSize().pointerInput(st.palmReject) {
         awaitPointerEventScope {
