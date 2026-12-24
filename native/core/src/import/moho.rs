@@ -213,6 +213,8 @@ struct Ctx<'a> {
     flexi: HashMap<String, Vec<usize>>,
     /// موضع العظام بالعالم وقت الراحة (للربط بالأقرب).
     bone_seg: Vec<((f32, f32), (f32, f32))>,
+    /// قوة كل عظمة بموهو: العظمة بقوة 0 ما تسحب النقاط القريبة منها (بس النقاط المربوطة بيها صراحة)
+    bone_str: Vec<f32>,
     frame_of: i64,
     frames: u32,
     /// العظام الذكية: اسم الحركة ورقمها بـ doc.smart_bones.
@@ -271,12 +273,27 @@ impl Ctx<'_> {
     fn rs(&self) -> f32 { (self.root.0[0] * self.root.0[3] - self.root.0[1] * self.root.0[2]).abs().sqrt() as f32 }
     /// دوران طبقة العظام الحالي (وحدات موهو، عكس عقرب الساعة).
     fn rr(&self) -> f64 { self.root.0[1].atan2(self.root.0[0]) }
+    /// طبقة العظام مقلوبة (flip أو حجم سالب): المرآة تعكس زوايا العظام ومواضع الأبناء، مو دوران 180°.
+    fn mir(&self) -> bool { self.root.0[0] * self.root.0[3] - self.root.0[1] * self.root.0[2] < 0.0 }
+    /// زاوية عظمة جذر (وحدات موهو) بعد تحويل طبقة العظام كاملاً (دوران + قلب).
+    fn root_ang(&self, a: f64) -> f64 {
+        let m = self.root.0; let (s, co) = a.sin_cos();
+        (m[1] * co + m[3] * s).atan2(m[0] * co + m[2] * s)
+    }
+    /// موضع عظمة ابن نسبة لأبوها بإحداثيات ريشة (y لجوه)، مع المرآة.
+    fn child_xy(&self, x: f64, y: f64) -> (f32, f32) {
+        let k = self.k * self.rs();
+        (x as f32 * k, if self.mir() { y as f32 * k } else { -y as f32 * k })
+    }
+    /// زاوية عظمة ابن (ريشة) من زاوية موهو النسبية، مع المرآة.
+    fn child_rot(&self, a: f64) -> f32 { if self.mir() { a as f32 } else { -a as f32 } }
     /// أقرب عظمة لنقطة (للنقاط غير المربوطة بعظمة معيّنة).
     fn nearest(&self, p: (f32, f32)) -> Option<usize> { self.nearest_in(p, &[]) }
     /// أقرب عظمة من عظام الهيكل الحالي بس، ومن ضمن `only` (أرقام موهو المحلية) إذا مو فارغة.
     fn nearest_in(&self, p: (f32, f32), only: &[usize]) -> Option<usize> {
         let mut best = None; let mut bd = f32::MAX;
         let end = (self.bbase + self.bcount).min(self.bone_seg.len());
+        // مثل موهو: الربط المرن بس للعظام الي إلها قوة (> 0)؛ إذا ماكو ولا وحدة، كل العظام
         for i in self.bbase.min(end)..end {
             if !only.is_empty() && !only.contains(&(i - self.bbase)) { continue; }
             let (a, b) = self.bone_seg[i];
@@ -320,8 +337,9 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         let p = b.get("parent").and_then(|p| p.as_i64()).unwrap_or(-1);
         let parent = if p >= 0 && (p as usize) < bs.len() { Some(c.bones[base + p as usize]) } else { None };
         // الجذر بإحداثيات المشهد، والأبناء نسبة للأب (y مقلوبة والزاوية سالبة)
-        let (bx, by) = if parent.is_none() { c.px(x, y) } else { (x as f32 * c.k * c.rs(), -y as f32 * c.k * c.rs()) };
-        let a = if parent.is_none() { a + c.rr() } else { a };
+        let (bx, by) = if parent.is_none() { c.px(x, y) } else { c.child_xy(x, y) };
+        // الزاوية بريشة (Bone::new ياخذ سالب زاوية موهو)
+        let a = if parent.is_none() { c.root_ang(a) } else { -(c.child_rot(a) as f64) };
         let name = b.get("name").and_then(|n| n.as_str()).unwrap_or("عظمة").to_string();
         let mut bone = Bone::new(c.bones[base + i], &name, parent, bx, by, -a as f32, len.max(1.0));
         bone.sx = f0(b.get("anim_scale"), 1.0) as f32;
@@ -334,6 +352,7 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         let (wx, wy, wa) = wpos(i, bs, &mut world, 0);
         let l = f0(b.get("length"), 0.1);
         c.bone_seg.push((c.px(wx, wy), c.px(wx + l * wa.cos(), wy + l * wa.sin())));
+        c.bone_str.push(f0(b.get("strength"), 1.0) as f32);
     }
     // فيزياء موهو (ديناميكية الزاوية)، أهداف العظام (IK مثل تثبيت الرجل)، والتحكم بزاوية عظمة ثانية
     let on = |v: Option<&Value>| match v { Some(Value::Bool(b)) => *b, Some(x) => x.get("val").and_then(|a| a.as_array()).map_or(false, |a| a.iter().any(|b| b.as_bool() == Some(true))), None => false };
@@ -389,7 +408,7 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         let mut ts: Vec<f64> = (0..=n).map(|k| tmax * k as f64 / n as f64).chain(kt.iter().cloned()).collect();
         ts.sort_by(|a, b| a.partial_cmp(b).unwrap());
         ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-        let curve: Vec<[f32; 2]> = kt.iter().zip(&kv).map(|(t, a)| [-*a as f32, *t as f32]).collect();
+        let curve: Vec<[f32; 2]> = kt.iter().zip(&kv).map(|(t, a)| [c.child_rot(*a), *t as f32]).collect();
         let samples: Vec<SmartSample> = ts.iter().map(|t| SmartSample { t: *t as f32, ..Default::default() }).collect();
         c.im.doc.smart_bones.push(SmartBone { bone: c.bones[base + i], name: name.to_string(), curve, samples });
         c.smart.push((name.to_string(), c.im.doc.smart_bones.len() - 1));
@@ -402,9 +421,10 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
             if pa.is_none() && aa.is_none() && sa.is_none() { continue; }
             let own_driver = b.get("name").and_then(|n| n.as_str()) == Some(an.as_str());
             let d0 = |ch: Option<&Value>, t: f64, k: usize| ch.map(|p| sample(p, t).get(k).copied().unwrap_or(0.0) - sample(p, 0.0).get(k).copied().unwrap_or(0.0)).unwrap_or(0.0);
-            let ds: Vec<[f32; 4]> = ts.iter().map(|&t| [
-                (d0(pa, t, 0) as f32) * c.k * c.rs(), -(d0(pa, t, 1) as f32) * c.k * c.rs(),
-                if own_driver { 0.0 } else { -(d0(aa, t, 0) as f32) }, d0(sa, t, 0) as f32]).collect();
+            let ds: Vec<[f32; 4]> = ts.iter().map(|&t| {
+                let (dx, dy) = c.child_xy(d0(pa, t, 0), d0(pa, t, 1));
+                [dx, dy, if own_driver { 0.0 } else { c.child_rot(d0(aa, t, 0)) }, d0(sa, t, 0) as f32]
+            }).collect();
             if ds.iter().all(|d| d.iter().all(|x| x.abs() < 1e-5)) { continue; }
             let id = c.bones[base + i];
             for (s, d) in c.im.doc.smart_bones[si].samples.iter_mut().zip(ds) { s.bones.push((id, d)); }
@@ -421,10 +441,10 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         for r in 0..n {
             let p = val("anim_pos", r, c);
             let (x, y) = (p.first().copied().unwrap_or(0.0), p.get(1).copied().unwrap_or(0.0));
-            let (px, py) = if parent.is_none() { c.px(x, y) } else { (x as f32 * c.k * c.rs(), -y as f32 * c.k * c.rs()) };
+            let (px, py) = if parent.is_none() { c.px(x, y) } else { c.child_xy(x, y) };
             chans[0].1.push(px); chans[1].1.push(py);
-            let rr = if parent.is_none() { c.rr() } else { 0.0 };
-            chans[2].1.push(-(val("anim_angle", r, c).first().copied().unwrap_or(0.0) + rr) as f32);
+            let a = val("anim_angle", r, c).first().copied().unwrap_or(0.0);
+            chans[2].1.push(if parent.is_none() { -(c.root_ang(a) as f32) } else { c.child_rot(a) });
             chans[3].1.push(val("anim_scale", r, c).first().copied().unwrap_or(1.0) as f32);
         }
         let rests = [rest.0, rest.1, rest.2, rest.3];
@@ -1136,7 +1156,7 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
             }
         }
         if let Some(ls) = v.get("layers").and_then(|l| l.as_array()) { walk_flexi(ls, &mut flexi); }
-        let mut c = Ctx { root: cam, in_bones: 0, bbase: 0, bcount: 0, flexi, inter: Default::default(), k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0,
+        let mut c = Ctx { root: cam, in_bones: 0, bbase: 0, bcount: 0, flexi, inter: Default::default(), k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], bone_str: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0,
             dynamics: 0, controls: 0, targets: vec![], files, media: (0, 0, vec![]) };
         let ls = v.get("layers").and_then(|l| l.as_array()).ok_or("مشروع موهو بدون طبقات")?;
         layers(&mut c, ls, None, None, &styles, None, &[]);
@@ -1276,6 +1296,22 @@ mod tests {
                 assert!(d < 2.0, "إطار {r} شكل {k}: الكاميرا المتحركة {:?} والثابتة {:?}", a[k], b[k]);
             }
         }
+    }
+    #[test]
+    fn flipped_bone_layer_mirrors_bones() {
+        // طبقة عظام مقلوبة أفقياً (مثل الحمار بملف 365): العظام لازم تنعكس، مو تنقلب 180° (الأرجل كانت تتشوه)
+        let bones = serde_json::json!({"bones":[
+            {"name":"root","parent":-1,"length":1.0,"anim_pos":{"type":"Vec2","when":[0],"val":[{"x":0.0,"y":0.0}]},"anim_angle":val(0.0),"anim_scale":val(1.0)},
+            {"name":"leg","parent":0,"length":0.5,"anim_pos":{"type":"Vec2","when":[0],"val":[{"x":1.0,"y":0.0}]},"anim_angle":val(1.0),"anim_scale":val(1.0)}]});
+        let doc = serde_json::json!({"project_data":{"width":400,"height":200,"fps":24,"start_frame":1,"end_frame":10},
+          "layers":[{"type":"BoneLayer","name":"rig","visible":true,
+            "transforms":{"flip_h":{"type":"Bool","when":[0],"val":[true]}},"skeleton":bones,"layers":[]}]});
+        let d = import("t", &doc).unwrap().doc;
+        let w = crate::rig::world(&d, &crate::rig::rest_locals(&d));
+        let tip = w[1].apply(d.bones[1].length, 0.0);
+        // بموهو: رأس الرجل (1+0.5cos1, 0.5sin1)، بعد القلب x سالبة؛ بالبكسل 200+x*100 و 100-y*100
+        let (ex, ey) = (200.0 - (1.0 + 0.5 * 1f32.cos()) * 100.0, 100.0 - 0.5 * 1f32.sin() * 100.0);
+        assert!((tip.0 - ex).abs() < 1.0 && (tip.1 - ey).abs() < 1.0, "رأس العظمة {:?} والمتوقع ({ex},{ey})", tip);
     }
     #[test]
     fn bone_layer_scale_and_open_curve() {
