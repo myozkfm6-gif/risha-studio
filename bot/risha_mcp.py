@@ -7,7 +7,8 @@
 - المشاريع: مجلد projects/ (نفس الي يحفظ بيه البوت الملفات الي تدزها بتلجرام). كل تعديل يحفظ نسخة قبله بـ projects/.versions/.
 - بدون مكتبات خارجية (مكتبة بايثون القياسية فقط)، و PIL اختيارية للوحات الإطارات.
 """
-import base64, glob, hmac, io, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request
+import base64, glob, hashlib, hmac, io, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -429,7 +430,112 @@ def handle_rpc(msg):
     return err(-32601, "method not found")
 
 
+# ---- تسجيل دخول تلقائي (OAuth 2.1 + PKCE + تسجيل عميل) ----
+# تطبيق Claude يصر يسوي «تسجيل دخول» للموصلات. الحماية الحقيقية هي الرمز السري بالرابط،
+# فالتسجيل يوافق تلقائياً بس لعناوين رجوع Claude الرسمية، وكل نقاطه تحت المسار السري.
+OAUTH_CODES = {}
+OAUTH_LOCK = threading.Lock()
+REDIRECT_OK = re.compile(r"^https://([a-z0-9-]+\.)*(claude\.ai|claude\.com|anthropic\.com)(/|$)")
+
+
+def access_token():
+    return hmac.new(token().encode(), b"risha-mcp-access", hashlib.sha256).hexdigest()
+
+
+def refresh_token():
+    return hmac.new(token().encode(), b"risha-mcp-refresh", hashlib.sha256).hexdigest()
+
+
 class H(BaseHTTPRequestHandler):
+    def base(self):
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
+        return "https://" + host
+
+    def send_json(self, code, obj, extra=None):
+        b = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers(); self.wfile.write(b)
+
+    def oauth_meta(self):
+        """وثائق الاكتشاف؛ تنطلب بس بمسار فيه الرمز السري (RFC 8414 / RFC 9728)"""
+        path = self.path.split("?")[0]
+        tk = token()
+        if len(tk) < 20 or not path.startswith("/.well-known/"):
+            return False
+        b = self.base(); root = f"{b}/{tk}"
+        if path in (f"/.well-known/oauth-protected-resource/{tk}/mcp", f"/.well-known/oauth-protected-resource/{tk}"):
+            self.send_json(200, {"resource": f"{root}/mcp", "authorization_servers": [root], "bearer_methods_supported": ["header"]})
+            return True
+        if path in (f"/.well-known/oauth-authorization-server/{tk}", f"/.well-known/openid-configuration/{tk}"):
+            self.send_json(200, {"issuer": root, "authorization_endpoint": f"{root}/authorize", "token_endpoint": f"{root}/token",
+                                 "registration_endpoint": f"{root}/register", "response_types_supported": ["code"],
+                                 "grant_types_supported": ["authorization_code", "refresh_token"],
+                                 "code_challenge_methods_supported": ["S256"], "token_endpoint_auth_methods_supported": ["none"],
+                                 "scopes_supported": ["risha"]})
+            return True
+        return False
+
+    def oauth_authorize(self):
+        q = dict(urllib.parse.parse_qsl(self.path.split("?", 1)[1] if "?" in self.path else ""))
+        ru = q.get("redirect_uri", "")
+        if not REDIRECT_OK.match(ru) or q.get("response_type") != "code":
+            self.send_json(400, {"error": "invalid_request"}); return
+        code = base64.urlsafe_b64encode(os.urandom(24)).decode().rstrip("=")
+        with OAUTH_LOCK:
+            now = time.time()
+            for k in [k for k, v in OAUTH_CODES.items() if v["exp"] < now]:
+                OAUTH_CODES.pop(k, None)
+            OAUTH_CODES[code] = {"exp": now + 600, "ch": q.get("code_challenge", ""), "ru": ru}
+        sep = "&" if "?" in ru else "?"
+        loc = ru + sep + urllib.parse.urlencode({"code": code, **({"state": q["state"]} if "state" in q else {})})
+        log("oauth", "authorize ok")
+        self.send_response(302); self.send_header("Location", loc); self.send_header("Content-Length", "0"); self.end_headers()
+
+    def oauth_token(self, raw):
+        ct = self.headers.get("Content-Type") or ""
+        try:
+            f = json.loads(raw) if "json" in ct else dict(urllib.parse.parse_qsl(raw.decode()))
+        except Exception:
+            self.send_json(400, {"error": "invalid_request"}); return
+        gt = f.get("grant_type")
+        if gt == "authorization_code":
+            with OAUTH_LOCK:
+                c = OAUTH_CODES.pop(f.get("code", ""), None)
+            if not c or c["exp"] < time.time():
+                self.send_json(400, {"error": "invalid_grant"}); return
+            if c["ch"]:
+                v = f.get("code_verifier", "")
+                calc = base64.urlsafe_b64encode(hashlib.sha256(v.encode()).digest()).decode().rstrip("=")
+                if not hmac.compare_digest(calc, c["ch"]):
+                    self.send_json(400, {"error": "invalid_grant"}); return
+        elif gt == "refresh_token":
+            if not hmac.compare_digest(f.get("refresh_token", ""), refresh_token()):
+                self.send_json(400, {"error": "invalid_grant"}); return
+        else:
+            self.send_json(400, {"error": "unsupported_grant_type"}); return
+        log("oauth", "token issued", gt)
+        self.send_json(200, {"access_token": access_token(), "token_type": "Bearer", "expires_in": 30 * 24 * 3600,
+                             "refresh_token": refresh_token(), "scope": "risha"})
+
+    def oauth_register(self, raw):
+        try:
+            r = json.loads(raw or b"{}")
+        except Exception:
+            r = {}
+        uris = [u for u in (r.get("redirect_uris") or []) if isinstance(u, str)]
+        if not uris or not all(REDIRECT_OK.match(u) for u in uris):
+            self.send_json(400, {"error": "invalid_redirect_uri"}); return
+        cid = "risha-" + base64.urlsafe_b64encode(os.urandom(12)).decode().rstrip("=")
+        self.send_json(201, {"client_id": cid, "client_id_issued_at": int(time.time()), "redirect_uris": uris,
+                             "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
+                             "token_endpoint_auth_method": "none", "client_name": r.get("client_name", "Claude")})
+
     server_version = "risha-mcp"
 
     def log_message(self, *a):
@@ -453,9 +559,19 @@ class H(BaseHTTPRequestHandler):
             self.send_error(404); return None
         return "/" + "/".join(parts[2:])
 
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "*")
+        self.send_header("Content-Length", "0"); self.end_headers()
+
     def do_GET(self):
+        if self.oauth_meta(): return
         rest = self.authed()
         if rest is None: return
+        if rest.split("?")[0] == "/authorize":
+            self.oauth_authorize(); return
         if rest.startswith("/files/"):
             n = urllib.request.unquote(rest[7:])
             f = os.path.join(FILES, os.path.basename(n))
@@ -480,8 +596,16 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         rest = self.authed()
         if rest is None: return
+        rest = rest.split("?")[0]
+        if rest in ("/token", "/register"):
+            raw = self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 65536))
+            (self.oauth_token if rest == "/token" else self.oauth_register)(raw); return
         if rest not in ("/mcp", "/mcp/"):
             self.send_error(404); return
+        auth = self.headers.get("Authorization") or ""
+        if auth.startswith("Bearer ") and not hmac.compare_digest(auth[7:].strip(), access_token()):
+            meta = f"{self.base()}/.well-known/oauth-protected-resource/{token()}/mcp"
+            self.send_json(401, {"error": "invalid_token"}, {"WWW-Authenticate": f'Bearer resource_metadata="{meta}"'}); return
         n = int(self.headers.get("Content-Length") or 0)
         if n > 120 * 1024 * 1024:
             self.send_error(413); return
