@@ -588,7 +588,7 @@ fn curve_geo(cv: &Value, pos: &[(f32, f32)], mirror: bool) -> Option<CurveGeo> {
 }
 
 /// نقاط القطعة s من المنحنى (من نقطة s إلى s+1)، ويا معامل t لكل نقطة (للربط المتدرج).
-fn segment(g: &CurveGeo, s: usize, pos: &[(f32, f32)], fixed: Option<usize>) -> Option<(usize, usize, Vec<((f32, f32), f32)>)> {
+fn segment(g: &CurveGeo, s: usize, pos: &[(f32, f32)], fixed: Option<usize>) -> Option<(usize, usize, Vec<Samp>)> {
     let n = g.pts.len();
     let e = if s + 1 < n { s + 1 } else if g.closed { 0 } else { return None };
     let (p0, p3) = (pos[g.pts[s]], pos[g.pts[e]]);
@@ -601,9 +601,32 @@ fn segment(g: &CurveGeo, s: usize, pos: &[(f32, f32)], fixed: Option<usize>) -> 
         let t = i as f32 / steps as f32;
         let u = 1.0 - t;
         let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
-        out.push(((a * p0.0 + b * p1.0 + c * p2.0 + d * p3.0, a * p0.1 + b * p1.1 + c * p2.1 + d * p3.1), t));
+        let p = (a * p0.0 + b * p1.0 + c * p2.0 + d * p3.0, a * p0.1 + b * p1.1 + c * p2.1 + d * p3.1);
+        // نصف بيزيه الأول (النقطة ومقبضها) يتبع عظمة البداية، والثاني يتبع عظمة النهاية
+        let (wa, wb) = (a + b, c + d);
+        let xa = if wa > 1e-6 { ((a * p0.0 + b * p1.0) / wa, (a * p0.1 + b * p1.1) / wa) } else { p };
+        let xb = if wb > 1e-6 { ((c * p2.0 + d * p3.0) / wb, (c * p2.1 + d * p3.1) / wb) } else { p };
+        out.push((p, t, [xa.0 - p.0, xa.1 - p.1, xb.0 - p.0, xb.1 - p.1]));
     }
     Some((g.pts[s], g.pts[e], out))
+}
+
+/// نقطة على منحني: الموضع، معامل t، وإزاحتي الراحة لعظمة البداية والنهاية.
+type Samp = ((f32, f32), f32, [f32; 4]);
+
+/// ربط نقطة بين عظمتين بطريقة بيزيه (وزن برنشتاين + موضع راحة لكل عظمة).
+fn skin_bez(a: Option<Id>, b: Option<Id>, t: f32, o: [f32; 4]) -> Option<SkinW> {
+    match (a, b) {
+        (Some(x), Some(y)) if x != y => {
+            let wa = (1.0 - t) * (1.0 - t) * (1.0 + 2.0 * t);
+            let mut w = SkinW::two(x, wa, y, 1.0 - wa);
+            w.d0 = [o[0], o[1]]; w.d1 = [o[2], o[3]];
+            if wa <= 0.0 { w = SkinW::two(y, 1.0, 0, 0.0); w.d0 = [o[2], o[3]]; }
+            else if wa >= 1.0 { w = SkinW::two(x, 1.0, 0, 0.0); w.d0 = [o[0], o[1]]; }
+            Some(w)
+        }
+        _ => skin_for(a, b, t),
+    }
 }
 
 /// يربط كل نقطة مرسومة بالعظام: القطعة بين نقطة على عظمة A ونقطة على عظمة B تنمزج بالتدريج.
@@ -702,7 +725,7 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
         let Some(e) = sh.get("edges") else { continue };
         let ec: Vec<usize> = e.get("curve").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as usize)).collect()).unwrap_or_default();
         let es: Vec<usize> = e.get("segment").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as usize)).collect()).unwrap_or_default();
-        let mut segs: Vec<(usize, usize, Vec<((f32, f32), f32)>, bool, usize, usize)> = vec![];
+        let mut segs: Vec<(usize, usize, Vec<Samp>, bool, usize, usize)> = vec![];
         for (ci, si) in ec.iter().zip(&es) {
             let Some(Some(g)) = curves.get(*ci) else { continue };
             if let Some((a, b, pts)) = segment(g, *si, &pos, steps.get(&(*ci, *si)).copied()) {
@@ -737,7 +760,7 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
                 if !dangling[k] { continue; }
                 used[k] = true;
                 if !sg.3 { continue; }
-                let run: Vec<_> = sg.2.iter().map(|(p, t)| (*p, skin_for(pbone[sg.0], pbone[sg.1], *t), pwidth[sg.0] + (pwidth[sg.1] - pwidth[sg.0]) * t)).collect();
+                let run: Vec<_> = sg.2.iter().map(|(p, t, o)| (*p, skin_bez(pbone[sg.0], pbone[sg.1], *t, *o), pwidth[sg.0] + (pwidth[sg.1] - pwidth[sg.0]) * t)).collect();
                 if run.len() > 1 { dangle_runs.push(run); }
             }
         }
@@ -750,12 +773,13 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             used[start] = true;
             let mut ring: Vec<((f32, f32), Option<SkinW>, f32)> = vec![];
             let mut run: Vec<((f32, f32), Option<SkinW>, f32)> = vec![];
-            let push = |ring: &mut Vec<_>, run: &mut Vec<_>, runs: &mut Vec<Vec<_>>, sg: &(usize, usize, Vec<((f32, f32), f32)>, bool, usize, usize), rev: bool| {
+            let push = |ring: &mut Vec<_>, run: &mut Vec<_>, runs: &mut Vec<Vec<_>>, sg: &(usize, usize, Vec<Samp>, bool, usize, usize), rev: bool| {
                 let (a, b) = (sg.0, sg.1);
-                let it: Vec<((f32, f32), f32)> = if rev { sg.2.iter().rev().cloned().collect() } else { sg.2.clone() };
-                for (k, (p, t)) in it.into_iter().enumerate() {
-                    let t = if rev { 1.0 - t } else { t };
-                    let sk = skin_for(pbone[a], pbone[b], t);
+                let it: Vec<Samp> = if rev { sg.2.iter().rev().cloned().collect() } else { sg.2.clone() };
+                for (k, (p, t0, o)) in it.into_iter().enumerate() {
+                    // t0 دايماً من a لـ b (حتى لو مقلوبة)، فالربط يبقى على نفس العظام
+                    let t = t0;
+                    let sk = skin_bez(pbone[a], pbone[b], t0, o);
                     let w = pwidth[a] + (pwidth[b] - pwidth[a]) * t;
                     if k > 0 || ring.is_empty() { ring.push((p, sk.clone(), w)); }
                     if sg.3 { if k > 0 || run.is_empty() { run.push((p, sk, w)); } }

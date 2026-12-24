@@ -823,14 +823,25 @@ pub struct SkinW {
     pub b3: Id,
     #[serde(default, skip_serializing_if = "is_zero_f")]
     pub w3: f32,
+    /// إزاحة موضع الراحة لكل من العظمتين الأوليين (منحنيات بيزيه بين نقطتين على عظمتين: نصف المنحني
+    /// يمشي ويا العظمة الأولى ونصّه ويا الثانية، فالركبة تنثني بنعومة مثل موهو بدل ما تنكسر). صفر = عادي.
+    #[serde(default, skip_serializing_if = "is_zero_v")]
+    pub d0: [f32; 2],
+    #[serde(default, skip_serializing_if = "is_zero_v")]
+    pub d1: [f32; 2],
 }
+fn is_zero_v(v: &[f32; 2]) -> bool { v[0] == 0.0 && v[1] == 0.0 }
 
 fn is_zero_id(v: &Id) -> bool { *v == 0 }
 fn is_zero_f(v: &f32) -> bool { *v == 0.0 }
 
 impl SkinW {
     pub fn two(b0: Id, w0: f32, b1: Id, w1: f32) -> SkinW {
-        SkinW { b0, w0, b1, w1, b2: 0, w2: 0.0, b3: 0, w3: 0.0 }
+        SkinW { b0, w0, b1, w1, b2: 0, w2: 0.0, b3: 0, w3: 0.0, d0: [0.0; 2], d1: [0.0; 2] }
+    }
+    /// إزاحة موضع الراحة الخاصة بهاي العظمة (صفر لغير b0/b1).
+    pub fn off(&self, b: Id) -> [f32; 2] {
+        if b == self.b0 { self.d0 } else if b == self.b1 { self.d1 } else { [0.0; 2] }
     }
     /// أزواج (عظمة، وزن) غير الصفرية.
     pub fn pairs(&self) -> Vec<(Id, f32)> {

@@ -118,7 +118,8 @@ fn posed_points_raw(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -
                 let (mut x, mut y, mut tw) = (0.0, 0.0, 0.0);
                 for (b, wt) in w.pairs() {
                     if let Some(i) = doc.bone_index(b) {
-                        let (px, py) = ctx.skin[i].apply(p.x, p.y);
+                        let o = w.off(b);
+                        let (px, py) = ctx.skin[i].apply(p.x + o[0], p.y + o[1]);
                         x += px * wt;
                         y += py * wt;
                         tw += wt;
