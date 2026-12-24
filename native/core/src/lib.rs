@@ -21,6 +21,7 @@ pub mod exchange;
 pub mod render;
 pub mod rig;
 pub mod smart;
+pub mod drawers;
 mod rig_api;
 pub mod weights;
 pub mod stroke;
@@ -535,7 +536,7 @@ impl Engine {
                 let name = a.get("name").and_then(|v| v.as_str()).map(String::from).unwrap_or_else(|| format!("عظمة {n}"));
                 let palette = [0xFFFF8A1E_u32, 0xFFF43D4E, 0xFF9B2C7A, 0xFF2EA8E6, 0xFF5B124F];
                 let bone = Bone { id: 0, name, parent, x: l.tx, y: l.ty, rot: l.angle(), sx: 1.0, sy: 1.0, length: len,
-                    color: palette[n % palette.len()], limit: None, locked: false, hidden: false, group: None, part: None };
+                    color: palette[n % palette.len()], limit: None, locked: false, hidden: false, group: None, part: None, owner: None };
                 self.exec(Command::AddBone { bone })
             }
             "audio" => Ok(json!(self.doc.audio)),

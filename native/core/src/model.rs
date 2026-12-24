@@ -58,6 +58,9 @@ pub struct Document {
     /// طبقات الحركة (NLA): حركات محفوظة تنحط على الخط الزمني فوق المفاتيح بدون ما تغيّرها.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub strips: Vec<Strip>,
+    /// أدراج العظام (مثل إضافة Smart Bone Drawers بموهو): شخصيات ← أدراج ← عظام، تنحفظ ويا المشروع.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drawers: Vec<DrawerSet>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -162,6 +165,26 @@ pub struct Controller {
 
 fn default_ui() -> [f32; 3] { [0.85, 0.8, 56.0] }
 fn yes() -> bool { true }
+
+/// شخصية بلوحة الأدراج: اسمها وأدراجها.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct DrawerSet {
+    pub name: String,
+    #[serde(default = "yes")]
+    pub open: bool,
+    #[serde(default)]
+    pub drawers: Vec<Drawer>,
+}
+
+/// درج: مجموعة عظام بإسم (الوجه، الإيدين...).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Drawer {
+    pub name: String,
+    #[serde(default = "yes")]
+    pub open: bool,
+    #[serde(default)]
+    pub bones: Vec<Id>,
+}
 
 /// عظمة ذكية: زاوية العظمة المحركة تتحول لوقت t عبر `curve`، والحالات `samples` تنمزج خطياً حسب t.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -949,6 +972,9 @@ pub struct Bone {
     /// جزء الجسم الذي تمثله العظمة (لنفس مفردات الطبقات).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<String>,
+    /// الشخصية/الهيكل الي تنتمي إله العظمة (مثلاً اسم طبقة العظام بموهو). لأدراج العظام.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -1054,6 +1080,7 @@ impl Document {
             audio: vec![],
             cycles: vec![],
             strips: vec![],
+            drawers: vec![],
         };
         let id = d.alloc();
         d.layers.push(Layer::new_draw(id, "طبقة 1"));
@@ -1152,7 +1179,7 @@ impl Document {
 impl Bone {
     pub fn new(id: Id, name: &str, parent: Option<Id>, x: f32, y: f32, rot: f32, length: f32) -> Bone {
         Bone { id, name: name.into(), parent, x, y, rot, sx: 1.0, sy: 1.0, length, color: 0, limit: None,
-            locked: false, hidden: false, group: None, part: None }
+            locked: false, hidden: false, group: None, part: None, owner: None }
     }
 }
 

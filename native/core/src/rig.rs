@@ -266,6 +266,7 @@ pub fn suggest_humanoid(doc: &mut Document, min_x: f32, min_y: f32, max_x: f32, 
             length: len,
             color,
             limit: None, locked: false, hidden: false, group: None, part: None,
+            owner: None,
         });
     }
     let aspect = h / w;

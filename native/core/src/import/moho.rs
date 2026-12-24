@@ -86,14 +86,33 @@ impl Aff {
             a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]])
     }
     fn apply(&self, x: f64, y: f64) -> (f64, f64) { let m = self.0; (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]) }
-    /// تحويل طبقة موهو: إزاحة، ثم حول نقطة الأصل: دوران وحجم وقلب.
+    fn inv(&self) -> Aff {
+        let m = self.0;
+        let det = m[0] * m[3] - m[1] * m[2];
+        if det.abs() < 1e-12 { return Aff::ID; }
+        let (a, b, c, d) = (m[3] / det, -m[1] / det, -m[2] / det, m[0] / det);
+        Aff([a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5])])
+    }
+    /// تحويل الطبقة وقت الراحة (بدون حركة الخط الزمني؛ حركتها تنضاف كمسار حركة للطبقة).
     fn of_layer(l: &Value) -> Aff {
+        let saved = TIME.with(|x| x.replace(None));
+        let r = Aff::of_layer_raw(l);
+        TIME.with(|x| x.set(saved));
+        r
+    }
+    /// تحويل الطبقة بإطار موهو t.
+    fn of_layer_at(l: &Value, t: f64) -> Aff { with_time(t, || Aff::of_layer_raw(l)) }
+    /// تحويل طبقة موهو: إزاحة، ثم حول نقطة الأصل: دوران وحجم وقلب.
+    fn of_layer_raw(l: &Value) -> Aff {
         let tr = l.get("transforms");
         let (tx, ty) = tr.and_then(|t| t.get("translation")).map(|v| xy0(Some(v))).unwrap_or((0.0, 0.0));
         let (mut sx, mut sy) = tr.and_then(|t| t.get("scale")).map(|v| xy0(Some(v))).filter(|s| s.0 != 0.0 || s.1 != 0.0).unwrap_or((1.0, 1.0));
         if tr.and_then(|t| t.get("flip_h")).map(v0).and_then(|b| b.as_bool()).unwrap_or(false) { sx = -sx; }
         if tr.and_then(|t| t.get("flip_v")).map(v0).and_then(|b| b.as_bool()).unwrap_or(false) { sy = -sy; }
-        let rz = f0(tr.and_then(|t| t.get("rotation_z")), 0.0);
+        let rz = match (tr.and_then(|t| t.get("rotation_z")), TIME.with(|x| x.get())) {
+            (Some(ch), Some(t)) if animated(ch) => sample(ch, t).first().copied().unwrap_or(0.0),
+            (ch, _) => f0(ch, 0.0),
+        };
         let (ox, oy) = xy0(l.get("origin"));
         let (s, c) = rz.sin_cos();
         let m = Aff([c * sx, s * sx, -s * sy, c * sy, 0.0, 0.0]);
@@ -248,10 +267,67 @@ struct Ctx<'a> {
     dynamics: usize,
     controls: usize,
     targets: Vec<Id>,
+    /// حركة الطبقات على الخط الزمني (إزاحة/دوران/حجم طبقة موهو وآبائها) لكل طبقة ريشة، بالبكسل، لكل إطار.
+    lmove: HashMap<Id, Vec<Aff>>,
     /// ملفات الحزمة (zip) حتى نلگه الصور والأصوات الي يشير إلها المشروع.
     files: &'a HashMap<String, Vec<u8>>,
     /// صور وأصوات انستوردت / ما انلگت.
     media: (usize, usize, Vec<String>),
+}
+
+/// إذا الطبقة تتحرك على الخط الزمني (إزاحة أو دوران أو حجم)، نسجّل فرق حركتها لكل إطار على طبقات ريشة الي جوّاها.
+/// parent: تحويل آبائها بوحدات موهو (وقت الراحة).
+fn record_motion(c: &mut Ctx, l: &Value, parent: Aff, ids: &[Id]) {
+    let Some(tr) = l.get("transforms") else { return };
+    if !["translation", "scale", "rotation_z"].iter().any(|k| tr.get(*k).map_or(false, animated)) || ids.is_empty() { return; }
+    let k = c.k as f64;
+    let s = Aff([k, 0.0, 0.0, -k, c.cx as f64, c.cy as f64]);
+    let w = s.mul(&parent);
+    let (wi, rest_inv) = (w.inv(), Aff::of_layer(l).inv());
+    for r in 0..c.frames as usize {
+        let d = w.mul(&Aff::of_layer_at(l, (c.frame_of + r as i64) as f64)).mul(&rest_inv).mul(&wi);
+        for id in ids {
+            let v = c.lmove.entry(*id).or_insert_with(|| vec![Aff::ID; c.frames as usize]);
+            v[r] = d.mul(&v[r]);
+        }
+    }
+}
+
+/// يحوّل حركة الطبقات المسجّلة لمسارات (X/Y/دوران/حجم) لكل طبقة ريشة.
+fn motion_tracks(c: &mut Ctx) {
+    let mut all: Vec<(Id, Vec<Aff>)> = c.lmove.drain().collect();
+    all.sort_by_key(|x| x.0);
+    for (id, ds) in all {
+        let piv = c.im.doc.layer(id).and_then(|l| l.pivot).unwrap_or([0.0, 0.0]);
+        let (px, py) = (piv[0] as f64, piv[1] as f64);
+        let mut ch: [Vec<Key>; 4] = Default::default();
+        for (r, d) in ds.iter().enumerate() {
+            let m = d.0;
+            let rot = m[1].atan2(m[0]);
+            let sc = (m[0] * m[0] + m[1] * m[1]).sqrt();
+            // فرق الحركة = إزاحة(محور+م) · دوران · حجم · إزاحة(-محور)  →  م = ترجمة - محور + (دوران·حجم)·محور
+            let (cs, sn) = (rot.cos() * sc, rot.sin() * sc);
+            let mx = m[4] - px + (cs * px - sn * py);
+            let my = m[5] - py + (sn * px + cs * py);
+            for (i, v) in [mx, my, rot, sc].into_iter().enumerate() { ch[i].push(super::key(r as f32, v as f32, Interp::Linear)); }
+        }
+        let chans = [Channel::X, Channel::Y, Channel::Rot, Channel::Sx];
+        let bases = [0.0, 0.0, 0.0, 1.0];
+        let triv: Vec<bool> = (0..4).map(|i| ch[i].iter().all(|k| (k.value - bases[i]).abs() < 1e-4)).collect();
+        if triv.iter().all(|t| *t) { continue; }
+        for i in 0..4 {
+            if i >= 2 && triv[i] { continue; }
+            let mut keys = std::mem::take(&mut ch[i]);
+            // نحذف المفاتيح الوسطية الي على خط مستقيم بين جيرانها
+            let mut j = 1;
+            while j + 1 < keys.len() {
+                let (a, b, n) = (&keys[j - 1], &keys[j], &keys[j + 1]);
+                let lin = a.value + (n.value - a.value) * (b.frame - a.frame) / (n.frame - a.frame).max(1e-6);
+                if (lin - b.value).abs() < 1e-3 { keys.remove(j); } else { j += 1; }
+            }
+            c.im.doc.tracks.push(Track { target: Target::Layer(id), channel: chans[i], keys });
+        }
+    }
 }
 
 /// ملف من الحزمة بنفس الاسم (بدون مسار، بدون حالة الأحرف).
@@ -715,6 +791,60 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
         // «إضافة» (combo 1): الشكل يندمج ويا الي تحته، فخطّه الداخلي ما ينرسم (التعبئة بس)
         let line = if combo == 1 && fill.is_some() { None } else { line };
         let first_new = out.len();
+        // شكل بي أكثر من حلقة مسكّرة: الحلقة الي جوّا حلقة ثانية من نفس الشكل تصير ثقب (مثل جلد حول العين
+        // والعين تبين من الفتحة). نوصل الثقب بالحلقة الخارجية بجسر صفري فتصير حلقة وحدة تنملي بقاعدة الالتفاف.
+        let segs_rings = loops.clone();
+        let mut edge_after: Vec<Stroke> = vec![];
+        let mut merged_any = vec![false; loops.len()];
+        let (loops, loop_closed) = if fill.is_some() && loops.len() >= 2 {
+            let pts: Vec<Vec<(f32, f32)>> = loops.iter().map(|r| r.iter().map(|x| x.0).collect()).collect();
+            let n = loops.len();
+            let depth: Vec<usize> = (0..n).map(|i| if !loop_closed[i] || pts[i].len() < 3 { 0 } else {
+                (0..n).filter(|&j| j != i && loop_closed[j] && pts[j].len() >= 3 && inside(pts[i][0], &pts[j]) && signed_area(&pts[j]).abs() > signed_area(&pts[i]).abs()).count()
+            }).collect();
+            let mut rings: Vec<Option<Vec<((f32, f32), Option<SkinW>, f32)>>> = loops.into_iter().map(Some).collect();
+            let mut merged = vec![false; n];
+            for h in 0..n {
+                if depth[h] % 2 == 0 || !loop_closed[h] { continue; }
+                // أصغر حلقة خارجية (عمق زوجي) تحتوي الثقب
+                let Some(o) = (0..n).filter(|&j| j != h && depth[j] % 2 == 0 && loop_closed[j] && pts[j].len() >= 3 && inside(pts[h][0], &pts[j]))
+                    .min_by(|&a, &b| signed_area(&pts[a]).abs().partial_cmp(&signed_area(&pts[b]).abs()).unwrap()) else { continue };
+                let (Some(mut hole), Some(outer)) = (rings[h].take(), rings[o].take()) else { continue };
+                let hp: Vec<(f32, f32)> = hole.iter().map(|x| x.0).collect();
+                let op: Vec<(f32, f32)> = outer.iter().map(|x| x.0).collect();
+                if (signed_area(&hp) > 0.0) == (signed_area(&op) > 0.0) { hole.reverse(); }
+                // أقرب نقطتين بين الحلقتين للجسر
+                let mut best = (0usize, 0usize, f32::MAX);
+                for (oi, a) in outer.iter().enumerate() { for (hi, b) in hole.iter().enumerate() {
+                    let d = (a.0 .0 - b.0 .0).powi(2) + (a.0 .1 - b.0 .1).powi(2);
+                    if d < best.2 { best = (oi, hi, d); }
+                } }
+                let (oi, hi, _) = best;
+                let mut m = outer[..=oi].to_vec();
+                m.extend_from_slice(&hole[hi..]);
+                m.extend_from_slice(&hole[..=hi]);
+                m.extend_from_slice(&outer[oi..]);
+                rings[o] = Some(m);
+                merged[o] = true;
+                merged[h] = true;
+            }
+            let mut nl = vec![]; let mut nc = vec![]; let mut nm = vec![];
+            for (i, r) in rings.into_iter().enumerate() { if let Some(r) = r { nl.push(r); nc.push(loop_closed[i]); nm.push(merged[i]); } }
+            // خطوط حواف الحلقات المدموجة تنرسم لوحدها (حتى الجسر ما يبين)
+            if let (Some(lc), true) = (line, all_on && width > 0.0) {
+                for i in 0..n { if merged[i] {
+                    let id = c.im.doc.alloc();
+                    let ring = &pts[i];
+                    let src = &segs_rings[i];
+                    let mut st = stroke(id, ring, argb(lc), width, None, true, 1.0);
+                    let mx = press(src, &mut st); st.width = (width * mx).max(0.3);
+                    st.skin = if src.iter().all(|r| r.1.is_some()) { Some(src.iter().map(|r| r.1.clone().unwrap()).collect()) } else { None };
+                    edge_after.push(st);
+                } }
+            }
+            merged_any = nm;
+            (nl, nc)
+        } else { (loops, loop_closed) };
         for (li, ring) in loops.iter().enumerate() {
             if fill.is_none() && !(line.is_some() && all_on) { continue; }
             let closed = loop_closed[li];
@@ -730,13 +860,14 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             }
             let id = c.im.doc.alloc();
             let pts: Vec<(f32, f32)> = ring.iter().map(|r| r.0).collect();
-            let (col, w) = match (line, all_on && closed) { (Some(lc), true) => (argb(lc), width), _ => (fill.unwrap_or(0xFF000000), 0.0) };
+            let (col, w) = match (line, all_on && closed && !merged_any[li]) { (Some(lc), true) => (argb(lc), width), _ => (fill.unwrap_or(0xFF000000), 0.0) };
             let mut s = stroke(id, &pts, col, w, fill, true, 1.0);
             if w > 0.0 { let mx = press(ring, &mut s); s.width = (w * mx).max(0.3); }
             s.skin = if ring.iter().all(|r| r.1.is_some()) { Some(ring.iter().map(|r| r.1.clone().unwrap()).collect()) } else { None };
             out.push(s);
             if rest { c.shapes += 1; }
         }
+        out.append(&mut edge_after);
         if let (Some(lc), false) = (line, all_on) {
             for run in outline_runs {
                 let id = c.im.doc.alloc();
@@ -955,6 +1086,16 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 let (inter, strokes): (Vec<Stroke>, Vec<Stroke>) = strokes.into_iter().partition(|s| c.inter.contains(&s.id));
                 // تحريك النقاط على الخط الزمني: كل إطار يتغير بي الشكل يصير خلية رسم بشكله بذاك الإطار
                 let pts_anim = l.pointer("/mesh/points").and_then(|p| p.as_array()).map_or(false, |ps| ps.iter().any(|p| p.get("position").map_or(false, animated)));
+                let mut strokes = strokes;
+                if pts_anim {
+                    // أول إطار بالحركة (مو إطار الإعداد): إذا النقاط بيه بمكان ثاني، نحرك نقاط الرسم نفسه (حتى تبقى أرقام الضربات للعظام الذكية)
+                    let mut st = steps.clone();
+                    let t0 = c.frame_of as f64;
+                    let now: Vec<Stroke> = with_time(t0, || mesh_layer(c, l, lbone, styles, false, chain, &mut st)).into_iter().filter(|s| !c.inter.contains(&s.id)).collect();
+                    if now.len() == strokes.len() && now.iter().zip(&strokes).all(|(a, b)| a.points.len() == b.points.len()) {
+                        for (a, b) in strokes.iter_mut().zip(&now) { for (p, q) in a.points.iter_mut().zip(&b.points) { p.x = q.x; p.y = q.y; } }
+                    }
+                }
                 if pts_anim && c.frames > 1 {
                     let mut prev: Vec<Vec<(f32, f32)>> = strokes.iter().map(|s| s.points.iter().map(|p| (p.x, p.y)).collect()).collect();
                     for r in 1..c.frames {
@@ -998,6 +1139,8 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                     made.push(id2);
                 }
                 smart_vis(c, l, &made);
+                let par = c.root.mul(&chain.iter().fold(Aff::ID, |m, x| m.mul(&Aff::of_layer(x))));
+                record_motion(c, l, par, &made);
                 // أقنعة موهو داخل المجموعة: 0 مقنّعة، 1 بدون، 2/4/6 تضيف للقناع وتنرسم، 5/7 قناع مخفي
                 if c.mask_on {
                     match l.get("masking").and_then(|m| m.as_i64()).unwrap_or(0) {
@@ -1026,6 +1169,10 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                     c.root = c.root.mul(&up).mul(&Aff::of_layer(l));
                     let b0 = c.bones.len();
                     skeleton(c, l);
+                    // صاحب العظام: أعلى طبقة عظام بالمسار (الشخصية)، لأدراج العظام
+                    let owner = match &group { Some(g) if !g.is_empty() => g.split('/').next().unwrap_or(g).to_string(), _ => name.clone() };
+                    let ids: Vec<Id> = c.bones[b0..].to_vec();
+                    for b in c.im.doc.bones.iter_mut() { if ids.contains(&b.id) { b.owner = Some(owner.clone()); } }
                     // الطبقات جوّا هالهيكل تشير لعظامه هو بس (حتى لو قبله هيكل ثاني)
                     if c.bones.len() > b0 { c.bbase = b0; c.bcount = c.bones.len() - b0; }
                     c.in_bones += 1;
@@ -1092,6 +1239,8 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 }
                 let ids: Vec<Id> = c.im.doc.layers[first..].iter().map(|x| x.id).collect();
                 smart_vis(c, l, &ids);
+                let par = saved_root.mul(&chain.iter().fold(Aff::ID, |m, x| m.mul(&Aff::of_layer(x))));
+                record_motion(c, l, par, &ids);
                 c.root = saved_root;
                 (c.bbase, c.bcount) = saved_b;
                 if ty == "BoneLayer" { c.in_bones -= 1; }
@@ -1185,10 +1334,11 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
             }
         }
         if let Some(ls) = v.get("layers").and_then(|l| l.as_array()) { walk_flexi(ls, &mut flexi); }
-        let mut c = Ctx { root: cam, in_bones: 0, bbase: 0, bcount: 0, flexi, inter: Default::default(), k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], bone_str: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0,
+        let mut c = Ctx { root: cam, in_bones: 0, bbase: 0, bcount: 0, flexi, inter: Default::default(), k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], bone_str: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0, lmove: HashMap::new(),
             dynamics: 0, controls: 0, targets: vec![], files, media: (0, 0, vec![]) };
         let ls = v.get("layers").and_then(|l| l.as_array()).ok_or("مشروع موهو بدون طبقات")?;
         layers(&mut c, ls, None, None, &styles, None, &[]);
+        motion_tracks(&mut c);
         (c.bones.len(), c.curves, c.shapes, c.switches, c.frames, c.smart.len(), c.cells, c.masks, c.dynamics, c.controls, c.targets.clone(), c.media.clone())
     };
     // حركة الكاميرا بعد أول إطار (نسبةً لمكانها بأول إطار المطبّق على الرسم):

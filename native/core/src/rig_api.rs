@@ -177,6 +177,57 @@ impl Engine {
                     Ok(json!({"bones": ch}))
                 })
             })(),
+            // ── أدراج العظام ──
+            // الأدراج ويا زاوية كل عظمة (بالدرجات) بالإطار المطلوب
+            "drawers_get" => {
+                let frame = a.get("frame").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let mut sets = self.doc.drawers.clone();
+                crate::drawers::clean(&self.doc, &mut sets);
+                let p = anim::evaluate_keys(&self.doc, frame);
+                let mut bones = serde_json::Map::new();
+                for (bi, b) in self.doc.bones.iter().enumerate() {
+                    let keyed = self.doc.tracks.iter().any(|t| t.target == Target::Bone(b.id) && t.channel == Channel::Rot && t.keys.iter().any(|k| (k.frame - frame).abs() < 0.5));
+                    let smart = self.doc.smart_bones.iter().find(|s| s.bone == b.id).map(|s| s.name.clone());
+                    bones.insert(b.id.to_string(), json!({"name": b.name, "deg": p.locals.get(bi).map_or(0.0, |l| l.rot.to_degrees()),
+                        "rest": b.rot.to_degrees(), "hidden": b.hidden, "smart": smart, "keyed": keyed}));
+                }
+                Ok(json!({"sets": sets, "bones": bones}))
+            }
+            "drawers_set" => (|| {
+                let mut sets: Vec<DrawerSet> = serde_json::from_value(a.get("sets").cloned().unwrap_or(json!([]))).map_err(|e| e.to_string())?;
+                crate::drawers::clean(&self.doc, &mut sets);
+                self.edit(|d| { d.drawers = sets; Ok(()) }).map(|_| Value::Null)
+            })(),
+            "drawers_auto" => (|| {
+                let smart_only = a.get("smart_only").and_then(|v| v.as_bool()).unwrap_or(true);
+                let sets = crate::drawers::auto(&self.doc, smart_only);
+                let n = sets.iter().map(|s| s.drawers.iter().map(|d| d.bones.len()).sum::<usize>()).sum::<usize>();
+                self.edit(|d| { d.drawers = sets; Ok(()) })?;
+                Ok(json!(n))
+            })(),
+            // زاوية عظمة بالدرجات ← مفتاح دوران بهالإطار
+            "drawer_key" => (|| {
+                let bone = u(a, "bone")?;
+                if self.doc.bone(bone).is_none() { return Err("العظمة غير موجودة".into()); }
+                let frame = a.get("frame").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0) as f32;
+                let deg = f(a, "deg")?;
+                self.exec(Command::SetKey { target: Target::Bone(bone), channel: Channel::Rot, frame, value: deg.to_radians(), interp: Interp::Linear })
+            })(),
+            // تصفير عظام الدرج: كل عظمة ترجع لزاوية راحتها بهالإطار (أمر واحد بالتراجع)
+            "drawer_zero" => (|| {
+                let list = ids(a, "bones").ok_or("bones")?;
+                let frame = a.get("frame").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0) as f32;
+                let cmds: Vec<Command> = list.iter().filter_map(|id| self.doc.bone(*id)).map(|b| Command::SetKey { target: Target::Bone(b.id), channel: Channel::Rot, frame, value: b.rot, interp: Interp::Linear }).collect();
+                let n = cmds.len();
+                if n > 0 { self.exec(Command::Batch { cmds })?; }
+                Ok(json!(n))
+            })(),
+            // إخفاء/إظهار عظام درج على اللوحة
+            "drawer_hide" => (|| {
+                let list = ids(a, "bones").ok_or("bones")?;
+                let hide = a.get("hide").and_then(|v| v.as_bool()).unwrap_or(true);
+                self.edit(|d| { for b in d.bones.iter_mut() { if list.contains(&b.id) { b.hidden = hide; } } Ok(()) }).map(|_| Value::Null)
+            })(),
             "bone_set" => (|| {
                 let bone = u(a, "bone")?;
                 self.edit(|d| {
