@@ -1733,6 +1733,20 @@ impl Engine {
         Ok(json!({"confidence": s.confidence, "note": s.note}))
     }
 
+    /// يضيف شخصية من مشروع ريشة ثاني للمشهد المفتوح (كلها: عظام، تبديل، عظام ذكية، فيزياء، حركة) كأمر واحد قابل للتراجع.
+    pub fn add_character(&mut self, bytes: &[u8]) -> Result<Value, String> {
+        let ch = io::decode(bytes)?;
+        if ch.doc.layers.is_empty() { return Err("المشروع المختار فارغ".into()); }
+        let r = compose::place_beside(&self.doc, &ch.doc);
+        let (mut d, assets) = compose::compose_docs(&self.doc, &self.assets, ch.doc, &ch.assets, &r)?;
+        d.frames = self.doc.frames;
+        let bones = d.bones.len() - self.doc.bones.len().min(d.bones.len());
+        // الأصول تنضاف قبل المستند، والقديمة تبقى حتى التراجع يلكاها
+        for (k, v) in assets { self.assets.entry(k).or_insert(v); }
+        self.commit_doc(d)?;
+        Ok(serde_json::json!({"bones": bones, "scale": r.scale, "place": r.place}))
+    }
+
     pub fn save_bytes(&mut self) -> Result<Vec<u8>, String> {
         self.history.commit();
         io::encode(&self.doc, &self.assets, APP_VERSION)

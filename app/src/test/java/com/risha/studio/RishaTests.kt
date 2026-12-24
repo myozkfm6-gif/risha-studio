@@ -340,6 +340,32 @@ class RishaTests {
         p.close()
     }
 
+    /** مشهد بشخصيتين: الإضافة من مشروع ثاني، اختيار منو يتحرك، والتراجع. */
+    @Test fun addCharacterAndMoveOnlyOne() {
+        val ex = Examples.ensureIndex(ctx)
+        fun b(f: String) = Examples.bytes(ctx, ex.first { it.file == f })
+        val (p, _) = Project.openBytes(b("moho_officer.risha"), null)
+        val st = com.risha.studio.workspace.WorkState(p)
+        assertEquals("شخصية وحدة: ما نسأل منو", 0, com.risha.studio.workspace.sceneCharacters(p).size)
+        val layers = p.summary.layers.size
+        assertTrue(p.addCharacter(b("set_moho_tony.risha")).getInt("bones") > 10)
+        val cast = com.risha.studio.workspace.sceneCharacters(p)
+        assertEquals("$cast", 2, cast.size)
+        fun half(f: Float, left: Boolean): Bitmap { val x = Renderer().renderFrame(p, f, 0.5f); return Bitmap.createBitmap(x, if (left) 0 else x.width / 2 + 20, 0, x.width / 2 - 20, x.height) }
+        save(Renderer().renderFrame(p, 0f, 1f), "two_characters.png")
+        // توني (اليسار) يلوّح، والشرطية (اليمين) تبقى مثل ما هي
+        val tony = cast.map { it.first }.first { k -> (p.query("characters", org.json.JSONObject()) as org.json.JSONArray).let { a -> (0 until a.length()).map(a::getJSONObject).first { it.getInt("index").toString() == k }.getJSONArray("bounds").getDouble(0) < p.summary.width * 0.4 } }
+        val (l0, r0) = half(20f, true) to half(20f, false)
+        p.call("apply_preset", com.risha.studio.engine.obj("name" to "wave", "from" to 0, "to" to 47, "who" to tony))
+        assertFalse(l0.sameAs(half(20f, true)))
+        assertTrue(r0.sameAs(half(20f, false)))
+        shotWide("17_who_moves.png") { com.risha.studio.workspace.PresetDialog(st) {} }
+        shotWide("18_add_character.png") { com.risha.studio.workspace.AddCharacterDialog(st) {} }
+        p.undo(); p.undo()
+        assertEquals(layers, p.summary.layers.size)
+        p.close()
+    }
+
     @Test fun physicsAndEffectsLiveInEngine() {
         val ex = Examples.ensureIndex(ctx)
         val (p, _) = Project.openBytes(Examples.bytes(ctx, ex.first { it.file == "fox.risha" }), null)

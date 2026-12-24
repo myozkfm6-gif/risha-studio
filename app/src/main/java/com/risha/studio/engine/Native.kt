@@ -25,6 +25,8 @@ object Native {
     @JvmStatic external fun nSave(h: Long, path: String): String
     @JvmStatic external fun nSaveBytes(h: Long): ByteArray
     @JvmStatic external fun nCompose(bg: ByteArray, ch: ByteArray, recipe: String): ByteArray
+    /** يضيف شخصية مشروع ثاني للمشهد المفتوح: «ok:json» أو «err:السبب». */
+    @JvmStatic external fun nAddCharacter(h: Long, data: ByteArray): String
     @JvmStatic external fun nImport(name: String, data: ByteArray): ByteArray
     /** حزمة بيها أكثر من مشروع (مثل ملفات موهو كثيرة بـzip): كل مشروع (عنوان، بيانات). */
     @JvmStatic external fun nImportMany(name: String, data: ByteArray): ByteArray

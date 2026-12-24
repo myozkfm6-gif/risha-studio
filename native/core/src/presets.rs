@@ -262,7 +262,7 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
     let kids: Vec<Vec<usize>> = (0..n).map(|i| (0..n).filter(|&c| doc.bones[c].parent == Some(doc.bones[i].id) && drives[c]).collect()).collect();
     // الشجرة الرئيسية: الجذر الي تحته أكثر عظام تحرك رسم
     fn size(i: usize, kids: &[Vec<usize>]) -> usize { 1 + kids[i].iter().map(|&c| size(c, kids)).sum::<usize>() }
-    let root = match (0..n).filter(|&i| doc.bones[i].parent.map_or(true, |p| !idx.contains_key(&p)) && drives[i]).max_by_key(|&i| size(i, &kids)) {
+    let mut root = match (0..n).filter(|&i| doc.bones[i].parent.map_or(true, |p| !idx.contains_key(&p)) && drives[i]).max_by_key(|&i| size(i, &kids)) {
         Some(x) if size(x, &kids) >= 3 => x,
         _ => return,
     };
@@ -271,6 +271,15 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
     // عظام مفردة برا الشجرة الرئيسية (أهداف IK ومساعدات موهو) ما تاخذ دور جسم
     for i in 0..n {
         if !members_contains(root, i, &kids) && kids[i].is_empty() && doc.bones[i].parent.map_or(true, |p| !idx.contains_key(&p)) { r[i] = Role::Other; }
+    }
+    // عظمة حاملة بس («مكان الشخصية» بالمشاهد المجمّعة، أو عظمة تحريك كاملة): الهيكل الحقيقي تحت ابن واحد، والباقي عظام مفردة
+    let mut shifted = false;
+    loop {
+        let big: Vec<usize> = kids[root].iter().copied().filter(|&c| !kids[c].is_empty()).collect();
+        if big.len() != 1 || kids[big[0]].iter().filter(|&&c| !kids[c].is_empty()).count() < 2 { break; }
+        if r[root] == Role::Other { r[root] = Role::Root; }
+        root = big[0];
+        shifted = true;
     }
     let known = |r: &[Role], f: &dyn Fn(Role) -> bool| members.iter().any(|&i| f(r[i]));
     let has_legs = known(r, &|x| matches!(x, Role::ThighL | Role::ThighR | Role::FThighL | Role::FThighR | Role::BThighL | Role::BThighR));
@@ -302,7 +311,7 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
     let sig = |p: &[usize]| -> Vec<usize> { p.iter().copied().filter(|&i| doc.bones[i].length > hgt * 0.04).collect() };
     let free = |r: &[Role], i: usize| r[i] == Role::Other;
     let ry = head_pt(root).1;
-    if free(r, root) { r[root] = Role::Root; }
+    if free(r, root) { r[root] = if shifted { Role::Body } else { Role::Root }; }
     // الرجلين: فروع الجذر (أو أول عظمة تحته إذا وحدة) النازلة
     let mut base = vec![root];
     if kids[root].len() == 1 { base.push(kids[root][0]); }
@@ -395,7 +404,7 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
                 if let Some(&b) = s2.get(1) { if free(r, b) { r[b] = fa; } }
             }
         }
-        for &i in &s { if free(r, i) && Some(i) != arms_at { r[i] = Role::Body; break; } }
+        if !s.iter().chain([&root]).any(|&i| r[i] == Role::Body) { for &i in &s { if free(r, i) && Some(i) != arms_at { r[i] = Role::Body; break; } } }
     }
 }
 

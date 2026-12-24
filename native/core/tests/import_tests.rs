@@ -211,3 +211,65 @@ fn puppet_without_psd_explains() {
     let e = import_any("Bob.puppet", &z).err().unwrap();
     assert!(e.contains("PSD") || e.contains("SVG"), "{e}");
 }
+
+/// شخصية تنضاف لمشهد ثاني بحجم أصغر ومقلوبة: كل نقطة مرسومة لازم تطلع بمكانها بالضبط (كفوف، تبديل، عظام ذكية، IK، فيزياء، حركة طبقات).
+#[test]
+fn composed_moho_characters_keep_every_point() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/main/assets/examples");
+    if !dir.is_dir() { return; }
+    for name in ["moho_officer", "set_moho_tony", "moho_char_walk", "set_moho_traveling_girl"] {
+        let Ok(bytes) = std::fs::read(dir.join(format!("{name}.risha"))) else { continue };
+        let ch = risha_core::io::decode(&bytes).unwrap().doc;
+        let mut bg = risha_core::model::Document::new("bg", 1280, 720, ch.fps, ch.frames);
+        bg.layers.clear();
+        let bgb = risha_core::io::encode(&bg, &Default::default(), "t").unwrap();
+        for (scale, dir) in [(0.5f32, 1.0f32), (0.4, -1.0)] {
+            let (ax, ay, px, py) = (ch.width as f32 * 0.5, ch.height as f32, 600.0f32, 700.0f32);
+            let r: risha_core::compose::Recipe = serde_json::from_value(serde_json::json!({"secs": ch.frames as f32 / ch.fps as f32, "scale": scale, "dir": dir, "anchor": [ax, ay], "place": [px, py]})).unwrap();
+            let out = risha_core::io::decode(&risha_core::compose::compose(&bgb, &bytes, &r).unwrap()).unwrap().doc;
+            assert_eq!(out.layers.len(), ch.layers.len());
+            assert_eq!((out.switches.len(), out.smart_bones.len(), out.fx.len(), out.ik_chains.len(), out.controllers.len()), (ch.switches.len(), ch.smart_bones.len(), ch.fx.len(), ch.ik_chains.len(), ch.controllers.len()), "{name}");
+            // تعبئة الأشكال بس (نقاط الخط الخارجي تتوزع حسب سُمكه فما تنقارن نقطة بنقطة)
+            let thin = |d: &risha_core::model::Document| { let mut d = d.clone(); for s in d.layers.iter_mut().flat_map(|l| l.cells.iter_mut()).flat_map(|c| c.strokes.iter_mut()) { s.width = 0.0; } d };
+            let (chf, outf) = (thin(&ch), thin(&out));
+            let mut seen = 0;
+            for f in [0.0, (ch.frames / 2) as f32, (ch.frames - 1) as f32] {
+                let (a, b) = (risha_core::render::frame_ctx(&chf, f), risha_core::render::frame_ctx(&outf, f));
+                for li in 0..ch.layers.len() {
+                    let (p, q) = (risha_core::render::layer_shapes(&chf, &a, li, f as u32, None), risha_core::render::layer_shapes(&outf, &b, li, f as u32, None));
+                    assert_eq!(p.is_empty(), q.is_empty(), "{name} {} إطار {f}", ch.layers[li].name);
+                    assert_eq!(p.len(), q.len());
+                    for (p, q) in p.iter().zip(&q) {
+                        assert_eq!(p.len(), q.len()); seen += p.len();
+                        for (u, v) in p.iter().zip(q) {
+                            let (x, y) = (px + (u.0 - ax) * scale * dir, py + (u.1 - ay) * scale);
+                            assert!((x - v.0).abs() < 1.5 && (y - v.1).abs() < 1.5, "{name} {} إطار {f}: {v:?} بدل {x},{y}", ch.layers[li].name);
+                        }
+                    }
+                }
+            }
+            assert!(seen > 1000, "{name}: {seen} نقطة");
+        }
+    }
+}
+
+/// «شخصية من مشروع ثاني» داخل مشروع مفتوح: تنضاف بمكان فارغ وعلى نفس الأرض، تتحرك لوحدها، والتراجع يرجع المشروع مثل ما جان.
+#[test]
+fn add_character_lands_beside_and_undoes() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/main/assets/examples");
+    let (Ok(a), Ok(b)) = (std::fs::read(dir.join("moho_officer.risha")), std::fs::read(dir.join("set_moho_tony.risha"))) else { return };
+    let mut e = risha_core::Engine::from_bytes(&a).unwrap().0;
+    let before = e.doc.clone();
+    let r = e.add_character(&b).unwrap();
+    assert_eq!(e.doc.frames, before.frames);
+    let list = e.call("characters", &serde_json::json!({})).unwrap();
+    assert_eq!(list.as_array().unwrap().len(), 2, "{r} {list}");
+    let bx = |i: usize| -> Vec<f64> { list[i]["bounds"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect() };
+    let (p, q) = (bx(0), bx(1));
+    assert!(p[2] < q[0] + 20.0 || q[2] < p[0] + 20.0, "ما يتداخلون: {p:?} {q:?}");
+    assert!((p[3] - q[3]).abs() < 12.0, "نفس الأرض: {p:?} {q:?}");
+    for b in [&p, &q] { assert!(b[0] > -5.0 && b[2] < e.doc.width as f64 + 5.0, "داخل اللوحة {b:?}"); }
+    e.call("undo", &serde_json::json!({})).unwrap();
+    assert_eq!(e.doc.layers.len(), before.layers.len());
+    assert_eq!(e.doc.bones.len(), before.bones.len());
+}

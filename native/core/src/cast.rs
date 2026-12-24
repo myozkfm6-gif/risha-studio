@@ -121,3 +121,6 @@ pub fn facing(doc: &Document, who: Option<&str>) -> Result<f32, String> {
         _ => Ok(presets::rest_facing(doc)),
     }
 }
+
+/// حدود كل شخصية على اللوحة.
+pub fn boxes(doc: &Document) -> Vec<[f32; 4]> { actors(doc).iter().filter_map(|a| presets::char_bounds(&solo(doc, &a.bones), 0.0)).collect() }

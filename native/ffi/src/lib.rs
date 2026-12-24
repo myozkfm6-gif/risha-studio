@@ -224,6 +224,18 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nCompose(mut env: JNI
     }
 }
 
+/// يضيف شخصية من بايتات مشروع ثاني للمشهد المفتوح. يرجع «ok:json» أو «err:السبب».
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nAddCharacter(mut env: JNIEnv, _c: JClass, h: jlong, data: JByteArray) -> jstring {
+    let d = env.convert_byte_array(&data).unwrap_or_default();
+    let out = guard("err:panic".to_string(), || {
+        let Some(e) = engine(h) else { return "err:closed".into() };
+        let Ok(mut e) = e.lock() else { return "err:lock".into() };
+        match e.add_character(&d) { Ok(v) => format!("ok:{v}"), Err(x) => format!("err:{x}") }
+    });
+    new_jstring(&mut env, &out)
+}
+
 /// محرك الاستيراد الشامل: أي ملف مدعوم → بايتات ‎.risha‎ (فارغة عند الخطأ، والسبب بـ nLastError).
 #[no_mangle]
 pub extern "system" fn Java_com_risha_studio_engine_Native_nImportMany(mut env: JNIEnv, _c: JClass, name: JString, data: JByteArray) -> jbyteArray {

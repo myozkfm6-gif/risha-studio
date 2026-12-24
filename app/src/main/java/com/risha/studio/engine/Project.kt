@@ -106,6 +106,15 @@ class Project private constructor(private var handle: Long, var file: File?) {
         }
     }
 
+    /** يضيف شخصية من بايتات مشروع ‎.risha‎ ثاني (أمر واحد قابل للتراجع). */
+    fun addCharacter(bytes: ByteArray): JSONObject {
+        check(handle != 0L) { "closed" }
+        val r = Native.nAddCharacter(handle, bytes)
+        if (!r.startsWith("ok:")) throw EngineError(r.removePrefix("err:"))
+        refresh()
+        return JSONObject(r.removePrefix("ok:"))
+    }
+
     fun exec(cmd: JSONObject): Any? = call("exec", cmd)
     fun undo() = call("undo")
     fun redo() = call("redo")

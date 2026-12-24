@@ -29,7 +29,7 @@ fn who(a: &Value) -> Option<String> { a.get("who").and_then(|v| v.as_str().map(|
 
 impl Engine {
     /// يطبّق نسخة معدّلة من المشروع كأمر واحد قابل للتراجع.
-    fn commit_doc(&mut self, d: Document) -> Result<(), String> {
+    pub(crate) fn commit_doc(&mut self, d: Document) -> Result<(), String> {
         d.validate()?;
         self.exec(Command::Snapshot { doc: Box::new(d) })?;
         Ok(())

@@ -49,6 +49,16 @@ fn main() {
         println!("{}", serde_json::json!({"format": fmt, "notes": notes, "out": args[3]}));
         return;
     }
+    if args[1] == "add" {
+        // add SCENE.risha CHAR.risha OUT.risha — يضيف شخصية جنب الموجودين بحجمهم وعلى نفس الأرض
+        if args.len() < 5 { die("usage: risha add SCENE CHAR OUT"); }
+        let rd = |p: &String| std::fs::read(p).unwrap_or_else(|e| die(&e.to_string()));
+        let mut e = risha_core::Engine::from_bytes(&rd(&args[2])).unwrap_or_else(|e| die(&e)).0;
+        let r = e.add_character(&rd(&args[3])).unwrap_or_else(|e| die(&e));
+        std::fs::write(&args[4], e.save_bytes().unwrap_or_else(|e| die(&e))).unwrap_or_else(|e| die(&e.to_string()));
+        println!("{r}");
+        return;
+    }
     if args[1] == "compose" {
         // compose BG.risha CHAR.risha OUT.risha 'RECIPE_JSON' — صانع المشاريع الجاهزة
         if args.len() < 6 { die("usage: risha compose BG CHAR OUT RECIPE_JSON"); }
@@ -75,7 +85,7 @@ fn main() {
         }
         "export" => {
             // risha export FILE moho|adobe|blender OUT
-            let t = args.get(3).and_then(|t| risha_core::exchange::Target::parse(t)).unwrap_or_else(|| die("target: moho | moho_rig | adobe | blender"));
+            let t = args.get(3).and_then(|t| risha_core::exchange::Target::parse(t)).unwrap_or_else(|| die("target: moho | adobe | blender"));
             let out = args.get(4).unwrap_or_else(|| die("missing OUT"));
             let ex = risha_core::exchange::export(doc, &loaded.assets, t, |_| {}).unwrap_or_else(|e| die(&e));
             std::fs::write(out, &ex.bytes).unwrap_or_else(|e| die(&e.to_string()));
