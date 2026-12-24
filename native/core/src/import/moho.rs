@@ -655,7 +655,7 @@ fn skeleton(c: &mut Ctx, layer: &Value, on_bone: Option<Id>) -> usize {
             let spring = f0(b.get("spring_force"), 2.0) as f32;
             let damp = f0(b.get("damping_force"), 1.0) as f32;
             let fid = c.im.doc.alloc();
-            c.im.doc.fx.push(crate::fx::Fx::Spring { id: fid, bone: id, stiffness: (spring / 10.0).clamp(0.02, 0.6), damping: (damp * 0.15).clamp(0.05, 0.9), gravity: 0.0, wind: 0.0, influence: 1.0 });
+            c.im.doc.fx.push(crate::fx::Fx::Spring { id: fid, bone: id, stiffness: (spring / 10.0).clamp(0.02, 0.6), damping: (damp * 0.15).clamp(0.05, 0.9), gravity: 0.0, wind: 0.0, influence: 1.0, collide: false });
             c.dynamics += 1;
         }
         // الهدف: قناة (ممكن تتحرك)؛ ناخذ أول عظمة هدف بيها

@@ -53,8 +53,20 @@ fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<C
     out += Cmd("سوّي نسخة رمز", "symbol رمز") { st.symbolInstance(st.layerId) }
     out += Cmd("الخط الذكي (يعدّل الأشكال)", "smart شكل دائره مربع") { st.smartStroke = !st.smartStroke }
     out += Cmd("حرّك الشخصية بوجهك (كاميرا)", "camera face capture كامره كاميرا وجه اداء تصوير") { st.perform = "cam" }
+    out += Cmd("انقل حركة إنسان من فيديو للشخصية", "video motion capture mocap فيديو حركة رقص نقل") { st.perform = "video" }
     out += Cmd("حرّك فم الشخصية بصوتك مباشر (مايك)", "mic voice live lipsync مايك صوت شفاه") { st.perform = "mic" }
     out += Cmd("خلّي الشخصية تحچي (كلام مكتوب)", "speak talk lipsync فم شفاه حجي كلام مزامنه") { st.speakOpen = true }
+    out += Cmd("المخرج: رقص على الأغنية ومشي الحيوانات", "dance walk gait رقص ركص دبكة مشي ركض قفز حيوان ايقاع") { st.stage = Stage.Move }
+    out += Cmd("المخرج: انقل حركة شخصية لشخصية", "copy motion retarget نسخ لصق حركه") { st.stage = Stage.Move }
+    out += Cmd("المخرج: لقطات كاميرا بعمق ثلاثي", "camera depth parallax 3d كاميرا لقطه تقريب عمق سحب") { st.stage = Stage.Camera }
+    out += Cmd("المخرج: مصافحة وحضن ودفعة", "handshake hug push highfive شخصيتين كفك") { st.stage = Stage.Two }
+    out += Cmd("المخرج: حوار بين شخصيتين", "dialogue talk حوار سوالف كلام") { st.stage = Stage.Talk }
+    out += Cmd("المخرج: ترجمة كلمة كلمة", "subtitles captions ترجمه كتابه نص") { st.stage = Stage.Talk }
+    out += Cmd("المخرج: خلّي الإيد تمسك شي", "hold grab object مسك يمسك رمي كره كوب") { st.stage = Stage.Hold }
+    out += Cmd("المخرج: جمهور", "crowd ناس زحام جمهور") { st.stage = Stage.Hold }
+    out += Cmd("ألوان وملابس الشخصية", "clothes outfit color ملابس لون قميص طقم") { st.stage = Stage.Wear }
+    out += Cmd("مخزن الأصوات وصوت الخطوات", "sound sfx footsteps صوت خطوات مؤثرات مطر جرس") { st.stage = Stage.Sound }
+    out += Cmd("هوا على المشهد كله", "wind ريح هوا نسيم يتمايل") { st.stage = Stage.Wind }
     out += Cmd("تعابير الوجه (فرحان، حزين، معصّب…)", "face expression mood تعبير حزين فرحان خايف متفاجئ نعسان زعلان وجه حواجب") { st.faceOpen = true }
     out += Cmd("رمش وتنفس تلقائي", "blink breathe عين ترمش نفس") { st.autoAlive(null) }
     if (st.hasTwins()) out += Cmd("وزّع الحركة على كل الزوايا", "twins زوايا هياكل نسخ حركه") { st.copyToTwins() }

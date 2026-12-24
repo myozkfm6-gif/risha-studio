@@ -21,6 +21,19 @@ fn groups(doc: &Document) -> Vec<BTreeSet<Id>> {
         if let crate::fx::Fx::IkPin { chain, target, .. } = f { if let Some(b) = doc.ik_chains.iter().find(|c| c.id == *chain).and_then(|c| c.bones.first()) { join(*b, *target); } }
     }
     for s in &doc.smart_bones { for (b, _) in s.samples.iter().flat_map(|x| x.bones.iter()) { join(s.bone, *b); } }
+    // قرص عائم (فم، عين) ما يحرك عظام بس يغيّر رسم شخصية: يتبعها
+    if doc.smart_bones.iter().any(|s| doc.bone(s.bone).map_or(false, |b| b.parent.is_none())) {
+        let of: HashMap<Id, Id> = doc.layers.iter().filter_map(|l| Some((l.id, crate::intel::layer_influence(l).0.first().copied()?))).collect();
+        let mut line: HashMap<Id, Id> = HashMap::new();
+        for l in &doc.layers { if of.contains_key(&l.id) { for s in l.cells.iter().flat_map(|c| c.strokes.iter()) { line.insert(s.id, l.id); } } }
+        let mut set: HashMap<Id, Id> = HashMap::new();
+        for w in &doc.switches { if let Some(l) = w.options.iter().flat_map(|o| o.layers.iter()).find(|l| of.contains_key(l)) { set.insert(w.id, *l); } }
+        for s in &doc.smart_bones {
+            if doc.bone(s.bone).map_or(true, |b| b.parent.is_some()) { continue; }
+            let hit = s.samples.iter().find_map(|x| x.switch.iter().find_map(|w| set.get(&w.0)).or_else(|| x.points.iter().find_map(|p| line.get(&p.0))).or_else(|| x.vis.iter().chain([].iter()).map(|v| &v.0).find(|l| of.contains_key(l))));
+            if let Some(b) = hit.and_then(|l| of.get(l)) { join(s.bone, *b); }
+        }
+    }
     let mut out: std::collections::BTreeMap<usize, BTreeSet<Id>> = Default::default();
     for i in 0..doc.bones.len() { let t = top(&mut up, i); out.entry(t).or_default().insert(doc.bones[i].id); }
     out.into_values().collect()

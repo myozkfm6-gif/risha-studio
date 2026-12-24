@@ -80,6 +80,8 @@ class WorkState(val project: Project) {
     var spacingOpen by mutableStateOf(false)
     var macroOpen by mutableStateOf(false)
     var speakOpen by mutableStateOf(false)
+    /** نافذة المخرج: القسم المفتوح. */
+    var stage by mutableStateOf<Stage?>(null)
     var faceOpen by mutableStateOf(false)
     /** الأداء الحي: "cam" بالكاميرا، "mic" بالصوت. */
     var perform by mutableStateOf<String?>(null)

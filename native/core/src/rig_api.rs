@@ -36,6 +36,14 @@ impl Engine {
         Ok(())
     }
 
+    fn put_sound(&mut self, name: &str, pcm: &[f32], start: f32, volume: f32) -> Result<Value, String> {
+        let asset = self.add_asset(name, "audio/wav", 1, 1, crate::sfx::wav(pcm));
+        let mut clips = self.doc.audio.clone();
+        clips.push(AudioClip { id: 0, asset, name: name.into(), start: start.max(0.0), volume: volume.clamp(0.0, 2.0), trim: 0.0, muted: false });
+        self.exec(Command::SetAudio { clips })?;
+        Ok(json!(self.doc.audio.last().map(|c| c.id)))
+    }
+
     fn edit<T>(&mut self, op: impl FnOnce(&mut Document) -> Result<T, String>) -> Result<T, String> {
         let mut d = self.doc.clone();
         let r = op(&mut d)?;
@@ -668,6 +676,8 @@ impl Engine {
             })(),
             "perform_frame" => (|| {
                 let raw: crate::perform::Raw = serde_json::from_value(a.clone()).map_err(|e| format!("قراءة غير صالحة: {e}"))?;
+                // الأداء ينحسب فوق الخط الزمني، مو فوق أداء اللحظة الي قبلها وإلا يتراكم
+                self.doc.live = None;
                 let p = self.performer.as_mut().ok_or("ابدي الأداء أول")?;
                 if a.get("neutral").and_then(|v| v.as_bool()).unwrap_or(false) { p.neutral(&raw); }
                 let live = p.step(&self.doc, f(a, "frame").unwrap_or(0.0), &raw);
@@ -682,6 +692,134 @@ impl Engine {
                 self.doc.live = None;
                 let who = who(a);
                 self.edit(|d| crate::perform::write(d, &args, who.as_deref())).map(|r| serde_json::to_value(r).unwrap())
+            })(),
+            "dances" => Ok(json!(crate::acting::DANCES.iter().map(|s| json!({"id": s.0, "name": s.1})).collect::<Vec<_>>())),
+            "camera_moves" => Ok(json!(crate::stage::MOVES.iter().map(|s| json!({"id": s.0, "name": s.1})).collect::<Vec<_>>())),
+            "palette" => crate::wardrobe::palette(&self.doc, who(a).as_deref()).map(|v| json!(v)),
+            "swap_color" => (|| {
+                let c = |k: &str| a.get(k).and_then(|v| v.as_u64()).map(|v| v as u32 | 0xFF000000).ok_or("اللون ناقص".to_string());
+                let (x, y) = (c("from")?, c("to")?); let w = who(a);
+                self.edit(|d| crate::wardrobe::swap(d, w.as_deref(), x, y)).map(|n| json!({"shapes": n}))
+            })(),
+            "outfits" => Ok(json!(self.library("outfits").iter().map(|o| json!({"name": o["name"], "colors": o["colors"]})).collect::<Vec<_>>())),
+            "outfit_save" => (|| {
+                let mut v = self.library("outfits");
+                let name = a.get("name").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()).map(String::from).unwrap_or_else(|| format!("طقم {}", v.len() + 1));
+                let o = crate::wardrobe::save(&self.doc, who(a).as_deref(), &name)?;
+                v.push(serde_json::to_value(o).unwrap()); self.set_library("outfits", &v);
+                Ok(json!(v.len() - 1))
+            })(),
+            "outfit_wear" => (|| {
+                let v = self.library("outfits");
+                let o: crate::wardrobe::Outfit = v.get(f(a, "index")? as usize).and_then(|o| serde_json::from_value(o.clone()).ok()).ok_or("الطقم غير موجود")?;
+                self.edit(|d| crate::wardrobe::wear(d, &o)).map(|n| json!({"shapes": n}))
+            })(),
+            "outfit_delete" => (|| {
+                let mut v = self.library("outfits"); let i = f(a, "index")? as usize;
+                if i >= v.len() { return Err("الطقم غير موجود".into()); }
+                v.remove(i); self.set_library("outfits", &v); Ok(json!({}))
+            })(),
+            "sounds" => Ok(json!(crate::sfx::SOUNDS.iter().map(|s| json!({"id": s.0, "name": s.1, "group": s.2})).collect::<Vec<_>>())),
+            "add_sound" => (|| {
+                let id = a.get("sound").and_then(|v| v.as_str()).unwrap_or("");
+                let name = crate::sfx::SOUNDS.iter().find(|s| s.0 == id).ok_or("الصوت غير موجود بالمخزن")?.1;
+                let pcm = crate::sfx::sound(id, f(a, "seed").unwrap_or(1.0) as u32).ok_or("الصوت غير موجود بالمخزن")?;
+                self.put_sound(name, &pcm, f(a, "start").unwrap_or(0.0), f(a, "volume").unwrap_or(1.0))
+            })(),
+            "steps" => (|| {
+                let (from, to) = (f(a, "from").unwrap_or(0.0), f(a, "to").unwrap_or(self.doc.frames as f32 - 1.0));
+                let t = crate::cast::with(&self.doc, who(a).as_deref(), |d| crate::sfx::touches(d, from, to))?;
+                Ok(json!(t))
+            })(),
+            "add_steps" => (|| {
+                let (from, to) = (f(a, "from").unwrap_or(0.0), f(a, "to").unwrap_or(self.doc.frames as f32 - 1.0));
+                let kind = a.get("surface").and_then(|v| v.as_str()).unwrap_or("step_wood").to_string();
+                let t = crate::cast::with(&self.doc, who(a).as_deref(), |d| crate::sfx::touches(d, from, to))?;
+                let pcm = crate::sfx::steps(&t, self.doc.fps.max(1) as f32, from, &kind).ok_or("ما لگيت قدم تنرفع وتلمس الأرض بهالمدة. حرّك الشخصية أول")?;
+                let id = self.put_sound("صوت الخطوات", &pcm, from, f(a, "volume").unwrap_or(1.0))?;
+                Ok(json!({"clip": id, "steps": t.len(), "frames": t.iter().map(|x| x.frame).collect::<Vec<_>>()}))
+            })(),
+            "auto_depth" => { let fr = f(a, "frame").unwrap_or(0.0); self.edit(|d| crate::stage::auto_depth(d, fr)).map(|v| json!(v)) }
+            "camera_shot" => (|| {
+                let args: crate::stage::ShotArgs = serde_json::from_value(a.clone()).map_err(|e| format!("لقطة غير صالحة: {e}"))?;
+                self.edit(|d| crate::stage::shot(d, &args)).map(|_| json!({}))
+            })(),
+            "hold" => (|| {
+                let args: crate::stage::HoldArgs = serde_json::from_value(a.clone()).map_err(|e| format!("مسك غير صالح: {e}"))?;
+                self.edit(|d| crate::stage::hold(d, &args)).map(|r| serde_json::to_value(r).unwrap())
+            })(),
+            "talk" => (|| {
+                let args: crate::stage::TalkArgs = serde_json::from_value(a.clone()).map_err(|e| format!("حوار غير صالح: {e}"))?;
+                self.edit(|d| crate::stage::talk(d, &args)).map(|r| serde_json::to_value(r).unwrap())
+            })(),
+            "subtitles" => (|| {
+                let lines: Vec<crate::stage::Line> = serde_json::from_value(a.get("lines").cloned().unwrap_or(json!([]))).map_err(|e| format!("ترجمة غير صالحة: {e}"))?;
+                let hot = a.get("color").and_then(|v| v.as_u64()).unwrap_or(0xFFFFD23F) as u32;
+                self.edit(|d| crate::stage::subtitles(d, &lines, f(a, "size").unwrap_or(0.0), f(a, "y").unwrap_or(0.93), hot)).map(|l| json!({"layer": l}))
+            })(),
+            "crowd" => (|| {
+                let args: crate::stage::CrowdArgs = serde_json::from_value(a.clone()).map_err(|e| format!("جمهور غير صالح: {e}"))?;
+                let (d, files, n) = crate::stage::crowd(&self.doc, &self.assets, &args)?;
+                for (k, v) in files { self.assets.entry(k).or_insert(v); }
+                self.commit_doc(d)?;
+                Ok(json!({"count": n}))
+            })(),
+            "wind_sway" => (|| {
+                let layer = u(a, "layer")?;
+                let frame = f(a, "frame").unwrap_or(0.0);
+                let l = self.doc.layer(layer).ok_or("الطبقة غير موجودة")?;
+                let image = l.image.is_some();
+                let b = if image {
+                    let img = l.image.as_ref().unwrap(); let r = img.regions.get(img.region as usize).copied().ok_or("الصورة بلا منطقة")?;
+                    let m = crate::render::image_matrix(&self.doc, &crate::render::frame_ctx(&self.doc, -1.0), l, img, r);
+                    let c = [m.apply(0.0, 0.0), m.apply(r[2], 0.0), m.apply(0.0, r[3]), m.apply(r[2], r[3])];
+                    (c.iter().map(|p| p.0).fold(f32::MAX, f32::min), c.iter().map(|p| p.1).fold(f32::MAX, f32::min), c.iter().map(|p| p.0).fold(f32::MIN, f32::max), c.iter().map(|p| p.1).fold(f32::MIN, f32::max))
+                } else { crate::render::strokes_bbox(&self.doc, frame, layer, &[]).ok_or("الطبقة فارغة")? };
+                let hold = a.get("hold").and_then(|v| v.as_str()).unwrap_or("bottom").to_string();
+                let parts = a.get("parts").and_then(|v| v.as_u64()).unwrap_or(4) as usize;
+                let mut d = self.doc.clone();
+                let ids = crate::acting::sway_bones(&mut d, layer, [b.0, b.1, b.2, b.3], &hold, parts)?;
+                if !d.fx.iter().any(|x| matches!(x, crate::fx::Fx::Wind { .. })) {
+                    let id = d.next_id; d.next_id += 1;
+                    d.fx.push(crate::fx::Fx::Wind { id, angle: 0.0, force: 1.0, gust: 0.5, range: [0.0; 2] });
+                }
+                if image {
+                    let old = std::mem::replace(&mut self.doc, d);
+                    let r = self.mesh_grid(layer, 8, 10, Some(&ids));
+                    d = std::mem::replace(&mut self.doc, old);
+                    *d.layer_mut(layer).unwrap() = r?;
+                } else { weights::auto(&mut d, layer, Some(&ids))?; }
+                self.commit_doc(d)?;
+                Ok(json!({"bones": ids}))
+            })(),
+            "gait_legs" => crate::cast::with(&self.doc, who(a).as_deref(), |d| {
+                let l = crate::gait::limbs_of(d);
+                json!(l.iter().map(|x| json!({"bones": x.chain.iter().map(|&i| d.bones[i].name.clone()).collect::<Vec<_>>(), "length": x.len})).collect::<Vec<_>>())
+            }),
+            "gait" => (|| {
+                let args: crate::gait::GaitArgs = serde_json::from_value(a.clone()).map_err(|e| format!("مشية غير صالحة: {e}"))?;
+                let who = who(a);
+                self.edit(|d| crate::cast::on(d, who.as_deref(), |d| crate::gait::gait(d, &args))).map(|r| serde_json::to_value(r).unwrap())
+            })(),
+            "beats" => (|| {
+                let rate = f(a, "rate").unwrap_or(22050.0) as u32;
+                let pcm: Vec<f32> = serde_json::from_value(a.get("pcm").cloned().unwrap_or(json!([]))).map_err(|e| e.to_string())?;
+                crate::acting::beats(&pcm, rate).map(|b| serde_json::to_value(b).unwrap()).ok_or_else(|| "ما لگيت إيقاع واضح بهالصوت (لازم أكثر من ٣ ثواني)".into())
+            })(),
+            "dance" => (|| {
+                let args: crate::acting::DanceArgs = serde_json::from_value(a.clone()).map_err(|e| format!("رقصة غير صالحة: {e}"))?;
+                let who = who(a);
+                self.edit(|d| crate::acting::dance(d, who.as_deref(), &args)).map(|k| json!({"keys": k}))
+            })(),
+            "motion_copy" => crate::acting::copy_motion(&self.doc, who(a).as_deref(), f(a, "from").unwrap_or(0.0).max(0.0), f(a, "to").unwrap_or(self.doc.frames as f32 - 1.0)).map(|m| serde_json::to_value(m).unwrap()),
+            "motion_paste" => (|| {
+                let m: crate::acting::Motion = serde_json::from_value(a.get("motion").cloned().ok_or("ماكو حركة")?).map_err(|e| format!("حركة غير صالحة: {e}"))?;
+                let who = who(a); let at = f(a, "from").unwrap_or(0.0);
+                self.edit(|d| crate::acting::paste_motion(d, who.as_deref(), &m, at)).map(|k| json!({"keys": k}))
+            })(),
+            "meet" => (|| {
+                let args: crate::acting::MeetArgs = serde_json::from_value(a.clone()).map_err(|e| format!("مشهد غير صالح: {e}"))?;
+                self.edit(|d| crate::acting::meet(d, &args)).map(|r| serde_json::to_value(r).unwrap())
             })(),
             "eyes" => (|| {
                 let b = crate::cast::bones_of(&self.doc, who(a).as_deref())?;

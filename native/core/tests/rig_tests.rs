@@ -1272,11 +1272,52 @@ fn camera_performance_previews_then_writes_one_undo_step() {
     assert_eq!(serde_json::to_string(&e.doc).unwrap(), before, "المعاينة ما تنحفظ");
     e.call("perform_stop", &json!({})).unwrap();
     let still = risha_core::anim::evaluate_keys(&e.doc, 0.0);
-    assert!(live.locals.iter().zip(&still.locals).any(|(a, b)| (a.rot - b.rot).abs() > 0.2), "الراس ما مال");
+    let most = live.locals.iter().zip(&still.locals).map(|(a, b)| (a.rot - b.rot).abs()).fold(0.0, f32::max);
+    assert!(most > 0.2 && most < 0.6, "الراس ما مال صح: {most}");
     let samples: Vec<_> = (0..45).map(|i| json!({"t": i as f32 / 15.0, "shapes": {"jawOpen": 0.0}, "head": roll(if i > 10 { 0.4 } else { 0.0 })})).collect();
     let r = e.call("perform_write", &json!({"samples": samples, "from": 0, "neutral": neutral})).unwrap();
     assert!(r["keys"].as_u64().unwrap() > 2);
     assert!(!e.doc.tracks.is_empty());
     e.call("undo", &json!({})).unwrap();
     assert_eq!(serde_json::to_string(&e.doc).unwrap(), before, "تراجع وحدة ترجع كلشي");
+}
+
+/// واقف گدام الكاميرا (بالمراية): `hip` و`foot` إزاحة، والقدمين سوه.
+fn stand_pose(hip: f32, foot: f32) -> Vec<[f32; 3]> {
+    let mut p = vec![[0.5, 0.1, 1.0]; 33];
+    for (s, k) in [(-1.0f32, [11, 13, 15, 23, 25, 27]), (1.0, [12, 14, 16, 24, 26, 28])] {
+        let at = |x: f32, y: f32| [1.0 - (0.5 + s * x), y, 1.0];
+        p[k[0]] = at(0.07, 0.23 + hip); p[k[1]] = at(0.08, 0.36 + hip); p[k[2]] = at(0.08, 0.48 + hip);
+        p[k[3]] = at(0.05, 0.5 + hip); p[k[4]] = at(0.09, 0.7 + (hip + foot) * 0.5); p[k[5]] = at(0.06, 0.9 + foot);
+    }
+    p[7] = [0.53, 0.09, 1.0]; p[8] = [0.47, 0.09, 1.0];
+    p
+}
+
+#[test]
+fn full_body_camera_crouches_with_planted_feet_and_jumps() {
+    let (d, _) = human(true);
+    let mut e = Engine::new(d);
+    call(&mut e, "auto_build_skeleton", json!({}));
+    let feet = |e: &Engine| { let w = risha_core::render::frame_ctx(&e.doc, 0.0).world; let mut rest = e.doc.clone(); rest.live = None; risha_core::presets::foot_points(&rest, &w) };
+    let head = |e: &Engine| bone_world_end(e, "head", 0.0).1;
+    let (f0, h0) = (feet(&e), head(&e));
+    let before = serde_json::to_string(&e.doc).unwrap();
+    let run = |e: &mut Engine, hip: f32, foot: f32| {
+        let r = e.call("perform_start", &json!({"body": true})).unwrap();
+        assert!(r["parts"].as_array().unwrap().iter().any(|p| p == "legs"), "{r}");
+        e.call("perform_frame", &json!({"t": 0.0, "neutral": true, "pose": stand_pose(0.0, 0.0), "aspect": 1.0})).unwrap();
+        for i in 1..18 { e.call("perform_frame", &json!({"t": i as f32 / 30.0, "pose": stand_pose(hip, foot), "aspect": 1.0})).unwrap(); }
+        let o = (feet(e), head(e));
+        e.call("perform_stop", &json!({})).unwrap();
+        o
+    };
+    let (f, h) = run(&mut e, 0.12, 0.0);
+    assert!(h > h0 + 20.0, "القعدة تنزل الراس: {h0} ← {h}");
+    for (a, b) in f0.iter().zip(&f) { assert!((a[0] - b[0]).hypot(a[1] - b[1]) < 4.0, "القدم انزلقت {a:?} {b:?}"); }
+    let (f, h) = run(&mut e, -0.15, -0.15);
+    assert!(h < h0 - 20.0 && f.iter().zip(&f0).all(|(a, b)| a[1] < b[1] - 20.0), "النطة ترفع كلشي: {f0:?} {f:?}");
+    let (f, h) = run(&mut e, 0.0, 0.0);
+    assert!((h - h0).abs() < 1.0 && f.iter().zip(&f0).all(|(a, b)| (a[1] - b[1]).abs() < 1.0), "الوقفة ما تغير شي");
+    assert_eq!(serde_json::to_string(&e.doc).unwrap(), before);
 }

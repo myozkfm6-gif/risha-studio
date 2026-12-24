@@ -57,6 +57,11 @@ import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
 
+/** شنو ينسجل بهالمرة؛ الباقي يبقى مثل ما هو على الخط الزمني. */
+enum class Take(val label: String, val only: List<String>?) {
+    All("سجّل كلشي", null), Face("الوجه بس", listOf("eyes", "gaze", "mouth", "brows", "head")), Body("الجسم بس", listOf("arms", "legs", "body"))
+}
+
 /** لقطة من الكاميرا جاهزة للعرض: معكوسة مثل المراية، ونقاط وجهك وجسمك فوگها. */
 class CamShot(val bmp: Bitmap, val face: FloatArray?, val body: FloatArray?)
 
@@ -65,11 +70,13 @@ class CamShot(val bmp: Bitmap, val face: FloatArray?, val body: FloatArray?)
  * التسجيل ينكتب مفاتيح عادية على الخط الزمني من الإطار الحالي، بخطوة تراجع وحدة.
  */
 @Composable
-fun PerformScreen(st: WorkState, voiceOnly: Boolean, onClose: () -> Unit) {
+fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, onClose: () -> Unit) {
     val ctx = LocalContext.current; val owner = LocalLifecycleOwner.current; val scope = rememberCoroutineScope()
     val cast by produceState<List<Pair<String, String>>?>(null) { value = withContext(Dispatchers.Default) { sceneCharacters(st.project) } }
     var picked by remember { mutableStateOf<String?>(null) }
     var body by remember { mutableStateOf(false) }
+    // نسجل طبقة طبقة: الجسم مرة، وبعده الوجه فوگه بدون ما ينمسح
+    var take by remember { mutableStateOf(Take.All) }
     var sound by remember { mutableStateOf(true) }
     var front by remember { mutableStateOf(true) }
     var session by remember { mutableStateOf<PerformSession?>(null) }
@@ -100,10 +107,10 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onClose: () -> Unit) {
     // الشخصية: جلسة جديدة كل ما يتغير الاختيار
     val who = picked ?: cast?.firstOrNull()?.first
     val ready = cast != null
-    DisposableEffect(ready, who, body) {
+    DisposableEffect(ready, who, body, take) {
         var s: PerformSession? = null; var gone = false
         if (ready) scope.launch {
-            val made = withContext(Dispatchers.Default) { runCatching { PerformSession(st.project, st.frame, who, body, if (voiceOnly) listOf("mouth") else null).also { it.start() } } }
+            val made = withContext(Dispatchers.Default) { runCatching { PerformSession(st.project, st.frame, who, body, if (voiceOnly) listOf("mouth") else take.only).also { it.start() } } }
             made.onSuccess { if (gone) withContext(Dispatchers.Default) { it.close() } else { s = it; session = it; if (able) problem = null } }
                 .onFailure { problem = it.message; session = null }
         }
@@ -182,7 +189,8 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onClose: () -> Unit) {
     LaunchedEffect(secs > 120f) { if (secs > 120f) stopRecording(true) }
 
     val s = session
-    val faceSeen = shot?.face != null
+    val legs = shot?.body?.let { b -> b.size >= 87 && intArrayOf(23, 24, 27, 28).all { b[it * 3 + 2] > 0.5f } } == true
+    val faceSeen = shot?.face != null || body && legs
     val rec = secs > 0f && s?.recording == true
     val status = when {
         problem != null -> problem!!
@@ -196,7 +204,8 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onClose: () -> Unit) {
         shot == null -> "أفتح الكاميرا…"
         !faceSeen -> "ما أشوف وجهك: قرب شوية وخلي الضوة گدامك"
         !s.calibrated -> "باوع گدامك وأنت مرتاح، أعاير على وجهك…"
-        else -> "تمام، حرك وجهك${if (body) " وإيديك" else ""}. من تجهز دوس تسجيل"
+        body && !legs && take != Take.Face -> "الوجه والإيدين تمام. ابتعد حتى تبين رجليك إذا تريد مشي ونط"
+        else -> "تمام، حرك ${if (body) "جسمك كله" else "وجهك"}. من تجهز دوس تسجيل"
     }
 
     PerformLayout(
@@ -224,8 +233,10 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onClose: () -> Unit) {
             cast?.takeIf { it.size > 1 }?.forEach { (k, v) -> FilterChip(who == k, { if (!rec) picked = k }, { Text(v, fontSize = 11.sp) }) }
             PerformSession.Zoom.entries.forEach { z -> FilterChip(s?.zoom == z, { s?.zoom = z; s?.kick() }, { Text(z.label, fontSize = 11.sp) }) }
             if (!voiceOnly) {
-                FilterChip(body, { if (!rec) { body = !body } }, { Text("الإيدين", fontSize = 11.sp) })
+                FilterChip(body, { if (!rec) { body = !body } }, { Text("جسمي كله", fontSize = 11.sp) })
+                Take.entries.forEach { t -> if (t == Take.All || body || t == Take.Face) FilterChip(take == t, { if (!rec) take = t }, { Text(t.label, fontSize = 11.sp) }) }
                 FilterChip(sound, { if (!rec) sound = !sound }, { Text("سجّل صوتي ويا", fontSize = 11.sp) })
+                AssistChip(onVideo, { Text("من فيديو", fontSize = 11.sp) }, enabled = !rec)
                 AssistChip({ s?.calibrate() }, { Text("عاير من جديد", fontSize = 11.sp) }, enabled = s != null && !rec)
                 AssistChip({ front = !front }, { Text("اقلب الكاميرا", fontSize = 11.sp) }, enabled = !rec)
             }
@@ -292,17 +303,21 @@ private val LINES = listOf(
     intArrayOf(61, 40, 37, 0, 267, 270, 291, 321, 314, 17, 84, 91, 61), intArrayOf(78, 81, 13, 311, 308, 402, 14, 178, 78),
     intArrayOf(10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109, 10),
 )
-private val ARMS = listOf(intArrayOf(15, 13, 11, 12, 14, 16))
+private val ARMS = listOf(intArrayOf(15, 13, 11, 12, 14, 16), intArrayOf(11, 23, 24, 12), intArrayOf(23, 25, 27, 31), intArrayOf(24, 26, 28, 32))
+
+/** الصورة كاملة بدون تقريب (للفيديو). */
+@Composable
+fun FitStage(shot: CamShot) = CameraStage(shot, fit = true)
 
 @Composable
-fun CameraStage(shot: CamShot?) {
+fun CameraStage(shot: CamShot?, fit: Boolean = false) {
     // نص وجهك (بنسبة الصورة)، يتحرك بنعومة حتى الصورة ما ترجف
     val mid = remember { floatArrayOf(-1f, 0f) }
     Canvas(Modifier.fillMaxSize()) {
         val c = shot ?: return@Canvas
         val iw = c.bmp.width.toFloat(); val ih = c.bmp.height.toFloat()
-        val k = max(size.width / iw, size.height / ih)
-        c.face?.let { f ->
+        val k = if (fit) min(size.width / iw, size.height / ih) else max(size.width / iw, size.height / ih)
+        if (!fit) c.face?.let { f ->
             var x0 = 1f; var x1 = 0f; var y0 = 1f; var y1 = 0f
             for (i in 0 until f.size / 2) { x0 = min(x0, f[i * 2]); x1 = max(x1, f[i * 2]); y0 = min(y0, f[i * 2 + 1]); y1 = max(y1, f[i * 2 + 1]) }
             val x = 1 - (x0 + x1) / 2; val y = (y0 + y1) / 2; val e = if (mid[0] < 0) 1f else 0.08f

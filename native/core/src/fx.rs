@@ -19,6 +19,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
 fn one() -> f32 { 1.0 }
+fn half() -> f32 { 0.5 }
 fn d_stiff() -> f32 { 0.18 }
 fn d_damp() -> f32 { 0.22 }
 fn d_freq() -> f32 { 0.6 }
@@ -38,6 +39,20 @@ pub enum Fx {
         /// قوة الريح الأفقية (تهب وتهدأ).
         #[serde(default)] wind: f32,
         #[serde(default = "one")] influence: f32,
+        /// يصطدم بأطراف الشخصية: الثوب يندفع ويا الركبة، والشعر ما يعبر الوجه.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")] collide: bool,
+    },
+    /// هوا المشهد كله: كل النوابض (شعر، ملابس، أشجار) والجسيمات تحس بيه، والهبّة تعبر المشهد من جهة لجهة.
+    Wind {
+        #[serde(default)] id: Id,
+        /// بالراديان: 0 لليمين.
+        #[serde(default)] angle: f32,
+        /// 1 نسمة، 3 ريح قوية.
+        #[serde(default = "one")] force: f32,
+        /// 0 ثابت .. 1 هبّات قوية.
+        #[serde(default = "half")] gust: f32,
+        /// من/إلى إطار (0,0 = طول المشهد)، يدخل ويطلع بنعومة.
+        #[serde(default)] range: [f32; 2],
     },
     LookAt {
         #[serde(default)] id: Id,
@@ -188,14 +203,14 @@ impl Fx {
     pub fn id(&self) -> Id {
         match self {
             Fx::Spring { id, .. } | Fx::Driver { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
-            | Fx::IkPin { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } => *id,
+            | Fx::IkPin { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } | Fx::Wind { id, .. } => *id,
             Fx::Particles(p) => p.id,
         }
     }
     pub fn set_id(&mut self, v: Id) {
         match self {
             Fx::Spring { id, .. } | Fx::Driver { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
-            | Fx::IkPin { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } => *id = v,
+            | Fx::IkPin { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } | Fx::Wind { id, .. } => *id = v,
             Fx::Particles(p) => p.id = v,
         }
     }
@@ -396,23 +411,96 @@ thread_local! {
     static CACHE: RefCell<Option<SimCache>> = const { RefCell::new(None) };
 }
 
+/// بصمة كل ما يؤثر على حركة العظام (بدون الرسوم). تنحسب كل إطار، فالمفاتيح تنقرا مباشرة بدون تحويلها لنص:
+/// مشروع بـ50 ألف مفتاح كان ياخذ عشرات الملي بكل إطار.
 fn sim_key(doc: &Document) -> u64 {
     let mut h = DefaultHasher::new();
-    // كل ما يؤثر على حركة العظام (بدون الرسوم نفسها).
-    if let Ok(s) = serde_json::to_string(&(&doc.bones, &doc.tracks, &doc.fx, &doc.ik_chains, &doc.controllers, doc.fps)) {
-        s.hash(&mut h);
+    if let Ok(s) = serde_json::to_string(&(&doc.bones, &doc.fx, &doc.ik_chains, &doc.controllers, doc.fps)) { s.hash(&mut h); }
+    for t in &doc.tracks {
+        t.target.hash(&mut h);
+        std::mem::discriminant(&t.channel).hash(&mut h);
+        t.keys.len().hash(&mut h);
+        // FNV سريع على البتات، والهاش الثقيل مرة وحدة لكل مسار
+        let mut x = 0xcbf29ce484222325u64;
+        let mut mix = |v: u32| x = (x ^ v as u64).wrapping_mul(0x100000001b3).rotate_left(23);
+        for k in &t.keys {
+            mix(k.frame.to_bits()); mix(k.value.to_bits());
+            match k.interp {
+                Interp::Linear => mix(1), Interp::Ease => mix(2), Interp::Step => mix(3),
+                ref i => for b in format!("{i:?}").bytes() { mix(b as u32) },
+            }
+        }
+        x.hash(&mut h);
     }
     h.finish()
 }
 
-fn springs(doc: &Document) -> Vec<(usize, f32, f32, f32, f32, f32)> {
-    let mut v: Vec<(usize, f32, f32, f32, f32, f32)> = doc
+/// نابض جاهز للحساب.
+#[derive(Clone, Copy)]
+struct Sp { i: usize, stiff: f32, damp: f32, grav: f32, wind: f32, infl: f32 }
+
+/// طرف من الجسم يصطدم بيه نابض: (رقم النابض، بداية الطرف، نهايته بطوله، الجهة وأقل مسافة).
+struct Wall { k: usize, bone: usize, len: f32, side: f32, min: f32 }
+
+/// هوا المشهد عند نقطة بإطار: الهبّة موجة تمشي بجهة الهوا، فالأشجار تنحني وحدة ورا الثانية.
+pub fn wind_at(doc: &Document, x: f32, y: f32, frame: f32) -> (f32, f32) {
+    let mut o = (0.0, 0.0);
+    for f in &doc.fx {
+        let Fx::Wind { id, angle, force, gust, range } = f else { continue };
+        let mut k = 1.0;
+        if range[1] > range[0] {
+            let e = doc.fps.max(1) as f32 * 0.6;
+            k = ((frame - range[0]) / e).clamp(0.0, 1.0) * ((range[1] - frame) / e).clamp(0.0, 1.0);
+            if k <= 0.0 { continue; }
+        }
+        let (s, c) = angle.sin_cos();
+        let along = (x * c + y * s) / doc.width.max(1) as f32;
+        let t = frame / doc.fps.max(1) as f32;
+        let n = 0.65 * smooth_noise(t * 0.7 - along * 1.6 + 50.0, *id as u32 + 11) + 0.35 * smooth_noise(t * 2.3 - along * 4.0 + 90.0, *id as u32 + 12);
+        let g = gust.clamp(0.0, 1.0);
+        let v = force * k * (1.0 - 0.5 * g + g * 0.9 * n);
+        o.0 += c * v; o.1 += s * v;
+    }
+    o
+}
+
+fn walls(doc: &Document, sp: &[Sp]) -> Vec<Wall> {
+    let on: Vec<usize> = (0..sp.len()).filter(|&k| doc.fx.iter().any(|f| matches!(f, Fx::Spring { bone, collide: true, .. } if *bone == doc.bones[sp[k].i].id))).collect();
+    if on.is_empty() { return vec![]; }
+    let w = crate::presets::base_world(doc);
+    let up = |mut i: usize| { let mut v = vec![i]; while let Some(p) = doc.bones[i].parent.and_then(|p| doc.bone_index(p)) { v.push(p); i = p; if v.len() > 512 { break; } } v };
+    let soft: Vec<bool> = (0..doc.bones.len()).map(|i| up(i).iter().any(|a| sp.iter().any(|s| s.i == *a))).collect();
+    let root = |i: usize| up(i).last().copied();
+    let mut out = vec![];
+    for k in on {
+        let i = sp[k].i;
+        let len = doc.bones[i].length.max(1.0);
+        let (o, tip) = (w[i].apply(0.0, 0.0), w[i].apply(len, 0.0));
+        let ln = (tip.0 - o.0).hypot(tip.1 - o.1).max(1.0);
+        for (b, bn) in doc.bones.iter().enumerate() {
+            if soft[b] || bn.length < 2.0 || root(b) != root(i) { continue; }
+            let (a, c) = (w[b].apply(0.0, 0.0), w[b].apply(bn.length, 0.0));
+            let l = (c.0 - a.0).hypot(c.1 - a.1);
+            if l < ln * 0.15 { continue; }
+            let (ux, uy) = ((c.0 - a.0) / l, (c.1 - a.1) / l);
+            let (dx, dy) = (tip.0 - a.0, tip.1 - a.1);
+            let (t, s) = ((dx * ux + dy * uy) / l, ux * dy - uy * dx);
+            // الطرف لازم يكون جنبه بوضع الرسم، مو فوقه ولا بعيد عنه
+            if !(-0.35..=1.35).contains(&t) || s.abs() < ln * 0.06 || s.abs() > ln * 1.6 { continue; }
+            out.push(Wall { k, bone: b, len: bn.length, side: s.signum(), min: (s.abs() * 0.55).min(l * 0.35) });
+        }
+    }
+    out
+}
+
+fn springs(doc: &Document) -> Vec<Sp> {
+    let mut v: Vec<Sp> = doc
         .fx
         .iter()
         .filter_map(|f| match f {
             Fx::Spring { bone, stiffness, damping, gravity, wind, influence, .. } => doc
                 .bone_index(*bone)
-                .map(|i| (i, stiffness.clamp(0.005, 1.0), damping.clamp(0.0, 1.0), *gravity, *wind, influence.clamp(0.0, 1.0))),
+                .map(|i| Sp { i, stiff: stiffness.clamp(0.005, 1.0), damp: damping.clamp(0.0, 1.0), grav: *gravity, wind: *wind, infl: influence.clamp(0.0, 1.0) }),
             _ => None,
         })
         .collect();
@@ -428,7 +516,7 @@ fn springs(doc: &Document) -> Vec<(usize, f32, f32, f32, f32, f32)> {
         }
         d
     };
-    v.sort_by_key(|s| depth(s.0));
+    v.sort_by_key(|s| depth(s.i));
     v
 }
 
@@ -439,9 +527,11 @@ fn soft_limit(a: f32, max: f32) -> f32 {
 }
 
 /// خطوة نابض واحدة: تعدّل دوران العظام في `pose` وتحدّث الحالات.
-fn step_springs(doc: &Document, sp: &[(usize, f32, f32, f32, f32, f32)], frame: u32, pose: &mut Pose, st: &mut [SpringState], first: bool) {
-    for (k, &(i, stiff, damp, grav, wind, infl)) in sp.iter().enumerate() {
-        let w = rig::world_part(doc, &pose.locals, &[i]);
+fn step_springs(doc: &Document, sp: &[Sp], hit: &[Wall], windy: bool, frame: u32, pose: &mut Pose, st: &mut [SpringState], first: bool) {
+    for (k, &Sp { i, stiff, damp, grav, wind, infl }) in sp.iter().enumerate() {
+        let mut need = vec![i];
+        need.extend(hit.iter().filter(|h| h.k == k).map(|h| h.bone));
+        let w = rig::world_part(doc, &pose.locals, &need);
         let len = doc.bones[i].length.max(1.0);
         let o = w[i].apply(0.0, 0.0);
         let t = w[i].apply(len, 0.0);
@@ -453,6 +543,8 @@ fn step_springs(doc: &Document, sp: &[(usize, f32, f32, f32, f32, f32)], frame: 
         let gust = wind * (0.6 + 0.4 * smooth_noise(frame as f32 / 40.0, i as u32 + 7));
         let ax = (t.0 - s.p.0) * stiff + gust;
         let ay = (t.1 - s.p.1) * stiff + grav;
+        // هوا المشهد حسب طول الجزء وليونته: الشجرة والشعرة يميلون بنفس النسبة
+        let (ax, ay) = if windy { let a = wind_at(doc, t.0, t.1, frame as f32); let g = len * stiff * 0.28; (ax + a.0 * g, ay + a.1 * g) } else { (ax, ay) };
         s.v = ((s.v.0 + ax) * (1.0 - damp), (s.v.1 + ay) * (1.0 - damp));
         let mut p = (s.p.0 + s.v.0, s.p.1 + s.v.1);
         let (dx, dy) = (p.0 - o.0, p.1 - o.1);
@@ -462,10 +554,25 @@ fn step_springs(doc: &Document, sp: &[(usize, f32, f32, f32, f32, f32)], frame: 
         } else {
             p = t;
         }
+        for h in hit.iter().filter(|h| h.k == k) {
+            let (a, b) = (w[h.bone].apply(0.0, 0.0), w[h.bone].apply(h.len, 0.0));
+            let l = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
+            let (ux, uy) = ((b.0 - a.0) / l, (b.1 - a.1) / l);
+            let (dx, dy) = (p.0 - a.0, p.1 - a.1);
+            let (q, sd) = ((dx * ux + dy * uy) / l, (ux * dy - uy * dx) * h.side);
+            if !(-0.1..=1.1).contains(&q) || sd >= h.min || sd < -l * 0.6 { continue; }
+            let push = (h.min - sd) * h.side;
+            let e = (p.0 - uy * push - o.0, p.1 + ux * push - o.1);
+            let d = e.0.hypot(e.1).max(1e-3);
+            let to = (o.0 + e.0 / d * len, o.1 + e.1 / d * len);
+            // السرعة تموت عند الاصطدام حتى ما يرجف
+            s.v = ((s.v.0 + to.0 - p.0) * 0.5, (s.v.1 + to.1 - p.1) * 0.5);
+            p = to;
+        }
         let want = (p.1 - o.1).atan2(p.0 - o.0);
         let cur = (t.1 - o.1).atan2(t.0 - o.0);
         // حد ناعم للانثناء: النطّة القوية تهز الشعر والأذن بس ما تقلبهم (وما تكشف الراس). الجاذبية والريح يحتاجون مدى أوسع.
-        let swing = soft_limit(wrap_angle(want - cur), if grav == 0.0 && wind == 0.0 { 0.4 } else { 2.6 });
+        let swing = soft_limit(wrap_angle(want - cur), if grav == 0.0 && wind == 0.0 && !windy && hit.is_empty() { 0.4 } else { 2.6 });
         let (sn, cs) = (cur + swing).sin_cos();
         s.p = (o.0 + cs * len, o.1 + sn * len);
         pose.locals[i].rot += swing * infl * rig::turn_sign(doc, &w, i);
@@ -496,6 +603,8 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
         return;
     }
     let target = frame.max(0.0).floor() as u32;
+    let hit = walls(doc, &sp);
+    let windy = doc.fx.iter().any(|f| matches!(f, Fx::Wind { .. }));
     let key = sim_key(doc);
     let states = CACHE.with(|c| {
         let mut c = c.borrow_mut();
@@ -507,19 +616,23 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
             let f = cache.states.len() as u32;
             let mut st = cache.states.last().cloned().unwrap_or_else(|| vec![SpringState::default(); sp.len()]);
             let mut p = base(doc, f as f32, true);
-            step_springs(doc, &sp, f, &mut p, &mut st, f == 0);
+            if f == 0 && windy {
+                // الهوا هاب من قبل أول إطار: الأشجار تبدي مايلة، مو تنطخ فجأة
+                let l0 = p.locals.clone();
+                for q in 0..40 { p.locals = l0.clone(); step_springs(doc, &sp, &hit, windy, 0, &mut p, &mut st, q == 0); }
+            } else { step_springs(doc, &sp, &hit, windy, f, &mut p, &mut st, f == 0); }
             cache.states.push(st);
             if cache.states.len() > 20_000 {
                 break;
             }
         }
         let i = (target as usize).min(cache.states.len() - 1);
-        (cache.states[i].clone(), if i > 0 { Some(cache.states[i - 1].clone()) } else { None })
+        (cache.states[i].clone(), if i > 0 { Some(cache.states[i - 1].clone()) } else if windy { Some(cache.states[0].clone()) } else { None })
     });
     // نعيد تطبيق آخر خطوة على الوضع الحالي (قد يكون كسرياً) من الحالة السابقة.
     let (_, prev_st) = states;
     let mut st = prev_st.clone().unwrap_or_else(|| vec![SpringState::default(); sp.len()]);
-    step_springs(doc, &sp, target, pose, &mut st, prev_st.is_none());
+    step_springs(doc, &sp, &hit, windy, target, pose, &mut st, prev_st.is_none());
 }
 
 // ---------------------------------------------------------------- الكاميرا والعمق
@@ -558,6 +671,13 @@ pub fn focal(doc: &Document) -> f32 { doc.width.max(doc.height) as f32 * 1.2 }
 /// الشاشة = المركز + تكبير × s × (النقطة − المركز − إزاحة الكاميرا)، و s = F / (F + z − cz).
 pub fn view_matrix_3d(doc: &Document, cam: [f32; 4], cam_z: f32, depth: f32, z: f32) -> Option<Affine> {
     if z == 0.0 && cam_z == 0.0 { return view_matrix(doc, cam, depth); }
+    // طبقة عمقها محدد كنسبة (بدون z): نفس العمق الحقيقي f/(f+z) = depth، ومعوّضة الحجم، فالمشهد الواگف ما يتغير
+    if z == 0.0 && depth != 1.0 {
+        let k = depth_zoom(doc, cam_z, depth);
+        let (cx, cy) = (doc.width as f32 / 2.0, doc.height as f32 / 2.0);
+        let v = view_matrix(doc, cam, depth).unwrap_or_default();
+        return Some(Affine::translate(cx, cy).mul(&Affine::scale(k, k)).mul(&Affine::translate(-cx, -cy)).mul(&v));
+    }
     let [x, y, zoom, rot] = cam;
     let f = focal(doc);
     let d = (f + z - cam_z).max(f * 0.02);
@@ -566,6 +686,16 @@ pub fn view_matrix_3d(doc: &Document, cam: [f32; 4], cam_z: f32, depth: f32, z: 
     let k = (zoom * s).max(0.01);
     Some(Affine::translate(cx, cy).mul(&Affine::rotate(-rot)).mul(&Affine::scale(k, k)).mul(&Affine::translate(-cx - x, -cy - y)))
 }
+
+/// تكبير طبقة بعمق نسبي لما الكاميرا تتقدم: السما (0) ما تتغير، والقريب يكبر أسرع.
+fn depth_zoom(doc: &Document, cam_z: f32, depth: f32) -> f32 {
+    if depth <= 0.0 { return 1.0; }
+    let f = focal(doc); let far = f / depth;
+    far / (far - cam_z).max(far * 0.02)
+}
+
+/// مقدمة عبرتها الكاميرا: ما تنرسم.
+pub fn passed(doc: &Document, cam_z: f32, depth: f32, z: f32) -> bool { behind_camera(doc, cam_z, z) || z == 0.0 && depth > 1.0 && cam_z > 0.0 && focal(doc) / depth - cam_z < focal(doc) * 0.12 }
 
 /// الطبقة صارت ورا الكاميرا أو لاصقة بيها (ما تنرسم).
 pub fn behind_camera(doc: &Document, cam_z: f32, z: f32) -> bool { (z != 0.0 || cam_z != 0.0) && focal(doc) + z - cam_z < focal(doc) * 0.02 }
@@ -642,6 +772,14 @@ pub fn particle_polys(doc: &Document, pose_world: &[Affine], p: &Particles, fram
         }
     };
     let origin = p.bone.and_then(|b| doc.bone_index(b)).map(|i| pose_world[i].apply(doc.bones[i].length, 0.0));
+    // الهوا يسحب الخفيف (دخان، ثلج، ورق) أكثر من المطر والشرر
+    let drag = match p.preset.as_str() { "smoke" | "dust" | "snow" => 2.2, "leaves" | "confetti" | "bubbles" => 2.8, "rain" => 3.5, "stars" => 0.0, _ => 1.0 };
+    let w = wind_at(doc, doc.width as f32 * 0.5, doc.height as f32 * 0.5, frame);
+    let blow = if w == (0.0, 0.0) { (0.0, 0.0) } else {
+        let (mut x, mut y) = (0.0, 0.0);
+        for f in &doc.fx { if let Fx::Wind { angle, force, .. } = f { x += angle.cos() * force; y += angle.sin() * force; } }
+        (x * drag, y * drag)
+    };
     let mut out = vec![];
     let n = (last_emit - first + 1).clamp(0, 3000);
     for k in 0..n {
@@ -656,8 +794,8 @@ pub fn particle_polys(doc: &Document, pose_world: &[Affine], p: &Particles, fram
             Some((ox, oy)) => (ox + (r(1) - 0.5) * area[2].min(40.0), oy + (r(2) - 0.5) * area[3].min(20.0)),
             None => (area[0] + r(1) * area[2], area[1] + r(2) * area[3]),
         };
-        let vx = lerp(lk.vx, r(3)) * p.speed;
-        let vy = lerp(lk.vy, r(4)) * p.speed;
+        let vx = lerp(lk.vx, r(3)) * p.speed + blow.0;
+        let vy = lerp(lk.vy, r(4)) * p.speed + blow.1;
         let sway = lk.sway * (age / fps * 2.0 + r(5) * 6.28).sin() * 6.0;
         let x = x0 + vx * age + sway;
         let y = y0 + vy * age + 0.5 * lk.grav * age * age;

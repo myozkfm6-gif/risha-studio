@@ -515,9 +515,11 @@ const STANCE_SIGN: f32 = 1.0;
 
 /// رجل وحدة: عظمة الفخذ، الساق (إذا موجودة)، والطول المرسوم من الورك للأرض.
 /// القدم = نقطة ثابتة على آخر عظمة بالرجل، تحت مفصلها بأوطى نقطة بالرسم (حتى لو العظمة نفسها مايلة أو قصيرة).
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Leg { pub thigh: usize, pub shin: Option<usize>, pub len: f32, seg: usize, local: (f32, f32) }
 
 impl Leg {
+    pub fn local(&self) -> (f32, f32) { self.local }
     pub fn foot(&self, w: &[crate::geom::Affine]) -> [f32; 2] {
         let (x, y) = w[self.seg].apply(self.local.0, self.local.1);
         [x, y]
@@ -741,6 +743,29 @@ fn wave_arm(doc: &Document, rs: &[Role]) -> Option<(usize, usize, f32, f32)> {
         }
     }
     best.map(|b| b.1)
+}
+
+/// رجلين شخصية واقفة (بدون الحيوانات)، من يسار الشاشة ليمينها.
+pub(crate) fn two_legs(doc: &Document) -> Vec<Leg> {
+    let rs = roles(doc);
+    let rest = base_world(doc);
+    let mut v: Vec<Leg> = legs(doc, &rs).into_iter().filter(|l| matches!(rs[l.thigh], Role::ThighL | Role::ThighR) && l.shin.is_some()).collect();
+    v.sort_by(|a, b| rest[a.thigh].tx.total_cmp(&rest[b.thigh].tx));
+    v
+}
+
+/// القطع المنفصلة عن طرفها (قدم على عظمة وحدها) وآخر عظمة تلحقها.
+pub(crate) fn loose_ends(doc: &Document) -> Vec<(usize, usize)> { satellites(doc, &roles(doc)) }
+
+/// أهداف IK لسلاسل بيها وحدة من هالعظام: (الهدف، آخر عظمة بالسلسلة).
+pub(crate) fn pins_of(doc: &Document, bones: &[Id]) -> Vec<(usize, usize)> {
+    doc.fx.iter().filter_map(|f| match f {
+        crate::fx::Fx::IkPin { chain, target, .. } => {
+            let c = doc.ik_chains.iter().find(|c| c.id == *chain)?;
+            c.bones.iter().any(|b| bones.contains(b)).then_some((doc.bone_index(*target)?, doc.bone_index(*c.bones.last()?)?))
+        }
+        _ => None,
+    }).collect()
 }
 
 fn legs(doc: &Document, rs: &[Role]) -> Vec<Leg> {
@@ -1622,6 +1647,7 @@ fn role_key(r: Role) -> String {
 }
 
 /// أسماء العظام وأدوارها (للوكلاء): [{name, role}].
+pub(crate) fn legs_of(doc: &Document) -> Vec<Leg> { legs(doc, &roles(doc)) }
 pub fn bone_roles(doc: &Document) -> Vec<(String, String)> {
     let rs = roles(doc);
     doc.bones.iter().zip(rs).map(|(b, r)| (b.name.clone(), role_key(r))).collect()

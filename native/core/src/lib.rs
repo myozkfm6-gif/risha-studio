@@ -1,5 +1,6 @@
 //! نواة ريشة: نموذج المشروع، ناقل الأوامر والتراجع، الهيكل العظمي، الخط الزمني، الحفظ.
 //! الواجهة (Kotlin) تتعامل معها عبر واجهة ضيقة: `call(method, json)` + دوال قوائم الرسم.
+pub mod acting;
 pub mod anim;
 pub mod autorig;
 pub mod cleanup;
@@ -9,6 +10,7 @@ pub mod check;
 pub mod command;
 pub mod control;
 pub mod control_gen;
+pub mod gait;
 pub mod geom;
 pub mod expr;
 pub mod io;
@@ -26,6 +28,9 @@ pub mod exchange;
 pub mod render;
 pub mod rig;
 pub mod smart;
+pub mod sfx;
+pub mod wardrobe;
+pub mod stage;
 pub mod speech;
 pub mod drawers;
 mod rig_api;
@@ -258,14 +263,14 @@ impl Engine {
                 let mut added = 0;
                 for b in &self.doc.bones {
                     let key = format!("{} {}", b.part.clone().unwrap_or_default(), b.name).to_lowercase();
-                    let hit = ["tail", "ذيل", "ear", "اذن", "أذن", "hair", "شعر", "cloth", "cape", "ملابس", "عباية", "antenna", "قرن", "mane", "عرف"]
+                    let hit = ["tail", "ذيل", "ear", "اذن", "أذن", "hair", "شعر", "cloth", "cape", "skirt", "dress", "scarf", "coat", "braid", "ponytail", "ملابس", "عباية", "ثوب", "تنورة", "شال", "ضفيرة", "antenna", "قرن", "mane", "عرف"]
                         .iter()
                         .any(|k| key.contains(k));
                     if !hit || list.iter().any(|f| matches!(f, fx::Fx::Spring { bone, .. } if *bone == b.id)) {
                         continue;
                     }
                     let (stiffness, damping, gravity) = fx::spring_preset(&key);
-                    list.push(fx::Fx::Spring { id: 0, bone: b.id, stiffness, damping, gravity, wind: 0.0, influence: 1.0 });
+                    list.push(fx::Fx::Spring { id: 0, bone: b.id, stiffness, damping, gravity, wind: 0.0, influence: 1.0, collide: true });
                     added += 1;
                 }
                 if added > 0 {
@@ -1426,8 +1431,16 @@ impl Engine {
     /// يحوّل طبقة صورة لشبكة تشويه cols×rows، كل نقطة تاخذ أوزان من أقرب العظام (bones اختياري).
     fn mesh_bind(&mut self, a: &Value) -> Result<Value, String> {
         let id = u(a, "layer")?;
-        let cols = a.get("cols").and_then(|v| v.as_u64()).unwrap_or(8).clamp(1, 40) as u32;
-        let rows = a.get("rows").and_then(|v| v.as_u64()).unwrap_or(8).clamp(1, 40) as u32;
+        let n = |k: &str| a.get(k).and_then(|v| v.as_u64()).unwrap_or(8).clamp(1, 40) as u32;
+        let bones: Option<Vec<Id>> = a.get("bones").and_then(|v| v.as_array()).map(|b| b.iter().filter_map(|x| x.as_u64()).map(|x| x as Id).collect());
+        let l = self.mesh_grid(id, n("cols"), n("rows"), bones.as_deref())?;
+        let n = l.image.as_ref().and_then(|i| i.mesh.as_ref()).map_or(0, |m| m.rest.len());
+        self.exec(Command::ReplaceLayer { layer: l })?;
+        Ok(json!({ "points": n }))
+    }
+
+    /// طبقة الصورة ويا شبكتها (بدون حفظ).
+    pub(crate) fn mesh_grid(&self, id: Id, cols: u32, rows: u32, bones: Option<&[Id]>) -> Result<Layer, String> {
         if self.doc.bones.is_empty() { return Err("أضف عظام أول، بعدين حوّل الصورة لشبكة".into()); }
         let mut l = self.doc.layer(id).ok_or("الطبقة غير موجودة")?.clone();
         let img = l.image.clone().ok_or("هاي مو طبقة صورة")?;
@@ -1440,16 +1453,15 @@ impl Engine {
             rest.push([x, y]);
         } }
         let restw = rig::world(&self.doc, &rig::rest_locals(&self.doc));
-        let idx: Vec<usize> = match a.get("bones").and_then(|v| v.as_array()) {
-            Some(b) => b.iter().filter_map(|x| x.as_u64()).filter_map(|x| self.doc.bone_index(x as Id)).collect(),
+        let idx: Vec<usize> = match bones {
+            Some(b) => b.iter().filter_map(|x| self.doc.bone_index(*x)).collect(),
             None => (0..self.doc.bones.len()).filter(|&i| !self.doc.bones[i].hidden).collect(),
         };
         let pts: Vec<Pt> = rest.iter().map(|p| Pt { x: p[0], y: p[1], p: 1.0 }).collect();
         let skin = weights::envelope(&self.doc, &restw, &pts, &idx);
         let n = rest.len();
         l.image.as_mut().unwrap().mesh = Some(ImageMesh { cols, rows, rest, skin, rigid: vec![0.0; n] });
-        self.exec(Command::ReplaceLayer { layer: l })?;
-        Ok(json!({ "points": n }))
+        Ok(l)
     }
 
     /// فرشاة الصلابة على الشبكة (إحداثيات وضع الراحة): amount موجب يصلّب، سالب يليّن.

@@ -191,6 +191,7 @@ class RishaTests {
                     chips = { listOf("الوجه", "النص", "كلها", "الإيدين", "سجّل صوتي ويا").forEach { androidx.compose.material3.FilterChip(it == "النص", {}, { androidx.compose.material3.Text(it) }) } }, {}, {}, {})
             } }
         }
+        shotDialog("25_video_motion.png") { com.risha.studio.perform.VideoMotionPanel(true, "الفيديو 8.0 ثانية. اختار الجزء واضغط «انقل الحركة».", null, "", com.risha.studio.perform.CamShot(cam, pts, null), 8f, 0f..6f, {}, com.risha.studio.perform.Take.All, {}, false, {}, listOf("1" to "توني", "2" to "ميلو"), "1", {}, {}, {}, {}, {}) }
         s.record()
         repeat(25) { s.feed(raw(if (it > 8) 0.4 else 0.0)); Thread.sleep(30) }
         val rate = 44100; val pcm = ShortArray(rate) { (8000 * Math.sin(it * 0.05)).toInt().toShort() }
@@ -215,6 +216,27 @@ class RishaTests {
         assertEquals(0f, tone(0.0, 0, 0.3)[0], 0.05f)
         val ss = tone(6000.0, 1500, 0.4); assertTrue("${ss[1]} > ${aa[1]}", ss[1] > aa[1] + 0.3f)
         assertTrue(m.works)
+    }
+
+    /** المخرج: كل زر يسوي أمره الحقيقي على مشهد بشخصيتين، والنافذة تنفتح بكل أقسامها. */
+    @Test fun directorStage() {
+        val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null)
+        p.addCharacter(rig("set_moho_milo.risha"))
+        val st = com.risha.studio.workspace.WorkState(p)
+        val cast = com.risha.studio.workspace.sceneCharacters(p); assertEquals(2, cast.size)
+        fun ok(m: String, a: org.json.JSONObject): org.json.JSONObject = (p.call(m, a) as? org.json.JSONObject) ?: org.json.JSONObject()
+        assertTrue(ok("dance", obj("style" to "groove", "from" to 0, "to" to 48, "who" to "1")).toString(), true)
+        assertEquals(2, ok("gait", obj("kind" to "walk", "from" to 0, "to" to 48, "who" to "1")).getInt("legs"))
+        assertTrue(ok("add_steps", obj("surface" to "step_wood", "who" to "1")).getInt("steps") > 0)
+        val m = ok("motion_copy", obj("who" to "1", "from" to 0, "to" to 48)); ok("motion_paste", obj("who" to "2", "motion" to m, "from" to 0))
+        ok("camera_shot", obj("kind" to "push", "from" to 0, "to" to 48, "who" to "1"))
+        assertEquals("cuts", 2, ok("talk", obj("lines" to org.json.JSONArray("""[{"who":"1","text":"هلا بيك"},{"who":"2","text":"زين"}]"""), "camera" to "cuts", "subtitles" to true)).getJSONArray("spans").length())
+        p.call("outfit_save", obj("who" to "2"))
+        val c = (p.query("palette", obj("who" to "2")) as org.json.JSONArray).getJSONObject(0).getLong("color")
+        assertTrue(ok("swap_color", obj("who" to "2", "from" to c, "to" to 0xFFC02030L)).getInt("shapes") > 0)
+        st.setFx(org.json.JSONArray().put(obj("type" to "wind", "angle" to 0.0, "force" to 1f, "gust" to 0.6f)), st.fxState().second, "ok")
+        assertEquals("ok", st.message)
+        com.risha.studio.workspace.Stage.entries.forEach { s -> shotDialog("30_director_${s.name}.png", if (s.name in setOf("Two", "Wear")) 9000 else 1200) { com.risha.studio.workspace.DirectorDialog(st, s) {} } }
     }
 
     /** نافذة التعابير تنفتح، والأمر يغيّر الوجه فعلاً إذا الشخصية بيها وجه يتحرك، وإلا رسالة واضحة. */

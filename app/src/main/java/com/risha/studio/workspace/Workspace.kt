@@ -251,7 +251,9 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     }
 
     if (st.spacingOpen) SpacingDialog(st) { st.spacingOpen = false }
-    st.perform?.let { how -> androidx.compose.ui.window.Popup(properties = androidx.compose.ui.window.PopupProperties(focusable = true, clippingEnabled = false)) { com.risha.studio.perform.PerformScreen(st, how == "mic") { st.perform = null } } }
+    if (st.perform == "video") com.risha.studio.perform.VideoMotionScreen(st) { st.perform = null }
+    st.perform?.takeIf { it != "video" }?.let { how -> androidx.compose.ui.window.Popup(properties = androidx.compose.ui.window.PopupProperties(focusable = true, clippingEnabled = false)) { com.risha.studio.perform.PerformScreen(st, how == "mic", { st.perform = "video" }) { st.perform = null } } }
+    st.stage?.let { s -> DirectorDialog(st, s) { st.stage = null } }
     if (st.speakOpen) SpeakDialog(st) { st.speakOpen = false }
     if (st.faceOpen) FaceDialog(st) { st.faceOpen = false }
     if (st.macroOpen) MacroDialog(st) { st.macroOpen = false }

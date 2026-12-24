@@ -72,11 +72,17 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
     /** يعاير على وجهك هسه (باوع گدامك وأنت مرتاح). */
     fun calibrate() { askNeutral = true; steady = 0; calibrated = false }
 
+    private fun legsSeen(raw: JSONObject): Boolean {
+        val p = raw.optJSONArray("pose") ?: return false
+        return p.length() > 28 && intArrayOf(11, 12, 23, 24, 25, 26, 27, 28).all { p.getJSONArray(it).getDouble(2) > 0.5 }
+    }
+
     private var lastFeed = 0f
     /** قراءة وحدة من الكاميرا أو المايك. من خيط واحد بس. */
     fun feed(raw: JSONObject) {
         if (closed) return
-        val face = raw.has("shapes")
+        // بعيد ومبيّن كلك: الوجه صغير وما ينقري، فالوقفة تكفي للمعايرة
+        val face = raw.has("shapes") || body && legsSeen(raw)
         if (face && !calibrated) {
             // عشر قراءات متتالية والوجه مبيّن = نثبت وجه الراحة
             if (++steady >= 10) { neutral = JSONObject(raw.toString()); raw.put("neutral", true); askNeutral = false; ui.post { calibrated = true } }

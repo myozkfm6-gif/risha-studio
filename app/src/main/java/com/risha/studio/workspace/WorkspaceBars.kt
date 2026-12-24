@@ -135,7 +135,9 @@ fun WideBars(
     // ── الشريط 3: العرض ──
     Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         WBtn(Ic.Spark, "حركات جاهزة", text = true, selected = true, onClick = onPresets)
-        if (s.bones.isNotEmpty()) WBtn(Ic.Camera, "حرّكها بوجهك", text = true, selected = true, accent = Color(0xFFE0457B)) { st.perform = "cam" }
+        WBtn(Ic.Film, "المخرج", text = true, selected = true, accent = Color(0xFFF08A24)) { st.stage = Stage.Move }
+        if (s.bones.isNotEmpty()) WBtn(Ic.Camera, "حرّكها بوجهك وجسمك", text = true, selected = true, accent = Color(0xFFE0457B)) { st.perform = "cam" }
+        if (s.bones.isNotEmpty()) WBtn(Ic.Video, "حركة من فيديو", text = true, selected = true, accent = Color(0xFF2E8B57)) { st.perform = "video" }
         if (s.bones.isNotEmpty()) WBtn(Ic.Mic, "حرّك فمها بصوتك", text = true, selected = true, accent = Color(0xFF8A5CF6)) { st.perform = "mic" }
         if (s.bones.isNotEmpty()) WBtn(Ic.Speak, "خلّيها تحچي", text = true, selected = true, accent = Color(0xFF16B8C8)) { st.speakOpen = true }
         if (s.bones.isNotEmpty()) WBtn(Ic.Face, "تعابير", text = true, selected = true) { st.faceOpen = true }

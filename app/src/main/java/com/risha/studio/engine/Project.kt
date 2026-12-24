@@ -126,6 +126,13 @@ class Project private constructor(private var handle: Long, var file: File?) {
     fun commit() = call("commit")
     fun rollback() = call("rollback")
 
+    /** نفس [query] بنص جاهز: للقوائم الضخمة (صوت) بدون ما نبني آلاف الكائنات. */
+    fun queryText(method: String, args: String): Any? {
+        val r = using { Native.nCall(handle, method, args) }
+        if (r.startsWith("err:")) throw EngineError(r.substring(4))
+        return r.removePrefix("ok:").let { if (it.startsWith("{")) JSONObject(it) else if (it.startsWith("[")) JSONArray(it) else it }
+    }
+
     fun query(method: String, args: JSONObject): Any? = call(method, args, touch = false)
 
     /** بصمات القوائم الي عدنا: النواة ترسل بس القائمة الي تغيرت (المشروع الثقيل بيه مئات العظام). */

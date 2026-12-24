@@ -441,7 +441,7 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                 false
             });
         }
-        if !layer.visible || only_layer.map_or(false, |o| o != layer.id) || crate::fx::behind_camera(doc, cam_z, layer.z3d) {
+        if !layer.visible || only_layer.map_or(false, |o| o != layer.id) || crate::fx::passed(doc, cam_z, crate::fx::depth_of(doc, layer.id), layer.z3d) {
             continue;
         }
         let view = crate::fx::view_matrix_3d(doc, cam, cam_z, crate::fx::depth_of(doc, layer.id), layer.z3d);

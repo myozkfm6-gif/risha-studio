@@ -107,25 +107,8 @@ type Assets = std::collections::HashMap<Id, Vec<u8>>;
 struct Src<'a> { doc: &'a Document, assets: &'a Assets }
 struct Own<'a> { doc: Document, assets: &'a Assets }
 
-pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_assets_in: &Assets, r: &Recipe) -> Result<(Document, Assets), String> {
-    let bg = Src { doc: bg_doc, assets: bg_assets };
-    let mut ch = Own { doc: ch_doc, assets: ch_assets_in };
-    // سرعة مختلفة (24 و30 إطار بالثانية): حركة الشخصية تنزاد أو تنقص إطاراتها حتى تبقى بنفس سرعتها
-    if ch.doc.fps != bg.doc.fps { refps(&mut ch.doc, bg.doc.fps.max(1)); }
-    let mut out = bg.doc.clone();
-    let mut assets = bg.assets.clone();
-    let fps = out.fps.max(1);
-    let frames = ((r.secs.max(1.0)) * fps as f32).round().max(1.0) as u32;
-    out.frames = frames;
-    out.name = if r.title.is_empty() { format!("{} — {}", ch.doc.name, bg.doc.name) } else { r.title.clone() };
-
-    // ── الخلفية: نحذف شخصيات/عناصر الخلفية غير المطلوبة
-    let keep = |l: &Layer| (r.bg_keep.is_empty() || contains_any(&l.name, &r.bg_keep)) && !contains_any(&l.name, &r.bg_drop);
-    let removed: Vec<Id> = out.layers.iter().filter(|l| !keep(l)).map(|l| l.id).collect();
-    out.layers.retain(|l| keep(l));
-    out.tracks.retain(|t| !matches!(t.target, Target::Layer(id) if removed.contains(&id)));
-    // عظام الخلفية الي ما عليها رسم (هيكل شخصية محذوفة) تنحذف مع مساراتها
-    {
+/// ينظف مشروع انشالت منه طبقات: العظام الي ما عليها رسم وكل شي يأشر لمحذوف.
+pub fn prune(out: &mut Document) {
         let mut need: std::collections::HashSet<Id> = std::collections::HashSet::new();
         for l in &out.layers {
             if let Some(b) = l.bone { need.insert(b); }
@@ -164,6 +147,25 @@ pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_
         out.drawers.retain(|d| !d.drawers.is_empty());
         out.cycles.retain(|t| ok(t));
     }
+
+pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_assets_in: &Assets, r: &Recipe) -> Result<(Document, Assets), String> {
+    let bg = Src { doc: bg_doc, assets: bg_assets };
+    let mut ch = Own { doc: ch_doc, assets: ch_assets_in };
+    // سرعة مختلفة (24 و30 إطار بالثانية): حركة الشخصية تنزاد أو تنقص إطاراتها حتى تبقى بنفس سرعتها
+    if ch.doc.fps != bg.doc.fps { refps(&mut ch.doc, bg.doc.fps.max(1)); }
+    let mut out = bg.doc.clone();
+    let mut assets = bg.assets.clone();
+    let fps = out.fps.max(1);
+    let frames = ((r.secs.max(1.0)) * fps as f32).round().max(1.0) as u32;
+    out.frames = frames;
+    out.name = if r.title.is_empty() { format!("{} — {}", ch.doc.name, bg.doc.name) } else { r.title.clone() };
+
+    // ── الخلفية: نحذف شخصيات/عناصر الخلفية غير المطلوبة
+    let keep = |l: &Layer| (r.bg_keep.is_empty() || contains_any(&l.name, &r.bg_keep)) && !contains_any(&l.name, &r.bg_drop);
+    let removed: Vec<Id> = out.layers.iter().filter(|l| !keep(l)).map(|l| l.id).collect();
+    out.layers.retain(|l| keep(l));
+    out.tracks.retain(|t| !matches!(t.target, Target::Layer(id) if removed.contains(&id)));
+    prune(&mut out);
     let used: std::collections::HashSet<Id> = out.layers.iter().filter_map(|l| l.image.as_ref().map(|i| i.asset)).chain(out.audio.iter().map(|a| a.asset)).collect();
     out.assets.retain(|a| used.contains(&a.id));
     assets.retain(|k, _| used.contains(k));

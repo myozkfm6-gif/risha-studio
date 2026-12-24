@@ -36,7 +36,7 @@ fn spring_lags_overshoots_and_settles() {
     let (mut d, _root, t1, t2) = tail_rig();
     let plain = anim::evaluate(&d, 14.0);
     for b in [t1, t2] {
-        d.fx.push(Fx::Spring { id: 0, bone: b, stiffness: 0.15, damping: 0.15, gravity: 0.0, wind: 0.0, influence: 1.0 });
+        d.fx.push(Fx::Spring { id: 0, bone: b, stiffness: 0.15, damping: 0.15, gravity: 0.0, wind: 0.0, influence: 1.0, collide: false });
     }
     let i1 = d.bone_index(t1).unwrap();
     let moving = anim::evaluate(&d, 14.0);
@@ -179,7 +179,7 @@ fn hard_jump_never_flips_hair() {
     let head = bone(&mut d, "head", None, 100.0, 700.0, -1.57, 60.0);
     let hair = bone(&mut d, "hair", Some(head), 60.0, 0.0, 0.0, 12.0);
     for f in 0..60 { key(&mut d, Target::Bone(head), Channel::Y, f as f32, if (f / 5) % 2 == 0 { 700.0 } else { 200.0 }); }
-    d.fx.push(Fx::Spring { id: 0, bone: hair, stiffness: 0.2, damping: 0.2, gravity: 0.0, wind: 0.0, influence: 1.0 });
+    d.fx.push(Fx::Spring { id: 0, bone: hair, stiffness: 0.2, damping: 0.2, gravity: 0.0, wind: 0.0, influence: 1.0, collide: false });
     let hi = d.bones.iter().position(|b| b.id == hair).unwrap();
     let mut most = 0.0f32;
     for f in 0..60 { most = most.max(anim::evaluate(&d, f as f32).locals[hi].rot.abs()); }

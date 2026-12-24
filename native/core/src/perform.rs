@@ -3,6 +3,7 @@
 //! المعاينة تنحط على المشروع كطبقة مؤقتة (`Document::live`) ما تنحفظ وما تدخل بالتراجع.
 use crate::face::{self, Brow, Shape, Way};
 use crate::gaze::Eye;
+use crate::anim::Local;
 use crate::geom::wrap_angle;
 use crate::model::*;
 use serde::Deserialize;
@@ -74,6 +75,16 @@ fn understand(r: &Raw) -> Act {
         a.pitch = at(1, 2).atan2(at(2, 2));
         a.lean = -(at(0, 3) / at(2, 3).abs().max(1.0)).atan();
     }
+    if r.shapes.is_empty() {
+        // بعيد عن الكاميرا والوجه صغير: ميلان الراس ولفته من الأذنين والخشم
+        if let Some(p) = r.pose.as_ref().filter(|p| p.len() >= 25 && [0, 7, 8].iter().all(|&i: &usize| p[i][2] > 0.5)) {
+            let asp = r.aspect.unwrap_or(1.0).max(0.1);
+            let at = |i: usize| (-p[i][0] * asp, p[i][1]);
+            let (l, e, n) = (at(7), at(8), at(0));
+            let w = (e.0 - l.0).hypot(e.1 - l.1);
+            if w > 0.01 && e.0 > l.0 { a.roll = (e.1 - l.1).atan2(e.0 - l.0); a.yaw = (((n.0 - (l.0 + e.0) * 0.5) / w) * 1.3).clamp(-0.7, 0.7); }
+        }
+    }
     if let Some([v, bright]) = r.voice {
         let v = v.clamp(0.0, 1.0);
         a.open = a.open.max(v);
@@ -121,7 +132,46 @@ impl Calm {
 struct Turn { bone: Id, rest: f32, end: f32 }
 
 #[derive(Clone, Copy, Debug)]
-struct Arm { upper: Id, fore: Option<Id>, tip: f32 }
+pub(crate) struct Arm { pub upper: Id, pub fore: Option<Id>, pub tip: f32, pub hand: Option<Id> }
+
+/// واقف مرتاح گدام الكاميرا: نقيس كل حركة نسبة لهالوقفة (بالمراية، وبوحدة ارتفاع الصورة).
+#[derive(Clone, Copy, Debug, Default)]
+struct Stand { hip: (f32, f32), foot: [(f32, f32); 2], leg: f32, lean: f32, back: f32 }
+
+/// وضعية الجسم الكامل من نقاط الصورة. None إذا الرجلين مو مبيّنة.
+#[derive(Clone, Copy, Debug)]
+struct Body { hip: (f32, f32), foot: [Option<(f32, f32)>; 2], knee: [f32; 2], lean: f32, back: f32 }
+
+/// (الورك، ميلان الظهر، طوله)
+fn torso(r: &Raw) -> Option<((f32, f32), f32, f32)> {
+    let p = r.pose.as_ref().filter(|p| p.len() >= 25)?;
+    if [11, 12, 23, 24].iter().any(|&i: &usize| p[i][2] < 0.5) { return None; }
+    let asp = r.aspect.unwrap_or(1.0).max(0.1);
+    let m = |a: usize, b: usize| (-(p[a][0] + p[b][0]) * 0.5 * asp, (p[a][1] + p[b][1]) * 0.5);
+    let (s, h) = (m(11, 12), m(23, 24));
+    Some((h, (s.0 - h.0).atan2(h.1 - s.1), (s.0 - h.0).hypot(h.1 - s.1)))
+}
+fn body(r: &Raw) -> Option<Body> {
+    let (hip, lean, back) = torso(r)?;
+    let p = r.pose.as_ref().filter(|p| p.len() >= 29)?;
+    let asp = r.aspect.unwrap_or(1.0).max(0.1);
+    let at = |i: usize| (-p[i][0] * asp, p[i][1]);
+    // يسار الشاشة = رجلي اليسار (23، 25، 27)
+    let mut b = Body { hip, foot: [None; 2], knee: [0.0; 2], lean, back };
+    for (s, k) in [[23, 25, 27], [24, 26, 28]].iter().enumerate() {
+        if p[k[2]][2] < 0.5 || p[k[1]][2] < 0.4 { continue; }
+        let (h, n, f) = (at(k[0]), at(k[1]), at(k[2]));
+        b.foot[s] = Some(f);
+        let (dx, dy) = (f.0 - h.0, f.1 - h.1);
+        b.knee[s] = (dx * (n.1 - h.1) - dy * (n.0 - h.0)) / dx.hypot(dy).max(1e-3);
+    }
+    b.foot.iter().any(|f| f.is_some()).then_some(b)
+}
+fn stand_of(b: &Body) -> Option<Stand> {
+    let (l, r) = (b.foot[0]?, b.foot[1]?);
+    let leg = ((l.1 + r.1) * 0.5 - b.hip.1).max(0.0);
+    (leg > 0.08).then_some(Stand { hip: b.hip, foot: [l, r], leg, lean: b.lean, back: b.back.max(0.02) })
+}
 
 /// كل شي ينفتل بالشخصية، ينقره مرة وحدة قبل التصوير.
 #[derive(Clone, Debug, Default)]
@@ -133,8 +183,9 @@ pub struct Puppet {
     brow_bones: Vec<(Id, f32)>,
     eyes: Vec<Eye>,
     turn: [Option<Turn>; 4],
-    head: Option<Id>, chest: Option<Id>, dir: f32,
-    arms: [Option<Arm>; 2],
+    pub(crate) head: Option<Id>, pub(crate) chest: Option<Id>, pub(crate) dir: f32,
+    pub(crate) arms: [Option<Arm>; 2],
+    pub(crate) legs: Vec<crate::presets::Leg>, pub(crate) root: Option<Id>, free: Vec<(usize, usize)>, names: Vec<Id>,
 }
 
 impl Puppet {
@@ -155,14 +206,19 @@ impl Puppet {
             for (a, b) in [("arm_l", "forearm_l"), ("arm_r", "forearm_r")] {
                 let Some(u) = of(a) else { continue };
                 let fore = of(b).filter(|&k| { let mut c = d.bones[k].parent; while let Some(p) = c { if p == d.bones[u].id { return true; } c = d.bone(p).and_then(|x| x.parent); } false });
-                both.push((rest[u].tx, Arm { upper: d.bones[u].id, fore: fore.map(|k| d.bones[k].id), tip: fore.map_or(0.0, |k| d.bones[k].length) }));
+                both.push((rest[u].tx, Arm { upper: d.bones[u].id, fore: fore.map(|k| d.bones[k].id), tip: fore.map_or(0.0, |k| d.bones[k].length),
+                    hand: fore.and_then(|k| d.bones.iter().filter(|c| c.parent == Some(d.bones[k].id) && c.length > 1.0).max_by(|a, b| a.length.total_cmp(&b.length))).map(|c| c.id) }));
             }
             both.sort_by(|a, b| a.0.total_cmp(&b.0));
             // إيد وحدة ظاهرة (شخصية جانبية): تتبع الإيد الي بجهتها
             match both.len() { 2 => { arms = [Some(both[0].1), Some(both[1].1)]; } 1 => { arms[if dir > 0.0 { 1 } else { 0 }] = Some(both[0].1); } _ => {} }
         }
+        let legs = if body { crate::presets::two_legs(d) } else { vec![] };
+        let root = (body && !d.bones.is_empty()).then(|| d.bones[crate::presets::root_index(d)].id);
+        // المستند هنا بيه نفس ترتيب عظام المشروع
+        let free = if body { crate::presets::loose_ends(d) } else { vec![] };
         Puppet {
-            blink, mouths: f.mouths, brows: f.brows, brow_bones: f.brow_bones.iter().map(|(i, s)| (d.bones[*i].id, *s)).collect(),
+            legs, root, free, names: d.bones.iter().map(|b| b.id).collect(), blink, mouths: f.mouths, brows: f.brows, brow_bones: f.brow_bones.iter().map(|(i, s)| (d.bones[*i].id, *s)).collect(),
             eyes: crate::gaze::find(d, frame, None), turn: turns(d, frame),
             head: id(head), chest: id(chest), dir, arms,
         }
@@ -178,6 +234,8 @@ impl Puppet {
         if self.head.is_some() { v.push("head"); }
         if self.turn[0].is_some() || self.turn[1].is_some() { v.push("turn"); }
         if self.arms.iter().any(|a| a.is_some()) { v.push("arms"); }
+        if !self.legs.is_empty() { v.push("legs"); }
+        if self.root.is_some() { v.push("body"); }
         v
     }
     /// يخلي بس الأجزاء المختارة (نفس أسماء `parts`، ولف الراس ويا head).
@@ -187,8 +245,10 @@ impl Puppet {
         if !has("gaze") { self.eyes.clear(); }
         if !has("mouth") { self.mouths.clear(); }
         if !has("brows") { self.brows.clear(); self.brow_bones.clear(); }
-        if !has("head") { self.head = None; self.chest = None; self.turn = [None; 4]; }
+        if !has("head") { self.head = None; self.turn = [None; 4]; if !has("body") { self.chest = None; } }
         if !has("arms") { self.arms = [None; 2]; }
+        if !has("legs") { self.legs.clear(); }
+        if !has("body") { self.root = None; }
     }
 }
 
@@ -210,7 +270,204 @@ fn turns(d: &Document, frame: f32) -> [Option<Turn>; 4] {
 
 /// ذاكرة بين قراءة وقراءة: المرشحات، واختيار الفم والحاجب الحالي (حتى ما يرفرف بين شكلين متقاربين).
 #[derive(Clone, Debug, Default)]
-pub struct Memory { calm: [Calm; N], arm: [Calm; 4], last: Option<f32>, mouth: Vec<usize>, brow: Vec<usize>, arm_seen: [f32; 2] }
+pub struct Memory { calm: [Calm; N], arm: [Calm; 4], last: Option<f32>, mouth: Vec<usize>, brow: Vec<usize>, arm_seen: [f32; 2], hand: [Calm; 2],
+    /// الورك x وy، القدمين x وy، ميلان الظهر
+    body: [Calm; 7], stand: Option<Stand>, wait: Vec<Stand>, held: [(f32, f32); 2], ground: Calm, body_seen: f32, air: f32, near: Calm }
+
+/// حركة الجسم الكامل هاللحظة، نسبة للوقفة، بوحدة طول الرجل. `k` شگد نثق بيها (0..1).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Full { pub k: f32, pub hip: (f32, f32), pub foot: [(f32, f32); 2], pub knee: [f32; 2], pub lean: Option<f32> }
+
+impl Memory {
+    fn full(&mut self, r: &Raw, dt: f32) -> Full {
+        let lean = torso(r).map(|t| t.1);
+        let b = body(r);
+        // ما انعرفت الوقفة بالمعايرة: وسيط أول عشر قراءات تبيّن بيها الرجلين
+        if self.stand.is_none() {
+            if let Some(s) = b.as_ref().and_then(stand_of) { self.wait.push(s); if self.wait.len() >= 10 { let mut v = std::mem::take(&mut self.wait); v.sort_by(|a, b| a.leg.total_cmp(&b.leg)); self.stand = Some(v[v.len() / 2]); } }
+        }
+        let zl = self.stand.map_or(0.0, |s| s.lean);
+        let mut o = Full::default();
+        if let Some(l) = lean { o.lean = Some(self.body[6].step(wrap_angle(l - zl), dt, 1.6, 1.2).clamp(-1.2, 1.2)); } else { self.body[6] = Calm::default(); }
+        let seen = b.is_some() && self.stand.is_some();
+        self.body_seen = (self.body_seen + if seen { dt * 4.0 } else { -dt * 2.0 }).clamp(0.0, 1.0);
+        o.k = self.body_seen * self.body_seen * (3.0 - 2.0 * self.body_seen);
+        let Some(s) = self.stand.as_mut() else { return o };
+        if let Some(b) = b {
+            // قربك من الكاميرا (حجم ظهرك) يغير المقياس، مو طول الشخصية
+            let near = self.near.step((b.back / s.back).clamp(0.4, 3.0), dt, 0.5, 0.3);
+            let leg = s.leg * near;
+            let u = |p: (f32, f32), z: (f32, f32)| ((p.0 - z.0) / leg, (p.1 - z.1) / leg);
+            let mut hip = u(b.hip, s.hip);
+            let mut foot = [0, 1].map(|i| b.foot[i].map_or(self.held[i], |f| u(f, s.foot[i])));
+            // تقرب أو تبعد عن الكاميرا = الأرض تنزل أو تصعد ببطء، والنطة سريعة: الأرض تلحگ البطيء بس
+            let low = foot[0].1.max(foot[1].1);
+            let was = self.ground.v; let had = self.ground.on;
+            self.ground.step(low, dt, 6.0, 0.0);
+            let calm = had && ((self.ground.v - was) / dt).abs() < 0.25;
+            // النطة ما تطول أكثر من ثانية إلا شوية: بعدها هاي أرض جديدة
+            self.air = if low < -0.04 { self.air + dt } else { 0.0 };
+            let drop = if low > 0.0 { low } else if self.air > 0.85 { low * (1.0 - (-dt / 0.12).exp()) } else if calm { low * (1.0 - (-dt / 0.45).exp()) } else { 0.0 };
+            if drop != 0.0 {
+                for f in &mut s.foot { f.1 += drop * leg; }
+                self.ground.v -= drop; for c in [3, 5] { if self.body[c].on { self.body[c].v -= drop; } } for h in &mut self.held { h.1 -= drop; }
+                for f in &mut foot { f.1 -= drop; }
+            }
+            // ارتفاع الورك عن القدم الواطية: القعدة تنزله، والواقف ما يطول أكثر من رجليه
+            let floor = [0, 1].iter().filter_map(|&i| b.foot[i]).map(|f| f.1).fold(f32::MIN, f32::max);
+            let sink = (1.0 - (floor - b.hip.1) / leg).clamp(-0.02, 0.8);
+            hip.1 = foot[0].1.max(foot[1].1) + if sink < 0.05 { sink.max(0.0) * 0.6 } else { sink - 0.02 };
+            // القدم الواقفة ما تتزحلگ من رجفة القراءة
+            for i in 0..2 {
+                let h = &mut self.held[i];
+                let hold = |n: f32, o: f32, m: f32| n - (n - o).clamp(-m, m);
+                *h = (hold(foot[i].0, h.0, 0.05), hold(foot[i].1, h.1, 0.035));
+                if h.1 > -0.03 { h.1 = 0.0; }
+            }
+            let v = [hip.0, hip.1, self.held[0].0, self.held[0].1, self.held[1].0, self.held[1].1];
+            for (c, x) in self.body.iter_mut().zip(v) { c.step(x, dt, 2.5, 2.5); }
+            o.knee = b.knee.map(|k| k / leg);
+        }
+        let v = |i: usize| self.body[i].v;
+        o.hip = (v(0), v(1)); o.foot = [(v(2), v(3)), (v(4), v(5))];
+        o
+    }
+}
+
+/// مفصلين يوصلون طرفهم لنقطة. `want`: جهة انحناء المفصل (1 أو -1 حول الخط من الأصل للهدف).
+pub(crate) fn two_bone(doc: &Document, l: &mut [Local], up: usize, lo: usize, tip: (f32, f32), t: (f32, f32), want: f32) {
+    let w = crate::rig::world(doc, l);
+    let (p0, p1, p2) = ((w[up].tx, w[up].ty), (w[lo].tx, w[lo].ty), w[lo].apply(tip.0, tip.1));
+    let (l1, l2) = ((p1.0 - p0.0).hypot(p1.1 - p0.1), (p2.0 - p1.0).hypot(p2.1 - p1.1));
+    let d = (t.0 - p0.0, t.1 - p0.1);
+    let dist = d.0.hypot(d.1).clamp((l1 - l2).abs() + 1.0, ((l1 + l2) * 0.9995).max((l1 - l2).abs() + 1.0));
+    let bend = ((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist).max(1e-3)).clamp(-1.0, 1.0).acos();
+    let a1 = d.1.atan2(d.0) + want * bend;
+    l[up].rot += wrap_angle(a1 - (p1.1 - p0.1).atan2(p1.0 - p0.0)) * crate::rig::turn_sign(doc, &w, up);
+    let w = crate::rig::world(doc, l);
+    let (p1, p2) = ((w[lo].tx, w[lo].ty), w[lo].apply(tip.0, tip.1));
+    let u = d.0.hypot(d.1).max(1e-3);
+    let e = (p0.0 + d.0 / u * dist, p0.1 + d.1 / u * dist);
+    l[lo].rot += wrap_angle((e.1 - p1.1).atan2(e.0 - p1.0) - (p2.1 - p1.1).atan2(p2.0 - p1.0)) * crate::rig::turn_sign(doc, &w, lo);
+}
+
+/// حركة مكتوبة (مو من الكاميرا): جسم كامل، زوايا الذراعين على الشاشة، وميلان الراس.
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, Deserialize)]
+pub(crate) struct Move {
+    pub hip: (f32, f32), pub foot: [(f32, f32); 2], pub knee: [f32; 2], pub lean: f32, pub head: f32,
+    /// زاوية العضد والساعد (راديان، 0 يمين، موجب لجوه)
+    #[serde(default)] pub arms: [Option<(f32, f32)>; 2],
+}
+
+impl Puppet {
+    /// (الفخذ، الساق، مكان القدم على الساق) بأرقام عظام المشروع.
+    pub(crate) fn leg(&self, doc: &Document, k: usize) -> Option<(usize, usize, (f32, f32))> {
+        let g = self.legs.get(k)?;
+        let idx = |i: usize| self.names.get(i).and_then(|id| doc.bone_index(*id));
+        Some((idx(g.thigh)?, idx(g.shin?)?, g.local()))
+    }
+    /// وضعية من حركة مكتوبة فوق إطار من الخط الزمني.
+    pub(crate) fn pose(&self, doc: &Document, frame: f32, m: &Move) -> Live {
+        let base = crate::anim::evaluate_keys(doc, frame).locals;
+        let mut l = base.clone();
+        self.pose_on(doc, &base, &mut l, m)
+    }
+    pub(crate) fn pose_on(&self, doc: &Document, base: &[Local], l: &mut [Local], m: &Move) -> Live {
+        let rest = crate::presets::base_world(doc);
+        let mut out = Live::default();
+        let mut moved = vec![];
+        let put = |i: usize, v: f32, out: &mut Live| { let id = doc.bones[i].id; out.bones.retain(|b| !(b.0 == id && b.1 == Channel::Rot)); out.bones.push((id, Channel::Rot, v)); };
+        for (id, v) in [(self.chest, m.lean), (self.head, m.head - m.lean)] {
+            let Some(i) = id.and_then(|b| doc.bone_index(b)) else { continue };
+            l[i].rot += v * crate::rig::turn_sign(doc, &rest, i);
+            put(i, l[i].rot, &mut out);
+        }
+        self.stand_on(doc, base, l, &Full { k: 1.0, hip: m.hip, foot: m.foot, knee: m.knee, lean: Some(m.lean) }, &mut out, &mut moved);
+        for side in 0..2 {
+            let (Some(arm), Some((au, af))) = (self.arms[side], m.arms[side]) else { continue };
+            let Some(u) = doc.bone_index(arm.upper) else { continue };
+            let f = arm.fore.and_then(|f| doc.bone_index(f));
+            let w = crate::rig::world(doc, l);
+            let e = match f { Some(f) => (w[f].tx, w[f].ty), None => w[u].apply(doc.bones[u].length.max(1.0), 0.0) };
+            l[u].rot += wrap_angle(au - (e.1 - w[u].ty).atan2(e.0 - w[u].tx)) * crate::rig::turn_sign(doc, &w, u);
+            put(u, l[u].rot, &mut out); moved.push(arm.upper);
+            if let Some(f) = f {
+                let w = crate::rig::world(doc, l);
+                let e = w[f].apply(arm.tip.max(1.0), 0.0);
+                l[f].rot += wrap_angle(af - (e.1 - w[f].ty).atan2(e.0 - w[f].tx)) * crate::rig::turn_sign(doc, &w, f);
+                put(f, l[f].rot, &mut out); moved.push(doc.bones[f].id);
+            }
+        }
+        self.attach(doc, l, &rest, &moved, &mut out);
+        out
+    }
+
+    /// الجذر يتحرك ويا وركك، وكل قدم تروح وين راحت قدمك (IK مفصلين)، فالقعدة والنطة والخطوة والرفسة تطلع صح والقدم الواقفة ثابتة.
+    pub(crate) fn stand_on(&self, doc: &Document, base: &[Local], l: &mut [Local], f: &Full, out: &mut Live, moved: &mut Vec<Id>) {
+        let w0 = crate::rig::world(doc, base);
+        // المشروع كامل بيه أكثر من شخصية: أرقام عظام هالشخصية من المعرّف
+        let idx = |i: usize| self.names.get(i).and_then(|id| doc.bone_index(*id));
+        let legs: Vec<(usize, usize, usize, crate::presets::Leg)> = self.legs.iter().enumerate().filter_map(|(k, g)| Some((k, idx(g.thigh)?, idx(g.shin?)?, *g))).collect();
+        let span = legs.iter().map(|x| x.3.len).fold(0.0, f32::max);
+        let len = if span > 0.0 { span } else { doc.height as f32 * 0.25 };
+        let put = |i: usize, ch: Channel, v: f32, out: &mut Live| { let id = doc.bones[i].id; out.bones.retain(|b| !(b.0 == id && b.1 == ch)); out.bones.push((id, ch, v)); };
+        if let Some(r) = self.root.and_then(|r| doc.bone_index(r)) {
+            // الهبوط ما يعبر طول الرجل
+            let (dx, dy) = (f.hip.0 * len * f.k, f.hip.1.min(if legs.is_empty() { 0.0 } else { 0.8 }) * len * f.k);
+            let (dx, dy) = match doc.bones[r].parent.and_then(|p| doc.bone_index(p)).and_then(|p| w0[p].invert()) { Some(m) => (m.a * dx + m.c * dy, m.b * dx + m.d * dy), None => (dx, dy) };
+            l[r].x = base[r].x + dx; l[r].y = base[r].y + dy;
+            put(r, Channel::X, l[r].x, out); put(r, Channel::Y, l[r].y, out);
+        }
+        let side_view = legs.len() == 2 && (w0[legs[0].1].tx - w0[legs[1].1].tx).abs() < 0.06 * len;
+        // انحناء الركبة بالرسمة، وما نثق بيه إذا الركبتين مايلات لنفس الجهة بشخصية گدامية
+        let bends: Vec<f32> = legs.iter().map(|(_, th, sh, g)| { let z = w0[*sh].apply(g.local().0, g.local().1); let o = (w0[*th].tx, w0[*th].ty); wrap_angle((w0[*sh].ty - o.1).atan2(w0[*sh].tx - o.0) - (z.1 - o.1).atan2(z.0 - o.0)) }).collect();
+        let odd = !side_view && bends.len() == 2 && bends[0] * bends[1] > 0.0 && bends.iter().all(|b| b.abs() < 0.35);
+        for (n, (k, th, sh, g)) in legs.iter().enumerate() {
+            let side = if legs.len() == 2 { *k } else if self.dir > 0.0 { 1 } else { 0 };
+            let foot = |w: &[crate::geom::Affine]| w[*sh].apply(g.local().0, g.local().1);
+            let z = foot(&w0);
+            // بدون جذر يتحرك القدم تاخذ حركتها نسبة للورك
+            let off = if self.root.is_some() { (0.0, 0.0) } else { f.hip };
+            let t = (z.0 + (f.foot[side].0 - off.0) * len * f.k, z.1 + (f.foot[side].1 - off.1) * len * f.k);
+            // وين تروح الركبة: مثل الرسمة إذا مثنية، وإلا مثل ركبتك، وإلا لگدام (جانبي) أو لبرا
+            let bent = if odd { 0.0 } else { bends[n] };
+            let want = if side_view { -self.dir } else if bent.abs() > 0.06 { bent.signum() } else if f.knee[side].abs() > 0.08 { f.knee[side].signum() } else if side == 0 { 1.0 } else { -1.0 };
+            two_bone(doc, l, *th, *sh, g.local(), t, want);
+            put(*th, Channel::Rot, l[*th].rot, out); put(*sh, Channel::Rot, l[*sh].rot, out);
+            // القدم تبقى مستوية على الأرض وهي واقفة
+            if let Some(ft) = doc.bones.iter().enumerate().filter(|(_, b)| b.parent == Some(doc.bones[*sh].id) && b.length > 1.0).max_by(|a, b| a.1.length.total_cmp(&b.1.length)).map(|x| x.0) {
+                let w = crate::rig::world(doc, l);
+                let a = |w: &crate::geom::Affine| w.b.atan2(w.a);
+                let flat = (1.0 + f.foot[side].1 * 5.0).clamp(0.0, 1.0);
+                l[ft].rot += wrap_angle(a(&w0[ft]) - a(&w[ft])) * flat * f.k * crate::rig::turn_sign(doc, &w, ft);
+                put(ft, Channel::Rot, l[ft].rot, out);
+            }
+            moved.push(doc.bones[*th].id); moved.push(doc.bones[*sh].id);
+        }
+    }
+
+    /// أهداف IK (موهو) والقطع المنفصلة تلحق الأطراف الي تحركت، وإلا القدم تبقى مكانها.
+    pub(crate) fn attach(&self, doc: &Document, l: &[Local], rest: &[crate::geom::Affine], moved: &[Id], out: &mut Live) {
+        if moved.is_empty() { return; }
+        let w = crate::rig::world(doc, l);
+        let put = |i: usize, ch: Channel, v: f32, out: &mut Live| { let id = doc.bones[i].id; out.bones.retain(|b| !(b.0 == id && b.1 == ch)); out.bones.push((id, ch, v)); };
+        let up = |i: usize| doc.bones[i].parent.and_then(|p| doc.bone_index(p)).and_then(|p| w[p].invert());
+        for (t, tip) in crate::presets::pins_of(doc, moved) {
+            let (x, y) = w[tip].apply(doc.bones[tip].length, 0.0);
+            let (x, y) = up(t).map_or((x, y), |m| m.apply(x, y));
+            put(t, Channel::X, x, out); put(t, Channel::Y, y, out);
+        }
+        for &(i, j) in &self.free {
+            let (Some(i), Some(j)) = (self.names.get(i).and_then(|b| doc.bone_index(*b)), self.names.get(j).and_then(|b| doc.bone_index(*b))) else { continue };
+            let Some(inv) = rest[j].invert() else { continue };
+            let mut m = w[j].mul(&inv.mul(&rest[i]));
+            if let Some(p) = up(i) { m = p.mul(&m); }
+            let s = if doc.bones[i].sx < 0.0 { -1.0 } else { 1.0 };
+            put(i, Channel::X, m.tx, out); put(i, Channel::Y, m.ty, out);
+            put(i, Channel::Rot, l[i].rot + wrap_angle((m.b * s).atan2(m.a * s) - l[i].rot), out);
+        }
+    }
+}
 
 pub struct Performer { pub puppet: Puppet, pub mem: Memory, pub zero: Option<Act>, pub act: Act }
 
@@ -218,7 +475,8 @@ impl Performer {
     pub fn new(puppet: Puppet) -> Performer { Performer { puppet, mem: Memory::default(), zero: None, act: Act::default() } }
 
     /// هالقراءة هي وجه الراحة.
-    pub fn neutral(&mut self, r: &Raw) { if !r.shapes.is_empty() { self.zero = Some(understand(r)); } }
+    pub fn neutral(&mut self, r: &Raw) { if !r.shapes.is_empty() { self.zero = Some(understand(r)); } self.stand(body(r).as_ref().and_then(stand_of)); }
+    fn stand(&mut self, s: Option<Stand>) { if s.is_some() { self.mem.stand = s; self.mem.held = Default::default(); self.mem.ground = Calm::default(); self.mem.near = Calm::default(); } }
 
     /// ذراعين من نقاط الجسم: زاوية العضد والساعد على الشاشة (معكوسة مثل المراية). None = مو مبيّنة.
     fn arm_angles(r: &Raw, side: usize) -> Option<(f32, Option<f32>)> {
@@ -235,6 +493,21 @@ impl Performer {
         // الذراع باتجاه الكاميرا تبين قصيرة وزاويتها عشوائية
         if u.0.hypot(u.1) < 0.28 * span { return None; }
         Some((u.1.atan2(u.0), (seen(k[2]) && f.0.hypot(f.1) > 0.25 * span).then(|| f.1.atan2(f.0))))
+    }
+
+    /// انحناء الكف عن الساعد (نقاط الخنصر والسبابة من نموذج الجسم).
+    fn wrist(r: &Raw, side: usize) -> Option<f32> {
+        let p = r.pose.as_ref().filter(|p| p.len() >= 23)?;
+        let asp = r.aspect.unwrap_or(1.0).max(0.1);
+        let k = if side == 0 { [13, 15, 17, 19] } else { [14, 16, 18, 20] };
+        if k.iter().any(|&i: &usize| p[i][2] < 0.6) { return None; }
+        let at = |i: usize| (-p[i][0] * asp, p[i][1]);
+        let (e, w, a, b) = (at(k[0]), at(k[1]), at(k[2]), at(k[3]));
+        let h = ((a.0 + b.0) * 0.5 - w.0, (a.1 + b.1) * 0.5 - w.1);
+        let f = (w.0 - e.0, w.1 - e.1);
+        if h.0.hypot(h.1) < 0.12 * f.0.hypot(f.1) { return None; }
+        let d = wrap_angle(h.1.atan2(h.0) - f.1.atan2(f.0));
+        Some((d.abs() - 0.15).max(0.0).min(1.1) * d.signum())
     }
 
     /// قراءة خام ← وضعية الشخصية هاللحظة. `doc` المشروع كامل، `frame` الإطار الي يلحقه الأداء.
@@ -282,13 +555,15 @@ impl Performer {
             self.mem.mouth[k] = best;
             put(list[best].0, &mut out);
         }
+        let headed = faced || r.pose.as_ref().is_some_and(|p| p.len() >= 25 && p[7][2] > 0.5 && p[8][2] > 0.5);
         if !faced && r.pose.is_none() { return out; }
 
         // الجسم والراس فوق الحركة الموجودة بهالإطار
         let base = crate::anim::evaluate_keys(doc, frame);
         let rest = crate::presets::base_world(doc);
         let mut turned = [false; 2]; // [يمين/يسار، فوگ/جوه]
-        if faced {
+        let full = self.mem.full(r, dt);
+        if headed {
             const FULL: f32 = 0.62; // ~35 درجة لف = نهاية القرص
             for (k, v) in [(0usize, a.yaw), (1, -a.yaw), (2, a.pitch * 1.3), (3, -a.pitch * 1.3)] {
                 let Some(t) = p.turn[k] else { continue };
@@ -300,21 +575,25 @@ impl Performer {
             // شخصية بدون قرص لف: ميلان بسيط يعطي إحساس اللف بدل ما تجمد
             let sway = if p.turn[if a.yaw > 0.0 { 0 } else { 1 }].is_some() { 0.0 } else { a.yaw * 0.18 };
             let roll = (a.roll + nod + sway).clamp(-0.7, 0.7);
-            for (id, v) in [(p.head, roll * 0.85), (p.chest, roll * 0.15 + (a.lean * 0.9).clamp(-0.3, 0.3))] {
+            // الظهر مبيّن: ميلانه الحقيقي، والراس يبقى بزاويته بالصورة
+            let (hv, cv) = match full.lean { Some(l) if p.chest.is_some() => (roll * 0.85 - l, l), _ => (roll * 0.85, roll * 0.15 + (a.lean * 0.9).clamp(-0.3, 0.3)) };
+            for (id, v) in [(p.head, hv), (p.chest, cv)] {
                 let Some(i) = id.and_then(|b| doc.bone_index(b)) else { continue };
                 put(Way::Dial { bone: doc.bones[i].id, angle: base.locals[i].rot + v * crate::rig::turn_sign(doc, &rest, i) }, &mut out);
             }
-            for (id, side) in &p.brow_bones {
+            if faced { for (id, side) in &p.brow_bones {
                 let Some(i) = doc.bone_index(*id) else { continue };
                 let (dx, dy) = face::brow_move(doc, &rest, i, a.raise);
                 let b = &doc.bones[i];
                 out.bones.push((b.id, Channel::X, b.x + dx)); out.bones.push((b.id, Channel::Y, b.y + dy));
                 put(Way::Dial { bone: b.id, angle: b.rot + side * 0.3 * a.tilt * crate::rig::turn_sign(doc, &rest, i) }, &mut out);
-            }
+            } }
         }
+        let mut l = base.locals.clone();
+        for (id, ch, v) in &out.bones { if let (Some(i), Channel::Rot) = (doc.bone_index(*id), ch) { l[i].rot = *v; } }
+        let mut moved: Vec<Id> = vec![];
+        if full.k > 0.0 { p.stand_on(doc, &base.locals, &mut l, &full, &mut out, &mut moved); }
         if p.arms.iter().any(|x| x.is_some()) && r.pose.is_some() {
-            let mut l = base.locals.clone();
-            for (id, ch, v) in &out.bones { if let (Some(i), Channel::Rot) = (doc.bone_index(*id), ch) { l[i].rot = *v; } }
             for side in 0..2 {
                 let Some(arm) = p.arms[side] else { continue };
                 let Some(u) = doc.bone_index(arm.upper) else { continue };
@@ -335,6 +614,7 @@ impl Performer {
                     let cur = (e.1 - o.1).atan2(e.0 - o.0);
                     l[u].rot += wrap_angle(au - cur) * k * crate::rig::turn_sign(doc, &w, u);
                     put(Way::Dial { bone: arm.upper, angle: l[u].rot }, &mut out);
+                    moved.push(arm.upper);
                 }
                 if let (Some(f), Some(af)) = (fi, af) {
                     let w = crate::rig::world(doc, &l);
@@ -342,9 +622,19 @@ impl Performer {
                     let cur = (e.1 - w[f].ty).atan2(e.0 - w[f].tx);
                     l[f].rot += wrap_angle(af - cur) * k * crate::rig::turn_sign(doc, &w, f);
                     put(Way::Dial { bone: doc.bones[f].id, angle: l[f].rot }, &mut out);
+                    moved.push(doc.bones[f].id);
+                    // الرسغ: انحناء كفك نسبة لساعدك
+                    let bend = Performer::wrist(r, side);
+                    let c = &mut self.mem.hand[side];
+                    if let Some(b) = bend { c.step(b, dt, 1.2, 0.6); } else if c.on { c.step(0.0, dt, 1.2, 0.6); }
+                    if let Some(h) = arm.hand.and_then(|h| doc.bone_index(h)).filter(|_| c.on) {
+                        l[h].rot = base.locals[h].rot + c.v * k * crate::rig::turn_sign(doc, &w, h);
+                        put(Way::Dial { bone: doc.bones[h].id, angle: l[h].rot }, &mut out);
+                    }
                 }
             }
         }
+        p.attach(doc, &l, &rest, &moved, &mut out);
         out
     }
 }
@@ -409,24 +699,38 @@ pub fn write(doc: &mut Document, a: &WriteArgs, who: Option<&str>) -> Result<Wri
     let parts = p.parts();
     let mut pf = Performer::new(p);
     pf.zero = match &a.neutral { Some(r) if !r.shapes.is_empty() => Some(understand(r)), _ => { let k = s.partition_point(|r| r.t < t0 + 0.5).max(1); rest_of(&s[..k]) } };
+    pf.stand(a.neutral.as_ref().and_then(|r| body(r)).as_ref().and_then(stand_of).or_else(|| { let k = s.partition_point(|r| r.t < t0 + 0.5).max(1); let mut v: Vec<Stand> = s[..k].iter().filter_map(|r| body(r).as_ref().and_then(stand_of)).collect(); v.sort_by(|a, b| a.leg.total_cmp(&b.leg)); (!v.is_empty()).then(|| v[v.len() / 2]) }));
     if doc.frames < from as u32 + n as u32 { doc.frames = from as u32 + n as u32; }
-    let mut dials: BTreeMap<(Id, Channel), Vec<f32>> = BTreeMap::new();
-    let mut sw: BTreeMap<Id, Vec<u32>> = BTreeMap::new();
-    let mut look: Vec<(f32, f32)> = vec![];
+    let mut lives: Vec<Live> = Vec::with_capacity(n);
     let mut j = 0;
     for i in 0..n {
         let t = t0 + i as f32 / fps;
         while j + 2 < s.len() && s[j + 1].t < t { j += 1; }
         let (x, y) = (&s[j], &s[j + 1]);
         let r = mix(x, y, ((t - x.t) / (y.t - x.t).max(1e-4)).clamp(0.0, 1.0), t);
-        let l = pf.step(doc, from + i as f32, &r);
+        lives.push(pf.step(doc, from + i as f32, &r));
+    }
+    let snap = pf.puppet.mouths.iter().flatten().filter_map(|w| match w.0 { Way::Dial { bone, .. } => Some(bone), _ => None }).collect();
+    let (to, keys) = lay(doc, lives, from, &snap, Some(&pf.puppet), true, from > 0.0);
+    Ok(Written { from: from as u32, to: to as u32, keys, parts })
+}
+
+/// يكتب سلسلة وضعيات كمفاتيح. `back` يرجع للي قبله بعد النهاية، و`soft` يدخل بنعومة من الوضعية الي قبله.
+pub(crate) fn lay(doc: &mut Document, lives: Vec<Live>, from: f32, snap: &std::collections::BTreeSet<Id>, p: Option<&Puppet>, back: bool, soft: bool) -> (f32, usize) {
+    let n = lives.len();
+    if n == 0 { return (from, 0); }
+    if doc.frames < from as u32 + n as u32 { doc.frames = from as u32 + n as u32; }
+    let fps = doc.fps.max(1) as f32;
+    let mut dials: BTreeMap<(Id, Channel), Vec<f32>> = BTreeMap::new();
+    let mut sw: BTreeMap<Id, Vec<u32>> = BTreeMap::new();
+    let mut look: Vec<(f32, f32)> = vec![];
+    for (i, l) in lives.into_iter().enumerate() {
         for (b, c, v) in l.bones { let e = dials.entry((b, c)).or_default(); while e.len() < i { let f = e.last().copied().unwrap_or(v); e.push(f); } e.push(v); }
         for (id, o) in l.switches { let e = sw.entry(id).or_default(); while e.len() < i { let f = e.last().copied().unwrap_or(o); e.push(f); } e.push(o); }
         if let Some((_, x, y)) = l.look { while look.len() < i { let f = look.last().copied().unwrap_or((x, y)); look.push(f); } look.push((x, y)); }
     }
     let to = from + n as f32 - 1.0;
     let mut keys = 0;
-    let snap: std::collections::BTreeSet<Id> = pf.puppet.mouths.iter().flatten().filter_map(|w| match w.0 { Way::Dial { bone, .. } => Some(bone), _ => None }).collect();
     let ease = (fps * 0.16).round().max(2.0);
     let last = doc.frames as f32 - 1.0;
     for ((b, c), mut v) in dials {
@@ -441,10 +745,11 @@ pub fn write(doc: &mut Document, a: &WriteArgs, who: Option<&str>) -> Result<Wri
             for i in 0..n { if i == 0 || (v[i] - v[i - 1]).abs() > 1e-5 { ks.push((from + i as f32, v[i], Interp::Step)); } }
         } else {
             // دخول ناعم من وضعها القديم
-            for i in 0..(ease as usize).min(n) { let u = i as f32 / ease; let u = u * u * (3.0 - 2.0 * u); v[i] = first + (v[i] - first) * if from > 0.0 { u } else { 1.0 }; }
+            for i in 0..(ease as usize).min(n) { let u = i as f32 / ease; let u = u * u * (3.0 - 2.0 * u); v[i] = first + (v[i] - first) * if soft { u } else { 1.0 }; }
             let tol = match c { Channel::Rot => 0.006, _ => 0.25 };
             ks.extend(crate::import::sparse_keys(&v, tol).into_iter().map(|k| (from + k.frame, k.value, Interp::Linear)));
         }
+        let after = if back { after } else { *v.last().unwrap() };
         if end > to { if let (false, Some(k)) = (jump, ks.last_mut()) { k.2 = Interp::Ease; } ks.push((end, after, if jump { Interp::Step } else { Interp::Ease })); }
         keys += ks.len();
         face::write(doc, b, c, from, end.max(to), &ks);
@@ -460,11 +765,11 @@ pub fn write(doc: &mut Document, a: &WriteArgs, who: Option<&str>) -> Result<Wri
         if (b as f32) <= last { s.keys.push([b, after]); }
         s.keys.sort();
     }
-    if look.len() > 1 {
+    if let Some(p) = p.filter(|_| look.len() > 1) {
         while look.len() < n { look.push(*look.last().unwrap()); }
-        keys += crate::gaze::write_look(doc, &pf.puppet.eyes, pf.puppet.head, from, &look);
+        keys += crate::gaze::write_look(doc, &p.eyes, p.head, from, &look);
     }
-    Ok(Written { from: from as u32, to: to as u32, keys, parts })
+    (to, keys)
 }
 
 /// خيار يطلع إطار واحد ويرجع = رفرفة، مو كلام.

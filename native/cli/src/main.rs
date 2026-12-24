@@ -143,6 +143,14 @@ fn main() {
             }
             println!("{out} {} frames", b - a);
         }
+        // مشهد + شخصية من ملف ثاني (مثل زر «ضيف شخصية» بالتطبيق)
+        "join" => {
+            // join SCENE OUT CHAR…
+            let mut e = risha_core::Engine::from_bytes(&std::fs::read(&args[2]).unwrap_or_else(|e| die(&e.to_string()))).unwrap_or_else(|e| die(&e)).0;
+            for c in &args[4..] { println!("{}", e.add_character(&std::fs::read(c).unwrap_or_else(|e| die(&e.to_string()))).unwrap_or_else(|e| die(&e))); }
+            let b = e.save_bytes().unwrap_or_else(|e| die(&e));
+            std::fs::write(&args[3], b).unwrap_or_else(|e| die(&e.to_string()));
+        }
         "query" => {
             // query FILE METHOD ['ARGS_JSON'] — يطبع نتيجة أمر قراءة كاملة بدون حفظ (للوكلاء)
             let m = args.get(3).unwrap_or_else(|| die("missing METHOD"));
