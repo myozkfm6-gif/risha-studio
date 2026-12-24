@@ -209,6 +209,7 @@ fn repair_limbs(doc: &Document, drives: &[bool], r: &mut [Role]) {
     for i in order { reach[i] = len(i) + kids[i].iter().map(|&c| reach[c]).fold(0.0, f32::max); }
     let path = |c: usize| { let mut p = vec![c]; let mut i = c; while let Some(&k) = kids[i].iter().max_by(|&&a, &&b| reach[a].total_cmp(&reach[b])) { p.push(k); i = k; } p };
     let limb = |x: Role| LIMBS.iter().any(|l| l.0 == x || l.1 == x);
+    let at0 = crate::rig::world(doc, &crate::rig::rest_locals(doc));
     // 1) عظمة طرف جوه طرف ثاني (رسمة القدم من الكدام/الورا اسمها Leg Front) مو طرف جديد
     let before = r.to_vec();
     for i in 0..n {
@@ -219,7 +220,9 @@ fn repair_limbs(doc: &Document, drives: &[bool], r: &mut [Role]) {
     for (up, lo) in LIMBS {
         let Some(u) = r.iter().position(|x| *x == up) else { continue };
         let cur = (0..n).find(|&i| r[i] == lo && anc[i].contains(&u));
-        if let Some(c) = cur.filter(|&c| len(c) >= 0.35 * len(u)) {
+        // ساق قصيرة وبعدها القدم على طول: صح مثل ما هي
+        let foot = |c: usize| matches!(lo, Role::ShinL | Role::ShinR) && len(c) >= 0.2 * len(u) && kids[c].iter().any(|&k| { let (a, b) = (at0[k].apply(0.0, 0.0), at0[k].apply(len(k), 0.0)); (b.0 - a.0).abs() > 1.5 * (b.1 - a.1).abs() });
+        if let Some(c) = cur.filter(|&c| len(c) >= 0.35 * len(u) || foot(c)) {
             // عظمة كوع بين العضد والساعد الحقيقي: الي بعدها أطول منها بهواي وبعدها كف
             let next = kids[c].iter().copied().max_by(|&a, &b| reach[a].total_cmp(&reach[b]));
             if let Some(k) = next.filter(|&k| r[k] == Role::Other && len(k) >= 1.35 * len(c) && len(c) <= 0.55 * len(u) && len(k) >= 0.6 * len(u) && !kids[k].is_empty()) { r[c] = Role::Other; r[k] = lo; }
@@ -384,6 +387,16 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
         root = big[0];
         shifted = true;
     }
+    // سلسلة عظام حمل بدون أي رسم (تحريك وتكبير وقلب بموهو) قبل الحوض الحقيقي: نعبرها كلها
+    {
+        let held: std::collections::BTreeSet<Id> = doc.layers.iter().flat_map(|l| crate::intel::layer_influence(l).0).collect();
+        let (mut at, mut via) = (root, 0);
+        while !held.contains(&doc.bones[at].id) {
+            let big: Vec<usize> = kids[at].iter().copied().filter(|&c| !kids[c].is_empty()).collect();
+            if big.len() != 1 { if big.len() >= 2 && via >= 1 { if r[root] == Role::Other { r[root] = Role::Root; } root = at; shifted = true; } break; }
+            at = big[0]; via += 1;
+        }
+    }
     let known = |r: &[Role], f: &dyn Fn(Role) -> bool| members.iter().any(|&i| f(r[i]));
     let has_legs = known(r, &|x| matches!(x, Role::ThighL | Role::ThighR | Role::FThighL | Role::FThighR | Role::BThighL | Role::BThighR));
     let has_head = known(r, &|x| x == Role::Head);
@@ -428,15 +441,39 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
             else if end_y(&p) > ry + hgt * 0.25 {
                 // عظمة حوض وحدة تتفرع منها الرجلين
                 let two: Vec<Vec<usize>> = kids[c].iter().map(|&k| path(k)).filter(|p| end_y(p) > ry + hgt * 0.25).collect();
-                if two.len() == 2 { legs.extend(two); } else { legs.push(p); }
+                if two.len() == 2 { legs.extend(two); } else if two.len() == 3 {
+                    // رجلين وذيل من نفس الحوض: الرجلين هنه المتشابهات
+                    let l: Vec<f32> = two.iter().map(|p| reach(p[0], &kids, doc)).collect();
+                    let off = |i: usize, j: usize| (l[i] / l[j].max(1.0)).ln().abs();
+                    let (i, j) = [(0, 1), (0, 2), (1, 2)].into_iter().min_by(|a, b| off(a.0, a.1).total_cmp(&off(b.0, b.1))).unwrap();
+                    if off(i, j) < 0.25 {
+                        for (k, &b) in two[3 - i - j].iter().enumerate() { if free(r, b) { r[b] = Role::Tail(k); } }
+                        legs.push(two[i].clone()); legs.push(two[j].clone());
+                    } else { legs.push(p); }
+                } else { legs.push(p); }
             }
+        }
+    }
+    // رجلين قصيرة (كرتون راسه وجسمه كبار): فرعين متشابهين نازلين لأوطى نقطة بالهيكل
+    if legs.len() < 2 {
+        let low = ys.iter().cloned().fold(f32::MIN, f32::max);
+        for &bnode in &base {
+            let c: Vec<Vec<usize>> = kids[bnode].iter().filter(|&&c| !spine.as_ref().is_some_and(|s| s.contains(&c))).map(|&c| path(c)).filter(|p| end_y(p) > ry + hgt * 0.06 && end_y(p) > low - hgt * 0.06).collect();
+            let l: Vec<f32> = c.iter().map(|p| reach(p[0], &kids, doc)).collect();
+            if c.len() == 2 && l[0].min(l[1]) > 0.65 * l[0].max(l[1]) { legs = c; break; }
         }
     }
     if !has_legs && (2..=4).contains(&legs.len()) {
         legs.sort_by(|a, b| tip(*a.last().unwrap()).0.partial_cmp(&tip(*b.last().unwrap()).0).unwrap());
         let quad = legs.len() == 4;
         for (k, p) in legs.iter().enumerate() {
-            let s = sig(p);
+            let mut s = sig(p);
+            // ساق قصيرة كلش والي بعدها قدم نايمة: الساق هي المفصل مو القدم
+            if s.len() >= 2 {
+                let (a, b) = (head_pt(s[1]), tip(s[1])); let at = p.iter().position(|&i| i == s[1]).unwrap();
+                let mid = p[..at].iter().rposition(|&i| i == s[0]).map(|z| &p[z + 1..at]).unwrap_or(&[]);
+                if (b.0 - a.0).abs() > 1.5 * (b.1 - a.1).abs() { if let Some(&m) = mid.iter().max_by(|&&x, &&y| doc.bones[x].length.total_cmp(&doc.bones[y].length)).filter(|&&m| doc.bones[m].length > 0.2 * doc.bones[s[0]].length) { s[1] = m; } }
+            }
             let (th, sh) = if quad {
                 // رباعي: حسب الاتجاه، الأماميتين بجهة الوجه
                 match k { 0 => (Role::BThighL, Role::BShinL), 1 => (Role::BThighR, Role::BShinR), 2 => (Role::FThighL, Role::FShinL), _ => (Role::FThighR, Role::FShinR) }
@@ -454,7 +491,9 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
             let ground = legs.iter().map(|p| end_y(p)).fold(f32::MIN, f32::max);
             let mut front: Vec<(usize, Vec<usize>)> = sp.iter().enumerate().flat_map(|(at, &i)| kids[i].iter().filter(|&&c| !sp.contains(&c)).map(move |&c| (at, c)).collect::<Vec<_>>())
                 .map(|(at, c)| (at, path(c))).filter(|(_, p)| end_y(p) > ground - hgt * 0.15).collect();
-            if front.len() == 2 {
+            // ظهر الحيوان نايم؛ ظهر واگف وإيدين طويلة نازلة = إنسان
+            let across = front.first().map_or(false, |(_, p)| { let (a, b) = (head_pt(p[0]), head_pt(legs[0][0])); (a.0 - b.0).abs() > 0.5 * (a.1 - b.1).abs() });
+            if front.len() == 2 && across {
                 let own = |x: Role| matches!(x, Role::ThighL | Role::ThighR | Role::ShinL | Role::ShinR);
                 for p in &legs { for &i in p { if own(r[i]) { r[i] = match r[i] { Role::ThighL => Role::BThighL, Role::ThighR => Role::BThighR, Role::ShinL => Role::BShinL, _ => Role::BShinR }; } } }
                 front.sort_by(|a, b| tip(*a.1.last().unwrap()).0.partial_cmp(&tip(*b.1.last().unwrap()).0).unwrap());
@@ -480,9 +519,21 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
         let mut at = s.len() - 1;
         while at > 1 && kids[s[at - 1]].len() < 40 && direct(s[at - 1]) >= 5 && direct(s[at - 1]) > 3 * direct(s[at]) { at -= 1; }
         let s = s[..=at].to_vec();
+        let mut arms_at = sp.iter().copied().rev().skip(1).find(|&i| kids[i].iter().filter(|&&c| !sp.contains(&c) && reach(c, &kids, doc) > hgt * 0.15).count() >= 1);
+        // فكين أو خصل طالعة من الراس تشبه الإيدين: إذا جواها بالعمود زوج أطول ومتساوي، هو الإيدين
+        let pair = |i: usize| { let mut l: Vec<f32> = kids[i].iter().filter(|&&c| !sp.contains(&c)).map(|&c| reach(c, &kids, doc)).filter(|&x| x > hgt * 0.15).collect(); l.sort_by(|a, b| b.total_cmp(a)); (l.len() >= 2).then(|| (l[1], l[1] / l[0])) };
+        if let Some(h) = arms_at {
+            let now = pair(h);
+            let below = sp.iter().position(|&x| x == h).unwrap_or(0);
+            if let Some(k) = sp[..below].iter().rev().copied().find(|&i| pair(i).is_some_and(|p| p.1 > 0.85 && now.map_or(true, |n| p.0 > 1.1 * n.0))) { arms_at = Some(k); }
+        }
+        // الراس الحقيقي يشيل أغلب رسم الوجه، والي فوقه ريشة أو قبعة
+        let mut s = s;
+        if let Some(z) = arms_at.and_then(|c| s.iter().position(|&i| i == c)) {
+            if let Some(k) = (z + 1..s.len()).max_by_key(|&k| direct(s[k])).filter(|&k| direct(s[k]) >= 10 && direct(s[k]) > 3 * direct(*s.last().unwrap())) { s.truncate(k + 1); }
+        }
         let head = *s.last().unwrap();
         if free(r, head) { r[head] = Role::Head; }
-        let arms_at = sp.iter().copied().rev().skip(1).find(|&i| kids[i].iter().filter(|&&c| !sp.contains(&c) && reach(c, &kids, doc) > hgt * 0.15).count() >= 1);
         if s.len() >= 3 {
             let nk = s[s.len() - 2];
             if free(r, nk) && Some(nk) != arms_at && doc.bones[nk].length < doc.bones[head].length { r[nk] = Role::Neck; }

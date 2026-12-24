@@ -1340,3 +1340,19 @@ fn camera_gain_and_glide() {
     let i = (0..end.len()).max_by(|a, b| (end[*a].2 - start[*a].2).abs().total_cmp(&(end[*b].2 - start[*b].2).abs())).unwrap();
     assert!((end[i].2 - start[i].2).abs() > 0.02); assert!((mid[i].2 - (start[i].2 + end[i].2) / 2.0).abs() < 1e-4);
 }
+
+/// رجلين قصيرة وقدم نايمة (كرتون راسه كبير)، وإيدين طويلة توصل للأرض: يبقى إنسان واگف مو حيوان بأربع رجلين.
+#[test]
+fn short_legs_and_long_arms_are_still_a_person() {
+    let e = quick_bones(&[
+        ("B1", None, [400.0, 500.0, 400.0, 400.0]), ("B2", Some(0), [400.0, 400.0, 400.0, 320.0]), ("B3", Some(1), [400.0, 320.0, 400.0, 100.0]),
+        ("B4", Some(1), [350.0, 330.0, 350.0, 460.0]), ("B5", Some(3), [350.0, 460.0, 350.0, 590.0]),
+        ("B6", Some(1), [450.0, 330.0, 450.0, 460.0]), ("B7", Some(5), [450.0, 460.0, 450.0, 590.0]),
+        ("B8", Some(0), [375.0, 500.0, 375.0, 565.0]), ("B9", Some(7), [375.0, 565.0, 375.0, 590.0]), ("B10", Some(8), [375.0, 592.0, 435.0, 598.0]),
+        ("B11", Some(0), [425.0, 500.0, 425.0, 565.0]), ("B12", Some(10), [425.0, 565.0, 425.0, 590.0]), ("B13", Some(11), [425.0, 592.0, 485.0, 598.0]),
+    ]);
+    let r: HashMap<String, String> = risha_core::presets::bone_roles(&e.doc).into_iter().collect();
+    for (b, w) in [("B3", "head"), ("B8", "leg_l"), ("B9", "shin_l"), ("B11", "leg_r"), ("B12", "shin_r"), ("B4", "arm_l"), ("B5", "forearm_l"), ("B6", "arm_r"), ("B7", "forearm_r")] {
+        assert_eq!(r.get(b).map(|s| s.as_str()), Some(w), "{b}: {r:?}");
+    }
+}
