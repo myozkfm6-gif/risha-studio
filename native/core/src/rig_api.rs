@@ -740,6 +740,7 @@ impl Engine {
                 Ok(json!({"clip": id, "steps": t.len(), "frames": t.iter().map(|x| x.frame).collect::<Vec<_>>()}))
             })(),
             "auto_depth" => { let fr = f(a, "frame").unwrap_or(0.0); self.edit(|d| crate::stage::auto_depth(d, fr)).map(|v| json!(v)) }
+            "isolate" => { let w = who(a); self.edit(|d| crate::stage::isolate(d, w.as_deref())).map(|n| json!({"hidden": n})) }
             "camera_shot" => (|| {
                 let args: crate::stage::ShotArgs = serde_json::from_value(a.clone()).map_err(|e| format!("لقطة غير صالحة: {e}"))?;
                 self.edit(|d| crate::stage::shot(d, &args)).map(|_| json!({}))
@@ -870,6 +871,7 @@ impl Engine {
                 };
                 Ok(crate::intel::motion_check(&self.doc, &e))
             })(),
+            "reframe" => Ok(json!(crate::stage::reframe(&self.doc, f(a, "width").unwrap_or(9.0), f(a, "height").unwrap_or(16.0), who(a).as_deref()))),
             "characters" => Ok(crate::cast::list(&self.doc)),
             "bone_roles" => crate::cast::roles(&self.doc, who(a).as_deref()).map(|r| json!(r.into_iter().map(|(n, r)| json!({"name": n, "role": r})).collect::<Vec<_>>())),
             "draw_order" => (|| {

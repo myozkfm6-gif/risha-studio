@@ -179,6 +179,62 @@ pub fn shot(doc: &mut Document, a: &ShotArgs) -> Result<(), String> {
     Ok(())
 }
 
+// ---------------------------------------------------------------- تغيير المقاس (يوتيوب ← تيك توك)
+/// مركز نافذة القص لكل إطار (إحداثيات اللوحة بعد الكاميرا) لما نملي مقاس ثاني (w×h نسبة) من نفس المشهد:
+/// النافذة تلحق الشخصية بنعومة، وما تطلع برا اللوحة.
+pub fn reframe(doc: &Document, w: f32, h: f32, who: Option<&str>) -> Vec<[f32; 2]> {
+    let (cw, ch) = (doc.width as f32, doc.height as f32);
+    let n = doc.frames.max(1) as usize;
+    let k = (cw / w.max(1.0)).min(ch / h.max(1.0));
+    let win = [w * k, h * k];
+    let mid = [cw * 0.5, ch * 0.5];
+    if win[0] > cw * 0.995 && win[1] > ch * 0.995 { return vec![mid; n]; }
+    let cast: Vec<_> = match who { Some(i) => vec![i.to_string()], None => (1..=crate::cast::actors(doc).len()).map(|i| i.to_string()).collect() };
+    // الشخصيات منفصلة مرة وحدة، حتى ما نعيد العزل بكل إطار
+    let docs: Vec<Document> = if cast.len() < 2 && who.is_none() { vec![doc.clone()] } else { cast.iter().filter_map(|c| crate::cast::with(doc, Some(c), |d| d.clone()).ok()).collect() };
+    let step = ((n / 240).max(2)) as f32;
+    let len = ((n - 1) as f32 / step).ceil() as usize + 1;
+    let raw: Vec<[f32; 2]> = (0..len).map(|i| {
+        let f = (i as f32 * step).min((n - 1) as f32);
+        let pose = crate::anim::evaluate_keys(doc, f);
+        let view = crate::fx::view_matrix_3d(doc, pose.camera, pose.camera_z, 1.0, 0.0);
+        let boxes: Vec<Box4> = docs.iter().filter_map(|d| crate::presets::char_bounds(d, f)).map(|b| match &view {
+            None => b,
+            Some(m) => { let q = [m.apply(b[0], b[1]), m.apply(b[2], b[1]), m.apply(b[0], b[3]), m.apply(b[2], b[3])];
+                [q.iter().map(|p| p.0).fold(f32::MAX, f32::min), q.iter().map(|p| p.1).fold(f32::MAX, f32::min), q.iter().map(|p| p.0).fold(f32::MIN, f32::max), q.iter().map(|p| p.1).fold(f32::MIN, f32::max)] }
+        // بس الي يبين بالكادر
+        }).filter(|b| b[2] > 0.0 && b[0] < cw && b[3] > 0.0 && b[1] < ch).collect();
+        let all = boxes.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+        if boxes.is_empty() { return mid; }
+        // الكل يدخل بالنافذة؟ نوسطهم. وإلا الأكبر (الأقرب للكاميرا)
+        let b = if all[2] - all[0] <= win[0] * 1.1 { all } else { *boxes.iter().max_by(|a, b| ((a[2] - a[0]) * (a[3] - a[1])).total_cmp(&((b[2] - b[0]) * (b[3] - b[1])))).unwrap() };
+        // الراس أهم من الرجل إذا الشخصية أطول من النافذة
+        let y = if b[3] - b[1] > win[1] { b[1] + win[1] * 0.45 } else { (b[1] + b[3]) * 0.5 };
+        [(b[0] + b[2]) * 0.5, y]
+    }).collect();
+    let r = (doc.fps.max(1) as f32 * 0.4 / step).round().max(1.0) as i64;
+    let lim = [win[0] * 0.5, win[1] * 0.5];
+    let soft: Vec<[f32; 2]> = (0..len as i64).map(|i| {
+        let (mut p, mut m) = ([0.0f32; 2], 0.0f32);
+        for d in -2 * r..=2 * r { let g = (-(d * d) as f32 / (r * r) as f32).exp(); let q = raw[(i + d).clamp(0, len as i64 - 1) as usize]; p[0] += q[0] * g; p[1] += q[1] * g; m += g; }
+        [(p[0] / m).clamp(lim[0], (cw - lim[0]).max(lim[0])), (p[1] / m).clamp(lim[1], (ch - lim[1]).max(lim[1]))]
+    }).collect();
+    (0..n).map(|f| { let x = f as f32 / step; let i = (x as usize).min(len - 1); let j = (i + 1).min(len - 1); let u = x - i as f32; std::array::from_fn(|c| soft[i][c] + (soft[j][c] - soft[i][c]) * u.clamp(0.0, 1.0)) }).collect()
+}
+
+/// يبقي الشخصية بس (للملصقات): باقي الطبقات تختفي وتأثيرات المشهد والكاميرا تنشال.
+pub fn isolate(doc: &mut Document, who: Option<&str>) -> Result<usize, String> {
+    let cast = crate::cast::actors(doc);
+    let keep: std::collections::BTreeSet<Id> = match crate::cast::bones_of(doc, who)? { Some(b) => b, None => cast.first().map(|a| a.bones.clone()).unwrap_or_else(|| doc.bones.iter().map(|b| b.id).collect()) };
+    let ids: std::collections::HashSet<Id> = doc.layers.iter().filter(|l| crate::intel::layer_influence(l).0.iter().any(|b| keep.contains(b))).map(|l| l.id).collect();
+    if ids.is_empty() { return Err("ماكو شخصية بالعظام بهالمشهد".into()); }
+    doc.tracks.retain(|t| !matches!(t.target, Target::Camera));
+    doc.fx.retain(|f| !f.bones().is_empty());
+    let mut hid = 0;
+    for l in doc.layers.iter_mut() { if !ids.contains(&l.id) && l.visible { l.visible = false; hid += 1; } }
+    Ok(hid)
+}
+
 // ---------------------------------------------------------------- مسك الأشياء
 #[derive(Clone, Debug, Deserialize)]
 pub struct HoldArgs {

@@ -260,9 +260,9 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     if (st.ref3dOpen) Ref3DDialog(st) { st.ref3dOpen = false }
     st.textAt?.let { (tx, ty) -> TextDialog(onDismiss = { st.textAt = null }) { t, size, bold, anim, hold -> st.textAt = null
         when (anim) { 0 -> st.addText(t, size, tx, ty, bold); else -> st.animateText(t, size, tx, ty, bold, anim == 2, hold) } } }
-    if (exportOpen) ExportDialog(st, onDismiss = { exportOpen = false }) { fmt, scale, transparent, progress, done ->
+    if (exportOpen) ExportDialog(st, onDismiss = { exportOpen = false }) { fmt, scale, transparent, to, border, progress, done ->
         scope.launch {
-            val r = withContext(Dispatchers.Default) { runCatching { Exporter.exportTo(ctx, project, fmt, st.frame, scale, transparent, progress) } }
+            val r = withContext(Dispatchers.Default) { runCatching { Exporter.exportTo(ctx, project, fmt, st.frame, scale, transparent, to, border, null, progress) } }
             done()
             r.onSuccess { (f, uri) ->
                 st.message = if (uri != null) "تم الحفظ في ${if (fmt.mime.startsWith("video")) "الأفلام" else if (fmt.mime.startsWith("image")) "الصور" else "التنزيلات"}/Risha:\n${f.name}" else "تم التصدير: ${f.name}"
@@ -761,19 +761,25 @@ private fun SwitchRow(t: String, v: Boolean, on: (Boolean) -> Unit) {
 }
 
 @Composable
-internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, Float, Boolean, (Float) -> Unit, () -> Unit) -> Unit) {
+internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, Float, Boolean, com.risha.studio.export.Reframe?, Boolean, (Float) -> Unit, () -> Unit) -> Unit) {
     var fmt by remember { mutableStateOf(Format.Mp4) }
     var scale by remember { mutableFloatStateOf(if (st.project.summary.width > 1920) 0.5f else 1f) }
     var transparent by remember { mutableStateOf(false) }
+    // منصة النشر ومقاسها. null = مقاس المشروع
+    var place by remember { mutableStateOf<com.risha.studio.export.Platform?>(null) }
+    var size by remember { mutableIntStateOf(0) }
+    var fill by remember { mutableStateOf(true) }
+    var border by remember { mutableStateOf(true) }
     var progress by remember { mutableStateOf<Float?>(null) }
     val s = st.project.summary
+    val target = place?.takeIf { fmt == Format.Mp4 }?.let { it.sizes[size.coerceAtMost(it.sizes.size - 1)] }
     // فاحص التشوه: اختياري، مطفي إلى أن المستخدم يشغله
     var check by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var tears by remember { mutableStateOf<List<Tear>?>(null) }
     val scope = rememberCoroutineScope()
-    val canCheck = s.bones.isNotEmpty() && fmt != Format.Risha && fmt != Format.Timelapse && fmt != Format.Png
-    val go = { progress = 0f; start(fmt, scale, transparent, { progress = it }) { progress = null; onDismiss() } }
+    val canCheck = s.bones.isNotEmpty() && fmt != Format.Risha && fmt != Format.Timelapse && fmt != Format.Png && fmt != Format.Sticker && fmt != Format.StickerVideo
+    val go = { progress = 0f; start(fmt, scale, transparent, target?.let { com.risha.studio.export.Reframe(it.w, it.h, fill) }, border, { progress = it }) { progress = null; onDismiss() } }
     // نافذة مضغوطة تنسحب لفوق وجوه، حتى بالعرضي (الشاشة قصيرة) يبين الفيديو والدقة
     com.risha.studio.ui.Dialog({ if (progress == null) onDismiss() }) {
         Surface(shape = RoundedCornerShape(24.dp), color = Brand.Card) {
@@ -819,17 +825,35 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                         lines.forEach { Text(it, fontSize = 12.sp, color = if (it.startsWith("✔")) Color(0xFF2E7D32) else Brand.RoosterRed) }
                         Text(when (fmt) { Format.Moho, Format.MohoRig -> "افتحه بموهو من ملف ← فتح."; Format.Adobe -> "فك الضغط: مجلد svg بيه إطار لكل صورة، وملف animation_lottie.json يفتح بـ After Effects (Bodymovin) أو أي مشغل Lottie."; else -> "ببلندر: Scripting ← Open ← اختار الملف ← Run Script." }, fontSize = 11.sp, color = Brand.Muted)
                     } else {
+                    Text("وين تنشره؟", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(fmt == Format.Mp4 && place == null, { fmt = Format.Mp4; place = null }, { Text("مقاس المشروع", fontSize = 13.sp) }, enabled = progress == null)
+                        com.risha.studio.export.Platform.entries.forEach { p -> FilterChip(fmt == Format.Mp4 && place == p, { fmt = Format.Mp4; place = p; size = 0 }, { Text(p.label, fontSize = 13.sp) }, enabled = progress == null, leadingIcon = { com.risha.studio.ui.PlatformIcon(p, 22.dp) }) }
+                    }
+                    if (target != null) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            place!!.sizes.forEachIndexed { i, z -> FilterChip(size == i, { size = i }, { Text("${z.label}  ${z.w}×${z.h}", fontSize = 12.sp) }, enabled = progress == null) }
+                        }
+                        val same = kotlin.math.abs(target.w / target.h.toFloat() - s.width / s.height.toFloat()) < 0.01f
+                        if (!same) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(fill, { fill = true }, { Text("يملي الشاشة ويلحق الشخصية", fontSize = 12.sp) }, enabled = progress == null)
+                            FilterChip(!fill, { fill = false }, { Text("المشهد كامل بخلفية مغبشة", fontSize = 12.sp) }, enabled = progress == null)
+                        }
+                    }
                     Text("الصيغة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                     // الفيديو أول شي
-                    val order = listOf(Format.Mp4, Format.Gif, Format.Png, Format.PngSeq, Format.Sprite, Format.Timelapse, Format.Risha)
+                    val order = listOf(Format.Mp4, Format.Gif, Format.Png, Format.PngSeq, Format.Sprite, Format.Timelapse, Format.Sticker, Format.StickerVideo, Format.Risha)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         order.forEach { f ->
-                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Sprite -> "ورقة إطارات للألعاب"; Format.Timelapse -> "🎞 فيديو طريقة الرسم"; Format.Risha -> "ملف المشروع"; else -> f.label }
+                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Sticker -> "ملصق ثابت"; Format.StickerVideo -> "ملصق متحرك"; Format.Sprite -> "ورقة إطارات للألعاب"; Format.Timelapse -> "🎞 فيديو طريقة الرسم"; Format.Risha -> "ملف المشروع"; else -> f.label }
                             FilterChip(fmt == f, { fmt = f }, { Text(l, fontSize = 13.sp) }, enabled = progress == null)
                         }
                     }
                     Text(fmt.label, fontSize = 11.sp, color = Brand.Muted)
-                    if (fmt != Format.Risha) {
+                    if (fmt == Format.Sticker || fmt == Format.StickerVideo) {
+                        Text(if (fmt == Format.Sticker) "الإطار الحالي: الشخصية بس، بدون خلفية." else "من الإطار الحالي ولحد 3 ثواني: الشخصية بس، بدون خلفية وبدون صوت.", fontSize = 12.sp)
+                        SwitchRow("حافة بيضة حول الشخصية", border) { border = it }
+                    } else if (fmt != Format.Risha && target == null) {
                         Spacer(Modifier.height(8.dp))
                         // الدقة: المحرك يعيد رسم الخطوط بالحجم المطلوب (فكتور)، فالدقة العالية حادة مو تكبير صورة
                         val short = minOf(s.width, s.height).coerceAtLeast(1)

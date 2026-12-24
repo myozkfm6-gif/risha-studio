@@ -20,6 +20,8 @@ enum class Format(val label: String, val ext: String, val mime: String) {
     Timelapse("فيديو مسرّع لطريقة الرسم (MP4)", "mp4", "video/mp4"),
     Gif("GIF متحرك", "gif", "image/gif"),
     Mp4("فيديو MP4", "mp4", "video/mp4"),
+    Sticker("ملصق تيليجرام ثابت (WebP شفاف 512)", "webp", "image/webp"),
+    StickerVideo("ملصق تيليجرام متحرك (WebM شفاف، 3 ثواني)", "webm", "video/webm"),
     Risha("ملف مشروع .risha", "risha", "application/octet-stream"),
     // لغات المحركات الثانية (المحرك يكتبها: native/core/src/exchange.rs)
     Moho("ملف موهو .moho (يفتح بـ Moho)", "moho", "application/zip"),
@@ -77,7 +79,7 @@ object Exporter {
         return b
     }
 
-    fun exportTo(ctx: Context, p: Project, f: Format, frame: Int, scale: Float, transparent: Boolean, progress: (Float) -> Unit): Pair<File, Uri?> {
+    fun exportTo(ctx: Context, p: Project, f: Format, frame: Int, scale: Float, transparent: Boolean, to: Reframe? = null, border: Boolean = true, who: String? = null, progress: (Float) -> Unit): Pair<File, Uri?> {
         val s = p.summary
         val out = File(ctx.cacheDir, "export").apply { mkdirs() }
         val base = s.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "risha" }
@@ -85,6 +87,8 @@ object Exporter {
         val r = Renderer()
         lastNote = null
         when (f) {
+            Format.Sticker -> { com.risha.studio.export.Sticker.still(p, frame.toFloat(), border, who, file); lastNote = "بتيليجرام: افتح بوت ‎@Stickers‎ واكتب ‎/newpack‎ وارسله كملف. (${file.length() / 1024} كيلوبايت)" }
+            Format.StickerVideo -> lastNote = com.risha.studio.export.Sticker.video(p, frame, border, who, file, progress)
             Format.Png -> watermark(ctx, r.renderFrame(p, frame.toFloat(), scale, transparent)).also { b -> file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; b.recycle() }
             Format.PngSeq -> ZipOutputStream(file.outputStream()).use { z ->
                 for (i in 0 until s.frames) {
@@ -122,8 +126,9 @@ object Exporter {
             }
             Format.Mp4 -> {
                 // المرمّز يحتاج أبعاداً زوجية
-                val (w, h) = fitEncoder(((s.width * scale).toInt() / 2 * 2).coerceAtLeast(2), ((s.height * scale).toInt() / 2 * 2).coerceAtLeast(2))
-                lastNote = if (w < (s.width * scale).toInt() / 2 * 2) "جهازك ما يدعم هالدقة بالفيديو، فطلع بأعلى دقة يقدر عليها: ${w}×$h" else null
+                val (w, h) = if (to != null) fitEncoder(to.w, to.h) else fitEncoder(((s.width * scale).toInt() / 2 * 2).coerceAtLeast(2), ((s.height * scale).toInt() / 2 * 2).coerceAtLeast(2))
+                val framer = to?.let { Framer(p, it, w, h) }
+                lastNote = if (w < (to?.w ?: ((s.width * scale).toInt() / 2 * 2))) "جهازك ما يدعم هالدقة بالفيديو، فطلع بأعلى دقة يقدر عليها: ${w}×$h" else null
                 val drawScale = scale * w / ((s.width * scale).toInt() / 2 * 2).coerceAtLeast(2)
                 // معدل بت عالي حتى الخطوط تبقى حادة (≈0.3 بت لكل بكسل بالإطار)
                 val m = Mp4Writer(file, w, h, s.fps, bitrate = (w.toLong() * h * s.fps * 3 / 10).toInt().coerceIn(4_000_000, 80_000_000))
@@ -131,7 +136,7 @@ object Exporter {
                     runCatching { AudioMix.mix(ctx, p) }.getOrNull()?.let { m.setAudio(it, AudioMix.RATE) }
                     m.start()
                     for (i in 0 until s.frames) {
-                        val b0 = r.renderFrame(p, i.toFloat(), drawScale)
+                        val b0 = framer?.frame(i) ?: r.renderFrame(p, i.toFloat(), drawScale)
                         val b = watermark(ctx, if (b0.width != w || b0.height != h) Bitmap.createScaledBitmap(b0, w, h, true).also { b0.recycle() } else b0)
                         m.frame(b); b.recycle(); progress((i + 1f) / s.frames)
                     }
@@ -181,8 +186,8 @@ object Exporter {
     private fun publish(ctx: Context, file: File, f: Format): Uri? {
         if (Build.VERSION.SDK_INT < 29) return null
         val (coll, dir) = when (f) {
-            Format.Png, Format.Gif, Format.Sprite -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_PICTURES
-            Format.Mp4, Format.Timelapse -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_MOVIES
+            Format.Png, Format.Gif, Format.Sprite, Format.Sticker -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_PICTURES
+            Format.Mp4, Format.Timelapse, Format.StickerVideo -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_MOVIES
             else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
         }
         val cv = ContentValues().apply {

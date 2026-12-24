@@ -218,6 +218,42 @@ class RishaTests {
         assertTrue(m.works)
     }
 
+    /** مقاسات المنصات: العرضي يصير طولي والشخصية بالنص، والملصق شفاف 512، وملف WebM بالشفافية ينفتح صح بـ ffmpeg. */
+    @Test fun platformsAndStickers() {
+        val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null)
+        for (fill in listOf(true, false)) {
+            val f = com.risha.studio.export.Framer(p, com.risha.studio.export.Reframe(540, 960, fill), 540, 960).frame(10)
+            assertEquals(540, f.width); assertEquals(960, f.height); save(f, "31_reframe_$fill.png")
+        }
+        val shots = com.risha.studio.export.Sticker.frames(p, List(12) { it * 4f }, true, null)
+        assertEquals(512, maxOf(shots[0].width, shots[0].height)); assertEquals(0, shots[0].getPixel(0, 0) ushr 24)
+        save(shots[0], "31_sticker.png")
+        val still = File.createTempFile("sticker", ".webp"); com.risha.studio.export.Sticker.still(p, 0f, true, null, still)
+        assertTrue("${still.length()}", still.length() in 1000..512 * 1024)
+        val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get(); act.finish()
+        shotDialog("31_export.png") { com.risha.studio.workspace.ExportDialog(com.risha.studio.workspace.WorkState(p), {}, { _, _, _, _, _, _, _ -> }) }
+        if (!File("/usr/bin/ffmpeg").canExecute()) return
+        val dir = kotlin.io.path.createTempDirectory("vp9").toFile(); val w = shots[0].width; val h = shots[0].height
+        fun ivf(alpha: Boolean): List<com.risha.studio.export.WebmAlpha.Packet> {
+            val yuv = File(dir, "$alpha.yuv"); yuv.outputStream().use { o -> shots.forEach { b -> com.risha.studio.export.Sticker.planes(b, alpha).toList().forEach { o.write(it) } } }
+            val out = File(dir, "$alpha.ivf")
+            val pr = ProcessBuilder("/usr/bin/ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "${w}x$h", "-r", "6", "-i", yuv.path, "-c:v", "libvpx-vp9", "-b:v", "300k", "-auto-alt-ref", "0", "-lag-in-frames", "0", out.path).redirectErrorStream(true).start()
+            val log = pr.inputStream.bufferedReader().readText(); assertEquals(log, 0, pr.waitFor())
+            val d = java.nio.ByteBuffer.wrap(out.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN); d.position(32)
+            return buildList { while (d.remaining() > 12) { val n = d.int; d.long; val x = ByteArray(n); d.get(x); add(com.risha.studio.export.WebmAlpha.Packet(x, isEmpty())) } }
+        }
+        val c = ivf(false); val a = ivf(true); assertEquals(12, c.size); assertEquals(12, a.size)
+        val webm = File(dir, "s.webm"); webm.writeBytes(com.risha.studio.export.WebmAlpha.mux(w, h, 6, c, a))
+        val png = File(dir, "f.png")
+        val pr = ProcessBuilder("/usr/bin/ffmpeg", "-y", "-v", "error", "-c:v", "libvpx-vp9", "-i", webm.path, "-vf", "select=eq(n\\,11)", "-frames:v", "1", "-pix_fmt", "rgba", png.path).redirectErrorStream(true).start()
+        val log = pr.inputStream.bufferedReader().readText(); assertEquals(log, 0, pr.waitFor()); assertEquals("", log)
+        val back = android.graphics.BitmapFactory.decodeFile(png.path); save(back, "31_webm.png")
+        var diff = 0; var n = 0
+        for (y in 0 until h step 7) for (x in 0 until w step 7) { n++; if (Math.abs((back.getPixel(x, y) ushr 24) - (shots[11].getPixel(x, y) ushr 24)) > 60) diff++ }
+        assertTrue("الشفافية ترجع نفسها: $diff من $n", diff < n / 50)
+        p.close()
+    }
+
     /** المخرج: كل زر يسوي أمره الحقيقي على مشهد بشخصيتين، والنافذة تنفتح بكل أقسامها. */
     @Test fun directorStage() {
         val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null)
@@ -263,7 +299,7 @@ class RishaTests {
         val st = WorkState(p)
         var last = -1f
         assertEquals(emptyList<Any>(), com.risha.studio.workspace.checkDistortion(p) { assertTrue(it >= last); last = it })
-        shotDialog("21_export_check.png") { com.risha.studio.workspace.ExportDialog(st, {}) { _, _, _, _, _ -> } }
+        shotDialog("21_export_check.png") { com.risha.studio.workspace.ExportDialog(st, {}) { _, _, _, _, _, _, _ -> } }
         val sample = listOf(com.risha.studio.workspace.Tear(1, "الإيد اليمين", 11, 30, 24, 6f, listOf("كف", "ذراع")), com.risha.studio.workspace.Tear(2, "الرجل", 5, 5, 5, 4f, emptyList()))
         shotDialog("22_tears.png") { com.risha.studio.ui.AlertDialog({}, { }, text = { androidx.compose.foundation.layout.Column { com.risha.studio.workspace.TearList(sample) {} } }) }
         p.close()
