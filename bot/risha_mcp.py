@@ -608,7 +608,10 @@ class H(BaseHTTPRequestHandler):
         if rest not in ("/mcp", "/mcp/"):
             self.send_error(404); return
         auth = self.headers.get("Authorization") or ""
-        if auth.startswith("Bearer ") and not hmac.compare_digest(auth[7:].strip(), access_token()):
+        # من برّا (عبر النفق) لازم تسجيل دخول: بدون رمز نرجّع 401 حتى Claude يبدي خطوات الدخول
+        from_outside = bool(self.headers.get("Cf-Connecting-IP") or self.headers.get("X-Forwarded-For"))
+        bad = auth.startswith("Bearer ") and not hmac.compare_digest(auth[7:].strip(), access_token())
+        if bad or (from_outside and not auth.startswith("Bearer ")):
             meta = f"{self.base()}/.well-known/oauth-protected-resource/{token()}/mcp"
             self.send_json(401, {"error": "invalid_token"}, {"WWW-Authenticate": f'Bearer resource_metadata="{meta}"'}); return
         n = int(self.headers.get("Content-Length") or 0)

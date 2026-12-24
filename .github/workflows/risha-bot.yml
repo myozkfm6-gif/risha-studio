@@ -152,7 +152,7 @@ jobs:
           echo "tunnel: ${PUB:+ok}"
           sleep 5
           code=$(curl -s -o /tmp/init.json -w '%{http_code}' -m 30 -X POST "$PUB/$T/mcp" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' || true)
-          echo "https init: $code $(head -c 80 /tmp/init.json)"
+          echo "https init (401 = asks sign-in, correct): $code $(head -c 80 /tmp/init.json)"
           echo "wrong token: $(curl -s -o /dev/null -w '%{http_code}' -m 20 -X POST "$PUB/xxxxxxxxxxxxxxxxxxxxxxxx/mcp" -d '{}')"
           if ls $D/outbox | grep -q risha-mcp-link; then echo "link queued to owner"; else echo "link already sent by bot"; fi
           REMOTE
@@ -170,9 +170,12 @@ jobs:
               echo "GET ${u//$T/<T>} -> $(curl -s -o /dev/null -w '%{http_code}' -m 20 "$PUB$u")"
             done
             H1='Content-Type: application/json'; H2='Accept: application/json, text/event-stream'
-            echo "POST init -> $(curl -s -o /tmp/i.json -w '%{http_code}' -m 30 -X POST "$PUB/$T/mcp" -H "$H1" -H "$H2" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-ai","version":"0.1.0"}}}') $(head -c 60 /tmp/i.json)"
-            echo "POST initialized -> $(curl -s -o /dev/null -w '%{http_code}' -m 20 -X POST "$PUB/$T/mcp" -H "$H1" -H "$H2" -d '{"jsonrpc":"2.0","method":"notifications/initialized"}')"
-            echo "POST tools/list -> $(curl -s -o /tmp/t.json -w '%{http_code}' -m 30 -X POST "$PUB/$T/mcp" -H "$H1" -H "$H2" -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}') $(python3 -c "import json;print(len(json.load(open('/tmp/t.json'))['result']['tools']),'tools')" 2>&1)"
+            echo "POST init without sign-in (want 401) -> $(curl -s -o /dev/null -D /tmp/h.txt -w '%{http_code}' -m 30 -X POST "$PUB/$T/mcp" -H "$H1" -H "$H2" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}') $(grep -ci 'www-authenticate: Bearer resource_metadata' /tmp/h.txt) header"
+            BT=$(python3 -c "import hmac,hashlib,sys;print(hmac.new(sys.argv[1].encode(),b'risha-mcp-access',hashlib.sha256).hexdigest())" "$T"); echo "::add-mask::$BT"
+            H3="Authorization: Bearer $BT"
+            echo "POST init -> $(curl -s -o /tmp/i.json -w '%{http_code}' -m 30 -X POST "$PUB/$T/mcp" -H "$H1" -H "$H2" -H "$H3" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-ai","version":"0.1.0"}}}') $(head -c 60 /tmp/i.json)"
+            echo "POST initialized -> $(curl -s -o /dev/null -w '%{http_code}' -m 20 -X POST "$PUB/$T/mcp" -H "$H1" -H "$H2" -H "$H3" -d '{"jsonrpc":"2.0","method":"notifications/initialized"}')"
+            echo "POST tools/list -> $(curl -s -o /tmp/t.json -w '%{http_code}' -m 30 -X POST "$PUB/$T/mcp" -H "$H1" -H "$H2" -H "$H3" -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}') $(python3 -c "import json;print(len(json.load(open('/tmp/t.json'))['result']['tools']),'tools')" 2>&1)"
             $S 'bash -s' <<'REMOTE'
           D=/opt/risha-bot
           systemctl is-active risha-mcp risha-mcp-tunnel
