@@ -494,6 +494,7 @@ impl Engine {
                     strength: f(a, "strength").unwrap_or(1.0),
                     turn: a.get("turn").and_then(|v| v.as_bool()).unwrap_or(false),
                     ease: s(a, "ease").unwrap_or_else(|| "linear".into()),
+                    from_edge: a.get("from_edge").and_then(|v| v.as_bool()).unwrap_or(false),
                 };
                 self.edit(|d| crate::presets::apply(d, &args)).map(|r| serde_json::to_value(r).unwrap())
             })(),
@@ -501,6 +502,15 @@ impl Engine {
                 let args: crate::presets::PoseArgs = serde_json::from_value(a.clone()).map_err(|e| format!("وضعية غير صالحة: {e}"))?;
                 self.edit(|d| crate::presets::pose(d, &args)).map(|r| serde_json::to_value(r).unwrap())
             })(),
+            "foot_points" => {
+                // نقاط القدمين المرسومة وموقع الجذر بكل إطار مطلوب (لفحص الانزلاق)
+                let fr: Vec<f32> = a.get("frames").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+                Ok(json!(fr.iter().map(|&f| {
+                    let c = crate::render::frame_ctx(&self.doc, f);
+                    let root = self.doc.bones.iter().position(|b| b.parent.is_none()).map(|i| [c.world[i].tx, c.world[i].ty]);
+                    json!({"frame": f, "feet": crate::presets::foot_points(&self.doc, &c.world), "root": root})
+                }).collect::<Vec<_>>()))
+            }
             "char_bounds" => {
                 let fr: Vec<f32> = a.get("frames").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
                 Ok(json!(fr.iter().map(|&f| crate::presets::char_bounds(&self.doc, f)).collect::<Vec<_>>()))

@@ -276,8 +276,30 @@ pub fn motion_check(doc: &Document, e: &Expect) -> Value {
     let rest = crate::rig::world(doc, &crate::rig::rest_locals(doc));
     let mut worst = 1.0f32;
     let mut worst_bone = String::new();
-    for p in &poses {
-        let wd = crate::rig::world(doc, &p.locals);
+    // الوضعية النهائية بعد المؤثرات (IK وغيره)، مو بس المفاتيح
+    let mut bend = 0.0f32;
+    let mut bend_bone = String::new();
+    for &f in &samples {
+        let wd = crate::render::frame_ctx(doc, f).world;
+        if e.gait {
+            // الرجل بالمشي ما تتأرجح أكثر من ~80° عن وضعها (نسبةً للجسم)
+            for (i, r) in roles.iter().enumerate() {
+                if !(r.starts_with("leg_") || r.starts_with("front_leg") || r.starts_with("back_leg")) { continue; }
+                // الاتجاه بمحاور الجذر (حتى الاستدارة/المراية ما تنحسب انثناء)
+                let rel = |w: &[crate::geom::Affine]| -> f32 {
+                    let r = doc.bones.iter().position(|b| b.parent.is_none()).unwrap_or(0);
+                    let Some(inv) = w[r].invert() else { return 0.0 };
+                    let (ax, ay) = inv.apply(w[i].tx, w[i].ty);
+                    let (bx, by) = { let (x, y) = w[i].apply(1.0, 0.0); inv.apply(x, y) };
+                    (by - ay).atan2(bx - ax)
+                };
+                let d0 = rel(&rest);
+                let d1 = rel(&wd);
+                let mut d = (d1 - d0).rem_euclid(2.0 * std::f32::consts::PI);
+                if d > std::f32::consts::PI { d = 2.0 * std::f32::consts::PI - d; }
+                if d > bend { bend = d; bend_bone = doc.bones[i].name.clone(); }
+            }
+        }
         for (i, b) in doc.bones.iter().enumerate() {
             if b.length < 2.0 { continue; }
             let (a0, a1) = ends(&rest[i], b.length);
@@ -289,6 +311,11 @@ pub fn motion_check(doc: &Document, e: &Expect) -> Value {
     }
     let areas: Vec<f32> = bounds.iter().flatten().map(|b| (b[2] - b[0]).max(1.0) * (b[3] - b[1]).max(1.0)).collect();
     let a_ratio = if areas.is_empty() { 1.0 } else { areas.iter().cloned().fold(f32::MIN, f32::max) / areas.iter().cloned().fold(f32::MAX, f32::min) };
+    if bend > 1.4 {
+        push("limbs", false, format!("الرجل «{}» انثنت {:.0}° عن وضعها (غير طبيعي للمشي)", bend_bone, bend.to_degrees()), json!(bend.to_degrees().round()));
+    } else if e.gait {
+        push("limbs", true, format!("زوايا الرجلين طبيعية (أقصى {:.0}°)", bend.to_degrees()), json!(bend.to_degrees().round()));
+    }
     let deform_ok = worst < 1.6 && a_ratio < 3.0;
     push("deform", deform_ok, if deform_ok { "ماكو تشوه (أطوال العظام محفوظة)".into() } else if worst >= 1.6 { format!("العظمة «{}» انمطت/انضغطت ×{:.2}", worst_bone, worst) } else { format!("حجم الشخصية تغير ×{:.1}", a_ratio) }, json!({"bone_stretch": (worst * 100.0).round() / 100.0, "area_ratio": (a_ratio * 100.0).round() / 100.0}));
 
@@ -299,21 +326,25 @@ pub fn motion_check(doc: &Document, e: &Expect) -> Value {
         if feet.is_empty() {
             push("feet", false, "ماكو عظام رجلين حتى نفحص القدم".into(), json!(null));
         } else {
-            let leg = feet.iter().map(|&i| doc.bones[i].length).fold(0.0f32, f32::max).max(10.0);
+            // السماحية من طول الشخصية (مو من عظمة القدم وحدها، الي ممكن تكون قصيرة)
+            let ch = bounds.iter().flatten().map(|b| b[3] - b[1]).fold(0.0f32, f32::max);
+            let leg = (ch * 0.25).max(feet.iter().map(|&i| doc.bones[i].length).fold(0.0f32, f32::max)).max(10.0);
             let dense: Vec<f32> = { let mut v = vec![]; let mut f = from; while f <= to { v.push(f); f += 1.0; } v };
+            // نقطة القدم المرسومة (مو طرف العظمة، الي ممكن يكون قصير بشخصيات سباين وموهو)
             let tips: Vec<Vec<[f32; 2]>> = dense.iter().map(|&f| {
                 let c = crate::render::frame_ctx(doc, f);
-                feet.iter().map(|&i| ends(&c.world[i], doc.bones[i].length).1).collect()
+                let fp = presets::foot_points(doc, &c.world);
+                if fp.is_empty() { feet.iter().map(|&i| ends(&c.world[i], doc.bones[i].length).1).collect() } else { fp }
             }).collect();
             let ground = tips[0].iter().map(|p| p[1]).fold(f32::MIN, f32::max);
             let tol = leg * 0.25;
             let (mut contact, mut slip, mut travel) = (0usize, 0.0f32, 0.0f32);
             for k in 1..tips.len() {
-                let low = tips[k].iter().enumerate().max_by(|a, b| a.1[1].partial_cmp(&b.1[1]).unwrap()).map(|(j, _)| j).unwrap();
-                let lp = tips[k][low]; let pp = tips[k - 1][low];
-                if (lp[1] - ground).abs() < tol { contact += 1; }
-                // القدم النازلة على الأرض بالإطارين: حركتها الأفقية = انزلاق
-                if (lp[1] - ground).abs() < tol * 0.6 && (pp[1] - ground).abs() < tol * 0.6 { slip += (lp[0] - pp[0]).abs(); }
+                if tips[k].iter().any(|p| (p[1] - ground).abs() < tol) { contact += 1; }
+                // القدم الواقفة = أثبت قدم لامسة الأرض بالإطارين؛ حركتها الأفقية = انزلاق
+                let planted = (0..tips[k].len()).filter(|&j| (tips[k][j][1] - ground).abs() < tol * 0.6 && (tips[k - 1][j][1] - ground).abs() < tol * 0.6)
+                    .map(|j| (tips[k][j][0] - tips[k - 1][j][0]).abs()).fold(f32::MAX, f32::min);
+                if planted < f32::MAX { slip += planted; }
                 let ra = crate::render::frame_ctx(doc, dense[k]).world.first().map(|w| w.tx).unwrap_or(0.0);
                 let rb = crate::render::frame_ctx(doc, dense[k - 1]).world.first().map(|w| w.tx).unwrap_or(0.0);
                 travel += (ra - rb).abs();

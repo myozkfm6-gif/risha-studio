@@ -36,11 +36,13 @@ pub struct Args {
     pub turn: bool,
     /// منحنى السرعة للانتقال: linear، in (يبدي ببطء ويسرّع)، out (يبطّئ بالنهاية)، in_out.
     pub ease: String,
+    /// ويا across: يبدي دائماً من حافة اللوحة (من بداية اللوحة لنهايتها)، مو من مكانه الحالي.
+    pub from_edge: bool,
 }
 
 impl Default for Args {
     fn default() -> Self {
-        Args { name: String::new(), from: 0.0, to: 0.0, cycle: 0.0, distance: -1.0, direction: 0.0, across: false, strength: 1.0, turn: false, ease: "linear".into() }
+        Args { name: String::new(), from: 0.0, to: 0.0, cycle: 0.0, distance: -1.0, direction: 0.0, across: false, strength: 1.0, turn: false, ease: "linear".into(), from_edge: false }
     }
 }
 
@@ -238,6 +240,46 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
     }
 }
 
+const STANCE_SIGN: f32 = 1.0;
+
+/// رجل وحدة: عظمة الفخذ، الساق (إذا موجودة)، والطول المرسوم من الورك للأرض.
+/// القدم = نقطة ثابتة على آخر عظمة بالرجل، تحت مفصلها بأوطى نقطة بالرسم (حتى لو العظمة نفسها مايلة أو قصيرة).
+pub(crate) struct Leg { pub thigh: usize, pub shin: Option<usize>, pub len: f32, seg: usize, local: (f32, f32) }
+
+impl Leg {
+    pub fn foot(&self, w: &[crate::geom::Affine]) -> [f32; 2] {
+        let (x, y) = w[self.seg].apply(self.local.0, self.local.1);
+        [x, y]
+    }
+}
+
+fn legs(doc: &Document, rs: &[Role]) -> Vec<Leg> {
+    let rest = crate::rig::world(doc, &crate::rig::rest_locals(doc));
+    let bottom = char_bounds(doc, -1.0).map(|b| b[3]);
+    let pairs = [(Role::ThighL, Role::ShinL), (Role::ThighR, Role::ShinR), (Role::FThighL, Role::FShinL), (Role::FThighR, Role::FShinR), (Role::BThighL, Role::BShinL), (Role::BThighR, Role::BShinR)];
+    let mut out = vec![];
+    for (t, sh) in pairs {
+        let Some(ti) = rs.iter().position(|r| *r == t) else { continue };
+        let si = rs.iter().position(|r| *r == sh);
+        let (hx, hy) = rest[ti].apply(0.0, 0.0);
+        let seg = si.unwrap_or(ti);
+        let (sx, sy) = rest[seg].apply(0.0, 0.0);
+        let tip = rest[seg].apply(doc.bones[seg].length, 0.0);
+        let by = bottom.unwrap_or(tip.1).max(tip.1).max(sy);
+        // القدم تحت مفصل آخر عظمة (أو طرفها إذا العظمة نازلة)، بمستوى الأرض
+        let fx = if (tip.1 - sy) > (tip.0 - sx).abs() { tip.0 } else { sx };
+        let local = rest[seg].invert().map(|m| m.apply(fx, by)).unwrap_or((doc.bones[seg].length, 0.0));
+        out.push(Leg { thigh: ti, shin: si, len: (by - hy).max(doc.bones[ti].length + si.map_or(0.0, |s| doc.bones[s].length)), seg, local });
+    }
+    out
+}
+
+/// نقاط القدمين المرسومة بإطار معين (للفحص).
+pub fn foot_points(doc: &Document, w: &[crate::geom::Affine]) -> Vec<[f32; 2]> {
+    let rs = roles(doc);
+    legs(doc, &rs).iter().map(|l| l.foot(w)).collect()
+}
+
 pub fn list() -> Vec<(&'static str, &'static str)> { PRESETS.to_vec() }
 
 /// كل حركة تبدي من حيث خلصت الي قبلها: مفتاح «ثبات» قبل البداية بإطار، حتى ما ينخلط ما بين حركتين بالاستيفاء.
@@ -306,8 +348,8 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     }
 
     // طول الخطوة من طول الرجل
-    let leg_len: f32 = doc.bones.iter().zip(&rs).filter(|(_, r)| matches!(r, Role::ThighL | Role::ThighR | Role::FThighL | Role::BThighL | Role::ShinL | Role::FShinL | Role::BShinL))
-        .map(|(b, _)| b.length).sum::<f32>().max(40.0);
+    // طول الرجل المرسومة (من الورك لأوطى نقطة بالرسم)، مو طول العظام بس: عظام سباين/موهو ممكن تكون قصيرة والرسمة أطول
+    let leg_len: f32 = legs(doc, &rs).first().map(|l| l.len).unwrap_or(0.0).max(40.0);
     let cycles = (to - from) / cycle;
     let mut distance = if a.distance >= 0.0 { a.distance } else { leg_len * if run { 2.2 } else { 1.1 } * cycles };
     let root = &doc.bones[root_i];
@@ -324,12 +366,13 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
             None => { let s = rest.iter().map(|m| (m.tx - rest[root_i].tx).abs()).fold(0.0, f32::max) + 40.0; (s, s) }
         };
         if want != facing_now { std::mem::swap(&mut l, &mut r); }
-        let m = 16.0;
+        // هامش لتأرجح الإيدين والذيل أثناء المشي (الحدود محسوبة على وضعية البداية)
+        let m = 16.0 + (l + r) * 0.12;
         let (lo, hi) = (l + m, w - r - m);
         let ex = if want > 0.0 { hi } else { lo };
         // يبدي من مكانه إذا بعد قدامه مسافة زينة، وإلا من الحافة الثانية
         let here = wx.clamp(lo.min(hi), hi.max(lo));
-        let sx = if (ex - here).abs() >= w * 0.25 { here } else if want > 0.0 { lo } else { hi };
+        let sx = if !a.from_edge && (ex - here).abs() >= w * 0.25 { here } else if want > 0.0 { lo } else { hi };
         x0 = sx;
         distance = (ex - sx).abs();
         if (ex - sx) * want < 0.0 { distance = 0.0; }
@@ -368,7 +411,8 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     }
     doc.tracks.retain(|t| !t.keys.is_empty());
 
-    let step = (cycle / 8.0).max(1.0).round();
+    // المشي عبر اللوحة: مفتاح بكل إطار حتى القدم الواقفة تبقى ثابتة (بين المفاتيح الاستيفاء الخطي يرجّف القدم)
+    let step = if travel { 1.0 } else { (cycle / 8.0).max(1.0).round() };
     let mut frames: Vec<f32> = vec![];
     let mut f = from;
     while f < to { frames.push(f); f += step; }
@@ -425,10 +469,22 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
             let rot = |d: f32| b.rot + d;
             match name {
                 "walk" | "run" | "walk_in_place" => {
-                    let (aa, kk, bob) = if run { (0.75 * st, 1.1 * st, leg_len * 0.10) } else { (0.42 * st, 0.6 * st, leg_len * 0.045) };
-                    // دورة الرجل: الفخذ يتأرجح، والركبة تنثني بمرحلة الرفع
-                    let thigh = |ph: f32| -dir * aa * (p + ph).sin();
-                    let knee = |ph: f32| dir * kk * ((p + ph + PI * 0.5).sin().max(0.0));
+                    let (aa0, kk, bob) = if run { (0.75 * st, 1.1 * st, leg_len * 0.10) } else { (0.42 * st, 0.6 * st, leg_len * 0.045) };
+                    // المشي: زاوية التأرجح من طول الخطوة الفعلي (حتى القدم الواقفة ترجع بنفس سرعة الجسم = بلا انزلاق)
+                    let aa = if travel && !run && leg_len > 1.0 {
+                        let step = distance / (2.0 * total_cycles.max(0.25));
+                        (step / (2.0 * leg_len)).clamp(0.05, 0.8).asin()
+                    } else { aa0 };
+                    let walk_wave = !run && travel;
+                    // دورة الرجل: نص الدورة القدم على الأرض (حركتها الأفقية خطية)، والنص الثاني ترتفع وترجع لقدام
+                    let wave = |ph: f32| -> (f32, f32) {
+                        let q = ((p + ph) / (2.0 * PI)).rem_euclid(1.0);
+                        if !walk_wave { return ((p + ph).sin(), ((p + ph + PI * 0.5).sin().max(0.0))); }
+                        if q < 0.5 { let sx = STANCE_SIGN * (1.0 - 4.0 * q); (sx.clamp(-1.0, 1.0).asin() / (PI * 0.5), 0.0) }
+                        else { let v = ((q - 0.5) * 2.0 * PI).cos(); let sx = -STANCE_SIGN * v; (sx.asin() / (PI * 0.5), ((q - 0.5) * 2.0 * PI).sin()) }
+                    };
+                    let thigh = |ph: f32| if walk_wave { -dir * (aa.sin() * (wave(ph).0 * PI * 0.5).sin()).asin() } else { -dir * aa * wave(ph).0 };
+                    let knee = |ph: f32| dir * kk * wave(ph).1;
                     match r {
                         Role::Root if i == root_i => {
                             let x = if name == "walk_in_place" { x0 } else { x0 + want * distance * ease_curve(ease, u) };
@@ -543,6 +599,73 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
             t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
         }
         rep.warnings.push("الشخصية جانت بوضعية ثانية؛ كامت خلال نص ثانية قبل الحركة".into());
+    }
+    // أهداف IK (مثل رجول موهو): الحركة تنحسب على العظام نفسها، فنحسبها بدون الـIK ونحرك الهدف لمكان طرف السلسلة
+    let pins: Vec<(usize, usize, crate::model::Id)> = doc.fx.iter().filter_map(|f| match f {
+        crate::fx::Fx::IkPin { chain, target, .. } => {
+            let c = doc.ik_chains.iter().find(|c| c.id == *chain)?;
+            let idx: Vec<usize> = c.bones.iter().filter_map(|b| doc.bone_index(*b)).collect();
+            if !idx.iter().any(|&i| rs[i] != Role::Other) { return None; }
+            Some((doc.bone_index(*target)?, *idx.last()?, *chain))
+        }
+        _ => None,
+    }).collect();
+    let fk_doc = |doc: &Document| -> Document {
+        let mut d = doc.clone();
+        d.fx.retain(|f| !matches!(f, crate::fx::Fx::IkPin { chain, .. } if pins.iter().any(|p| p.2 == *chain)));
+        d
+    };
+    // تثبيت القدم على الأرض بالمشي: الرجل لما تتأرجح ترفع الجسم، فنصحح ارتفاع الجذر إطار إطار
+    // حتى أوطى قدم تلمس الأرض دائماً (الأرض = أوطى قدم بوضع الرسم الأصلي).
+    if matches!(name, "walk" | "walk_in_place") && has_legs && doc.bones[root_i].parent.is_none() {
+        let feet: Vec<usize> = (0..rs.len()).filter(|&i| matches!(rs[i], Role::ShinL | Role::ShinR | Role::FShinL | Role::FShinR | Role::BShinL | Role::BShinR)).collect();
+        let feet = if feet.is_empty() { (0..rs.len()).filter(|&i| matches!(rs[i], Role::ThighL | Role::ThighR | Role::FThighL | Role::FThighR | Role::BThighL | Role::BThighR)).collect() } else { feet };
+        if !feet.is_empty() {
+            let lg = legs(doc, &rs);
+            let _ = &feet;
+            let tip_y = |w: &[crate::geom::Affine]| lg.iter().map(|l| l.foot(w)[1]).fold(f32::MIN, f32::max);
+            let ground = tip_y(&rest);
+            let lock_from = if stand_up { from + rise } else { from };
+            let fk = fk_doc(doc);
+            let fixes: Vec<(f32, f32)> = frames.iter().filter(|&&fr| fr >= lock_from - 1e-3).map(|&fr| {
+                let c = crate::render::frame_ctx(&fk, fr);
+                (fr, ground - tip_y(&c.world))
+            }).collect();
+            let id = doc.bones[root_i].id;
+            if let Some(t) = doc.tracks.iter_mut().find(|t| t.target == Target::Bone(id) && t.channel == Channel::Y) {
+                let mut worst = 0.0f32;
+                for (fr, d) in fixes {
+                    if let Some(k) = t.keys.iter_mut().find(|k| (k.frame - fr).abs() < 1e-3) { k.value += d; worst = worst.max(d.abs()); }
+                }
+                if worst > leg_len * 0.6 { rep.warnings.push("تثبيت القدم احتاج تصحيح كبير؛ راجع أطوال الرجلين".into()); }
+            }
+        }
+    }
+    if !pins.is_empty() {
+        let fk = fk_doc(doc);
+        for &(ti, tip, _) in &pins {
+            let tid = doc.bones[ti].id;
+            let par = doc.bones[ti].parent.and_then(|p| doc.bone_index(p));
+            let mut xs = vec![]; let mut ys = vec![];
+            for &fr in &frames {
+                let c = crate::render::frame_ctx(&fk, fr);
+                let (wx, wy) = c.world[tip].apply(fk.bones[tip].length, 0.0);
+                let (lx, ly) = match par { Some(pi) => c.world[pi].invert().map(|m| m.apply(wx, wy)).unwrap_or((wx, wy)), None => (wx, wy) };
+                xs.push(Key { frame: fr, value: lx, interp: Interp::Linear });
+                ys.push(Key { frame: fr, value: ly, interp: Interp::Linear });
+            }
+            for (ch, ks) in [(Channel::X, xs), (Channel::Y, ys)] {
+                let t = match doc.tracks.iter_mut().position(|t| t.target == Target::Bone(tid) && t.channel == ch) {
+                    Some(i) => &mut doc.tracks[i],
+                    None => { doc.tracks.push(Track { target: Target::Bone(tid), channel: ch, keys: vec![] }); doc.tracks.last_mut().unwrap() }
+                };
+                t.keys.retain(|k| k.frame < from - 0.5 || k.frame > to + 0.5);
+                t.keys.extend(ks);
+                t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+            }
+            touched.insert(ti);
+        }
+        rep.warnings.push(format!("{} هدف IK تحرك ويا الرجل (مثل موهو) حتى القدم تمشي صح", pins.len()));
     }
     rep.bones = touched.len();
     rep.keys = keys;
