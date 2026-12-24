@@ -2,6 +2,7 @@
 //! يُستخدم: (1) احتياطاً عندما لا يتوفر مسار GPU، (2) في البوت والسيرفر، (3) في اختبارات تطابق التصدير.
 //! المضلعات تُملأ بقاعدة الالتفاف غير الصفري مع تنعيم حواف (4 خطوط فرعية لكل صف وتغطية أفقية كسرية).
 //! الطبقات تُركّب كوحدة: طبقة مؤقتة ثم دمج بالشفافية ووضع الدمج — مثل الواجهة تماماً.
+use crate::geom::Fcmp;
 use crate::model::Document;
 use crate::render::{ITEM_IMAGE, ITEM_LAYER, ITEM_POLY};
 use std::collections::HashMap;
@@ -31,7 +32,7 @@ const SUB: usize = 4;
 
 /// ضبابية صندوقية مكررة 3 مرات (تقارب الغاوسية) على كل القنوات.
 fn blur_buf(b: &mut Buf, r: f32) {
-    let r = r.round() as isize;
+    let r = r.min(b.w.max(b.h) as f32 * 4.0).round() as isize; // أكبر من هذا ما يفرق بالعين، ورقم فاسد يعلّق الجهاز
     if r < 1 { return; }
     let (w, h) = (b.w as isize, b.h as isize);
     let mut tmp = vec![[0.0f32; 4]; b.c.len()];
@@ -299,7 +300,7 @@ fn fill_poly(buf: &mut Buf, pts: &[(f32, f32)], col: [f32; 4]) {
             if cross.len() < 2 {
                 continue;
             }
-            cross.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            cross.sort_by(|a, b| a.0.fcmp(&b.0));
             let mut wind = 0;
             for k in 0..cross.len() - 1 {
                 wind += cross[k].1;

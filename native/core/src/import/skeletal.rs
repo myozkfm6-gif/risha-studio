@@ -3,6 +3,7 @@
 //! وكل حركة مفاتيح حقيقية على الخط الزمني (الحركات ورا بعض، واسم كل وحدة بـ meta "anim.<اسم>").
 //! ما ندعيه وما نسويه: الشبكات المشوهة (mesh) والقيود (IK/path) تنذكر بالملاحظات ولا تنحسب.
 
+use crate::geom::Fcmp;
 use super::{key, Imported};
 use crate::geom::Affine;
 use crate::model::*;
@@ -100,7 +101,7 @@ fn spine(v: &Value, title: &str) -> Result<Skel, String> {
                         wp.push((x, y));
                     }
                     if wp.len() != n { mesh += 1; continue; }
-                    let owner = wsum.into_iter().max_by(|a, b| a.1.partial_cmp(&b.1).unwrap()).map(|x| x.0).unwrap_or(bi);
+                    let owner = wsum.into_iter().max_by(|a, b| a.1.fcmp(&b.1)).map(|x| x.0).unwrap_or(bi);
                     let inv = world[owner].invert().unwrap_or_default();
                     (owner, (0..n).map(|i| { let (lx, ly) = inv.apply(wp[i].0, wp[i].1); (uvs[2 * i], uvs[2 * i + 1], lx, ly) }).collect())
                 };
@@ -222,7 +223,7 @@ fn dragonbones(v: &Value, title: &str) -> Result<Skel, String> {
                         k += 1;
                         for _ in 0..c as usize { if k + 1 < ws.len() + 1 { *wsum.entry(ws[k] as usize).or_default() += ws.get(k + 1).copied().unwrap_or(0.0); } k += 2; }
                     }
-                    if let Some((b, _)) = wsum.into_iter().filter(|(b, _)| *b < bones.len()).max_by(|a, b| a.1.partial_cmp(&b.1).unwrap()) { owner = b; }
+                    if let Some((b, _)) = wsum.into_iter().filter(|(b, _)| *b < bones.len()).max_by(|a, b| a.1.fcmp(&b.1)) { owner = b; }
                 }
                 // الرؤوس الموزونة بإحداثيات الهيكل؛ غير الموزونة بإحداثيات عظمة الخانة.
                 let to_world = |x: f32, y: f32| if ws.is_empty() { world[bi].apply(x, y) } else { slot_m.apply(x, y) };
@@ -562,12 +563,12 @@ pub fn import(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> Resul
     let mut keys: Vec<_> = tracks.into_iter().collect();
     keys.sort_by_key(|((id, c), _)| (*id, *c));
     for ((id, c), mut ks) in keys {
-        ks.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+        ks.sort_by(|a, b| a.frame.fcmp(&b.frame));
         ks.dedup_by(|a, b| a.frame == b.frame);
         im.doc.tracks.push(Track { target: Target::Bone(id), channel: chans[c as usize], keys: ks });
     }
     for (lid, mut ks) in ltracks {
-        ks.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+        ks.sort_by(|a, b| a.frame.fcmp(&b.frame));
         ks.dedup_by(|a, b| a.frame == b.frame);
         im.doc.tracks.push(Track { target: Target::Layer(lid), channel: Channel::Opacity, keys: ks });
     }

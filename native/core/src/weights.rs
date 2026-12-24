@@ -1,4 +1,5 @@
 //! محرك الأوزان: أوزان غلافية تلقائية (حتى 4 عظام)، رسم الأوزان، تنعيم، تطبيع، مرآة، نسخ، اختبار المفاصل.
+use crate::geom::Fcmp;
 use crate::geom::{seg_dist2, Affine};
 use crate::model::*;
 use crate::rig;
@@ -165,7 +166,7 @@ pub fn transfer(doc: &mut Document, from: Id, to: Id, mirror: Option<f32>) -> Re
                 let best = src.iter().min_by(|a, b| {
                     let da = (a.0.x - qx).powi(2) + (a.0.y - p.y).powi(2);
                     let db = (b.0.x - qx).powi(2) + (b.0.y - p.y).powi(2);
-                    da.partial_cmp(&db).unwrap()
+                    da.fcmp(&db)
                 }).unwrap().1;
                 if mirror.is_some() {
                     SkinW::from_pairs(best.pairs().into_iter().map(|(b, w)| (mirror_id(&snap, b), w)).collect())

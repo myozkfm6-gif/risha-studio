@@ -1,4 +1,5 @@
 //! نموذج مشروع ريشة. كل عنصر له معرّف رقمي ثابت داخل المشروع (لا نعتمد على الأسماء كمفاتيح).
+use crate::geom::Fcmp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -918,7 +919,7 @@ impl SkinW {
             if b == 0 || !(w > 0.0) { continue; }
             match merged.iter_mut().find(|e| e.0 == b) { Some(e) => e.1 += w, None => merged.push((b, w)) }
         }
-        merged.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        merged.sort_by(|a, b| b.1.fcmp(&a.1));
         merged.truncate(4);
         let sum: f32 = merged.iter().map(|e| e.1).sum();
         let mut out = SkinW::two(0, 0.0, 0, 0.0);
@@ -1061,7 +1062,7 @@ impl Gradient {
     /// تدرج بأي عدد ألوان: stops = [(موضع، لون)…] مرتبة؛ يرجع (لون البداية، التدرج).
     pub fn from_stops(radial: bool, angle: f32, stops: &[(f32, u32)]) -> (u32, Self) {
         let mut st: Vec<(f32, u32)> = stops.to_vec();
-        st.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        st.sort_by(|a, b| a.0.fcmp(&b.0));
         let first = st.first().map(|s| s.1).unwrap_or(0xFF000000);
         let last = st.last().map(|s| s.1).unwrap_or(first);
         let mut g = Gradient::two(radial, last, angle);

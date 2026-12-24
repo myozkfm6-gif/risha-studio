@@ -1,5 +1,6 @@
 //! نواة ريشة: نموذج المشروع، ناقل الأوامر والتراجع، الهيكل العظمي، الخط الزمني، الحفظ.
 //! الواجهة (Kotlin) تتعامل معها عبر واجهة ضيقة: `call(method, json)` + دوال قوائم الرسم.
+use crate::geom::Fcmp;
 pub mod acting;
 pub mod anim;
 pub mod autorig;
@@ -734,7 +735,7 @@ impl Engine {
                     }
                 }
                 keys.push(Key { frame: end, value: map(0.0), interp: step });
-                keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+                keys.sort_by(|a, b| a.frame.fcmp(&b.frame));
                 keys.dedup_by(|a, b| (a.frame - b.frame).abs() < 1e-4);
                 let n = keys.len();
                 tracks.push(Track { target, channel, keys });
@@ -1875,7 +1876,7 @@ fn put_key_i(tracks: &mut Vec<Track>, target: Target, ch: Channel, frame: f32, v
     };
     t.keys.retain(|k| (k.frame - frame).abs() > 1e-4);
     t.keys.push(Key { frame, value, interp });
-    t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+    t.keys.sort_by(|a, b| a.frame.fcmp(&b.frame));
 }
 
 fn put_key(tracks: &mut Vec<Track>, target: Target, ch: Channel, frame: f32, value: f32) {

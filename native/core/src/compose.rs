@@ -1,5 +1,6 @@
 //! صانع المشاريع الجاهزة: يجمع شخصية بعظامها وحركتها ويا خلفية مشروع ثاني بمشروع ريشة واحد حقيقي قابل للتعديل.
 //! كل شي يبقى عظام وطبقات ومفاتيح عادية: الشخصية مربوطة بعظمة «مكان الشخصية» تتحرك وتتكبر وتنقلب.
+use crate::geom::Fcmp;
 use crate::io;
 use crate::model::*;
 use serde::Deserialize;
@@ -76,7 +77,7 @@ pub fn place_beside(scene: &Document, ch: &Document) -> Recipe {
     let mut scale = (tall / chh).min((ground - h * 0.03) / chh).max(0.02);
     // أوسع فراغ أفقي بين الشخصيات وحواف اللوحة
     let mut xs: Vec<(f32, f32)> = boxes.iter().map(|b| (b[0].max(0.0), b[2].min(w))).collect();
-    xs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    xs.sort_by(|a, b| a.0.fcmp(&b.0));
     let (mut at, mut gap) = (0.0f32, (0.0f32, 0.0f32));
     for (a, b) in xs.into_iter().chain([(w, w)]) { if a - at > gap.1 - gap.0 { gap = (at, a); } at = at.max(b); }
     let room = (gap.1 - gap.0 - w * 0.04).max(w * 0.1);

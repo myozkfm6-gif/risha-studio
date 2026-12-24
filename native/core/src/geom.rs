@@ -138,3 +138,8 @@ pub fn wrap_angle(a: f32) -> f32 {
     }
     a
 }
+
+/// مقارنة أرقام ما تنهار إذا طلع رقم فاسد (NaN) من ملف خربان: الفاسد يصير بالطرف، والباقي ترتيبه مثل العادي.
+pub trait Fcmp { fn fcmp(&self, o: &Self) -> std::cmp::Ordering; }
+impl Fcmp for f32 { fn fcmp(&self, o: &f32) -> std::cmp::Ordering { self.partial_cmp(o).unwrap_or_else(|| self.total_cmp(o)) } }
+impl Fcmp for f64 { fn fcmp(&self, o: &f64) -> std::cmp::Ordering { self.partial_cmp(o).unwrap_or_else(|| self.total_cmp(o)) } }

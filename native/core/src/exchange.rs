@@ -4,6 +4,7 @@
 //! - موهو: ملف .moho بطبقة تبديل، كل إطار مجموعة أشكال فكتور.
 //! كلها «مخبوزة»: الشكل النهائي لكل إطار ينكتب كما هو، فالحركة تطلع مطابقة لريشة،
 //! بس العظام والعصي ما تنتقل كعظام قابلة للتحريك بالبرنامج الثاني (التقرير يكول هذا بصراحة).
+use crate::geom::Fcmp;
 use crate::model::Document;
 use crate::raster::{self, Rgba};
 use crate::render::{self, ITEM_FX, ITEM_GRAD, ITEM_IMAGE, ITEM_LAYER, ITEM_MASK, ITEM_MESH, ITEM_POLY, ITEM_SHADE, ITEM_STOPS, ITEM_TEX};
@@ -136,7 +137,7 @@ pub fn simplify(p: &[(f32, f32)], tol: f32) -> Vec<(f32, f32)> {
         }
     }
     // نقسم المضلع عند أبعد نقطتين حتى يشتغل على المغلق
-    let far = (1..p.len()).max_by(|&i, &j| { let di = (p[i].0 - p[0].0).hypot(p[i].1 - p[0].1); let dj = (p[j].0 - p[0].0).hypot(p[j].1 - p[0].1); di.partial_cmp(&dj).unwrap_or(std::cmp::Ordering::Equal) }).unwrap_or(1);
+    let far = (1..p.len()).max_by(|&i, &j| { let di = (p[i].0 - p[0].0).hypot(p[i].1 - p[0].1); let dj = (p[j].0 - p[0].0).hypot(p[j].1 - p[0].1); di.fcmp(&dj) }).unwrap_or(1);
     let mut q: Vec<(f32, f32)> = p.to_vec(); q.push(p[0]);
     let mut keep = vec![false; q.len()];
     keep[0] = true; keep[far] = true; keep[q.len() - 1] = true;

@@ -1,5 +1,6 @@
 //! حركات جاهزة تُولَّد بالعظام (مشي، ركض، قفز، تلويح...). كل حركة تكتب مفاتيح حقيقية على عظام الشخصية
 //! حسب دور كل عظمة (رجل، ذراع، ذيل، جناح...) فتبقى قابلة للتعديل والتراجع مثل أي مفتاح يدوي.
+use crate::geom::Fcmp;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
@@ -219,7 +220,7 @@ fn tidy_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
                 let mid = anc[b].iter().copied().take_while(|&a| a != u).filter(|&a| doc.bones[a].length >= 0.5 * doc.bones[u].length).last();
                 r[mid.unwrap_or(b)] = lo;
             } else if let Some(k) = (0..n).filter(|&k| anc[k].first() == Some(&u) && r[k] == Role::Other && drives[k] && doc.bones[k].length >= 0.5 * doc.bones[u].length)
-                .max_by(|&a, &b| doc.bones[a].length.partial_cmp(&doc.bones[b].length).unwrap()) {
+                .max_by(|&a, &b| doc.bones[a].length.fcmp(&doc.bones[b].length)) {
                 // المفصل الثاني اسمه ما ينعرف وماكو قدم بعده
                 r[k] = lo;
             }
@@ -334,7 +335,7 @@ fn satellites(doc: &Document, rs: &[Role]) -> Vec<(usize, usize)> {
                 if ancestors(doc, i).first().map_or(false, |p| !ancestors(doc, u).contains(p)) { return None; }
                 let (tx, ty) = rest[j].apply(doc.bones[j].length, 0.0);
                 Some(((tx - hx).hypot(ty - hy), j, doc.bones[u].length))
-            }).min_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+            }).min_by(|a, b| a.0.fcmp(&b.0));
             if let Some((d, j, ul)) = best { if d < ul.max(20.0) { out.push((i, j)); } }
         }
     }
@@ -366,7 +367,7 @@ fn satellites_follow(doc: &mut Document, sats: &[(usize, usize)], frames: &[f32]
             let t = &mut doc.tracks[k];
             t.keys.retain(|k| k.frame < from - 0.5 || k.frame > to + 0.5);
             t.keys.extend(ks);
-            t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+            t.keys.sort_by(|a, b| a.frame.fcmp(&b.frame));
         }
     }
 }
@@ -445,7 +446,7 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
     fn reach(i: usize, kids: &[Vec<usize>], doc: &Document) -> f32 { doc.bones[i].length + kids[i].iter().map(|&c| reach(c, kids, doc)).fold(0.0, f32::max) }
     let path = |start: usize| -> Vec<usize> {
         let mut p = vec![start]; let mut i = start;
-        while let Some(&c) = kids[i].iter().max_by(|&&a, &&b| reach(a, &kids, doc).partial_cmp(&reach(b, &kids, doc)).unwrap()) { p.push(c); i = c; }
+        while let Some(&c) = kids[i].iter().max_by(|&&a, &&b| reach(a, &kids, doc).fcmp(&reach(b, &kids, doc))) { p.push(c); i = c; }
         p
     };
     let end_y = |p: &[usize]| tip(*p.last().unwrap()).1;
@@ -456,7 +457,7 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
     }
     let path_up = |start: usize| -> Vec<usize> {
         let mut p = vec![start]; let mut i = start;
-        while let Some(&c) = kids[i].iter().min_by(|&&a, &&b| top(a, &kids, &w, doc).partial_cmp(&top(b, &kids, &w, doc)).unwrap()) { p.push(c); i = c; }
+        while let Some(&c) = kids[i].iter().min_by(|&&a, &&b| top(a, &kids, &w, doc).fcmp(&top(b, &kids, &w, doc))) { p.push(c); i = c; }
         p
     };
     let sig = |p: &[usize]| -> Vec<usize> { p.iter().copied().filter(|&i| doc.bones[i].length > hgt * 0.04).collect() };
@@ -499,7 +500,7 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
         }
     }
     if !has_legs && (2..=4).contains(&legs.len()) {
-        legs.sort_by(|a, b| tip(*a.last().unwrap()).0.partial_cmp(&tip(*b.last().unwrap()).0).unwrap());
+        legs.sort_by(|a, b| tip(*a.last().unwrap()).0.fcmp(&tip(*b.last().unwrap()).0));
         let quad = legs.len() == 4;
         for (k, p) in legs.iter().enumerate() {
             let mut s = sig(p);
@@ -531,7 +532,7 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
             if front.len() == 2 && across {
                 let own = |x: Role| matches!(x, Role::ThighL | Role::ThighR | Role::ShinL | Role::ShinR);
                 for p in &legs { for &i in p { if own(r[i]) { r[i] = match r[i] { Role::ThighL => Role::BThighL, Role::ThighR => Role::BThighR, Role::ShinL => Role::BShinL, _ => Role::BShinR }; } } }
-                front.sort_by(|a, b| tip(*a.1.last().unwrap()).0.partial_cmp(&tip(*b.1.last().unwrap()).0).unwrap());
+                front.sort_by(|a, b| tip(*a.1.last().unwrap()).0.fcmp(&tip(*b.1.last().unwrap()).0));
                 for (k, (_, p)) in front.iter().enumerate() {
                     let q = sig(p);
                     let (th, sh) = if k == 0 { (Role::FThighL, Role::FShinL) } else { (Role::FThighR, Role::FShinR) };
@@ -540,7 +541,7 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
                 }
                 let after = front.iter().map(|f| f.0).max().unwrap() + 1;
                 let up: Vec<usize> = sp[after.min(sp.len())..].iter().copied().filter(|i| s.contains(i)).collect();
-                if let Some(k) = (0..up.len()).max_by(|&a, &b| doc.bones[up[a]].length.partial_cmp(&doc.bones[up[b]].length).unwrap()) {
+                if let Some(k) = (0..up.len()).max_by(|&a, &b| doc.bones[up[a]].length.fcmp(&doc.bones[up[b]].length)) {
                     if free(r, up[k]) { r[up[k]] = Role::Head; }
                     if k > 0 && free(r, up[k - 1]) { r[up[k - 1]] = Role::Neck; }
                 }
@@ -576,7 +577,7 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
         if let Some(ch) = arms_at {
             if free(r, ch) { r[ch] = Role::Chest; }
             let mut arms: Vec<Vec<usize>> = kids[ch].iter().filter(|&&c| !sp.contains(&c) && reach(c, &kids, doc) > hgt * 0.15).map(|&c| path(c)).collect();
-            arms.sort_by(|a, b| tip(*a.last().unwrap()).0.partial_cmp(&tip(*b.last().unwrap()).0).unwrap());
+            arms.sort_by(|a, b| tip(*a.last().unwrap()).0.fcmp(&tip(*b.last().unwrap()).0));
             // عظام الإيد بدون العظام المساعدة القصيرة بين عظمتين طوال (مفصل الكوع بموهو)
             let mut helper = false;
             let mut limbs: Vec<Vec<usize>> = arms.iter().take(2).map(|p| {
@@ -832,7 +833,7 @@ fn wave_arm(doc: &Document, rs: &[Role]) -> Option<(usize, usize, f32, f32)> {
         let (ex, ey) = (rest[f].tx, rest[f].ty);
         let hand = (0..doc.bones.len()).filter(|&i| i == f || ancestors(doc, i).contains(&f)).max_by(|&a, &b| {
             let d = |i: usize| { let (x, y) = rest[i].apply(doc.bones[i].length, 0.0); (x - ex).hypot(y - ey) };
-            d(a).partial_cmp(&d(b)).unwrap()
+            d(a).fcmp(&d(b))
         })?;
         let tip = |w: &[crate::geom::Affine]| w[hand].apply(doc.bones[hand].length, 0.0);
         let h0 = tip(&rest);
@@ -1355,7 +1356,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                                 t.keys.push(Key { frame: to, value: v, interp: Interp::Linear });
                                 if !t.keys.iter().any(|k| (k.frame - to - 1.0).abs() < 0.5) { t.keys.push(Key { frame: to + 1.0, value: next, interp: Interp::Linear }); }
                             }
-                            t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+                            t.keys.sort_by(|a, b| a.frame.fcmp(&b.frame));
                         }
                     }
                 }
@@ -1388,7 +1389,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         };
         t.keys.retain(|k| (k.frame - frame).abs() > 1e-3);
         t.keys.push(Key { frame, value: v, interp: Interp::Linear });
-        t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+        t.keys.sort_by(|a, b| a.frame.fcmp(&b.frame));
         keys += 1;
         touched.insert(bi);
     };
@@ -1406,7 +1407,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
             t.keys.push(Key { frame: 0.0, value: cur.locals[root_i].sx, interp: Interp::Step });
         }
         t.keys.push(Key { frame: from, value: root_sx, interp: Interp::Step });
-        t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+        t.keys.sort_by(|a, b| a.frame.fcmp(&b.frame));
     }
     // إذا الشخصية جانت نايمة/مايلة من وضعية قبلها: تكوم بنص ثانية قبل ما تبدي
     let rise = (fps * 0.5).min((to - from) * 0.3);
@@ -1656,7 +1657,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
             t.keys.retain(|k| k.frame < from - 0.5 || k.frame > to + 0.5);
             t.keys.push(Key { frame: from, value: from_v, interp: Interp::Ease });
             t.keys.push(Key { frame: from + rise, value: rest_v, interp: Interp::Linear });
-            t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+            t.keys.sort_by(|a, b| a.frame.fcmp(&b.frame));
         }
         rep.warnings.push("الشخصية جانت بوضعية ثانية؛ كامت خلال نص ثانية قبل الحركة".into());
     }
@@ -1917,7 +1918,7 @@ fn pins_follow(doc: &mut Document, pins: &[Pin], frames: &[f32], from: f32, to: 
             };
             t.keys.retain(|k| k.frame < from - 0.5 || k.frame > to + 0.5);
             t.keys.extend(ks);
-            t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+            t.keys.sort_by(|a, b| a.frame.fcmp(&b.frame));
         }
     }
 }
@@ -2082,7 +2083,7 @@ pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
             t.keys.push(Key { frame: to, value: target, interp: Interp::Ease });
             keys += 2;
         }
-        t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+        t.keys.sort_by(|a, b| a.frame.fcmp(&b.frame));
         touched.insert(i);
     }
     // رجل أو إيد عليها هدف IK: الهدف ينتقل وياها. وإذا بس الجسم تحرك تبقى القدم ثابتة بمكانها،

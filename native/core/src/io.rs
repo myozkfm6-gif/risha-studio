@@ -1,5 +1,6 @@
 //! حاوية المشروع .risha (ZIP): manifest.json + document/document.json + assets/ + journal/.
 //! الحفظ ذري: نكتب ملفاً مؤقتاً، نزامنه مع القرص، ننقل القديم إلى .bak ثم نعيد التسمية.
+use crate::geom::Fcmp;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -85,9 +86,9 @@ pub fn decode(bytes: &[u8]) -> Result<Loaded, String> {
     let doc_bytes = read(&mut z, "document/document.json", 512 << 20)?;
     let mut doc: Document = serde_json::from_slice(&doc_bytes).map_err(|e| format!("document.json تالف: {e}"))?;
     migrate(&mut doc);
-    doc.validate()?;
     let mut assets = HashMap::new();
-    let mut warnings = vec![];
+    let mut warnings = heal(&mut doc);
+    doc.validate()?;
     for a in &doc.assets {
         match read(&mut z, &format!("assets/{}.bin", a.id), 256 << 20) {
             Ok(b) => {
@@ -97,6 +98,42 @@ pub fn decode(bytes: &[u8]) -> Result<Loaded, String> {
         }
     }
     Ok(Loaded { doc, assets, warnings })
+}
+
+/// مشروع بيه ضرر بسيط ينصلح وينفتح بدل ما ينرفض (شغل المستخدم أهم)، وكل تصليح ينذكر بالتنبيهات.
+fn heal(doc: &mut Document) -> Vec<String> {
+    let mut w = vec![];
+    let size = (doc.width.clamp(1, 16384), doc.height.clamp(1, 16384), doc.fps.clamp(1, 240), doc.frames.clamp(1, 100_000));
+    if size != (doc.width, doc.height, doc.fps, doc.frames) {
+        (doc.width, doc.height, doc.fps, doc.frames) = size;
+        w.push("مقاس اللوحة أو عدد الإطارات كان غلط بالملف وتصلّح".into());
+    }
+    let ids: std::collections::HashSet<_> = doc.layers.iter().map(|l| l.id).collect();
+    let bones: std::collections::HashSet<_> = doc.bones.iter().map(|b| b.id).collect();
+    for l in &mut doc.layers {
+        if l.clip.is_some_and(|c| c == l.id || !ids.contains(&c)) { l.clip = None; w.push(format!("الطبقة «{}» قناعها مفقود فانشال", l.name)); }
+        if l.bone.is_some_and(|b| !bones.contains(&b)) { l.bone = None; w.push(format!("الطبقة «{}» عظمتها مفقودة فانفكت", l.name)); }
+    }
+    for b in &mut doc.bones {
+        if b.parent.is_some_and(|p| !bones.contains(&p)) { b.parent = None; w.push(format!("العظمة «{}» أبوها مفقود فصارت مستقلة", b.name)); }
+    }
+    // حلقة (عظمة جدها هي نفسها): نفك العظمة الي ترجع لنفسها
+    let at: HashMap<_, _> = doc.bones.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
+    for i in 0..doc.bones.len() {
+        let (mut p, mut n) = (doc.bones[i].parent, 0);
+        while let Some(q) = p { if q == doc.bones[i].id || n > at.len() { break; } p = doc.bones[at[&q]].parent; n += 1; }
+        if p == Some(doc.bones[i].id) { doc.bones[i].parent = None; w.push(format!("العظمة «{}» كانت بحلقة فصارت مستقلة", doc.bones[i].name)); }
+    }
+    let mut mixed = false;
+    for t in &mut doc.tracks {
+        if t.keys.windows(2).any(|k| !(k[0].frame <= k[1].frame)) {
+            t.keys.retain(|k| k.frame.is_finite());
+            t.keys.sort_by(|a, b| a.frame.fcmp(&b.frame));
+            mixed = true;
+        }
+    }
+    if mixed { w.push("مفاتيح الحركة ما كانت مرتبة وترتبت".into()); }
+    w
 }
 
 /// ترحيل المشاريع القديمة إلى النسخة الحالية (لا يوجد غير schema 1 حالياً).

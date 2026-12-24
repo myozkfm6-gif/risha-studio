@@ -6,6 +6,7 @@
 //! كل نسخة رمز تتحرك تصير عقدة بعظمتين (دوران·تحجيم·دوران) حتى نمثّل أي مصفوفة، حتى الميلان، بدون خسارة.
 //! النسخ الثابتة تندمج بأبوها حتى ما تكثر العظام. الرسم يبقى بإحداثياته، والحركة مسارات.
 
+use crate::geom::Fcmp;
 use super::{key, stroke, Imported};
 use crate::geom::Affine;
 use crate::model::*;
@@ -266,7 +267,7 @@ fn chain(pieces: Vec<Vec<(f32, f32)>>) -> Vec<Vec<(f32, f32)>> {
 pub(crate) fn with_holes(loops: Vec<Vec<(f32, f32)>>) -> Vec<Vec<(f32, f32)>> {
     if loops.len() <= 1 { return loops; }
     let areas: Vec<f32> = loops.iter().map(|l| area(l)).collect();
-    let big = (0..loops.len()).max_by(|&a, &b| areas[a].abs().partial_cmp(&areas[b].abs()).unwrap()).unwrap();
+    let big = (0..loops.len()).max_by(|&a, &b| areas[a].abs().fcmp(&areas[b].abs())).unwrap();
     let sign = areas[big].signum();
     let mut outers: Vec<Vec<(f32, f32)>> = vec![];
     let mut oa: Vec<f32> = vec![];
@@ -276,7 +277,7 @@ pub(crate) fn with_holes(loops: Vec<Vec<(f32, f32)>>) -> Vec<Vec<(f32, f32)>> {
     }
     for h in holes {
         let probe = h[0];
-        let host = (0..outers.len()).filter(|&o| inside(probe, &outers[o])).min_by(|&a, &b| oa[a].partial_cmp(&oa[b]).unwrap());
+        let host = (0..outers.len()).filter(|&o| inside(probe, &outers[o])).min_by(|&a, &b| oa[a].fcmp(&oa[b]));
         match host {
             Some(o) => {
                 let out = &mut outers[o];

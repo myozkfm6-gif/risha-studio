@@ -6,6 +6,7 @@
 //! والحركة (إذا موجودة) تنخبز مفاتيح للعظام وترتيب الأجزاء بالعمق.
 //! صادقين: المنظر من الأمام بس، والجزء صورة مسطحة (لفة الجسم 3D ما تبين كحجم).
 
+use crate::geom::Fcmp;
 use super::{key, Imported};
 use crate::model::*;
 use crate::raster::{encode_png, Rgba};
@@ -514,7 +515,7 @@ pub(super) fn flatten(format: &'static str, title: &str, sc: Scene3D) -> Result<
     let tri_bone = |m: &MeshData, t: &Tri| -> usize {
         let mut acc: HashMap<usize, f64> = HashMap::new();
         for v in t.v { for (b, w) in &m.w[v] { *acc.entry(*b).or_default() += *w; } }
-        acc.into_iter().max_by(|a, b| a.1.partial_cmp(&b.1).unwrap()).map(|x| x.0).unwrap_or(0)
+        acc.into_iter().max_by(|a, b| a.1.fcmp(&b.1)).map(|x| x.0).unwrap_or(0)
     };
     let mut assign: Vec<Vec<usize>> = vec![];
     for m in &meshes { let a: Vec<usize> = m.tris.iter().map(|t| tri_bone(m, t)).collect(); for b in &a { tri_count[seg[*b]] += 1; } assign.push(a); }
@@ -557,7 +558,7 @@ pub(super) fn flatten(format: &'static str, title: &str, sc: Scene3D) -> Result<
     let mut part_list: Vec<(usize, Vec<(usize, usize)>)> = parts.into_iter().collect();
     // ترتيب بالعمق: الأبعد أول
     let depth_of = |tl: &Vec<(usize, usize)>| -> f64 { let mut s = 0.0f64; let mut n = 0.0f64; for (mi, ti) in tl { for v in meshes[*mi].tris[*ti].v { s += meshes[*mi].pos[v][2]; n += 1.0; } } s / n.max(1.0) };
-    part_list.sort_by(|a, b| depth_of(&a.1).partial_cmp(&depth_of(&b.1)).unwrap());
+    part_list.sort_by(|a, b| depth_of(&a.1).fcmp(&depth_of(&b.1)));
     let sample = |img: &Rgba, u: f64, v: f64| -> [f64; 4] {
         let (w, h) = (img.w as usize, img.h as usize);
         let fx = (u - u.floor()) * w as f64 - 0.5; let fy = (1.0 - (v - v.floor())) * h as f64 - 0.5;
@@ -646,12 +647,12 @@ pub(super) fn flatten(format: &'static str, title: &str, sc: Scene3D) -> Result<
             let mut best: [(f32, usize); 4] = [(f32::MAX, usize::MAX); 4];
             for (i, (p, _)) in vp.iter().enumerate() {
                 let d = (p.0 - gx).powi(2) + (p.1 - gy).powi(2);
-                if d < best[3].0 { best[3] = (d, i); best.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap()); }
+                if d < best[3].0 { best[3] = (d, i); best.sort_by(|a, b| a.0.fcmp(&b.0)); }
             }
             let mut acc: HashMap<usize, f32> = HashMap::new();
             for (d, i) in best { if i == usize::MAX { continue; } let wi = 1.0 / (d.sqrt() + 1.0); for (b, w) in vp[i].1 { *acc.entry(*b).or_default() += wi * *w as f32; } }
             let mut pairs: Vec<(usize, f32)> = acc.into_iter().collect();
-            pairs.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap()); pairs.truncate(4);
+            pairs.sort_by(|a, b| b.1.fcmp(&a.1)); pairs.truncate(4);
             let sum: f32 = pairs.iter().map(|x| x.1).sum::<f32>().max(1e-6);
             skin.push(SkinW::from_pairs(pairs.into_iter().map(|(b, w)| (ids[b], w / sum)).collect()));
         } }
@@ -678,7 +679,7 @@ pub(super) fn flatten(format: &'static str, title: &str, sc: Scene3D) -> Result<
                 rest_depth[i] + dz
             }).collect();
             let mut ord: Vec<usize> = (0..pj.len()).collect();
-            ord.sort_by(|a, b| d[*a].partial_cmp(&d[*b]).unwrap());
+            ord.sort_by(|a, b| d[*a].fcmp(&d[*b]));
             let mut rank = vec![0i32; pj.len()];
             for (r, i) in ord.iter().enumerate() { rank[*i] = r as i32; }
             for i in 0..pj.len() { if f == 0 || rank[i] != prev_rank[i] { zkeys[i].push(key(f as f32, (rank[i] - i as i32) as f32, Interp::Step)); } }

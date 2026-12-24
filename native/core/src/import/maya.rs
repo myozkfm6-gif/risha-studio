@@ -1,6 +1,7 @@
 //! ملفات Maya النصية (‎.ma‎): الهيكل والجلد (skinCluster) والأجسام والمواد والصور → شخصية ريشة.
 //! نقرا وضع الربط المحفوظ بالملف نفسه، فما نحتاج نشغّل عقد مايا (constraints وIK وسكربتات).
 
+use crate::geom::Fcmp;
 use super::fbx::{flatten, MeshData, Scene3D, Tri};
 use crate::raster::Rgba;
 use super::Imported;
@@ -249,7 +250,7 @@ pub fn import(title: &str, bytes: &[u8], files: &HashMap<String, Vec<u8>>) -> Re
         let body: Vec<usize> = (0..names.len()).filter(|i| root_of(&bparent, *i) == main).collect();
         for r in size.keys().copied().filter(|r| *r != main).collect::<Vec<_>>() {
             let p = place[&names[r]];
-            bparent[r] = body.iter().copied().min_by(|a, b| { let d = |i: usize| { let q = place[&names[i]]; (0..3).map(|k| (p[k] - q[k]).powi(2)).sum::<f64>() }; d(*a).partial_cmp(&d(*b)).unwrap() });
+            bparent[r] = body.iter().copied().min_by(|a, b| { let d = |i: usize| { let q = place[&names[i]]; (0..3).map(|k| (p[k] - q[k]).powi(2)).sum::<f64>() }; d(*a).fcmp(&d(*b)) });
         }
         // ترتيب الأب قبل الابن بعد الوصل
         let dep = |i: usize| { let mut d = 0; let mut c = i; while let Some(p) = bparent[c] { d += 1; c = p; if d > 500 { break; } } d };
@@ -287,7 +288,7 @@ pub fn import(title: &str, bytes: &[u8], files: &HashMap<String, Vec<u8>>) -> Re
             let of_head: Vec<usize> = head.map(|h| under(h)).unwrap_or_default();
             let mut moves = vec![];
             for k in ks { if k == main { continue; }
-                let near = body.iter().copied().min_by(|a, b| gap(&names[*a], &names[k]).partial_cmp(&gap(&names[*b], &names[k])).unwrap()).unwrap();
+                let near = body.iter().copied().min_by(|a, b| gap(&names[*a], &names[k]).fcmp(&gap(&names[*b], &names[k]))).unwrap();
                 // أقرب عظمة وجه (حاجب، جفن) تعني الراس نفسه
                 let mut p = near; if let Some(h) = head { if of_head.contains(&near) { p = h; } }
                 moves.push((k, p));

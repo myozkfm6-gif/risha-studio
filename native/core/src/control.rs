@@ -1,5 +1,6 @@
 //! محرك وحدات التحكم الدائرية (Joystick) والعظام الذكية وتبديل الاتجاهات 360°.
 //! يُطبَّق بعد تقييم مفاتيح الخط الزمني، فالنتيجة نفسها بالمعاينة والتصدير والبوت.
+use crate::geom::Fcmp;
 use crate::anim::Pose;
 use crate::geom::wrap_angle;
 use crate::model::*;
@@ -96,7 +97,7 @@ pub fn view_weights(set: &ViewSet, yaw: f32) -> Vec<f32> {
     }
     let dist = |i: usize| wrap_angle((yaw - set.views[i].yaw).to_radians()).abs().to_degrees();
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|a, b| dist(*a).partial_cmp(&dist(*b)).unwrap_or(std::cmp::Ordering::Equal));
+    order.sort_by(|a, b| dist(*a).fcmp(&dist(*b)));
     let a = order[0];
     if n == 1 || set.blend <= 0.0 {
         w[a] = 1.0;
@@ -143,7 +144,7 @@ pub fn apply_views(doc: &Document, pose: &mut Pose) {
             }
         }
         // ترتيب الرسم من الاتجاه الغالب
-        if let Some((best, _)) = w.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)) {
+        if let Some((best, _)) = w.iter().enumerate().max_by(|a, b| a.1.fcmp(b.1)) {
             for (l, z) in &set.views[best].z {
                 if let Some(li) = doc.layer_index(*l) {
                     pose.layer_z[li] += z;
@@ -209,7 +210,7 @@ pub fn view_coverage(set: &ViewSet) -> Vec<(String, Option<String>, f32)> {
         .iter()
         .map(|(name, yaw)| {
             let best = set.views.iter().map(|v| (v, wrap_angle((v.yaw - yaw).to_radians()).abs().to_degrees()))
-                .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+                .min_by(|a, b| a.1.fcmp(&b.1));
             match best {
                 Some((v, d)) => (name.to_string(), Some(v.name.clone()), d),
                 None => (name.to_string(), None, 180.0),

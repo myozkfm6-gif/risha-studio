@@ -1,5 +1,6 @@
 //! تجهيز قائمة الرسم لإطار: يحسب وضع العظام، يشوّه الخطوط، ويحوّل الخطوط إلى مضلعات بعرض الضغط.
 //! الواجهة (Android Canvas بتسريع GPU من النظام) ترسم القائمة كما هي، فالمعاينة والتصدير متطابقان.
+use crate::geom::Fcmp;
 use crate::anim::{evaluate, Pose};
 use crate::geom::*;
 use crate::model::*;
@@ -266,7 +267,7 @@ pub fn draw_order(pose: &Pose) -> Vec<usize> {
     idx.sort_by(|a, b| {
         let za = *a as f32 + pose.layer_z[*a];
         let zb = *b as f32 + pose.layer_z[*b];
-        za.partial_cmp(&zb).unwrap_or(std::cmp::Ordering::Equal).then(a.cmp(b))
+        za.fcmp(&zb).then(a.cmp(b))
     });
     idx
 }
@@ -437,7 +438,7 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
     let mut order = draw_order(&ctx.pose);
     // بالعمق ثلاثي الأبعاد: الأبعد ينرسم أول (ترتيب ثابت للمتساوين)
     if doc.layers.iter().any(|l| l.z3d != 0.0) {
-        order.sort_by(|a, b| doc.layers[*b].z3d.partial_cmp(&doc.layers[*a].z3d).unwrap_or(std::cmp::Ordering::Equal));
+        order.sort_by(|a, b| doc.layers[*b].z3d.fcmp(&doc.layers[*a].z3d));
     }
     let mut backs: Vec<&GroupBack> = if only_layer.is_none() { doc.backs.iter().collect() } else { vec![] };
     for li in order {

@@ -1,5 +1,6 @@
 //! فهم الشخصية: تحليل الطبقات (الاسم + الشكل + الموقع + العلاقات) لتحديد الأجزاء ونوع الشخصية.
 //! النتيجة اقتراحات بدرجة ثقة؛ الغامض يُعرض للمستخدم ولا يُربط بصمت.
+use crate::geom::Fcmp;
 use crate::model::*;
 use crate::render;
 use serde::Serialize;
@@ -305,7 +306,7 @@ pub fn analyze(doc: &Document, only: Option<&[Id]>) -> Analysis {
         let body_known = parts.iter().find(|p| matches!(p.part.as_str(), "torso" | "chest" | "pelvis")).map(|p| p.layer);
         let body_geom: Option<PartGeom> = match body_known {
             Some(l) => geoms_of(&geoms, &layers, l).cloned(),
-            None => unknown.iter().max_by(|a, b| a.1.area.partial_cmp(&b.1.area).unwrap()).map(|(_, g)| (*g).clone()),
+            None => unknown.iter().max_by(|a, b| a.1.area.fcmp(&b.1.area)).map(|(_, g)| (*g).clone()),
         };
         if let Some(body) = body_geom {
             let horizontal = (body.bbox[2] - body.bbox[0]) > (body.bbox[3] - body.bbox[1]) * 1.25;
@@ -354,7 +355,7 @@ pub fn analyze(doc: &Document, only: Option<&[Id]>) -> Analysis {
             legs.sort_by(|a, b| {
                 let ga = geoms_of(&geoms, &layers, parts[*a].layer).unwrap();
                 let gb = geoms_of(&geoms, &layers, parts[*b].layer).unwrap();
-                ga.cx.partial_cmp(&gb.cx).unwrap()
+                ga.cx.fcmp(&gb.cx)
             });
             if legs.len() >= 3 {
                 // رباعي: النصف القريب من الرأس أمامي

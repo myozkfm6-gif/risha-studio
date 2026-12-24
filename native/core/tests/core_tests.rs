@@ -1849,3 +1849,24 @@ fn plus_minus_frame_buttons() {
     e.call("undo", &json!({})).unwrap();
     assert_eq!(e.doc.frames, frames + 1);
 }
+
+/// ملف مضرور بخفيف (قناع أو أب مفقود، مفاتيح مو مرتبة، مقاس خيالي) ينفتح متصلّح مو ينرفض ولا يعلّق.
+#[test]
+fn a_slightly_damaged_project_is_healed_on_open() {
+    let mut d = Document::new("x", 320, 240, 24, 24);
+    let id = d.alloc(); let mut b = Bone::new(id, "عظمة", Some(777), 0.0, 0.0, 0.0, 20.0); b.locked = false; d.bones.push(b);
+    d.layers[0].clip = Some(999); d.layers[0].bone = Some(888);
+    d.height = u32::MAX; d.frames = u32::MAX;
+    let key = |f: f32| Key { frame: f, value: 1.0, interp: Interp::Linear };
+    d.tracks.push(Track { target: Target::Bone(id), channel: Channel::X, keys: vec![key(9.0), key(2.0)] });
+    let l = io::decode(&io::encode(&d, &Default::default(), "t").unwrap()).unwrap();
+    assert_eq!((l.doc.height, l.doc.bones[0].parent, l.doc.layers[0].clip, l.doc.layers[0].bone), (16384, None, None, None));
+    assert_eq!(l.doc.tracks[0].keys[0].frame, 2.0);
+    assert_eq!(l.warnings.len(), 5, "{:?}", l.warnings);
+    // حلقة: أ أبوها ب، وب أبوها أ
+    let mut d = Document::new("y", 320, 240, 24, 24);
+    let (a, b) = (d.alloc(), d.alloc());
+    d.bones.push(Bone::new(a, "أ", Some(b), 0.0, 0.0, 0.0, 20.0)); d.bones.push(Bone::new(b, "ب", Some(a), 0.0, 0.0, 0.0, 20.0));
+    let l = io::decode(&io::encode(&d, &Default::default(), "t").unwrap()).unwrap();
+    assert_eq!((l.doc.bones[0].parent, l.doc.bones[1].parent), (None, Some(a)));
+}

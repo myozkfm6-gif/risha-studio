@@ -11,6 +11,7 @@
 //! - العظام الذكية: وقت كل حركة يتحدد من زاوية عظمتها، وأثرها على العظام والظهور والتبديل ينخبز.
 //! ما نقراه (ونگول بصراحة): تشويه النقاط داخل الحركات الذكية وحركات النقاط نفسها، الفيزياء، الصور والأصوات الخارجية، والأفعال (Actions).
 //! الإحداثيات: وحدة موهو = نص ارتفاع الشاشة، و y لفوگ؛ نحولها لبكسل و y لجوه.
+use crate::geom::Fcmp;
 use super::{key, stroke, Imported};
 use crate::model::*;
 use serde_json::Value;
@@ -731,7 +732,7 @@ fn skeleton(c: &mut Ctx, layer: &Value, on_bone: Option<Id>) -> usize {
         // أوقات الحالات: كل إطار من الحركة (لحد 48) + أوقات مفاتيحها
         let n = (tmax.ceil() as usize).clamp(1, 48);
         let mut ts: Vec<f64> = (0..=n).map(|k| tmax * k as f64 / n as f64).chain(kt.iter().cloned()).collect();
-        ts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        ts.sort_by(|a, b| a.fcmp(b));
         ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
         // المنحنى ينقاس من وضع العظمة بريشة: الزاوية بموهو ممكن تكون 270° أو الطبقة مقلوبة، والفرق بس هو الي يهم
         let a0 = sample(main, 0.0).first().copied().unwrap_or(kv[0]);
@@ -1233,7 +1234,7 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
                 if depth[h] % 2 == 0 || !loop_closed[h] { continue; }
                 // أصغر حلقة خارجية (عمق زوجي) تحتوي الثقب
                 let Some(o) = (0..n).filter(|&j| j != h && depth[j] % 2 == 0 && loop_closed[j] && pts[j].len() >= 3 && inside(pts[h][0], &pts[j]))
-                    .min_by(|&a, &b| signed_area(&pts[a]).abs().partial_cmp(&signed_area(&pts[b]).abs()).unwrap()) else { continue };
+                    .min_by(|&a, &b| signed_area(&pts[a]).abs().fcmp(&signed_area(&pts[b]).abs())) else { continue };
                 let (Some(mut hole), Some(outer)) = (rings[h].take(), rings[o].take()) else { continue };
                 let hp: Vec<(f32, f32)> = hole.iter().map(|x| x.0).collect();
                 let op: Vec<(f32, f32)> = outer.iter().map(|x| x.0).collect();

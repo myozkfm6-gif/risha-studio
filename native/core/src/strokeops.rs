@@ -1,6 +1,7 @@
 //! أدوات تعديل الخطوط بعد رسمها (فكرة من OpenToonz وGrease Pencil، الكود مكتوب من الصفر):
 //! الكيّ (تنعيم)، المغناطيس (سحب ناعم)، التثخين/الترقيق، القص، والتعبئة الذكية ويا سد الفجوات.
 
+use crate::geom::Fcmp;
 use crate::model::Pt;
 
 /// وزن ناعم حسب البعد عن مركز الفرشاة (1 بالمركز، 0 بالحافة).
@@ -100,7 +101,7 @@ impl Mask {
                 let (a, b) = (poly[k], poly[(k + 1) % poly.len()]);
                 if (a.1 <= yc) != (b.1 <= yc) { xs.push(a.0 + (yc - a.1) / (b.1 - a.1) * (b.0 - a.0)); }
             }
-            xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            xs.sort_by(|a, b| a.fcmp(b));
             for c in xs.chunks(2) {
                 if c.len() < 2 { break; }
                 let x0 = (c[0] - 0.5).ceil().max(0.0) as usize;
