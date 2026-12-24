@@ -167,6 +167,13 @@ jobs:
           echo "NET node $(command -v node || echo none)"
           sudo -u risha timeout 20 ssh -v -T -i /opt/risha-bot/tunnel_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/opt/risha-bot/tunnel_known_hosts -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -R 80:127.0.0.1:1 nokey@localhost.run </dev/null 2>&1 | sed -E 's#https?://[^ ]+#<URL>#g' | grep -iE 'error|denied|refused|timed|closed|bad|no such|forward|authenticated|perm|<URL>' | head -12 | sed 's/^/NET ssh: /'
           ls -la /opt/risha-bot | grep -E 'tunnel' | sed 's/^/NET /'
+          systemctl show risha-mcp-tunnel -p ExecMainStartTimestamp,NRestarts,SubState | sed 's/^/NET /'
+          systemctl cat risha-mcp-tunnel | grep -E 'Exec|User' | sed 's/^/NET /'
+          ps -u risha -o etime,args | grep -E 'tunnel|localhost.run' | grep -v grep | cut -c1-90 | sed 's/^/NET /'
+          wc -c /opt/risha-bot/tunnel.log | sed 's/^/NET /'
+          sed -E 's#[a-z0-9]{8,}(\.lhr|\.localhost)#<X>\1#g' /opt/risha-bot/tunnel.log | tail -c 700 | sed 's/^/NET log: /'
+          test -s /opt/risha-bot/mcp_public && echo "NET public set" || echo "NET public empty"
+          journalctl -u risha-mcp-tunnel -n 5 -o cat --no-pager | sed -E 's#https?://[^ ]+#<URL>#g; s/^/NET j: /'
           REMOTE
             ;;
           mcptunnel)
