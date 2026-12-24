@@ -1,0 +1,2161 @@
+تعذّر تشغيل محرك ريشة: {0}	Risha engine could not start: {0}
+ما لگيت رمز ربط. اكتب /app ببوت ريشة وانسخ الرمز كامل	No pairing code found. Send /app to the Risha bot and paste the whole code
+رمز الربط ناقص	The pairing code is incomplete
+السيرفر ما رجع رمز	The server did not return a code
+التطبيق مو مربوط بفريق الوكلاء	The app is not linked to the agents team
+الاتصال لازم يكون آمن (https)	The connection must be secure (https)
+ماكو بصمة شهادة للسيرفر	No certificate fingerprint for the server
+انتهى الربط؛ اطلب رمز جديد بأمر /app بالبوت	Pairing expired. Ask the bot for a new code with /app
+السيرفر رد بخطأ {0}	Server error {0}
+شهادة السيرفر ما تطابق البصمة؛ لا تكمل وتأكد من رسالة البوت	The server certificate does not match the fingerprint. Stop and check the bot message
+السيرفر ما رد بالوقت	The server did not answer in time
+ما وصلت للسيرفر ({0})	Could not reach the server ({0})
+شخصية على رجلين	Two-legged character
+حيوان على أربع	Four-legged animal
+طير	Bird
+مخلوق	Creature
+جسم	Body
+راس	Head
+رقبة	Neck
+عمود	Spine
+حوض	Pelvis
+ذراع	Arm
+رجل	Leg
+جناح	Wing
+ذيل	Tail
+أذن	Ear
+شعر	Hair
+{0} عظمة ما تحرك رسم (مساعدة أو أهداف)	{0} bones move no art (helpers or targets)
+ماكو هيكل صالح؛ الفريق يبني هيكل تلقائي	No usable rig. The team will build one automatically
+ما بانت رجلين: المشي يكون انتقال بدون خطوات	No legs found: walking will slide without steps
+شخصية	Character
+، 	, 
+تحليل	Analyse
+تخطيط	Plan
+العظام	Bones
+تحريك	Animate
+فحص	Check
+تصحيح	Fix
+الفريق ما كمل	The team did not finish
+إنت	You
+مشروع رقم {0} «{1}»: {2}	Project {0} "{1}": {2}
+{0} (الوكلاء)	{0} (agents)
+غرفة الوكلاء	Agents Room
+محلل الشخصية • المخطط • خبير العظام • المحرّك • الفيزياء • الناقد • المصحّح — بمحرك ريشة	Character analyst • Planner • Rigger • Animator • Physics • Critic • Fixer, all on the Risha engine
+ربط التطبيق بالفريق	Link the app to the team
+١. ببوت ريشة بتيليجرام اكتب ‎/app‎⏎٢. انسخ الرمز الي يبدي بـ risha-pair والصقه هنا.⏎التطبيق ما يحمل أي مفتاح؛ الفريق ونماذجه على سيرفرك.	1. In the Risha Telegram bot, type ‎/app‎⏎2. Copy the code that starts with risha-pair and paste it here.⏎The app holds no keys. The team and its models run on your server.
+دا أربط…	Linking…
+ربط	Link
+المشروع	Project
+ماكو مشاريع بعد؛ افتح مثال أو سوّي مشروع.	No projects yet. Open an example or create one.
+اكتب للفريق شنو تريد، مثلاً: «خلي الشخصية تمشي من بداية اللوحة لنهايتها 6 ثواني وبعدين تلوّح».⏎النتيجة تنحفظ كمشروع جديد، والأصلي يبقى مثل ما هو.	Tell the team what you want, e.g. "Make the character walk from one side to the other in 6 seconds, then wave".⏎The result is saved as a new project. The original stays untouched.
+الفريق موقوف مؤقتاً…	The team is paused…
+الفريق دا يشتغل…	The team is working…
+انحفظ مشروع جديد «{0}» — افتحه	New project saved "{0}". Open it
+طلبك للفريق…	Your request to the team…
+فك الربط	Unlink
+تحليل الشخصية: {0}	Character analysis: {0}
+جاهزة للتحريك	Ready to animate
+تحتاج هيكل	Needs a rig
+{0} عظمة ({1} صالحة)	{0} bones ({1} usable)
+{0} طبقة ({1} مربوطة)	{0} layers ({1} bound)
+{0} سلسلة IK	{0} IK chains
+عندها ثلاثة أرباع	Has a 3/4 view
+بدون منظر ثلاثة أرباع	No 3/4 view
+التفاف: {0}	Turn: {0}
+الأجزاء: {0}	Parts: {0}
+كمّل	Continue
+إيقاف مؤقت	Pause
+إلغاء	Cancel
+الخطة	Plan
+فحص المحرك	Engine check
+كل الفحوصات نجحت ✅	All checks passed ✅
+بيها ملاحظات	Has notes
+معاينة النتيجة	Preview result
+البداية	Start
+النص	Middle
+النهاية	End
+اعتماد وحفظ كمشروع جديد	Approve and save as a new project
+رفض	Reject
+فقاعة ريشة	Risha bubble
+ريشة شغالة	Risha is running
+الفقاعة ظاهرة. اضغطها مطولاً حتى توقفها.	The bubble is on. Long-press it to stop it.
+ريشة	Risha
+أُوقفت فقاعة ريشة	Risha bubble stopped
+تعذّر فتح المشروع	Could not open the project
+الملف ليس مشروع ريشة	This file is not a Risha project
+لا يوجد مسار للحفظ	No path to save to
+الملف ما بيه صوت	The file has no audio
+صورة PNG للإطار الحالي	PNG of the current frame
+تسلسل PNG (ملف ZIP)	PNG sequence (ZIP)
+ورقة إطارات للألعاب (PNG)	Sprite sheet for games (PNG)
+فيديو مسرّع لطريقة الرسم (MP4)	Drawing time-lapse (MP4)
+GIF متحرك	Animated GIF
+فيديو MP4	MP4 video
+ملصق تيليجرام ثابت (WebP شفاف 512)	Telegram sticker, still (transparent WebP 512)
+ملصق تيليجرام متحرك (WebM شفاف، 3 ثواني)	Telegram sticker, animated (transparent WebM, 3 s)
+ملف مشروع .risha	.risha project file
+ملف موهو .moho (يفتح بـ Moho)	Moho file .moho (opens in Moho)
+ملف موهو الأصلي بعظامه + حركتك من ريشة	Original Moho file with its bones + your Risha motion
+حزمة أدوبي: صور SVG لكل إطار + حركة Lottie (After Effects)	Adobe pack: SVG per frame + Lottie motion (After Effects)
+سكربت بلندر .py (يبني رسم Grease Pencil بحركته)	Blender script .py (builds a Grease Pencil drawing with its motion)
+بتيليجرام: افتح بوت ‎@Stickers‎ واكتب ‎/newpack‎ وارسله كملف. ({0} كيلوبايت)	In Telegram: open the ‎@Stickers‎ bot, type ‎/newpack‎ and send it as a file. ({0} KB)
+الورقة: {0} إطار بشبكة {1}×{2}، كل إطار {3}×{4} بكسل، بسرعة {5} إطار بالثانية	Sheet: {0} frames in a {1}×{2} grid, {3}×{4} px each, at {5} frames per second
+جهازك ما يدعم هالدقة بالفيديو، فطلع بأعلى دقة يقدر عليها: {0}×{1}	Your device can't encode this resolution, so it was exported at the highest it can: {0}×{1}
+هالإطار ما بيه رسم	This frame has no drawing
+انبنى الرسم من {0} خط	Drawing built from {0} strokes
+جهازك لا يحوي مرمّز VP8 لصيغة WebM؛ استخدم MP4 أو تسلسل PNG	Your device has no VP8 encoder for WebM. Use MP4 or a PNG sequence
+جهازك لا يحوي مرمّز H.264 بهذا المقاس	Your device has no H.264 encoder at this size
+مرمّز الفيديو بالجهاز رفض المقاس {0}x{1}: {2}	The device video encoder refused {0}x{1}: {2}
+الكاتب لم يبدأ	The writer has not started
+مقاس الإطار {0}x{1} لا يطابق {2}x{3}	Frame size {0}x{1} does not match {2}x{3}
+مرمّز الفيديو لا يعطي صورة YUV	The video encoder gives no YUV image
+المرمّز لم يخرج أي إطار	The encoder produced no frames
+مرمّز الفيديو توقف عن الاستجابة	The video encoder stopped responding
+يوتيوب	YouTube
+فيديو 16:9	Video 16:9
+شورتس 9:16	Shorts 9:16
+فيديو 4K	4K video
+تيك توك	TikTok
+فيديو 9:16	Video 9:16
+انستغرام	Instagram
+ريلز وستوري 9:16	Reels & Stories 9:16
+منشور 4:5	Post 4:5
+مربع 1:1	Square 1:1
+فيسبوك	Facebook
+ريلز 9:16	Reels 9:16
+إكس (تويتر)	X (Twitter)
+طولي 9:16	Vertical 9:16
+ماكو رسم يطلع ملصق بهالإطار	Nothing drawn on this frame to make a sticker
+الملصق طلع أكبر من 256 كيلوبايت. قصّر الحركة أو اختار إطار أبسط	The sticker is larger than 256 KB. Shorten the motion or pick a simpler frame
+ملصق {0} ثانية، {1} كيلوبايت. بتيليجرام: افتح بوت ‎@Stickers‎ واكتب ‎/newvideo‎ وارسله كملف.	Sticker: {0} s, {1} KB. In Telegram: open the ‎@Stickers‎ bot, type ‎/newvideo‎ and send it as a file.
+جهازك ما بيه مرمّز VP9 للملصق المتحرك. استخدم الملصق الثابت	Your device has no VP9 encoder for animated stickers. Use the still sticker
+مرمّز الملصق توقف عن الاستجابة	The sticker encoder stopped responding
+مرمّز الملصق ما يعطي صورة	The sticker encoder gives no image
+المرمّز طلّع {0} إطار بدل {1}	The encoder produced {0} frames instead of {1}
+عادي	Normal
+رجال	Man
+مرة	Woman
+طفل	Child
+عجوز	Elder
+محرك النطق بهالجهاز ما اشتغل. ثبّت «Speech Services by Google» وجرب مرة ثانية.	Text-to-speech did not start on this device. Install "Speech Services by Google" and try again.
+الصوت العربي مو منزّل بجهازك. دوس «تنزيل الصوت» واختار العربية.	The Arabic voice is not on your device. Tap "Download voice" and choose Arabic.
+صوت هاللغة مو منزّل بجهازك.	The voice for this language is not on your device.
+الكلام طويل كلش، قسمه على مرتين	The text is too long. Split it in two
+قديم	Old
+محرك النطق رفض الكلام	The speech engine refused the text
+ما طلع صوت. إذا الصوت العربي يحتاج نت، افتح النت أو نزّله من إعدادات النطق.	No sound came out. If the Arabic voice needs internet, turn it on or download the voice from speech settings.
+{0} — ورقة التعريض · {1} إ/ث · صفحة {2}/{3}	{0} — exposure sheet · {1} fps · page {2}/{3}
+ملاحظات	Notes
+ما گدرت أكتب الملف	Could not write the file
+أماكن	Places
+شخصيات بالعظام	Rigged characters
+أفقي 16:9	Landscape 16:9
+عمودي 9:16	Portrait 9:16
+لوحة رسم A4	A4 drawing
+تعذّر فتح المثال: {0}	Could not open the example: {0}
+تعذّر فتح المشروع: {0}	Could not open the project: {0}
+تعذّر استيراد الملف	Could not import the file
+ابدأ شيئاً مذهلاً	Start something amazing
+ارسم، اربط العظام، وحرّك شخصياتك	Draw, rig and animate your characters
+ابحث في مشاريعك والأمثلة	Search your projects and examples
+رسم جديد	New drawing
+شخصية بالعظام	Rigged character
+إطار بإطار	Frame by frame
+استيراد	Import
+فريق يحرّك مشروعك: مخرج، خبير عظام، محرّك، ناقد	A team that animates your project: director, rigger, animator, critic
+محرّر الفيديو	Video editor
+اجمع مشاهدك بفيلم واحد: انتقالات ونصوص وموسيقى، لحد 4K	Join your scenes into one film: transitions, titles and music, up to 4K
+ربط العظام الذكي	Smart rigging
+ارسم شخصيتك، واضغط «ربط تلقائي» لتحصل على هيكل جاهز للتحريك.	Draw your character and tap "Auto rig" to get a skeleton ready to animate.
+ابدأ الآن	Start now
+أمثلة جاهزة للتحريك	Examples ready to animate
+عرض الكل	Show all
+الكل ({0})	All ({0})
+مشاريعي	My projects
+لا توجد مشاريع بعد	No projects yet
+لا نتائج	No results
+اضغط + لإنشاء مشروع، أو افتح مثالاً.	Tap + to create a project, or open an example.
+مشروع رقم {0} · {1}	Project {0} · {1}
+مشروع جديد	New project
+رسمة جديدة	New drawing
+مشروع جديد · {0}×{1}	New project · {0}×{1}
+الاسم	Name
+إطار/ثانية	Frames/second
+عدد الإطارات	Number of frames
+تعذّر إنشاء المشروع: {0}	Could not create the project: {0}
+إنشاء	Create
+إعادة تسمية	Rename
+نسخ المشروع	Duplicate
+النسخ السابقة	Previous versions
+مشاركة ملف .risha	Share .risha file
+حذف	Delete
+تصدير بالدفعات	Batch export
+إلغاء الكل	Clear all
+اختيار الكل	Select all
+يصدّر {0} من {1}: {2}	Exporting {0} of {1}: {2}
+انصدّر {0} من {1} للمعرض	Exported {0} of {1} to the gallery
+ · فشل: {0}	 · failed: {0}
+صدّر ({0})	Export ({0})
+إغلاق	Close
+بعد ماكو نسخ سابقة. تنحفظ نسخة تلقائياً كل ما تحفظ (مرة كل 3 دقايق، آخر 10).	No previous versions yet. One is kept automatically when you save (every 3 minutes, last 10).
+انفتحت النسخة كمشروع جديد	The version opened as a new project
+ما كدرت أرجعها: {0}	Could not restore it: {0}
+تعذّرت إعادة التسمية	Could not rename
+حفظ	Save
+حذف المشروع؟	Delete the project?
+سيُحذف «{0}» نهائياً من الجهاز.	"{0}" will be permanently deleted from this device.
+حسناً	OK
+• خطوط Cairo وPoppins — SIL OFL 1.1	• Cairo and Poppins fonts — SIL OFL 1.1
+عن ريشة	About Risha
+ريشة {0} — محرك رسم وتحريك ثنائي الأبعاد (نواة Rust + واجهة Compose).	Risha {0} — 2D drawing and animation engine (Rust core + Compose interface).
+مصادر الأمثلة والخطوط:	Example and font sources:
+عرض الشاشات التعريفية	Show the intro screens
+مساعد ريشة	Risha assistant
+مثال: حرك مشروع رقم 1 وخلي الشخصية تمشي للأمام مدة 10 ثواني	Example: animate project 1 and make the character walk forward for 10 seconds
+اكتب أمرك…	Type your command…
+ما فهمت الحركة المطلوبة. الحركات: مشي، ركض، مشي بمكانه، قفز، تلويح، تنفس، هز الراس، هز الذيل، رفرفة، نط، قعدة، درج، رقص، ياخذ غرض من الأرض، وقوع، گومة من الأرض.	I did not understand the motion. Motions: walk, run, walk in place, jump, wave, breathe, head shake, tail wag, flap, hop, sit, stairs, dance, pick something up, fall, get up.
+… جاري التنفيذ	… working
+خطأ: {0}	Error: {0}
+افتح المشروع وشوف الحركة	Open the project to see the motion
+d MMM، HH:mm	d MMM, HH:mm
+مشاركة	Share
+كل مثال مشروع حقيقي بطبقاته وحركته؛ يفتح كمشروع عادي تعدّله وتصدّره.	Every example is a real project with its layers and motion. It opens as a normal project you can edit and export.
+ابحث: القطة، المطر، الصاروخ…	Search: cat, rain, rocket…
+الكل	All
+ما كدرت أقرا الملف	Could not read the file
+مستورد	Imported
+ما انحدد ولا ملف	No file selected
+انفتح {0} مشاريع وتلگاها بقائمة المشاريع. {1}	Opened {0} projects. Find them in your project list. {1}
+فيلم	Film
+فيلمي	My film
+المونتاج فارغ: ضيف مشهد أو بطاقة	The edit is empty: add a scene or a title card
+جهازك ما يدعم {0}×{1} بالفيديو، فطلع بأعلى دقة يقدر عليها: {2}×{3}	Your device can't encode {0}×{1}, so it was exported at the highest it can: {2}×{3}
+قطع	Cut
+تلاشي للأسود	Fade to black
+ذوبان	Dissolve
+مسح	Wipe
+انضافت الموسيقى	Music added
+ما كدرت أقرا الصوت: {0}	Could not read the audio: {0}
+سكّر	Close
+{0} عنصر · {1} ثانية · {2}×{3}	{0} items · {1} s · {2}×{3}
+طولي 1080	Vertical 1080
+{0} إ/ث	{0} fps
++ مشهد من مشروع	+ Scene from project
+عنوان	Title
++ بطاقة عنوان	+ Title card
++ موسيقى	+ Music
+غيّر الموسيقى	Change music
+شيل الموسيقى	Remove music
+بطاقة: {0}	Card: {0}
+مشهد: {0}	Scene: {0}
+{0}ث	{0}s
+الدخول: 	Transition in: 
+المدة {0} ثانية	Length {0} s
+داكن	Dark
+بنفسجي	Purple
+برتقالي	Orange
+أسود	Black
+أزرق	Blue
+من الإطار {0} لـ {1} (من {2})	From frame {0} to {1} (of {2})
+نص تحت (ترجمة/حوار)	Text below (subtitle/dialogue)
+طول الانتقال {0} إطار	Transition length {0} frames
+↑ قبل	↑ Earlier
+↓ بعد	↓ Later
+شيله	Remove
+انحفظ الفيلم بالأفلام/Risha: {0}	Film saved to Movies/Risha: {0}
+انعمل الفيلم: {0}	Film ready: {0}
+فشل: {0}	Failed: {0}
+صدّر الفيلم	Export film
+اختار مشروع	Choose a project
+ما انفتح المشروع: {0}	The project did not open: {0}
+مشروع	Project
+ نسخة	 copy
+الإعدادات	Settings
+من نحن	About us
+سياسة الاستخدام	Terms of use
+الخصوصية	Privacy
+التراخيص والمصادر	Licences and sources
+دليل الاستخدام	User guide
+رجوع	Back
+فتح مساحة العمل بالعرضي	Open the workspace in landscape
+الشاشة تلف أفقياً تلقائياً أول ما تدخل للرسم والتحريك (مثل برامج التحريك الاحترافية).	The screen turns sideways automatically when you start drawing or animating, like professional animation software.
+حفظ تلقائي عند الخروج	Auto-save on exit
+يحفظ المشروع لما تطلع من التطبيق أو تقفل الشاشة.	Saves the project when you leave the app or lock the screen.
+ألوان التطبيق	App theme
+فاتح، غامق، أو يتبع إعداد الجوال.	Light, dark, or follow the phone setting.
+مثل الجوال	Same as phone
+فاتح	Light
+غامق	Dark
+مساحة الرسم فاتحة	Light workspace
+بالوضع الفاتح، أشرطة مساحة الرسم تصير فاتحة بدل الغامقة.	In the light theme, workspace bars become light instead of dark.
+فقاعة ريشة العائمة	Floating Risha bubble
+حرف R يرمش فوق كل التطبيقات ويبقى شغال طول الوقت. لمسة تفتح ريشة، سحب يحركها، ضغطة مطولة توقفها. تحتاج إذن «الظهور فوق التطبيقات».	A blinking R above all apps that stays on. Tap to open Risha, drag to move it, long-press to stop it. Needs the "Display over other apps" permission.
+الرسم بكرت الشاشة	Drawing on the GPU
+الإصدار {0}	Version {0}
+مكان المشاريع: ذاكرة التطبيق الداخلية (projects).	Project location: internal app storage (projects).
+{0} · {1} مثال: 	{0} · {1} examples: 
+⏎# ريشة⏎ريشة استوديو رسم وتحريك ثنائي الأبعاد للأندرويد. المحرك مكتوب من الصفر بلغة Rust، والواجهة بـJetpack Compose، وكل الرسم والتحريك يصير على جهازك.⏎⏎# شنو تكدر تسوي⏎ترسم بطبقات وفرش تحس بالضغط، وتبني هيكل عظمي تلقائياً لأي شخصية (إنسان، حيوان، طير…)، وتحركها بالعصي الدائرية أو بالمفاتيح أو بالحركات الجاهزة، وبعدين تصدر فيديو MP4 أو GIF أو صور.⏎⏎# الفكرة⏎أداة احترافية بالعربي، مصممة للمس والجوال من الأساس، وتحترم ملكية الفنان لشغله.⏎	⏎# Risha⏎Risha is a 2D drawing and animation studio for Android. The engine is written from scratch in Rust, the interface in Jetpack Compose, and all drawing and animation happens on your device.⏎⏎# What you can do⏎Draw with layers and pressure-sensitive brushes, build a skeleton automatically for any character (human, animal, bird…), animate with joysticks, keyframes or ready motions, then export MP4 video, GIF or images.⏎⏎# The idea⏎A professional tool in Arabic, designed for touch and mobile from the start, that respects the artist's ownership of their work.⏎
+⏎# الاستخدام المسموح⏎تكدر تستعمل ريشة لإنشاء رسومات ومقاطع متحركة لنفسك أو لشغلك أو للنشر التجاري. الشغل الي تسويه ملكك أنت.⏎⏎# الأمثلة المرفقة⏎الأمثلة المرفقة بالتطبيق إلها تراخيصها الخاصة (مذكورة بصفحة التراخيص). التزم بشروط كل ترخيص إذا استعملتها بشغلك، مثل ذكر المصدر لما الترخيص يطلب.⏎⏎# الممنوع⏎ممنوع استعمال ريشة لإنتاج محتوى ينتهك حقوق الآخرين، أو يتضمن تشهير أو انتحال شخصية حقيقية، أو أي محتوى مخالف للقانون.⏎⏎# المسؤولية⏎ريشة تنقدم «كما هي». احتفظ بنسخ احتياطية من مشاريعك المهمة (التصدير بصيغة .risha يحفظ المشروع كامل).⏎	⏎# Allowed use⏎You can use Risha to create drawings and animations for yourself, your work, or commercial release. What you make is yours.⏎⏎# Included examples⏎The included examples have their own licences (listed on the licences page). Follow each licence if you use them in your work, such as crediting the source when required.⏎⏎# Not allowed⏎You may not use Risha to produce content that violates the rights of others, defames or impersonates a real person, or breaks the law.⏎⏎# Responsibility⏎Risha is provided "as is". Keep backups of your important projects (exporting as .risha saves the whole project).⏎
+⏎# بياناتك على جهازك⏎كل مشاريعك ورسوماتك تنحفظ بذاكرة التطبيق على جهازك. ريشة ما تطلب حساب ولا ترفع مشاريعك لأي مكان.⏎⏎# الصلاحيات⏎التطبيق ما يطلب الكاميرا ولا الموقع ولا جهات الاتصال. الملفات الي تصدرها تنحفظ بمجلد Risha بالصور أو الأفلام أو التنزيلات، ولما تستورد ملف تختاره أنت بنفسك.⏎⏎# الإنترنت⏎المحرك يشتغل بدون إنترنت. الميزات الي تحتاج سيرفر (مثل بوت تيليجرام أو غرفة الوكلاء) تنذكر بوضوح قبل الاستعمال، وما ترسل إلا الي تختاره أنت.⏎⏎# الحذف⏎حذف المشروع من التطبيق يحذفه نهائياً من الجهاز. حذف التطبيق يحذف كل المشاريع الداخلية.⏎	⏎# Your data stays on your device⏎All your projects and drawings are saved in the app's storage on your device. Risha asks for no account and uploads your projects nowhere.⏎⏎# Permissions⏎The app does not ask for camera, location or contacts. Files you export are saved in the Risha folder in Pictures, Movies or Downloads, and you choose any file you import yourself.⏎⏎# Internet⏎The engine works without internet. Features that need a server (such as the Telegram bot or the Agents Room) say so clearly before use, and send only what you choose.⏎⏎# Deletion⏎Deleting a project in the app permanently deletes it from the device. Uninstalling the app deletes all internal projects.⏎
+⏎# المحرك والواجهة⏎محرك ريشة وواجهته مكتوبة من الصفر لهذا المشروع.⏎⏎# مصادر الأمثلة⏎	⏎# Engine and interface⏎The Risha engine and interface were written from scratch for this project.⏎⏎# Example sources⏎
+⏎# الخطوط⏎خط Cairo وخط Poppins — رخصة SIL Open Font License 1.1.⏎⏎# مكتبات⏎Jetpack Compose وAndroidX (Apache 2.0)، serde وzip وpng وjni بلغة Rust (MIT/Apache 2.0).⏎⏎فك ملفات RAR يستعمل مصدر UnRAR من Alexander L. Roshal (مجاني لفك الأرشيف؛ ما ينستعمل لصنع برنامج ضغط RAR).⏎	⏎# Fonts⏎Cairo and Poppins — SIL Open Font License 1.1.⏎⏎# Libraries⏎Jetpack Compose and AndroidX (Apache 2.0); serde, zip, png and jni for Rust (MIT/Apache 2.0).⏎⏎RAR extraction uses the UnRAR source by Alexander L. Roshal (free for extracting archives; may not be used to create a RAR-compatible archiver).⏎
+⏎# الأوضاع⏎رسم: الفرش والأدوات والطبقات. عظام: بناء الهيكل وربط الطبقات والعصي. تحريك: تحريك العظام وتسجيل المفاتيح.⏎⏎# الإيماءات⏎إصبع واحد يرسم أو يحرك الأداة. إصبعين: تكبير وتحريك ودوران اللوحة. قلم ستايلس يحس بالضغط.⏎⏎# الحركات الجاهزة⏎من الشريط الثالث «حركات جاهزة»: اختار مشي أو ركض أو قفز… وحدد المدة، وريشة تكتب المفاتيح على العظام.⏎⏎# مساعد ريشة⏎من الصفحة الرئيسية اكتب أمر مثل: «حرك مشروع رقم 1 وخلي الشخصية تمشي للأمام مدة 10 ثواني».⏎⏎# العصي الدائرية⏎اسحب مقبض العصا بوضع التحريك: ينسجل مفتاح بالإطار الحالي. نقرتين ترجعها للوسط.⏎	⏎# Modes⏎Draw: brushes, tools and layers. Rig: build the skeleton, bind layers, joysticks. Animate: move bones and record keys.⏎⏎# Gestures⏎One finger draws or uses the tool. Two fingers zoom, pan and rotate the canvas. A stylus senses pressure.⏎⏎# Ready motions⏎From the third bar, "Ready motions": choose walk, run, jump… set the length, and Risha writes the keys on the bones.⏎⏎# Risha assistant⏎On the home page, type a command such as: "Animate project 1 and make the character walk forward for 10 seconds".⏎⏎# Joysticks⏎Drag the stick in Animate mode: a key is recorded on the current frame. Double-tap returns it to the centre.⏎
+يدعم Vulkan {0}.{1} (مستوى {2})	Supports Vulkan {0}.{1} (level {2})
+ما يدعم Vulkan	Vulkan not supported
+اللوحة تنرسم بكرت الشاشة (تسريع العتاد شغال).	The canvas is drawn on the GPU (hardware acceleration is on).
+تسريع العتاد مطفي بهذي الشاشة.	Hardware acceleration is off on this screen.
+ جوالك {0}؛ أندرويد يختار Vulkan أو OpenGL للرسم تلقائياً. شاشتك لحد {1} إطار/ثانية والتشغيل يمشي على سرعتها.	 Your phone: {0}. Android chooses Vulkan or OpenGL automatically. Your screen runs up to {1} fps and playback follows it.
+تطبيق محرك الرسم	Drawing engine app
+أهلاً بك في	Welcome to
+ارسم، أبدع، وألهم العالم بألوانك! منصة ريشة تمنحك أدوات رسم ذكية وممتعة لتحويل أفكارك إلى لوحات ملونة بسهولة وإبداع.	Draw, create and inspire the world with your colours! Risha gives you smart, fun drawing tools that turn your ideas into art with ease.
+أدوات رسم ذكية	Smart tools
+فرش وألوان بلا حدود	Endless brushes and colours
+أطلق إبداعك	Get creative
+لوحاتك، أسلوبك الخاص	Your art, your own style
+شارك وألهم	Share
+ألهم الآخرين بفنّك	Inspire others with your art
+خطوة 2 من 5	Step 2 of 5
+أدوات رسم	Drawing tools for
+احترافية	professionals
+فرش متنوعة، ألوان غنية، وطبقات ذكية تمنحك حرية كاملة للتحكم في تفاصيل لوحاتك باحترافية وسهولة.	Varied brushes, rich colours and smart layers give you full control over every detail of your art.
+فرش متنوعة	Varied brushes
+أشكال وأحجام لكل لمسة	Shapes and sizes for every touch
+ألوان غنية	Rich colours
+لوحة ألوان بلا حدود	A palette without limits
+طبقات ذكية	Smart layers
+نظّم عملك بمرونة	Organise your work freely
+تقنية التحريك	Animation technology
+ربط العظام	Smart
+الذكي	rigging
+شبكة العظام والمفاصل تمنح شخصيتك حركة سلسة وطبيعية في كل رسمة، لتتحرك وتقفز وترقص كما تتخيل!	A mesh of bones and joints gives your character smooth, natural motion, so it moves, jumps and dances as you imagine!
+تحريك طبيعي	Natural motion
+قفز، مشي، رقص وأكثر	Jump, walk, dance and more
+مفاصل ذكية	Smart joints
+حركة دقيقة في كل اتجاه	Precise movement in every direction
+شبكة عظام متكاملة	Complete bone mesh
+هيكل مرن لكل حركة	A flexible skeleton for every move
+خطوة 4 من 5	Step 4 of 5
+حرّك مثل	Animate like
+موهو وأقوى	the pros
+حرّك شخصياتك ورسومك بسهولة! استخدم الخط الزمني Timeline والإطارات لتصنع حركات سلسة وممتعة كالمحترفين.	Animate your characters and drawings with ease! Use the timeline and frames to make smooth, fun motion.
+الخط الزمني	Timeline
+تحكّم بالحركة بسهولة	Control motion easily
+الإطارات	Frames
+حركة سلسة إطاراً بإطار	Smooth motion, frame by frame
+معاينة فورية	Instant preview
+شاهد نتيجتك مباشرة	See your result right away
+الخطوة الأخيرة	Last step
+ابدأ رحلتك	Start your
+الإبداعية	creative journey
+عالمك مليء بالألوان والإبداع!⏎ارسم، صمّم، وشارك أعمالك الجميلة الآن.	Your world is full of colour and creativity!⏎Draw, design and share your work now.
+التالي	Next
+تخطّي	Skip
+ما اشتغل المايك (يمكن تطبيق ثاني ماخذه)	The microphone did not start (another app may be using it)
+انقطع المايك	The microphone was cut off
+قارئ الوجه	Face reader
+قارئ الجسم	Body reader
+قارئ الأصابع	Finger reader
+الموقع رد {0}	The site answered {0}
+حجم الملف غلط	Wrong file size
+الملف وصل ناقص، جرب مرة ثانية	The file arrived incomplete, try again
+سجّل كلشي	Record everything
+الوجه بس	Face only
+الجسم بس	Body only
+هالجهاز ما يدعم قراءة الوجه (يحتاج أندرويد 9 وفوگ). استعمل «حرّك فمها بصوتك».	This device can't read faces (needs Android 9 or later). Use "Move the mouth with your voice".
+قارئ الوجه ما يدعم معالج هالجهاز. تكدر تستعمل المايك.	The face reader does not support this processor. You can use the microphone.
+ما اشتغل قارئ الوجه: {0}	The face reader did not start: {0}
+ما اشتغلت الكاميرا: {0}	The camera did not start: {0}
+انحفظ الأداء: {0} مفتاح من الإطار {1} إلى {2}	Performance saved: {0} keys from frame {1} to {2}
+، ويا صوتك	, with your voice
+ما انحفظ الأداء: {0}	The performance was not saved: {0}
+ريشة تحتاج إذن الكاميرا حتى تشوف وجهك	Risha needs camera permission to see your face
+ريشة تحتاج إذن المايك حتى تسمعك	Risha needs microphone permission to hear you
+ و	 and 
+أول مرة: ينزل {0} ({1} ميگا) مرة وحدة، وبعدها يشتغل بدون نت	First time: downloads the {0} ({1} MB) once, then works offline
+أجهز الشخصية…	Preparing the character…
+أكتب الحركة على الخط الزمني…	Writing the motion to the timeline…
+دا يسجّل {0} ث	Recording {0} s
+احچي، الفم يتبعك. من تجهز دوس تسجيل	Speak, and the mouth follows you. When ready, tap Record
+احچي حتى أسمع صوتك	Speak so I can hear your voice
+أفتح الكاميرا…	Opening the camera…
+ما أشوف وجهك: قرب شوية وخلي الضوة گدامك	I can't see your face: come closer, with light in front of you
+باوع گدامك وأنت مرتاح، أعاير على وجهك…	Look straight ahead and relax, calibrating to your face…
+الوجه والإيدين تمام. ابتعد حتى تبين رجليك إذا تريد مشي ونط	Face and arms are good. Step back until your legs show if you want to walk and jump
+جسمك كله	your whole body
+وجهك	your face
+تمام، حرك {0}. من تجهز دوس تسجيل	Good, move {0}. When ready, tap Record
+اسمح	Allow
+{0}٪	{0}%
+شوف النت	check your internet
+ما نزل: {0}	Download failed: {0}
+نزّل وابدي	Download and start
+جسمي كله	Whole body
+أصابعي	My fingers
+هادئ	Calm
+مثلك	Like you
+كرتوني	Cartoon
+كرتوني كلش	Extra cartoon
+وحدي (عد 10)	Alone (count 10)
+سجّل صوتي ويا	Record my voice too
+من فيديو	From video
+عاير من جديد	Recalibrate
+اقلب الكاميرا	Flip camera
+صوتك	Your voice
+أنت	You
+الشخصية	Character
+ارميه وأعيد	Discard and retry
+وگف واحفظ	Stop and save
+تسجيل	Record
+الوجه	Face
+كلها	Full
+تسجيل الأداء	Performance recording
+ما كدرت أقرا هالفيديو	Could not read this video
+اختار فيديو بيه إنسان واحد واضح، والأحسن جسمه كامل بالصورة والكاميرا ثابتة.	Choose a video with one clear person, ideally the whole body in shot and a steady camera.
+هالجهاز ما يدعم قراءة الجسم (يحتاج أندرويد 9 وفوگ).	This device can't read bodies (needs Android 9 or later).
+الفيديو {0} ثانية. اختار الجزء واضغط «انقل الحركة».	The video is {0} s. Choose the part and tap "Transfer motion".
+أنزل {0} (مرة وحدة)…	Downloading the {0} (once)…
+أقرا الحركة من الفيديو…	Reading motion from the video…
+ما لگيت إنسان واضح بهالجزء من الفيديو	No clear person found in this part of the video
+أكتب الحركة على الشخصية…	Writing the motion to the character…
+انتقلت الحركة: {0} مفتاح من الإطار {1} إلى {2}	Motion transferred: {0} keys from frame {1} to {2}
+ (بـ{0} لقطة ما بيّن الإنسان)	 (the person was not visible in {0} shots)
+ما كملت: {0}	Not finished: {0}
+ماكو تطبيق يختار فيديو	No app can choose a video
+حركة من فيديو	Motion from video
+من {0} إلى {1} ثانية	From {0} to {1} s
+الوجه والجسم	Face and body
+اعكس الجهة	Mirror
+وگف	Stop
+انقل الحركة	Transfer motion
+فيديو ثاني	Another video
+اختار فيديو	Choose a video
+جارٍ تجهيز المحرك…	Preparing the engine…
+مخزن شخصياتي	My character store
+من مشاريعي	From my projects
+من الأمثلة	From examples
+شخصيات للمشهد	Characters for the scene
+احفظ شخصية من هالمشهد	Save a character from this scene
+المخزن فارغ. احفظ شخصية من المشهد، وتلكاها بكل مشاريعك.	The store is empty. Save a character from the scene and you will find it in all your projects.
+ماكو مشاريع ثانية بعد.	No other projects yet.
+انضافت «{0}» للمشهد بعظامها وحركتها. تكدر تتراجع عنها.	"{0}" was added to the scene with its bones and motion. You can undo it.
+ما انضافت الشخصية: {0}	The character was not added: {0}
+شارك الملف	Share the file
+غيّر الاسم	Change the name
+احذف	Delete
+اسم الشخصية	Character name
+تحذف «{0}» من المخزن؟	Delete "{0}" from the store?
+المشاهد الي بيها الشخصية ما تتأثر.	Scenes that use the character are not affected.
+تم	Done
+احفظ بالمخزن	Save to store
+ما انحفظت: {0}	Not saved: {0}
+احفظ	Save
+مكتبة الفرش ({0} فرشاة)	Brush library ({0} brushes)
+رفيع جداً	Very thin
+رفيع	Thin
+وسط	Medium
+عريض	Wide
+عريض جداً	Very wide
+ثابت	Constant
+مدبب	Tapered
+مدبب جداً	Very tapered
+حبر {0} · {1}	Ink {0} · {1}
+حبر	Ink
+حبر سومي · {0}	Sumi ink · {0}
+قلم تقني · {0}	Technical pen · {0}
+أقلام	Pens
+قلم بالضغط · {0}	Pressure pen · {0}
+قلم ناعم مثبّت · {0}	Smooth stabilised pen · {0}
+قلم جاف · {0}	Ballpoint · {0}
+رصاص {0} · {1}	Pencil {0} · {1}
+رصاص	Pencil
+معتم	Opaque
+شفاف	Transparent
+مائي	Watery
+ماركر {0} · {1}	Marker {0} · {1}
+ماركر وتلوين	Markers
+ثلث	Thuluth
+نسخ	Naskh
+رقعة	Ruqʿah
+ديواني	Diwani
+صغير	Small
+كبير	Large
+خط عربي ({0}) · {1}	Arabic calligraphy ({0}) · {1}
+خط عربي	Arabic calligraphy
+٣ شعرات	3 bristles
+٥ شعرات	5 bristles
+٨ شعرات	8 bristles
+فرشاة جافة {0} · {1}	Dry brush {0} · {1}
+فرش جافة وشعر	Dry and bristle brushes
+خصلات شعر ({0}) · {1}	Hair strands ({0}) · {1}
+خفيف	Light
+متوسط	Medium
+كثيف	Heavy
+تظليل {0} · {1}	Hatching {0} · {1}
+تظليل	Hatching
+خط مزدوج · {0}	Double line · {0}
+خط ثلاثي · {0}	Triple line · {0}
+بخاخ	Spray
+تنقيط	Stipple
+عشب	Grass
+نجوم	Stars
+أوراق	Leaves
+فقاعات	Bubbles
+مربعات	Squares
+قلوب	Hearts
+ثلج	Snow
+لمعة	Sparkle
+حصى	Pebbles
+بتلات	Petals
+شرر	Sparks
+متناثرة	Scatter
+توهج · {0}	Glow · {0}
+توهج وظلال	Glow and shadows
+نيون · {0}	Neon · {0}
+ظل ناعم · {0}	Soft shadow · {0}
+إضاءة حافة · {0}	Rim light · {0}
+غسلة خفيفة	Light wash
+مائي كثيف	Heavy watercolour
+ألوان مائية	Watercolour
+طباشير	Chalk
+فحم	Charcoal
+طباشير وفحم	Chalk and charcoal
+رجفة خفيفة	Slight jitter
+رجفة	Jitter
+خربشة	Scribble
+خربشة وتأثيرات	Scribble and effects
+ألوان شمع	Crayon
+فرش بملمس	Textured brushes
+أحمر	Red
+برتقالي محمر	Red-orange
+عنبري	Amber
+أصفر	Yellow
+ليموني	Lime
+أخضر فاتح	Light green
+أخضر	Green
+زمردي	Emerald
+فيروزي	Turquoise
+سماوي	Sky blue
+أزرق فاتح	Light blue
+نيلي	Indigo
+أرجواني	Violet
+فوشيا	Fuchsia
+وردي	Pink
+قرمزي	Crimson
+توتي	Berry
+خوخي	Peach
+زيتوني	Olive
+نعناعي	Mint
+ليلكي	Lilac
+رمادي	Grey
+ألوان البشرة	Skin tones
+كرتون	Cartoon
+باستيل	Pastel
+ترابي	Earthy
+نيون	Neon
+مكمل	Complement
+مجاور ١	Analogous 1
+مجاور ٢	Analogous 2
+ثلاثي ١	Triadic 1
+ثلاثي ٢	Triadic 2
+أفتح	Lighter
+أغمق	Darker
+ظل ملون	Tinted shadow
+أداة: {0}	Tool: {0}
+رسم {0}	Draw {0}
+وضع: {0}	Mode: {0}
+تشغيل / إيقاف	Play / stop
+تراجع	Undo
+إعادة	Redo
+تصدير فيديو أو صورة	Export video or image
+قلب العرض (مرآة)	Flip view (mirror)
+قلب الطول (فوق ↔ جوه)	Flip view vertically
+قلب رسم الطبقة عمودي	Flip layer drawing vertically
+قلب رسم الطبقة أفقي	Flip layer drawing horizontally
+العرض الرمادي	Greyscale view
+الشبكة	Grid
+قشر البصل	Onion skin
+طبقة جديدة	New layer
+تكرار الطبقة	Duplicate layer
+ادمج الطبقة ويا الي تحت	Merge layer with the one below
+ارسم فوق الطبقة بس (قص)	Draw only on the layer below (clip)
+فرّغ رسمة هالإطار	Clear this frame's drawing
+الرسمات على الاثنين	Drawings on twos
+الرسمات على الواحد	Drawings on ones
+ذهاب وإياب	Ping-pong
+خطوط سرعة	Speed lines
+خطوط تركيز	Focus lines
+رسومات وسيطة (كل إطارين)	In-between drawings (every 2 frames)
+مساعد المسافات (مخطط التوقيت)	Spacing helper (timing chart)
+سوّي نسخة رمز	Make a symbol copy
+الخط الذكي (يعدّل الأشكال)	Smart stroke (corrects shapes)
+حرّك الشخصية بوجهك (كاميرا)	Move the character with your face (camera)
+انقل حركة إنسان من فيديو للشخصية	Transfer a person's motion from video
+حرّك فم الشخصية بصوتك مباشر (مايك)	Move the character's mouth with your voice, live (mic)
+خلّي الشخصية تحچي (كلام مكتوب)	Make the character talk (typed speech)
+مخزن شخصياتي: احفظ أو ضيف شخصية	My character store: save or add a character
+رسمتك تتحرك: صوّر رسمة من الورقة وتصير شخصية بعظام	Bring your drawing to life: photograph a paper drawing and get a rigged character
+لفّة الشخصية 360: من رسمة أمام ورسمة جنب	Character 360 turn: from a front and a side drawing
+مصلّح المفاصل: كوع وركبة بدون تشوه	Joint fixer: elbows and knees without distortion
+المخرج: رقص على الأغنية ومشي الحيوانات	Director: dance to the song and animal walks
+المخرج: انقل حركة شخصية لشخصية	Director: copy motion between characters
+المخرج: لقطات كاميرا بعمق ثلاثي	Director: 3D depth camera shots
+المخرج: مصافحة وحضن ودفعة	Director: handshake, hug and push
+المخرج: حوار بين شخصيتين	Director: dialogue between two characters
+المخرج: ترجمة كلمة كلمة	Director: word-by-word subtitles
+المخرج: خلّي الإيد تمسك شي	Director: make the hand hold something
+المخرج: جمهور	Director: crowd
+ألوان وملابس الشخصية	Character colours and clothes
+مخزن الأصوات وصوت الخطوات	Sound library and footsteps
+هوا على المشهد كله	Wind on the whole scene
+تعابير الوجه (فرحان، حزين، معصّب…)	Facial expressions (happy, sad, angry…)
+رمش وتنفس تلقائي	Automatic blink and breathing
+وزّع الحركة على كل الزوايا	Spread the motion to all angles
+الماكرو: سجّل خطوات وأعدها	Macro: record steps and repeat them
+مرجع ثلاثي الأبعاد	3D reference
+أداة القلم بالمنحنيات	Pen tool with curves
+المسطرة المنحنية	French curve ruler
+إظهار/إخفاء القائمة الدائرية	Show/hide the pie menu
+ابحث عن أمر	Search for a command
+مثلاً: دمج، رمادي، توقيت	e.g. merge, grey, timing
+ماكو أمر بهالاسم	No command with this name
+حركة ورقص	Motion and dance
+الكاميرا	Camera
+شخصيتين	Two characters
+حوار وترجمة	Dialogue and subtitles
+مسك وجمهور	Hold and crowd
+ألوان وملابس	Colours and clothes
+مخزن الأصوات	Sound library
+الهوا	Wind
+كلام: 	Speech: 
+صار الحوار: {0} جملة لحد الإطار {1}	Dialogue ready: {0} lines up to frame {1}
+، بس {0} شخصية ما بيها أشكال فم	, but {0} characters have no mouth shapes
+ماكو صوت بالمشروع. ضيف أغنية من لوحة الصوت	There is no audio in the project. Add a song from the Audio panel
+ما صار	Did not work
+المخرج	Director
+يبدي من الإطار {0}	Starts at frame {0}
+رجعت خطوة	Went back one step
+المدة	Length
+{0} ث	{0} s
+رقص	Dance
+على إيقاع الأغنية الي بالمشروع، أو بإيقاع عادي	To the beat of the project's song, or at a normal tempo
+ضيف أغنية من لوحة الصوت وترقص على إيقاعها	Add a song from the Audio panel and the character dances to its beat
+على إيقاع الأغنية	To the song's beat
+ترقص «{0}»	Dancing "{0}"
+ على إيقاع {0} دقة بالدقيقة	 to {0} beats per minute
+مشي وركض حسب عدد الأرجل	Walk and run by number of legs
+يعرف رجلين أو أربع أو أكثر لوحده، والقدم الواگفة ما تزحلق	Detects two, four or more legs by itself, and the standing foot never slides
+للجهة الثانية	The other way
+بمكانها	In place
+مشي	Walk
+خبب	Trot
+ركض	Run
+قفز	Jump
+{0} على {1} أرجل	{0} on {1} legs
+نقل الحركة لشخصية ثانية	Copy motion to another character
+انسخ من هاي الشخصية، وافتح مشروع ثاني أو اختار شخصية ثانية والصقها. القياسات تتعدل لوحدها	Copy from this character, open another project or choose another character, and paste. Sizes adjust automatically
+انسخت الحركة	Motion copied
+انسخ حركتها	Copy its motion
+انسخ حركة أول	Copy a motion first
+انلصقت الحركة بقياس هالشخصية	Motion pasted at this character's size
+الصقها هنا	Paste it here
+كاميرا بعمق	Camera with depth
+يوزع السما والبعيد والگدام على أعماق، والكاميرا تتحرك بينهم مثل الأفلام. الصورة الواگفة ما تتغير	Puts the sky, far and near at different depths, and the camera moves between them like in films. The still picture does not change
+صار عمق لـ{0} طبقة	{0} layers now have depth
+سوّي عمق للمشهد	Give the scene depth
+لقطات جاهزة	Ready shots
+القوة	Strength
+الكاميرا: {0} من الإطار {1} إلى {2}	Camera: {0} from frame {1} to {2}
+لحظة، أشوف شخصيات المشهد…	One moment, looking at the characters in the scene…
+لازم شخصيتين بالمشهد. من «إضافة» اختار «شخصية من مشروع ثاني».	You need two characters in the scene. From "Add", choose "Character from another project".
+الأول	First
+الثاني	Second
+شيسوون	What do they do
+الإيد توگف على جسم الثاني وما تعبره	The hand stops on the other's body and does not pass through it
+مصافحة	Handshake
+كفك	High five
+حضن	Hug
+دفعة	Push
+{0} من الإطار {1} إلى {2}	{0} from frame {1} to {2}
+خلّي الشخصية تمسك شي	Make the character hold something
+ارسم الشي أو ضيفه صورة بطبقة لحاله، اختار الطبقة، وارجع هنا	Draw the object or add an image on its own layer, select the layer, and come back here
+ماكو	None
+الطبقة المختارة: {0}	Selected layer: {0}
+أقرب إيد	Nearest hand
+اليمين	Right
+اليسار	Left
+يبقى بإيدها	Stays in the hand
+تتركه بمكانه	Left in place
+يوگع	Falls
+ترميه	Throw it
+مدة المسك	Hold length
+مسكته بالإيد {0}	Held in the {0} hand
+مسكته، بس جان بعيد عن الإيد: قرّبه أكثر	Held, but it was far from the hand: move it closer
+خلّيها تمسكه	Make it hold
+جمهور من نفس الشخصية	Crowd from the same character
+كل واحد بلون ملابس وحجم وتوقيت مختلف، والبعيد أصغر	Everyone gets different clothes, size and timing, and those further away are smaller
+العدد	Count
+واگفين يتنفسون	Standing, breathing
+يرگصون	Dancing
+متحمسين	Excited
+نفس حركتها	Same motion
+گدام الشخصيات	In front of the characters
+صار جمهور {0}	Crowd ready: {0}
+ (هالشخصية ثقيلة، فخليته أقل حتى يبقى سلس)	 (this character is heavy, so I made fewer to keep it smooth)
+سوّي جمهور	Make a crowd
+صوت الخطوات التلقائي	Automatic footsteps
+يلگى لحظة لمس كل قدم للأرض ويحط الصوت بوقته بالضبط	Finds the moment each foot touches the ground and places the sound exactly on time
+خطوات	Footsteps
+انحطت {0} خطوة بوقتها	Placed {0} footsteps on time
+خطوة 	Footstep 
+الصوت ينحط على الإطار {0}. كلها مصنوعة داخل ريشة: حرة حتى للتجارة.	The sound is placed at frame {0}. All made inside Risha: free to use, even commercially.
+انضاف «{0}»	Added "{0}"
+اكتب الحوار	Write the dialogue
+كل جملة: الفم يحچي، الثاني يسمع ويهز راسه، والكاميرا تروح للي يحچي	For each line, one speaks, the other listens and nods, and the camera goes to the speaker
+الجملة {0}	Line {0}
+حذف الجملة	Delete line
++ جملة	+ Line
+الكاميرا تقطع	Camera cuts
+الكاميرا تتحرك بنعومة	Camera moves smoothly
+بدون كاميرا	No camera
+بصوت الجهاز	With device voice
+ترجمة كلمة كلمة	Word-by-word subtitles
+لحظة…	One moment…
+سوّي الحوار	Make the dialogue
+انحطت الترجمة، كل كلمة تتلون بوقتها	Subtitles added, each word lights up on time
+ترجمة بس	Subtitles only
+ألوان الشخصية	Character colours
+اختار لون من الشخصية، وبعدها اللون الجديد. الظل والإضاءة يتبدلون وياه	Choose a colour from the character, then the new colour. Shadows and highlights change with it
+هالشخصية مصنوعة من صور مو من أشكال، فتبديل الألوان ما يشتغل عليها.	This character is made of images, not shapes, so colour swapping does not work on it.
+بدّله إلى:	Change it to:
+تبدل اللون بـ{0} شكل	Colour changed on {0} shapes
+أول لون هو لون الفرشة الحالي، فأي لون تختاره من لوحة الألوان يطلع هنا.	The first colour is the current brush colour, so any colour you pick in the palette appears here.
+الأطقم	Outfits
+احفظ شكلها هسه (الألوان والطبقات الظاهرة)، والبسه بأي وقت. حتى تسوي قميص ثاني: ارسمه بطبقة، واخفي القديم، واحفظ طقم	Save how it looks now (colours and visible layers) and wear it any time. For a second shirt: draw it on a layer, hide the old one, and save an outfit
+انحفظ الطقم	Outfit saved
+احفظ الطقم الحالي	Save the current outfit
+لبست «{0}»	Wearing "{0}"
+البسه	Wear
+حذف الطقم	Delete outfit
+انحذف الطقم	Outfit deleted
+الهوا يهب على المشهد كله	Wind now blows over the whole scene
+هوا المشهد	Scene wind
+يهب على كل المشهد مثل موجة: الشعر، الملابس، الأشجار، المطر والدخان	Blows across the whole scene like a wave: hair, clothes, trees, rain and smoke
+لليمين	To the right
+لليسار	To the left
+الهبّات	Gusts
+شغّل الهوا	Turn wind on
+حدّث الهوا	Update wind
+انطفى الهوا	Wind is off
+اطفيه	Turn off
+خلّي شعر وملابس الشخصية تحس بالهوا	Let the character's hair and clothes feel the wind
+نوابض للشعر والملابس والذيل، والملابس تصطدم بالرجل وما تعبرها	Springs for hair, clothes and tail, and clothes collide with the legs instead of passing through
+انضافت فيزياء لـ{0} عظمة	Physics added to {0} bones
+ما لگيت عظام شعر أو ملابس أو ذيل جديدة	No new hair, clothes or tail bones found
+فيزياء تلقائية	Automatic physics
+خلّي الرسمة نفسها تتمايل	Make the drawing itself sway
+شجرة، علم، ستارة، زرع: اختار طبقتها، ومن وين مثبتة	Tree, flag, curtain, plants: choose its layer and where it is fixed
+من جوه (شجرة)	At the bottom (tree)
+من فوگ (ستارة)	At the top (curtain)
+من اليسار (علم)	At the left (flag)
+من اليمين (علم)	At the right (flag)
+صارت تتمايل بالهوا	It now sways in the wind
+. شغّل هوا المشهد حتى تتحرك	. Turn on the scene wind to see it move
+رسمة تنمط	drawing stretches
+رسمات تنمط	drawings stretch
+لگيت {0} {1} أكثر من اللازم	Found {0} {1} more than they should
+المس أي سطر حتى تروح للإطار وتشوفه. إذا المط مقصود، كمّل التصدير.	Tap any line to go to the frame and see it. If the stretch is intended, continue the export.
+إطار {0}	Frame {0}
+إطار {0} إلى {1}	Frames {0} to {1}
+ · عظام: 	 · bones: 
+روح لإطار {0}	Go to frame {0}
+الراس	Head
+الرگبة	Neck
+الورچ	Hip
+الكتف	Shoulder
+الكوع	Elbow
+الإيد	Hand
+الفخذ	Thigh
+الركبة	Knee
+القدم	Foot
+مؤقت	Temporary
+ورقة	Paper
+رسمتي	My drawing
+ارسم شخصية واگفة على ورقة فاتحة بقلم غامگ، إيديها ورجليها بعيدات عن جسمها، وصوّرها بضوه زين.	Draw a standing character on light paper with a dark pen, arms and legs away from the body, and photograph it in good light.
+دا أقص الرسمة من الورقة وألگي مفاصلها…	Cutting the drawing from the paper and finding its joints…
+ما گدرت أقرا الصورة	Could not read the image
+بعض الأطراف ما بانت، فقدّرت مكانها. اسحب النقاط لمكانها الصحيح.	Some limbs were not clear, so I guessed them. Drag the points to the right place.
+لگيت المفاصل. إذا نقطة مو بمكانها اسحبها بإصبعك.	Joints found. If a point is off, drag it with your finger.
+ما زبطت	Did not work
+رسمتك صارت شخصية بعظام. جرب عليها الحركات الجاهزة أو الكاميرا.	Your drawing is now a rigged character. Try the ready motions or the camera on it.
+رسمتك تمشي! دوس تشغيل.	Your drawing walks! Tap Play.
+ما زبطت: {0}	Did not work: {0}
+ماكو تطبيق كاميرا بالجوال	There is no camera app on this phone
+هنا تطلع رسمتك	Your drawing appears here
+رسمتك تتحرك	Drawing to life
+صوّر الرسمة	Photograph the drawing
+من المعرض	From gallery
+لف الصورة	Rotate photo
+سوّيها شخصية وخليها تمشي	Make it a character and let it walk
+شخصية بعظام بدون حركة	Rigged character, no motion
+صار {0} من إطار {1}	{0} set from frame {1}
+صارت ترمش {0} مرة	Now blinks {0} times
+هالشخصية ما بيها عين ترمش	This character has no eyes that blink
+ وتتنفس	 and breathes
+اسحب النقطة «هدف النظر» والعيون تتابعها	Drag the "look target" point and the eyes follow it
+العيون صارت تتابع العظمة المختارة	The eyes now follow the selected bone
+العيون	Eyes
+الفم	Mouth
+الحواجب	Eyebrows
+تعابير الوجه	Facial expressions
+أشوف وجه الشخصية…	Looking at the character's face…
+هالشخصية ما بيها وجه يتحرك (عيون أو فم أو حواجب بأقراص أو طبقات تبديل).	This character has no moving face (eyes, mouth or brows with dials or switch layers).
+يتحرك بيها: 	Moves: 
+يبدي من الإطار {0} ويبقى:	Starts at frame {0} and lasts:
+ثانية	1 second
+ثانيتين	2 seconds
+4 ثواني	4 seconds
+لنهاية المشهد	To the end of the scene
+الشدة	Intensity
+العيون تتابع نقطة	Eyes follow a point
+العيون تتابع العظمة المختارة	Eyes follow the selected bone
+مطر	Rain
+شرار	Sparks
+دخان	Smoke
+قصاصات	Confetti
+نجوم تلمع	Twinkling stars
+غبار	Dust
+نار	Fire
+نابض	Spring
+نظر نحو	Look at
+تمطط للهدف	Stretch to target
+مشغّل	Driver
+يلحق المكان	Follow position
+نسخ دوران	Copy rotation
+اهتزاز ناعم	Smooth wiggle
+تمطيط وانضغاط	Squash and stretch
+تثبيت IK	IK pin
+العيون تتابع	Eyes follow
+اهتزاز الكاميرا	Camera shake
+عمق الطبقة	Layer depth
+جسيمات	Particles
+ملابس	Cloth
+جيلي	Jelly
+بالريح	Wind sway
+الفيزياء والمؤثرات	Physics and effects
+كلها حية: تشتغل بالمعاينة والتصدير، وتتراجع عنها بزر التراجع.	All live: they work in preview and export, and you can undo them.
+انضافت فيزياء لـ{0} عظمة (ذيل، أذن، شعر، ملابس)	Physics added to {0} bones (tail, ears, hair, clothes)
+فيزياء تلقائية للشخصية	Automatic physics for the character
+اختار عظمة من اللوحة	Select a bone on the canvas
+العظمة المختارة: {0}	Selected bone: {0}
+نابض (حركة ثانوية تتأخر وترتد):	Spring (secondary motion that lags and bounces):
+انضاف نابض «{0}»	Added spring "{0}"
+انضاف تنفّس/طفو ناعم	Added gentle breathing/floating
+تنفّس	Breathing
+انضاف ارتجاف	Added jitter
+ارتجاف	Jitter
+انضاف طفو	Added floating
+طفو	Floating
+انضاف تمطيط كرتوني حسب السرعة	Added cartoon stretch by speed
+تمطيط	Stretch
+نظر نحو عظمة هدف:	Look at a target bone:
+{0} صار يباوع على {1}	{0} now looks at {1}
+يباوع عليها	Look at it
+{0} يلحق دوران {1} بالنص	{0} follows half of {1}'s rotation
+يلحق دورانها	Follow its rotation
+{0} يتمطط لحد {1}	{0} stretches to {1}
+يتمطط لها	Stretch to it
+{0} يلحق مكان {1}	{0} follows the position of {1}
+يلحق مكانها	Follow its position
+دوران {0} يمطّ {1}	{0}'s rotation stretches {1}
+دورانها يمطّها	Its rotation stretches it
+حركة {0} يمين ويسار تلف {1}	{0}'s left-right motion rotates {1}
+حركتها تلفها	Its motion rotates it
+ يطلع من {0}	 comes from {0}
+التقريب الآن {0}٪ · المفاتيح تنحط على الإطار {1}	Zoom is now {0}% · keys are placed at frame {1}
+تقريب	Zoom in
+قريب جداً	Very close
+بعيد	Far
+مفتاح تقريب {0} على الإطار {1}	{0} zoom key at frame {1}
+يسار	Left
+يمين	Right
+انضاف اهتزاز كاميرا من الإطار {0}	Camera shake added from frame {0}
+اهتزاز	Shake
+كاميرا ثلاثية الأبعاد	3D camera
+كل طبقة إلها عمق (من لوحة الطبقة)، والكاميرا تتقرب لكدام أو ترجع لورا. البعيد يصغر ويتحرك أبطأ.	Each layer has depth (from the layer panel), and the camera moves forward or back. Far things get smaller and move slower.
+تقدّم شوية	Forward a little
+تقدّم هواية	Forward a lot
+ارجع لورا	Back
+مفتاح كاميرا «{0}» على الإطار {1}	Camera key "{0}" at frame {1}
+عمق الطبقة الحالية مع الكاميرا	Current layer's depth with the camera
+ثابتة (سماء)	Fixed (sky)
+بعيدة	Far
+عادية	Normal
+مقدمة	Foreground
+عمق الطبقة صار «{0}»	Layer depth is now "{0}"
+المؤثرات الموجودة ({0})	Effects in use ({0})
+من {0} إلى {1}	{0} to {1}
+عمق {0}	Depth {0}
+سلسلة {0}	Chain {0}
+الليونة	Softness
+الارتداد	Bounce
+الجاذبية	Gravity
+الريح	Wind
+الكثافة	Density
+الحجم	Size
+السرعة	Speed
+السعة	Amount
+ينعصر من ينثني	Pinches when bent
+ينشگ وينمط من ينثني	Tears and stretches when bent
+تبين فتحة بين القطعتين	A gap shows between the two pieces
+ما گدرت أحسّن هالمفاصل أكثر، فخليتها مثل ما هي.	I could not improve these joints further, so I left them as they are.
+مفصل	joint
+مفاصل	joints
+انصلح {0} {1}. شكل الشخصية وهي واگفة ما تغير، وتكدر تتراجع.	Fixed {0} {1}. The standing pose has not changed, and you can undo.
+ما گدرت أصلح: {0}	Could not fix: {0}
+مصلّح المفاصل	Joint fixer
+أصلح…	Fixing…
+ألوي كل كوع وركبة وأشوف شنو يصير…	Bending every elbow and knee to see what happens…
+ما گدرت أفحص: {0}	Could not check: {0}
+كل المفاصل سليمة. لويت كل كوع وركبة وما لگيت عصر ولا شگ ولا فتحات.	All joints are sound. I bent every elbow and knee and found no pinches, tears or gaps.
+صلّحه	Fix it
+قبل	Before
+بعد	After
+صلّح الكل	Fix all
+بدأ التسجيل: أي شي تسويه هسه ينسجل	Recording started: everything you do now is recorded
+ما انسجلت ولا خطوة	No steps were recorded
+الماكرو وكف بخطوة: {0}	The macro stopped at a step: {0}
+انعاد «{0}» ({1} خطوة)	Repeated "{0}" ({1} steps)
+ماكرو {0}	Macro {0}
+الماكرو (تسجيل خطوات وإعادتها)	Macro (record steps and repeat them)
+اضغط «سجّل»، سوّي خطواتك (رسم، طبقات، مفاتيح...)، وارجع اضغط «وكّف». بعدين تكدر تعيدها على أي طبقة وإطار.	Tap "Record", do your steps (drawing, layers, keys…), then tap "Stop". You can then repeat them on any layer and frame.
+● سجّل	● Record
+جاري التسجيل: {0} خطوة	Recording: {0} steps
+اسم الماكرو	Macro name
+ماكرو	Macro
+■ وكّف واحفظ	■ Stop and save
+المحفوظة:	Saved:
+{0} · {1} خطوة	{0} · {1} steps
+أعِد	Repeat
+عظام التحكم — الإطار {0}	Control bones — frame {0}
+العظام الذكية ({0})	Smart bones ({0})
+التبديل ({0})	Switches ({0})
+بحث بالاسم	Search by name
+حرّك المؤشر: العظمة تدور والشخصية تتغير حيّ (عيون، فم، لفة راس...) ويتسجل مفتاح بهالإطار.	Move the slider: the bone turns and the character changes live (eyes, mouth, head turn…) and a key is recorded on this frame.
+اختار خيار: يظهر من هالإطار وينخفى الباقي (مثل تبديل الإيد بموهو).	Choose an option: it shows from this frame and the rest hide (like switching hands in Moho).
+ماكو عظام ذكية بهالمشروع.	There are no smart bones in this project.
+ماكو طبقات تبديل بهالمشروع.	There are no switch layers in this project.
+خيار {0}	Option {0}
+حط 3 نقاط على الأقل حتى تسكّر الشكل	Place at least 3 points to close the shape
+حط نقطتين على الأقل	Place at least two points
+فرشاة	Brush
+ممحاة	Eraser
+تعبئة	Fill
+تحديد	Select
+قطّارة	Eyedropper
+قلم منحنيات	Curve pen
+إيقاف	Stop
+تشغيل	Play
+أمر…	Command…
+⟷ قلّب	⟷ Flip
+صغّرت الصورة حتى تلم الإطارات بالذاكرة	The picture was reduced so the frames fit in memory
+دا أجهّز الإطارات… {0} / {1}	Preparing frames… {0} / {1}
+وقّف	Pause
+شغّل	Play
+مكعب	Cube
+كرة	Sphere
+أسطوانة	Cylinder
+مانيكان	Mannequin
+مرجع {0}	Reference {0}
+انطبع المرجع بطبقة لوحده — ارسم فوكه بطبقة ثانية	The reference is on its own layer. Draw over it on another layer
+لف يمين/يسار	Turn left/right
+ميلان فوك/جوه	Tilt up/down
+يمين/يسار	Left/right
+فوك/جوه	Up/down
+المرجع يبين فوك اللوحة بس وما ينحفظ بالرسم، إلا إذا طبعته.	The reference only shows over the canvas and is not saved in the drawing unless you stamp it.
+اطبعه بطبقة	Stamp to a layer
+تمام	OK
+إنسان	Human
+كلب	Dog
+قطة	Cat
+طائر	Bird
+حصان	Horse
+سمكة	Fish
+أفعى	Snake
+تنين	Dragon
+مخلوق خيالي	Fantasy creature
+شخصية كرتونية	Cartoon character
+روبوت	Robot
+وحش	Monster
+حشرة	Insect
+رباعي الأرجل	Four-legged
+مخصص	Custom
+جسم/أداة	Object
+رأس	Head
+صدر	Chest
+ساعد	Forearm
+يد	Hand
+إصبع	Finger
+ساق	Shin
+قدم	Foot
+رجل أمامية	Front leg
+رجل خلفية	Back leg
+كف حيوان	Paw
+عين	Eye
+حاجب	Eyebrow
+فم	Mouth
+أنف	Nose
+زعنفة	Fin
+قرن	Horn
+عمود فقري	Spine
+جذع	Torso
+عضد	Upper arm
+فخذ	Thigh
+ساق أمامية	Front shin
+ساق خلفية	Back shin
+كف أمامي	Front paw
+كف خلفي	Back paw
+منقار	Beak
+تفصيل وجه	Face detail
+بؤبؤ	Pupil
+فك	Jaw
+حافر	Hoof
+الجذر	Root
+إكسسوار	Accessory
+خلفية	Background
+غير معروف	Unknown
+ يسار	 left
+ يمين	 right
+أمام	Front
+ثلاثة أرباع يمين	3/4 right
+جانب يمين	Side right
+خلف ثلاثة أرباع يمين	Back 3/4 right
+خلف	Back
+خلف ثلاثة أرباع يسار	Back 3/4 left
+جانب يسار	Side left
+ثلاثة أرباع يسار	3/4 left
+شجرة الهيكل	Skeleton tree
+بناء تلقائي	Auto build
+ربط تلقائي	Auto bind
+أوزان تلقائية	Auto weights
+سُمّيت {0} عظمة	Named {0} bones
+تسمية تلقائية	Auto name
+فحص المفاصل	Check joints
+جارٍ قراءة {0} عظمة…	Reading {0} bones…
+ماكو عظام بعد. ارسم كل جزء بطبقة (رأس، جسم، ذراع يمين…) ثم اضغط «بناء تلقائي»، أو استعمل أداة إضافة عظمة.	No bones yet. Draw each part on its own layer (head, body, right arm…) and tap "Auto build", or use the add bone tool.
+تلقائي	Automatic
+{0} عظمة · النوع: {1}	{0} bones · type: {1}
+{0} طبقة	{0} layers
+تسمية	Rename
+تكررت العظمة	Bone duplicated
+تكرار	Duplicate
+انعكست {0} عظمة	Mirrored {0} bones
+مرآة	Mirror
+انربطت الطبقة بـ{0}	Layer bound to {0}
+اربط الطبقة الحالية	Bind the current layer
+انقلبت العظمة من الإطار {0}	Bone flipped from frame {0}
+اقلبها من هذا الإطار	Flip from this frame
+مط وكبس	Squash and stretch
+مط وكبس: حجم ثابت	Squash and stretch: keep volume
+مط وكبس: مبالغ	Squash and stretch: exaggerated
+زاوية مستقلة (القدم تبقى عدلة)	Independent angle (keeps the foot flat)
+عصا لهذي العظمة	Joystick for this bone
+استبدال الهيكل الحالي؟	Replace the current rig?
+يوجد هيكل وربط يدوي. البناء التلقائي يستبدلهم (تقدر تتراجع بعدين).	There is already a rig and manual binding. Auto build replaces them (you can undo afterwards).
+استبدال	Replace
+اسم العظمة	Bone name
+فهم الشخصية	Understand the character
+تعذّر التحليل	Analysis failed
+النوع المقترح: {0} ({1}٪)	Suggested type: {0} ({1}%)
+⚠ الشخصية صورة وحدة بدون طبقات. افصل الأجزاء بطبقات حتى نبني عظام صحيحة؛ ما راح نخترع أجزاء.	⚠ The character is one image without layers. Separate the parts into layers so we can build proper bones. We will not invent parts.
+من المستخدم	from you
+من الاسم	from the name
+من الشكل	from the shape
+{0} · {1}٪ · {2}	{0} · {1}% · {2}
+اختر	Choose
+شنو هذا الجزء؟ ({0})	What is this part? ({0})
+الجهة:	Side:
+الاتجاهات والدوران 360°	Views and 360° turn
+ارسم كل اتجاه بطبقات خاصة بيه وحدد اتجاه كل طبقة. عصا «الجسم» تلف الشخصية وتبدّل الرسومات.	Draw each view on its own layers and set each layer's view. The "Body" joystick turns the character and switches the drawings.
+اتجاه الطبقة الحالية ({0}):	View of the current layer ({0}):
+كل الاتجاهات	All views
+انبنت مجموعة الاتجاهات وانربطت بعصا	The view set was built and linked to a joystick
+بناء مجموعة الاتجاهات	Build the view set
+{0} · الزاوية الآن {1}°	{0} · angle now {1}°
+⚠ اتجاهات ناقصة (راح تستعمل الأقرب بدون اختراع رسم): 	⚠ Missing views (the nearest is used, no drawing is invented): 
+الرأس والوجه	Head and face
+الجسم والإيدين	Body and arms
+الرجلين والباقي	Legs and the rest
+عظام التحكم ({0})	Control bones ({0})
+خلّيها تحچي	Make it talk
+تعابير	Expressions
+إظهار العصي	Show joysticks
+ترتيب العصي	Arrange joysticks
+انضافت {0} عصا	Added {0} joysticks
+توليد العصي	Generate joysticks
+عصي لكل العظام	Joysticks for all bones
+لوحة عصي العظام	Bone joystick panel
+فتح القفل	Unlock
+قفل	Lock
+إخفاء	Hide
+صارت العصا عجلة دوران كاملة 360°: لف المقبض حول الدائرة	The joystick is now a full 360° wheel: turn the handle around the circle
+دوران 360°	360° rotation
+سجّل الوضعية كحالة	Save the pose as a state
+إظهار المخفية	Show hidden
+اسحب مقبض العصا: يُسجَّل مفتاح عند الإطار {0}. نقرتين = رجوع للوسط.	Drag the joystick handle: a key is recorded at frame {0}. Double-tap = back to the centre.
+بوضع العظام: العصا تغيّر وضعية الراحة (بدون مفاتيح).	In Rig mode, the joystick changes the rest pose (no keys).
+حذف العصا؟	Delete the joystick?
+تنحذف مفاتيحها وروابطها. تقدر تتراجع.	Its keys and links are deleted. You can undo.
+النوع: {0}⏎	Type: {0}⏎
+العظام: {0} · طبقات مربوطة: {1} · عصي: {2}⏎	Bones: {0} · bound layers: {1} · joysticks: {2}⏎
+طبقات بدون ربط: {0}⏎	Unbound layers: {0}⏎
+انربطت {0} طبقة	Bound {0} layers
+ (تُركت {0} طبقة مربوطة يدوياً)	 ({0} manually bound layers were left alone)
+تحسبت الأوزان لـ{0} نقطة	Weights calculated for {0} points
+فحص المفاصل: كل شي سليم ✓	Joint check: all good ✓
+فحص المفاصل: {0} ملاحظة⏎	Joint check: {0} notes⏎
+عصا	Joystick
+انضافت عصا مربوطة بالعظمة	Added a joystick linked to the bone
+كل العظام عندها عصي (افتح لوحة العصي من زر العصي)	All bones have joysticks (open the panel from the joystick button)
+انضافت {0} عصا: لف المقبض وتدور العظمة	Added {0} joysticks: turn the handle to rotate the bone
+انضاف إطار رسم عند {0}	Added a drawing frame at {0}
+الإطار {0} موجود من قبل	Frame {0} already exists
+انحذفت كل الإطارات ({0}): المشهد صار إطار واحد. التراجع يرجعها	All frames deleted ({0}): the scene is now one frame. Undo brings them back
+انضاف إطار؛ صارت {0}	Frame added; now {0}
+انحذف الإطار؛ بقت {0}	Frame deleted; {0} left
+انحفظت الوضعية كحالة للعصا ({0} قناة)	Pose saved as a joystick state ({0} channels)
+متساوي	Even
+بطيء بالبداية	Slow start
+بطيء بالنهاية	Slow end
+بطيء بالطرفين	Slow both ends
+يلصق بالبداية بقوة	Holds the start strongly
+يلصق بالنهاية بقوة	Holds the end strongly
+مساعد المسافات	Spacing helper
+وكّف بين رسمتين	Stop between two drawings
+بين الإطار {0} والإطار {1}: {2} رسمة وسيطة	Between frame {0} and frame {1}: {2} in-betweens
+كل إطار	Every frame
+كل إطارين	Every 2 frames
+كل 3	Every 3
+الشحطات المتقاربة = حركة بطيئة، المتباعدة = سريعة.	Marks close together = slow motion, far apart = fast.
+ارسم الوسيطة	Draw in-betweens
+صارت تحچي: {0} شكل فم، من إطار {1} إلى {2}	Now talks: {0} mouth shapes, from frame {1} to {2}
+، وترمش	, and blinks
+ وتحرك راسها وإيديها	 and moves its head and hands
+ وتحرك راسها	 and moves its head
+آ	Ah
+إي	Ee
+أو	Oo
+و	Oh
+ب/م	B/M
+ف	F
+ل	L
+س/ت	S/T
+ما كدرت أسوي الصوت: {0}	Could not make the sound: {0}
+خلّي الشخصية تحچي	Make the character talk
+اكتب الكلام (عربي أو إنكليزي)	Type the speech (Arabic or English)
+ماكو أشكال فم بهالشخصية. اختار عظمة الفك من اللوحة وارجع، والفك ينفتح وينسد ويا الكلام.	This character has no mouth shapes. Select the jaw bone on the canvas and come back, and the jaw opens and closes with the speech.
+كل الأفواه ({0})	All mouths ({0})
+عظمة: {0}	Bone: {0}
+صوت {0}	Voice {0}
+بدون صوت	No sound
+ويا: {0}	With: {0}
+ترمش وتحرك راسها	Blinks and moves its head
+تأشر بإيديها	Gestures with its hands
+تنزيل الصوت	Download voice
+كمّل بدون صوت	Continue without sound
+الجهاز يقرا المكتوب، والفم يمشي ويا الصوت. يبدي من الإطار {0}	The device reads the text and the mouth follows the voice. Starts at frame {0}
+المدة: طبيعية حسب طول الكلام	Length: natural for the text
+المدة: {0} ثانية	Length: {0} s
+ · يبدي من الإطار {0}	 · starts at frame {0}
+الفم ينسد وقت السكوت بالتسجيل. اكتب نفس الكلام المسجل.	The mouth closes during silence in the recording. Type the same words that were recorded.
+أسماء الأفواه ما تدل على الأصوات، فاختارينا حسب انفتاح الرسمة.	The mouth names do not say which sounds they are, so we chose by how open the drawing is.
+انتقلت الحركة إلى {0} عظمة بباقي الزوايا	Motion copied to {0} bones in the other angles
+رسم	Draw
+صار خطأ بالأداة وانلغت الحركة: 	A tool error cancelled the action: 
+انعمل خطاف. حركه بكل إطار حسب الرسمة، واربط بيه طبقة ثانية من لوحة الطبقات	Hook made. Move it on every frame to match the drawing, and bind another layer to it from the Layers panel
+صارت المسطرة جاهزة: ارسم يمها والخط يمشي عليها	The ruler is ready: draw near it and the line follows it
+انرسم الخط على {0} إطار	The line was drawn on {0} frames
+لا توجد خطوط داخل اللاسو في الطبقة الحالية	No strokes inside the lasso on the current layer
+جنب	Side
+ظهر	Back
+جانب	Side
+امام	Front
+جدام	Front
+لفّة 360	360 turn
+لفّة الشخصية 360	Character 360 turn
+خلّيها تلف من الوقت الحالي	Make it turn from the current time
+دورة كاملة	Full turn
+دورة بالعكس	Full turn, reversed
+تنطي ظهرها	Turn its back
+صارت اللفّة: {0}	Turn made: {0}
+ارسم الشخصية من جدام بطبقة، ومن الجنب بطبقة ثانية بنفس الألوان، وحددهم هنا. المحرك يحسب كل الزوايا بينهم. رسمة الظهر مو ضرورية.	Draw the character from the front on one layer and from the side on another in the same colours, and mark them here. The engine calculates every angle between. A back drawing is optional.
+ماكو طبقات رسم ظاهرة بهالمشروع.	There are no visible drawing layers in this project.
+رسمة الجنب تباوع على	The side drawing faces
+صارت اللفّة: تطابقت {0} قطعة.	Turn ready: {0} pieces matched.
+ {0} ما لگيتلها مقابل بالجنب فقدّرتها.	 {0} had no match in the side view, so I estimated them.
+ حرّك عصا «لفّة 360»، أو افتح هالشاشة مرة ثانية وخليها تلف.	 Move the "360 turn" joystick, or open this screen again to make it turn.
+سوّي اللفّة	Make the turn
+ما كدرت أقرا الفيديو	Could not read the video
+دا أقرا إطارات الفيديو…	Reading the video frames…
+تتبّع نقطة بالفيديو	Track a point in the video
+المس النقطة الي تريد تتبعها (مثل اليد أو الكرة) — {0} إطار	Tap the point to track (like a hand or a ball) — {0} frames
+المسار طلع. طبّقه:	Track ready. Apply it:
+انتتبعت {0} إطار (ضاعت النقطة بـ{1} إطار وبقت بآخر مكان)	Tracked {0} frames (lost the point in {1} frames and kept its last place)
+انتتبعت {0} إطار	Tracked {0} frames
+تتبّع	Track
+خطاف جديد	New hook
+العظمة المختارة	Selected bone
+اختار طبقة أولاً	Choose a layer first
+تتبّع فيديو	Video track
+انعمل خطاف «تتبّع فيديو» بـ{0} مفتاح. اربط بيه أي طبقة من لوحة الطبقات.	Made a "Video track" hook with {0} keys. Bind any layer to it from the Layers panel.
+العظمة مو موجودة	The bone does not exist
+العظمة صارت تمشي على مسار الفيديو ({0} مفتاح)	The bone now follows the video track ({0} keys)
+عظام	Rig
+تعبئة لاسو	Lasso fill
+خط	Line
+مستطيل	Rectangle
+بيضوي	Ellipse
+تعبئة ذكية	Smart fill
+كتابة	Text
+كيّ الخط	Iron line
+مغناطيس	Magnet
+تثخين	Thicken
+ترقيق	Thin
+قص الخط	Cut line
+خطاف	Hook
+قلم المنحنيات	Curve pen
+قلم	Pen
+ماركر	Marker
+شمع	Crayon
+إضافة عظمة	Add bone
+تحريك العظمة	Move bone
+دوران	Rotate
+ماكو رسم بهالطبقة بهالإطار	This layer has no drawing on this frame
+انقلبت الطبقة فوق ↔ جوه	Layer flipped top ↔ bottom
+انقلبت الطبقة يمين ↔ يسار	Layer flipped left ↔ right
+حدد شكلين أو أكثر (الأول هو الأساس)	Select two or more shapes (the first is the base)
+صار {0} شكل	Now {0} shapes
+تحوّل {0} خط لشكل مملوء	Turned {0} lines into filled shapes
+انتقل {0} خط للطبقة	Moved {0} strokes to the layer
+طبقة {0}	Layer {0}
+انلغى الربط بأكثر من أب	Binding to several parents removed
+الطبقة هسه تتبع {0} عظام بأوزانها	The layer now follows {0} bones by weight
+اندمجت ويا الطبقة الي تحتها	Merged with the layer below
+الطبقة فارغة أصلاً	The layer is already empty
+انمسح {0} خط	Cleared {0} strokes
+تلوين فوق {0}	Colour over {0}
+ارسم هسه: الرسم يطلع داخل الرسمة الي تحت بس	Draw now: only what is inside the drawing below will show
+انضافت الصورة شفافة {0}٪ وفوقها طبقة رسم. غير شفافيتها من لوحة الطبقات.	Image added at {0}% opacity with a drawing layer above. Change its opacity in the Layers panel.
+انضافت الصورة كطبقة. شفافيتها تغيرها من لوحة الطبقات، وتكدر تحركها أو تربطها بعظمة.	Image added as a layer. Change its opacity in the Layers panel, and move it or bind it to a bone.
+لقطة	Shot
+لقطة {0}	Shot {0}
+ما انضافت اللقطة	The shot was not added
+انحفظت اللقطة {0} بالإطار {1}. قشر البصل شغّال حتى تطابق اللقطة الجاية.	Shot {0} saved at frame {1}. Onion skin is on so you can match the next shot.
+يجب أن تبقى طبقة واحدة على الأقل	At least one layer must remain
+اختار طبقة رسم	Choose a drawing layer
+ارسم رسمة قبل هذا الإطار	Draw something before this frame
+ارسم رسمة ثانية بعد هذا الإطار (خلية جديدة)	Make a second drawing after this frame (new cell)
+انرسمت {0} رسمة وسيطة بين الإطار {1} والإطار {2}	Drew {0} in-betweens between frame {1} and frame {2}
+الواحد	ones
+الاثنين	twos
+الثلاثة	threes
+الأربعة	fours
+صارت الرسمات على {0} — الحركة تخلص بالإطار {1}	Drawings are now on {0}. The motion ends at frame {1}
+تركيز	focus
+سرعة	speed
+انرسم {0} خط {1} — تكدر تمسح الزايد بالممحاة	Drew {0} {1} lines. Erase the extra ones
+انحسبت المعادلة على {0} إطار	Formula applied over {0} frames
+انضافت {0} نسخة — تعديل الأصل يبين بكلها	Added {0} copies. Editing the original changes all of them
+انضافت نسخة رمز — حرّكها من الطبقات، وأي تعديل على الأصل يبين بيها	Symbol copy added. Move it from Layers; any edit to the original shows in it
+صارت رسمة مستقلة	It is now an independent drawing
+روح لإطار البداية قبل آخر المشهد	Go to a start frame before the end of the scene
+الطبقة تمشي على المسار من الإطار {0} للإطار {1} ({2} مفتاح) — تكدر تخفي طبقة المسار	The layer follows the path from frame {0} to {1} ({2} keys). You can hide the path layer
+انضافت الرجعة بالعكس — الحركة صارت {0} إطار	Reversed copy added. The motion is now {0} frames
+النص يحتاج {0} إطار وباقي {1} بس: زيد طول المشهد أو قلّل الانتظار	The text needs {0} frames and only {1} remain: lengthen the scene or shorten the wait
+كتابة: {0}	Text: {0}
+الكتابة تطلع على {0} خطوة	The text appears in {0} steps
+ما كدرت أرسم هالنص	Could not draw this text
+ماكو حركة حتى تتكرر: حط مفاتيح أول	There is no motion to repeat: add keys first
+الحركة صارت تتكرر لنهاية المشهد	The motion now repeats to the end of the scene
+انطفى التكرار	Repeat is off
+لا توجد خلية رسم تبدأ عند هذا الإطار	No drawing cell starts at this frame
+انشال التدرّج	Gradient removed
+صار تدرّج على {0} شكل	Gradient on {0} shapes
+صار نقش على {0} شكل	Pattern on {0} shapes
+ماكو مفاتيح بهذا الإطار؛ حط مفتاح أولاً	No keys on this frame; add a key first
+صارت الحركة من هذا الإطار: {0}	Motion from this frame is now: {0}
+لا توجد مفاتيح عند هذا الإطار	No keys at this frame
+تم إنشاء {0} عظمة وربط الخطوط تلقائياً.⏎الثقة: {1}٪⏎{2}	Created {0} bones and bound the strokes automatically.⏎Confidence: {1}%⏎{2}
+تم ربط {0} خط بالعظام بأوزان تلقائية (عظمتان لكل نقطة).	Bound {0} strokes to bones with automatic weights (two bones per point).
+اختر عظمة أولاً	Choose a bone first
+اختر عظمة الطرف (مثل الساعد)	Choose the end bone (like the forearm)
+تم إنشاء سلسلة IK بعظمتين. اسحب طرف العظمة لتحريك السلسلة.	Made an IK chain of two bones. Drag the bone tip to move the chain.
+فشل الحفظ: {0}	Save failed: {0}
+جارٍ الحفظ…	Saving…
+تغييرات غير محفوظة	Unsaved changes
+محفوظ ✓	Saved ✓
+تصدير	Export
+بناء الهيكل تلقائياً	Build the rig automatically
+الاتجاهات 360°	360° views
+الصوت	Audio
+شنو يتسجّل	What gets keyed
+تتبّع نقطة بفيديو	Track a point in video
+مكتبة الوضعيات والحركات	Pose and motion library
+ورقة التعريض	Exposure sheet
+الطبقات	Layers
+الألوان	Colours
+إعدادات	Settings
+{0} محدد	{0} selected
+تدوير 15°	Rotate 15°
+تدوير -15°	Rotate -15°
+تكبير	Enlarge
+تصغير	Shrink
+قلب أفقي	Flip horizontally
+قلب عمودي	Flip vertically
+تلوين باللون الحالي	Paint with the current colour
+عمليات الأشكال	Shape operations
+توحيد	Union
+طرح (الأول ناقص الباقي)	Subtract (first minus the rest)
+تقاطع	Intersect
+استبعاد (بدون المشترك)	Exclude (without the overlap)
+تحويل الخط لشكل مملوء	Line to filled shape
+نقل لطبقة «{0}»	Move to layer "{0}"
+إلغاء التحديد	Deselect
+ورقة التعريض (X-Sheet)	Exposure sheet (X-Sheet)
+خصائص الأداة	Tool properties
+العظمة	Bone
+التحريك	Animation
+الأفلام	Movies
+الصور	Pictures
+التنزيلات	Downloads
+تم الحفظ في {0}/Risha:⏎{1}	Saved in {0}/Risha:⏎{1}
+تم التصدير: {0}	Exported: {0}
+فشل التصدير: {0}	Export failed: {0}
+معاينة الهيكل التلقائي	Auto rig preview
+⏎شوف العظام على اللوحة، تعتمدها؟	⏎Look at the bones on the canvas. Keep them?
+اعتماد	Keep
+مسطرة:	Ruler:
+بدون	None
+متوازي	Parallel
+منظور نقطة	1-point perspective
+منظور نقطتين	2-point perspective
+منحنية	Curved
+ماكو مسطرة بعد	No ruler yet
+المسطرة جاهزة	Ruler ready
+ارسم شكل المسطرة هسه (ما ينحسب رسم)	Draw the ruler shape now (it does not count as drawing)
+ارسم المسطرة	Draw ruler
+قوس	Arc
+موجة	Wave
+دائرة	Circle
+شيلها	Remove
+زاوية المسطرة	Ruler angle
+خط الأفق	Horizon
+نقطة التلاشي 1	Vanishing point 1
+نقطة التلاشي 2	Vanishing point 2
+تناظر:	Symmetry:
+الخط الذكي (يعدّل الخط والدائرة والمربع)	Smart stroke (corrects lines, circles and squares)
+ارسم على:	Draw on:
+هذا الإطار	This frame
+إطارين	2 frames
+4 إطارات	4 frames
+تدرّج للأشكال:	Shape gradient:
+← خطي	← Linear
+↓ خطي	↓ Linear
+◎ دائري	◎ Radial
+نقش:	Pattern:
+خطوط	Lines
+نقاط	Dots
+شطرنج	Checker
+تشبيك	Crosshatch
+حجم النقش	Pattern size
+ميلان النقش	Pattern angle
+مكتبة الفرش ({0})	Brush library ({0})
+الشفافية	Opacity
+تثبيت الخط	Stabiliser
+لا عظمة مختارة	No bone selected
+ربط مرن للطبقة	Flexible bind for the layer
+تثبيت الطبقة بالعظمة	Fix the layer to the bone
+سلسلة IK	IK chain
+فك ربط الطبقة	Unbind the layer
+فك التثبيت	Unlock
+حذف العظمة	Delete bone
+اسحب لرسم عظمة. ابدأ من طرف عظمة لتصبح ابنتها.	Drag to draw a bone. Start at a bone's tip to make it a child.
+اسحب عظمة لتعديل وضع الراحة (بدون مفاتيح).	Drag a bone to change the rest pose (no keys).
+اسحب عظمة: يُسجَّل مفتاح تلقائياً عند الإطار {0} ({1}).	Drag a bone: a key is recorded automatically at frame {0} ({1}).
+إضافة إطار	Add frame
+حذف هالإطار	Delete this frame
+العارض السريع	Quick viewer
+قلب العرض (فحص المراية)	Flip view (mirror check)
+عرض رمادي (فحص الضوء والظل)	Greyscale view (light and shadow check)
+علامة على هالإطار	Mark this frame
+خلية رسم جديدة	New drawing cell
+نسخ الخلية	Copy cell
+رسومات وسيطة بين الرسمتين	In-betweens between the two drawings
+خطوط تركيز نحو الوسط	Focus lines to the centre
+حذف الخلية	Delete cell
+حذف مفاتيح الإطار	Delete the frame's keys
+التنعيم	Easing
+تكرار الحركة لنهاية المشهد	Repeat the motion to the end of the scene
+علامة على الإطار {0}	Mark on frame {0}
+مثلاً: هنا يبدي يركض	e.g. starts running here
+شيل العلامة	Remove mark
+التوقيت	Timing
+صورة من المعرض	Image from gallery
+صورة مرجع شفافة	See-through reference image
+لقطة كاميرا	Camera shot
+{0} خط	{0} strokes
+نمط الدمج	Blend mode
+قص بالطبقة الي تحت	Clip to the layer below
+اعكس القص (يبين برّه الرسمة)	Invert clip (shows outside the drawing)
+؟	?
+نسخة من «{0}»	Copy of "{0}"
+فكّ النسخة	Detach copy
+تحريك يمين/يسار	Move left/right
+تحريك فوق/جوه	Move up/down
+لف	Rotate
+معادلة على:	Formula on:
+فوق/جوه	Up/down
+لف°	Rotate°
+حجم	Size
+شفافية	Opacity
+طبّق	Apply
+تموّج	Wave
+نطّ	Bounce
+لف مستمر	Continuous spin
+أبعد	Further
+أقرب	Nearer
+بالمسرح	on stage
+العمق (3D): {0}	Depth (3D): {0}
+ثبّت العمق	Lock depth
+تتبع عظمتين بنفس الوقت (مثل كوب بإيدين):	Follow two bones at once (like a cup in two hands):
+١: {0}	1: {0}
+٢: {0}	2: {0}
+الميل للعظمة الثانية	Lean towards the second bone
+اختار عظمتين مختلفات	Choose two different bones
+اربط	Bind
+فكّ	Unbind
+كرّر كرمز:	Repeat as symbol:
+شبكة ×8	Grid ×8
+دائرة ×6	Circle ×6
+صف ×5	Row ×5
+تمشي على مسار مرسوم…	Follow a drawn path…
+آخر خط بـ«{0}»	Last stroke of "{0}"
+تلف ويا الخط	Turns with the path
+شبكة تشويه:	Warp mesh:
+صارت الصورة شبكة تنثني ويا العظام	The image is now a mesh that bends with the bones
+حوّلها لشبكة	Turn into a mesh
+مرّر إصبعك على المناطق الي ما لازم تنعوج (مثل الوجه)	Brush over the areas that must not bend (like the face)
+انطفت فرشاة الصلابة	Stiffness brush is off
+✓ فرشاة الصلابة	✓ Stiffness brush
+فرشاة الصلابة	Stiffness brush
+شيل الشبكة	Remove mesh
+للأعلى	Up
+للأسفل	Down
+ادمج ويا الي تحت	Merge down
+ارسم فوقها بس	Draw only on top of it
+فرّغ هالإطار	Clear this frame
+فرّغ كل الرسمات	Clear all drawings
+ترتيب متحرك:	Animated order:
+قدّم من هذا الإطار	Bring forward from this frame
+أخّر	Send back
+حذف الطبقة؟	Delete the layer?
+يمكنك التراجع بعد الحذف.	You can undo after deleting.
+اسم الطبقة	Layer name
+استوديو الألوان ({0} لون)	Colour studio ({0} colours)
+الصبغة	Hue
+التشبع	Saturation
+السطوع	Brightness
+الأخيرة	Recent
+ألوان متناسقة	Matching colours
+الأساسية	Basic
+اجعله لون الخلفية	Make it the background colour
+إعدادات اللوحة	Canvas settings
+رفض راحة اليد (الرسم بالقلم فقط، الإصبع يحرّك)	Palm rejection (draw with the stylus only, fingers move the canvas)
+السماح بتدوير اللوحة بإصبعين	Rotate the canvas with two fingers
+إطارات قبل	Frames before
+إطارات بعد	Frames after
+بس الرسمات المفتاحية	Key drawings only
+التتبّع بالإزاحة (يحرك رسمة البصل السابقة حتى ترسم فوقها بمكان جديد):	Shift and trace (moves the previous onion drawing so you can trace it in a new place):
+إزاحة أفقية	Horizontal shift
+إزاحة عمودية	Vertical shift
+رجّع البصل لمكانه	Put the onion skin back
+ملاءمة اللوحة للشاشة	Fit the canvas to the screen
+اللغة	Export for
+ريشة (فيديو وصور ومشروع)	Risha (video, images and project)
+موهو	Moho
+أدوبي	Adobe
+بلندر	Blender
+🦴 بالعظام (الملف الأصلي)	🦴 With bones (original file)
+رسم جاهز بدون عظام	Finished drawing, no bones
+الي ينتقل والي ما ينتقل:	What transfers and what does not:
+✔ العظام والعظام الذكية والتبديل والرسومات: نفس ملفك الأصلي	✔ Bones, smart bones, switches and drawings: same as your original file
+✔ حركة العظام الي سويتها بريشة تصير مفاتيح على نفس العظام	✔ Bone motion you made in Risha becomes keys on the same bones
+✔ العظام الي ما لمستها تبقى بمفاتيحها الأصلية	✔ Bones you did not touch keep their original keys
+✘ الرسم الجديد وتعديل الألوان والنقاط بريشة ما ينتقل	✘ New drawing and colour or point edits made in Risha do not transfer
+✘ العظام الي ضفتها بريشة ما تنتقل	✘ Bones you added in Risha do not transfer
+✔ الرسم والألوان وترتيب الطبقات وشفافيتها	✔ Drawing, colours, layer order and opacity
+✔ الحركة كاملة إطار بإطار (مطابقة لريشة)	✔ Full motion, frame by frame (matches Risha)
+✘ العظام وعصي التحكم ما تبقى عظام: الحركة تنكتب جاهزة	✘ Bones and joysticks do not stay bones: the motion is baked
+✘ الصور الملصقة والأقنعة وأنواع الدمج ما تنتقل	✘ Pasted images, masks and blend modes do not transfer
+✘ التدرج اللوني يصير لون واحد	✘ Gradients become one colour
+✔ الصور والأقنعة والتدرج وأنواع الدمج تنتقل	✔ Images, masks, gradients and blend modes transfer
+✘ مؤثرات الطبقات ما تنتقل	✘ Layer effects do not transfer
+افتحه بموهو من ملف ← فتح.	Open it in Moho with File → Open.
+فك الضغط: مجلد svg بيه إطار لكل صورة، وملف animation_lottie.json يفتح بـ After Effects (Bodymovin) أو أي مشغل Lottie.	Unzip it: the svg folder has one image per frame, and animation_lottie.json opens in After Effects (Bodymovin) or any Lottie player.
+ببلندر: Scripting ← Open ← اختار الملف ← Run Script.	In Blender: Scripting → Open → choose the file → Run Script.
+وين تنشره؟	Where will you post it?
+مقاس المشروع	Project size
+يملي الشاشة ويلحق الشخصية	Fills the screen and follows the character
+المشهد كامل بخلفية مغبشة	Whole scene with a blurred background
+الصيغة	Format
+🎬 فيديو MP4	🎬 MP4 video
+صورة PNG	PNG image
+تسلسل PNG	PNG sequence
+ملصق ثابت	Still sticker
+ملصق متحرك	Animated sticker
+ورقة إطارات للألعاب	Sprite sheet for games
+🎞 فيديو طريقة الرسم	🎞 Drawing time-lapse
+ملف المشروع	Project file
+الإطار الحالي: الشخصية بس، بدون خلفية.	Current frame: the character only, no background.
+من الإطار الحالي ولحد 3 ثواني: الشخصية بس، بدون خلفية وبدون صوت.	From the current frame, up to 3 seconds: the character only, no background or sound.
+حافة بيضة حول الشخصية	White outline around the character
+الدقة	Resolution
+حجم المشروع	Project size
+الناتج: {0}×{1}	Output: {0}×{1}
+ملف GIF بهالدقة راح يطلع كبير كلش، الأحسن فيديو MP4	A GIF at this resolution will be very large. MP4 is better
+خلفية شفافة	Transparent background
+افحص تشوه الشخصيات قبل التصدير	Check characters for distortion before export
+أفحص الشخصيات إطار إطار…	Checking the characters frame by frame…
+صدّر على أي حال	Export anyway
+المس لتحط نقطة (اسحب حتى تعدّلها)، الخط يمر ناعم بكل النقاط. المس أول نقطة حتى تسكّر الشكل.	Tap to place a point (drag to adjust). The line passes smoothly through all points. Tap the first point to close the shape.
+خلّص الخط ({0} نقطة)	Finish line ({0} points)
+سكّر الشكل	Close shape
+مملوء	Filled
+امسح آخر نقطة	Delete the last point
+سد الفجوات	Close gaps
+{0} بكسل	{0} px
+عبّي حسب خطوط كل الطبقات (التلوين بطبقة لوحده)	Fill using lines from all layers (colour on its own layer)
+قص بنقطة	Cut at a point
+امسح الزايد بين التقاطعات	Remove the excess between crossings
+المس حتى تحط خطاف (مثل اليد)، وبكل إطار اسحبه لمكانه. بعدين من الطبقات اربط بيه طبقة ثانية (مثل الكوب) فتمشي وياه.	Tap to place a hook (like a hand) and drag it into place on every frame. Then, from Layers, bind another layer to it (like a cup) and it follows.
+حجم الفرشاة	Brush size
+اكتب النص	Type the text
+مثلاً: ريشة	e.g. Risha
+يطلع حرف حرف	Letter by letter
+كلمة كلمة	Word by word
+كل خطوة تبقى	Each step lasts
+{0} إطار	{0} frames
+النص يصير رسمة تكدر تلوّنها وتحركها وتربطها بعظمة.	The text becomes a drawing you can colour, move and bind to a bone.
+إضافة	Add
+المؤثرات	Effects
+المؤثرات ({0})	Effects ({0})
+محرر العقد	Node editor
+ظل	Shadow
+توهج	Glow
+ضبابية	Blur
+ضبابية حركة	Motion blur
+بكسلة	Pixelate
+تبلور	Crystallise
+ملصق	Posterise
+وهج عدسة	Lens flare
+قوس قزح	Rainbow
+ضجيج	Noise
+شيل الأخضر	Remove green
+ألوان	Colours
+إزاحة الظل	Shadow offset
+نعومة الظل	Shadow softness
+حجم التوهج	Glow size
+أبيض	White
+قوة الضبابية	Blur strength
+طول الحركة	Motion length
+اتجاه الحركة	Motion direction
+حجم البكسل	Pixel size
+حجم البلورة	Crystal size
+مكان الضوء أفقي	Light position, horizontal
+مكان الضوء عمودي	Light position, vertical
+حجم الوهج	Flare size
+مركز أفقي	Centre, horizontal
+مركز عمودي	Centre, vertical
+نصف القطر	Radius
+العرض	Width
+عدد الدرجات	Number of levels
+قوة الموجة	Wave strength
+طول الموجة	Wave length
+سرعة الموجة	Wave speed
+قوة الضجيج	Noise strength
+السماح	Tolerance
+التباين	Contrast
+دوران اللون	Hue shift
+الاسم (مثلاً: يرفع إيده)	Name (e.g. raises hand)
+الوضعيات	Poses
+وضعية {0}	Pose {0}
+انحفظت الوضعية من الإطار {0}	Pose saved from frame {0}
+احفظ وضعية الإطار الحالي	Save the current frame's pose
+قوة التطبيق	Apply strength
+طبّق هنا	Apply here
+الحركات	Motions
+من إطار	From frame
+إلى إطار	To frame
+حركة {0}	Motion {0}
+انحفظت الحركة	Motion saved
+احفظ هالمدى كحركة	Save this range as a motion
+كم مرة تتكرر	Times to repeat
+{0} · {1} إطار	{0} · {1} frames
+انلصقت الحركة من الإطار {0}	Motion pasted from frame {0}
+الصق	Paste
+صار شريط حركة من الإطار {0} (المفاتيح ما تغيّرت)	Motion strip placed from frame {0} (keys unchanged)
+كشريط	As a strip
+طبقات الحركة (أشرطة فوق المفاتيح)	Motion layers (strips above the keys)
+ماكو أشرطة. اختار حركة واضغط «كشريط» حتى تنحط بالإطار الحالي بدون ما تكتب مفاتيح.	No strips. Choose a motion and tap "As a strip" to place it at the current frame without writing keys.
+{0} · {1} إطار × {2}	{0} · {1} frames × {2}
+إضافي	Additive
+كتم	Mute
+حذف الشريط	Delete strip
+يبدي من إطار	Starts at frame
+التكرار	Repeat
+التأثير	Influence
+المكتبة والأشرطة تنحفظ داخل ملف المشروع.	The library and strips are saved inside the project file.
+ماكو طبقات رسم	No drawing layers
+طوّل +1	Longer +1
+قصّر −1	Shorter −1
+اختار خانة، و«طوّل» يخلي الرسمة تبقى إطار زيادة (الي بعدها تتأخر).	Choose a cell. "Longer" holds the drawing one more frame (those after it move later).
+الخطوط:	Lines:
+سُمك	Thickness
+رجفة يدوية	Hand wobble
+أطراف رفيعة	Tapered ends
+قلم حبر	Ink pen
+فرشاة صينية	Chinese brush
+زاوية رأس القلم	Pen nib angle
+أرفع جزء	Thinnest part
+قوة الفرشاة	Brush strength
+نمط الخط	Line style
+متصل	Solid
+متقطع	Dashed
+منقّط	Dotted
+شرطة ونقطة	Dash-dot
+متعرج	Zigzag
+متموّج	Wavy
+خشن	Rough
+طول القطعة	Segment length
+الفراغ	Gap
+مضاعف السُمك	Thickness multiplier
+قوة الرجفة	Wobble strength
+تتغير كل	Changes every
+طول الطرف الرفيع	Taper length
+الثني:	Bend:
+اسحب النقاط الحمرة: الرسمة تنثني ويتسجل مفتاح بالإطار {0}	Drag the red points: the drawing bends and a key is recorded at frame {0}
+شبكة 3×3	3×3 grid
+شبكة 4×4	4×4 grid
+عدّل النقاط	Edit points
+شيل مفتاح هالإطار	Remove this frame's key
+رسم ممسوح:	Scanned drawing:
+انعملت {0} خط نظيف بطبقة جديدة. تكدر تخفي الصورة الأصلية.	Made {0} clean lines on a new layer. You can hide the original image.
+نظّفه لخطوط	Clean into lines
+شكد غامق يعتبر حبر	How dark counts as ink
+الصورة تمشي من الرسمة وتعبر كل عقدة بالترتيب. المس عقدة حتى تختارها.	The picture starts at the drawing and passes each node in order. Tap a node to select it.
+الرسمة	Drawing
+الناتج	Output
+{0} (مطفية)	{0} (off)
+ماكو مؤثرات بعد: ضيفها من «المؤثرات».	No effects yet: add them from "Effects".
+شغّلها	Turn on
+شغّالة	On
+مربوطة بخطاف:	Bound to hook:
+اربطها بخطاف:	Bind to hook:
+انفك الربط	Unbound
+صارت الطبقة تمشي ويا «{0}» من الإطار {1}	The layer now follows "{0}" from frame {1}
+ضرب	Multiply
+شاشة	Screen
+تراكب	Overlay
+تغميق	Darken
+تفتيح	Lighten
+تفتيح لوني	Colour dodge
+حرق لوني	Colour burn
+ضوء قوي	Hard light
+ضوء ناعم	Soft light
+فرق	Difference
+استبعاد	Exclusion
+تدرج اللون	Hue
+تشبّع	Saturation
+لون	Colour
+إضاءة	Luminosity
+مشروع رقم {0} · 	Project {0} · 
+غير محفوظ	Not saved
+القائمة	Menu
+تحريك عظمة	Move bone
+حذف المفاتيح	Delete keys
+الهيكل	Skeleton
+الاتجاهات	Views
+الفيزياء	Physics
+حركات جاهزة	Ready motions
+حرّكها بوجهك وجسمك	Move it with your face and body
+حرّك فمها بصوتك	Move its mouth with your voice
+طبقة رسم	Drawing layer
+شخصية (مخزن شخصياتي، مشروع، مثال)…	Character (my store, project, example)…
+صورة مرجع شفافة (ارسم فوقها)	See-through reference image (draw over it)
+لقطة كاميرا (إيقاف الحركة)	Camera shot (stop motion)
+صوت (يبدي من هذا الإطار)	Audio (starts at this frame)
+خلية رسم بهذا الإطار	Drawing cell on this frame
+رسومات وسيطة (كل إطار)	In-between drawings (every frame)
+مساعد المسافات…	Spacing helper…
+مرجع ثلاثي الأبعاد (مانيكان، راس...)…	3D reference (mannequin, head…)…
+● الماكرو (جاري التسجيل)…	● Macro (recording)…
+الماكرو…	Macro…
+خطوط سرعة أفقية	Horizontal speed lines
+الرسمات على الثلاثة	Drawings on threes
+ذهاب وإياب (ترجع بالعكس)	Ping-pong (comes back in reverse)
+عصا تحكم للعظمة المختارة	Joystick for the selected bone
+توليد كل العصي	Generate all joysticks
+عصي تحكم كاملة لكل العظام (يسار، 3 أقسام)	Full joysticks for all bones (left, 3 sections)
+شيل عصي العظام	Remove bone joysticks
+انشالت {0} عصا	Removed {0} joysticks
+حذف وإضافة إطار	Delete and add frame
+إضافة إطار هنا (إذا مو موجود)	Add a frame here (if there is none)
+حذف كل الإطارات	Delete all frames
+حذف كل الإطارات؟	Delete all frames?
+كل الإطارات تنحذف (حتى لو أكثر من 1000) والمشهد يصير إطار واحد: كل مفاتيح الحركة تنمسح، وكل طبقة تبقى برسمتها الأولى بس. تكدر ترجع كلشي بزر التراجع مرة وحدة.	All frames are deleted (even more than 1000) and the scene becomes one frame: all motion keys are cleared, and each layer keeps only its first drawing. One Undo brings everything back.
+حذف الكل	Delete all
+قلب العرض	Flip view
+قلب الطول	Flip vertical
+المسارات	Paths
+بصل	Onion
+العصي	Joysticks
+الخصائص	Properties
+حيوان	Animal
+شخص	Person
+، مخفية	, hidden
+حركات جاهزة بالعظام	Ready bone motions
+منو يتحرك؟	Who moves?
+منين تبدي؟	Where does it start?
+من البداية	From the beginning
+من الإطار الحالي ({0})	From the current frame ({0})
+بعد آخر حركة	After the last motion
+المدة بالثواني	Length in seconds
+باتجاه الوجه	The way it faces
+يعبر اللوحة من البداية للنهاية	Cross the canvas from start to end
+الحركة تكتب مفاتيح على العظام (تكدر تعدلها أو تتراجع عنها). إذا الشخصية ما بيها عظام ابنِ الهيكل أولاً.	The motion writes keys on the bones (you can edit or undo them). If the character has no bones, build the rig first.
+تمت الحركة: {0} مفتاح على {1} عظمة خلال {2} ثانية.	Motion done: {0} keys on {1} bones in {2} seconds.
+تطبيق	Apply
+ما كدرت أقرا الصورة	Could not read the image
+إضافة الصورة	Add image
+الشفافية: {0}٪	Opacity: {0}%
+تنضاف كصورة مرجع وفوقها طبقة رسم جديدة	Added as a reference image with a new drawing layer above
+تنضاف كطبقة صورة عادية	Added as a normal image layer
+مرجع 	Reference 
+صورة 	Image 
+الملف أكبر من 60 ميغا	The file is larger than 60 MB
+صوت	Audio
+انضاف الصوت «{0}» يبدي من الإطار {1}	Added audio "{0}" starting at frame {1}
+ما كدرت أضيف الصوت: {0}	Could not add the audio: {0}
+صوت ناقص: {0}	Missing audio: {0}
+الملف المستورد يحتاج هالصوت بس الصوت ما كان داخل الملف (كان بحاسبة صاحب المشروع). اختاره من جوالك ويتحط بمكانه (إطار {0}).	The imported file needs this audio, but it was not inside the file (it was on the project owner's computer). Choose it from your phone and it goes in its place (frame {0}).
+اختار الصوت	Choose audio
+تجاهل	Ignore
+إضافة صوت من الجوال	Add audio from the phone
+ماكو صوت بالمشروع. الصوت ينحفظ داخل ملف المشروع ويطلع ويا تصدير MP4.	There is no audio in the project. Audio is saved inside the project file and exported with MP4.
+يبدي: إطار {0} ({1} ث)	Starts: frame {0} ({1} s)
+يبدي من هنا	Start here
+اختار عظمة الفم (أو طبقة صورة بيها أشكال فم) أولاً	Choose the mouth bone (or an image layer with mouth shapes) first
+انعملت مزامنة الفم: {0} مفتاح	Lip sync done: {0} keys
+مزامنة الفم ويا هالصوت	Lip sync to this audio
+مزامنة أدق: اكتب الكلام المسجل	More accurate sync: type the recorded words
+مستوى الصوت {0}٪	Volume {0}%
+قصّ البداية {0} ث	Trim start {0} s
+ثابتة	Constant
+ناعمة	Smooth
+تتسارع	Speeds up
+تتباطأ	Slows down
+قفزة بدون حركة	Jump without motion
+تتجاوز وترجع	Overshoots and returns
+تستعد وتتجاوز	Anticipates and overshoots
+ارتداد (نطّة)	Bounce
+مطاط	Elastic
+منحنى مخصص بالمقابض…	Custom curve with handles…
+الدوران والموضع	Rotation and position
+الدوران بس	Rotation only
+الموضع بس	Position only
+يتسجّل: {0}	Keying: {0}
+سجّل كل الوضعية (كل العظام)	Key the whole pose (all bones)
+ناعم	Smooth
+يبطّي بالأول	Slow in
+يبطّي بالآخر	Slow out
+يتجاوز ويرجع	Overshoot
+يسحب لورا	Pull back
+منحنى الحركة	Motion curve
+اسحب النقطتين البنفسجية والبرتقالية. اليمين = الزمن، فوق = القيمة.	Drag the purple and orange points. Right = time, up = value.
+منحنى مخصص	Custom curve
+طبّق على هالإطار	Apply to this frame
+دا يسجّل… اضغط «إيقاف التسجيل» من تخلص	Recording… tap "Stop recording" when done
+التسجيل قصير كلش	The recording is too short
+تسجيل {0}	Recording {0}
+انضاف التسجيل من الإطار {0}	Recording added from frame {0}
+ما اشتغل المايك: {0}	The microphone did not start: {0}
+لازم توافق على المايك حتى تسجل	You need to allow the microphone to record
+⏹ إيقاف التسجيل	⏹ Stop recording
+🎙 سجّل صوت	🎙 Record audio
+مشي للأمام	Walk forward
+مشي بمكانه	Walk in place
+تلويح	Wave
+وقوف وتنفّس	Stand and breathe
+هز الرأس	Head nod
+هز الذيل	Tail wag
+رفرفة الأجنحة	Flap wings
+نطّ كرتوني (مط وضغط)	Cartoon hop (squash and stretch)
+قعدة	Sit
+صعود درج	Climb stairs
+ياخذ غرض من الأرض	Pick something up
+وقوع	Fall
+گومة من الأرض	Get up
+رقص خفيف	Light dance
+حماس وإيدين فوگ	Hyped, hands up
+ديسكو	Disco
+خطوة يمين ويسار	Side step
+دبكة	Dabke
+كف بكف	High five
+دفع	Push
+تقدّم للشخصية	Push in on the character
+رجوع وكشف المشهد	Pull back and reveal
+لقطة وجه	Face close-up
+سحب لليمين	Pan right
+سحب لليسار	Pan left
+دوران بعمق	Depth orbit
+رافعة من فوگ	Crane from above
+تلحق الشخصية	Follow the character
+كاميرا باليد	Handheld camera
+لفتة سريعة	Whip pan
+ترجع لمكانها	Back to its place
+فرحان	Happy
+حزين	Sad
+معصّب	Angry
+متفاجئ	Surprised
+خايف	Scared
+نعسان	Sleepy
+خطوة خشب	Wood step
+خطوة بلاط	Tile step
+خطوة عشب	Grass step
+خطوة ثلج	Snow step
+خطوة حديد	Metal step
+نطة	Jump
+فرقعة	Pop
+هبّة سريعة	Whoosh
+صفارة صاعدة	Slide whistle up
+صفارة نازلة	Slide whistle down
+سحر	Magic
+رمشة	Blink
+فشل	Fail
+فوز	Win
+ضرب وصدمات	Hits and impacts
+ضربة	Punch
+طيحة	Thud
+تكسّر	Crash
+انفجار	Explosion
+صفعة	Slap
+أشياء	Objects
+نقرة	Click
+دقة باب	Door knock
+باب يصرّ	Creaky door
+جرس	Bell
+تلفون	Phone
+ساعة	Clock
+فلوس	Coins
+كيبورد	Keyboard
+هورن سيارة	Car horn
+محرك سيارة	Car engine
+طبيعة	Nature
+طشة ماي	Splash
+قطرة	Drop
+رعد	Thunder
+بحر	Sea
+عصافير	Birds
+صراصير الليل	Night crickets
+ناس	People
+تصفيق	Applause
+دقات قلب	Heartbeat
+طبل تشويق	Drum roll
+حقل ناقص: {0}	Missing field: {0}
+حيوانات بالعظام	Rigged animals
+دمى كرتونية	Cartoon puppets
+روبوتات DragonBones	DragonBones robots
+شخصيات موهو	Moho characters
+ملف موهو أصلي أرسله صاحب ريشة	Original Moho file sent by Risha's owner
+من صاحب المشروع	From the project owner
+توني — شخصية موهو بالعظام الذكية والإيدين المتبدلة	Tony — Moho character with smart bones and switching hands
+الشرطية تايلر بروكس — موهو	Officer Tyler Brooks — Moho
+الدمية الهيكلية — 122 عظمة (موهو)	Mannequin — 122 bones (Moho)
+الديناصور الماشي — مشية بالعظام وأهداف الرجلين (موهو)	Walking dinosaur — bone walk with foot targets (Moho)
+الدمية الهيكلية الكاملة — 149 عظمة (موهو)	Full mannequin — 149 bones (Moho)
+رأس بعظام ذكية — دوّر الراس والوجه يتبعه (موهو)	Smart bone head — turn the head and the face follows (Moho)
+البنت المسافرة — 105 عظمة وغمز العيون (موهو)	Traveling girl — 105 bones and winking eyes (Moho)
+ميلو الفأر ويا المطرقة — رسم يدوي بالعظام (موهو)	Milo the mouse with a hammer — hand-drawn rig (Moho)
+الرجل الملتحي — شخصية 360 درجة بالتبديلات (موهو)	Bearded man — 360° character with switches (Moho)
+الورقة الساقطة — موهو بمسار السقوط	Falling leaf — Moho falling path
+الكيس — موهو بالعظام الذكية (12 عظمة)	The sack — Moho smart bones (12 bones)
+التنين الطائر — 4 حركات	Flying dragon — 4 motions
+الخنزير الطباخ — مشي، قفز، تقطيع	Chef pig — walk, jump, chop
+البصلة الزعلانة — مشي ومطاردة	Angry onion — walk and chase
+الطماطة — مشي وانسحاق	Tomato — walk and squash
+الجزرة — تطلع من الگاع وتضرب	Carrot — pops from the ground and hits
+الروبوت الصغير — مشي وركض وقفز	Little robot — walk, run, jump
+المغامر — مشي وركض وقفز	Adventurer — walk, run, jump
+الثعلب — شخصية بالعظام	Fox — rigged character
+الألبكة — شخصية بالعظام	Alpaca — rigged character
+الماعز — شخصية بالعظام	Goat — rigged character
+الثور — شخصية بالعظام	Ox — rigged character
+الخنزير — شخصية بالعظام	Pig — rigged character
+الفأر — شخصية بالعظام	Mouse — rigged character
+الروبوت الأحمر	Red robot
+الروبوت المدرّع — 10 حركات	Armoured robot — 10 motions
+الروبوت المدرّع الكبير	Big armoured robot
+الروبوت القافز — 8 حركات	Jumping robot — 8 motions
+الروبوت الرامي — 15 حركة	Shooter robot — 15 motions
+العقرب الآلي — 11 حركة	Robot scorpion — 11 motions
+سلاح ناري — إطلاق	Gun — firing
+طبقة 1	Layer 1
+لغة الواجهة	App language
+العربية أو الإنكليزية. أسماء مشاريعك وطبقاتك ما تتغير.	Arabic or English. Your project and layer names do not change.
+شوف الشخصية تتحرك	Watch the character move
+اضغط «تشغيل»، وبعدين «إيقاف».	Tap "Play", then "Stop".
+ارسم أي شي	Draw something
+أنت بوضع «رسم». اسحب إصبعك على اللوحة وارسم شمس أو خط.	You are in "Draw" mode. Drag your finger on the canvas and draw a sun or a line.
+تراجع عن الغلط	Undo a mistake
+اضغط «تراجع» وتنمسح آخر حركة سويتها. جرّبه.	Tap "Undo" and your last action is gone. Try it.
+حرّك عظمة	Move a bone
+اضغط «تحريك»، واسحب إيد الشخصية أو راسها. الوضعية تتسجل لوحدها.	Tap "Animate", then drag the character's hand or head. The pose is recorded for you.
+وضعية ثانية بوقت ثاني	A second pose at another time
+المس إطار أبعد بالشريط الجوه (٨ إطارات أو أكثر)، وحرّك نفس العظمة لمكان ثاني.	Tap a later frame on the strip below (8 frames or more), and move the same bone somewhere else.
+شوف حركتك	Watch your motion
+المحرك كمّل الحركة بين الوضعيتين. اضغط «تشغيل».	The engine filled in the motion between the two poses. Tap "Play".
+صارت أول حركة إلك	You made your first animation
+بعدها جرّب «حركات جاهزة»، أو «حرّكها بوجهك وجسمك»، أو «تصدير».	Next, try "Ready motions", "Move it with your face and body", or "Export".
+تخطّي الدرس	Skip lesson
+تعلّم ريشة بدقيقتين	Learn Risha in two minutes
+ترسم وتحرّك شخصية بإيدك، خطوة خطوة	Draw and animate a character yourself, step by step
+درس البداية	Starter lesson
+يظهر بالشاشة الرئيسية ويعلّمك الأساسيات على شخصية حقيقية.	Appears on the home screen and teaches the basics on a real character.
+درس ريشة	Risha lesson
+⏎# بياناتك على جهازك⏎كل مشاريعك ورسوماتك تنحفظ بذاكرة التطبيق على جهازك. ريشة ما تطلب حساب ولا ترفع مشاريعك لأي مكان.⏎⏎# الصلاحيات⏎التطبيق ما يطلب الموقع ولا جهات الاتصال. الكاميرا والمايك ينطلبون بس لما تفتح ميزة تحتاجهم: تحريك الشخصية بوجهك وجسمك، لقطة الكاميرا، تصوير رسمتك، أو تسجيل الصوت. الصورة والصوت ينحسبون على جوالك وما ينرفعون لأي مكان.⏎الملفات الي تصدرها تنحفظ بمجلد Risha بالصور أو الأفلام أو التنزيلات، ولما تستورد ملف تختاره أنت بنفسك.⏎⏎# الإنترنت⏎المحرك يشتغل بدون إنترنت. قارئ الوجه والجسم والأصابع ينزل مرة وحدة أول ما تستعمله، وبعدها يشتغل بدون نت. الميزات الي تحتاج سيرفر (مثل بوت تيليجرام أو غرفة الوكلاء) تنذكر بوضوح قبل الاستعمال، وما ترسل إلا الي تختاره أنت.⏎⏎# الحذف⏎حذف المشروع من التطبيق يحذفه نهائياً من الجهاز. حذف التطبيق يحذف كل المشاريع الداخلية.⏎	⏎# Your data stays on your device⏎All your projects and drawings are saved in the app's storage on your device. Risha asks for no account and uploads your projects nowhere.⏎⏎# Permissions⏎The app does not ask for location or contacts. The camera and microphone are requested only when you open a feature that needs them: moving a character with your face and body, a camera shot, photographing your drawing, or recording sound. Pictures and sound are processed on your phone and are not uploaded anywhere.⏎Files you export are saved in the Risha folder in Pictures, Movies or Downloads, and you choose any file you import yourself.⏎⏎# Internet⏎The engine works without internet. The face, body and finger reader is downloaded once, the first time you use it, and then works offline. Features that need a server (such as the Telegram bot or the Agents Room) say so clearly before use, and send only what you choose.⏎⏎# Deletion⏎Deleting a project in the app permanently deletes it from the device. Uninstalling the app deletes all internal projects.⏎
+REPLACE_CONFIRM: المشروع بيه هيكل وربط موجود. أكّد الاستبدال حتى أبني هيكل جديد.	REPLACE_CONFIRM: the project already has a rig and binding. Confirm replacing it to build a new one.
+amps مطلوب	amps required
+by مطلوب	by required
+channel مطلوب	channel required
+interp مطلوب	interp required
+next_id أصغر من معرّف موجود	next_id is lower than an existing id
+target مطلوب	target required
+{0} تحتاج {1}	{0} needs {1}
+{0} أكبر من الحد	{0} is over the limit
+«{0}» ما بيها إيدين	"{0}" has no hands
+أداة غير معروفة: {0}	Unknown tool: {0}
+أضف عظام أول، بعدين حوّل الصورة لشبكة	Add bones first, then turn the image into a mesh
+أضف عظاماً أولاً	Add bones first
+أكثر من أب يشتغل لطبقات الرسم	Several parents work for drawing layers only
+إطار النهاية برا المشهد	The end frame is outside the scene
+إطار النهاية لازم بعد البداية	The end frame must be after the start
+ابدي الأداء أول	Start the performance first
+ابنِ الهيكل أو أضف عظاماً أولاً	Build a rig or add bones first
+اختار زاويتين مختلفات	Choose two different angles
+اختار شخصيتين مختلفات	Choose two different characters
+اختار طبقة ثانية للمسار	Choose another layer for the path
+اختار طبقة صورة (الرسم الممسوح)	Choose an image layer (the scanned drawing)
+ارسم الشخصية أولاً ثم اطلب الهيكل التلقائي	Draw the character first, then ask for the auto rig
+ارسم خط المسار بطبقة المسار	Draw the path line on the path layer
+اسم مو معروف: {0}	Unknown name: {0}
+اكتب الكلام أول	Type the speech first
+اكتب الكلام أولاً	Type the speech first
+اكتب المعادلة	Type the formula
+اكتب جملة وحدة عالأقل	Write at least one line
+الأب غير موجود	The parent does not exist
+الأشكال المربوطة بعظام ما تنقص: فكّ ربطها أول	Shapes bound to bones can't be cut: unbind them first
+الأوزان للطبقات المرسومة فقط؛ طبقات الصور تُربط ربطاً صلباً	Weights are for drawn layers only; image layers bind rigidly
+الإطار برا المشهد	The frame is outside the scene
+الإيد بدون ساعد	The hand has no forearm
+التسجيل فاضي، ماكو قراءات	The recording is empty, there are no readings
+الحركة «{0}» مو موجودة بالشخصية	The motion "{0}" is not in the character
+الحركة تطلع برا المشهد: تحتاج {0} إطار	The motion runs past the scene: it needs {0} frames
+الحركة غير موجودة	The motion does not exist
+الحركة غير موجودة بالمكتبة	The motion is not in the library
+الحركة فاضية	The motion is empty
+الخط قصير	The line is short
+الخطاف غير موجود	The hook does not exist
+الدمج يشتغل على طبقات الرسم بس (مو الصور)	Merging works on drawing layers only (not images)
+الرسمات تطلع برا المشهد: زيد عدد الإطارات	The drawings run past the scene: add more frames
+الرسمة صغيرة هواية	The drawing is too small
+الرسمتين لازم بيهن خطوط	Both drawings need lines
+الرموز لطبقات الرسم بس	Symbols are for drawing layers only
+السلسلة تحتاج نقطتين على الأقل	The chain needs at least two points
+الشخصية بطبقة وحدة. افصل الأجزاء بطبقات (رأس، جسم، أطراف) أو أضف العظام يدوياً بزر + عظمة.	The character is on one layer. Separate the parts into layers (head, body, limbs) or add bones yourself with the + Bone button.
+الشخصية ما بيها عظام	The character has no bones
+الشخصية ما بيها عظام ولا طبقات تبديل	The character has no bones or switch layers
+الشخصية ما بيها عظام: ابنِ الهيكل أولاً	The character has no bones: build the rig first
+الشخصية ما بيها عظام: ابنِ الهيكل أولاً (بناء تلقائي)	The character has no bones: build the rig first (Auto build)
+الشخصية ما بيها عظمة أساسية	The character has no main bone
+الشريط غير موجود	The strip does not exist
+الصوت غير موجود بالمخزن	The sound is not in the library
+الصوت فاضي	The audio is empty
+الصورة بلا منطقة	The image has no region
+الصورة صغيرة كلش	The image is too small
+الصورة غير موجودة	The image does not exist
+الصورة غير موجودة بالمشروع	The image is not in the project
+الطبقة {0} تشير لصورة مفقودة	Layer {0} points to a missing image
+الطبقة {0} قناعها طبقة غير موجودة	Layer {0} uses a missing mask layer
+الطبقة {0} مربوطة بعظمة غير موجودة	Layer {0} is bound to a missing bone
+الطبقة المصدر غير موجودة	The source layer does not exist
+الطبقة المصدر ما بيها أوزان	The source layer has no weights
+الطبقة الهدف غير موجودة	The target layer does not exist
+الطبقة الهدف لازم طبقة رسم مفتوحة	The target must be an unlocked drawing layer
+الطبقة غير موجودة	The layer does not exist
+الطبقة فارغة	The layer is empty
+الطبقة فارغة بهالإطار	The layer is empty on this frame
+الطبقة فارغة: ارسم شي أول	The layer is empty: draw something first
+الطبقة فارغة: ارسم عليها أولاً	The layer is empty: draw on it first
+الطبقة فاضية	The layer is empty
+الطبقة فاضية: ارسم شي أول	The layer is empty: draw something first
+الطبقة ما بيها شبكة؛ حوّلها لشبكة أول	The layer has no mesh; turn it into a mesh first
+الطبقة مقفلة	The layer is locked
+الطبقة مقفولة	The layer is locked
+الطبقة مو موجودة	The layer does not exist
+الطبقتين مربوطات بشكل مختلف (عظمة أو قص)، ما ينفع ندمجهن بدون ما يتغير الشكل	The two layers are bound differently (bone or clip), so merging would change the shape
+الطقم غير موجود	The outfit does not exist
+العصا ما بيها دوران عظمة	This joystick does not rotate a bone
+العصا مقفولة	The joystick is locked
+العظمة {0} أبوها مفقود	Bone {0} has a missing parent
+العظمة الأب غير موجودة	The parent bone does not exist
+العظمة الذكية مو موجودة	The smart bone does not exist
+العظمة تحتاج أباً حتى تصنع سلسلة IK	The bone needs a parent to make an IK chain
+العظمة غير موجودة	The bone does not exist
+العظمة قصيرة جداً	The bone is too short
+العظمة ما تكدر تتبع نفسها	A bone can't follow itself
+العظمة مسطحة	The bone is flat
+العنصر غير موجود	The item does not exist
+اللون مطلوب	A colour is required
+اللون ناقص	The colour is missing
+المؤثر مربوط بعظمة غير موجودة	The effect is linked to a missing bone
+المدة قصيرة	The length is too short
+المدى غلط	The range is wrong
+المس داخل اللوحة	Tap inside the canvas
+المشروع المختار فارغ	The chosen project is empty
+المشروع محفوظ بنسخة أحدث (schema {0}). حدّث التطبيق.	The project was saved by a newer version (schema {0}). Update the app.
+المشروع من نسخة أحدث ({0}).	The project is from a newer version ({0}).
+المشهد بيه شخصية وحدة بس	The scene has only one character
+المشهد ما بيه شخصية بعظام حتى ينسخها	The scene has no rigged character to copy
+المشهد يحتاج شخصيتين	The scene needs two characters
+المعادلة تطلع رقم مو صالح	The formula gives an invalid number
+المعادلة ناقصة	The formula is incomplete
+المفاصل ناقصة	Joints are missing
+المنطقة صغيرة كلش	The area is too small
+المنطقة مو مسكّرة: كبّر «سد الفجوات» أو سكّر الخط	The area is not closed: raise "Close gaps" or close the line
+النهاية لازم بعد البداية	The end must be after the start
+الهدف لازم يكون خارج السلسلة	The target must be outside the chain
+الوزن لازم رقم موجب	The weight must be a positive number
+الوضعية غير موجودة	The pose does not exist
+بالمعادلة شي زايد	There is something extra in the formula
+تحتاج {0} إطار: زيد عدد إطارات المشهد	It needs {0} frames: add more frames to the scene
+تحتاج رسمتين على الأقل	It needs at least two drawings
+تحويل لا يُعكس	The transform can't be reversed
+تسلسل العظام فيه حلقة	The bone order contains a loop
+تعبير غير معروف	Unknown expression
+جهة غير معروفة: {0}	Unknown side: {0}
+حالة غير موجودة	The state does not exist
+حدد اتجاه رسمتين على الأقل (أمام/جانب/خلف) من خصائص الطبقة	Set the view of at least two drawings (front/side/back) in the layer properties
+حدد خطوط مو مملوءة	Select lines that are not filled
+حدد شكلين على الأقل	Select at least two shapes
+حرف مو مفهوم: {0}	Character not understood: {0}
+حركة غير معروفة: {0}	Unknown motion: {0}
+حركة كاميرا غير معروفة: {0}. الموجود: {1}	Unknown camera move: {0}. Available: {1}
+خط المسار قصير	The path line is short
+خلي رسمة الجنب بطبقة غير طبقة الأمام	Put the side drawing on a different layer from the front one
+خيار مو موجود	The option does not exist
+دالة غير معروفة: {0}	Unknown method: {0}
+دالة مو معروفة: {0}	Unknown function: {0}
+رقصة غير معروفة: {0}. الموجود: {1}	Unknown dance: {0}. Available: {1}
+سلسلة IK غير موجودة	The IK chain does not exist
+صعود الدرج يحتاج شخصية واگفة إلها رجلين بركبة	Climbing stairs needs a standing character with two legs and knees
+طبقة التبديل مو موجودة	The switch layer does not exist
+طبقة الخطاف غير موجودة	The hook layer does not exist
+طبقة الفم لازم تكون صورة بيها أكثر من شكل (مسكّر، نص، مفتوح)	The mouth layer must be an image with more than one shape (closed, half, open)
+طبقة المسار غير موجودة	The path layer does not exist
+طبقة فارغة	Empty layer
+عصا اللفّة غير موجودة	The turn joystick does not exist
+عظام هالحركة مو موجودة بهالمشروع	This motion's bones are not in this project
+عظام هالوضعية مو موجودة بهالمشروع	This pose's bones are not in this project
+عظمة الطبقة مسطحة	The layer's bone is flat
+عظمة الكف مسطحة	The hand bone is flat
+عظمة الهدف غير موجودة	The target bone does not exist
+عظمة مو موجودة	The bone does not exist
+عملية غير معروفة: {0}	Unknown operation: {0}
+فشل التحقق من الحفظ: {0}	Save check failed: {0}
+فكّ نسخة الرمز أول	Detach the symbol copy first
+لا توجد خلية بهذا الإطار	There is no cell on this frame
+لا يوجد مسار	There is no track
+لا يوجد مفتاح	There is no key
+لازم نهاية الحركة بعد بدايتها	The motion must end after it starts
+لازم يكون بين الرسمتين إطار فارغ واحد على الأقل	There must be at least one empty frame between the two drawings
+لمست فوق خط؛ المس داخل المنطقة الفارغة	You tapped on a line; tap inside the empty area
+ليس ملف ريشة	This is not a Risha file
+ما انكتبت أي وضعية: {0}	No pose was written: {0}
+ما بيها رسم بالخطوط. ارسمها بريشة أو استورد رسم متجه.	It has no line drawing. Draw it in Risha or import a vector drawing.
+ما تنربط الطبقة بنفسها	A layer can't be bound to itself
+ما في عظام للربط	There are no bones to bind to
+ما في عظام مختارة	No bones selected
+ما في وضعية جديدة بهذا الإطار: حرّك العظام أولاً ثم سجّل الحالة	There is no new pose on this frame: move the bones first, then save the state
+ما لقيت شخصية «{0}». الموجود: {1}	Character "{0}" not found. Available: {1}
+ما لقيت عظام مناسبة لهاي الحركة بهذي الشخصية	This character has no suitable bones for this motion
+ما لكيت أجزاء للشخصية	No character parts found
+ما لكيت حدود المنطقة	The edges of the area were not found
+ما لكيت خط المسار	The path line was not found
+ما لكيت خطوط: جرّب ترفع العتبة	No lines found: try raising the threshold
+ما لگيت أرجل توصل للأرض	No legs that reach the ground were found
+ما لگيت إيقاع واضح بهالصوت (لازم أكثر من ٣ ثواني)	No clear beat in this audio (it needs more than 3 seconds)
+ما لگيت بياض عين وبؤبؤ بهالشخصية	No eye whites and pupils found on this character
+ما لگيت قدم تنرفع وتلمس الأرض بهالمدة. حرّك الشخصية أول	No foot lifts and touches the ground in this range. Animate the character first
+ما يصير أقصر من إطار واحد	It can't be shorter than one frame
+ما يصير قبل أول إطار	It can't be before the first frame
+ما گدرت أفصل الرسمة عن الورقة. صوّرها على ورقة فاتحة وبضوه زين وخلي حوالي الرسمة فراغ.	Could not separate the drawing from the paper. Photograph it on light paper in good light, with empty space around it.
+ماكو حركة	There is no motion
+ماكو خط قريب من اللمسة	No line near your tap
+ماكو خطوط بهالطبقة حتى أعبّي بينها	This layer has no lines to fill between
+ماكو خطوط محددة	No lines selected
+ماكو خلفية أو مقدمة منفصلة بطبقات حتى ينطيها عمق	There is no background or foreground on separate layers to give depth to
+ماكو رسمة بإطار البداية	There is no drawing on the start frame
+ماكو رسمة بإطار النهاية	There is no drawing on the end frame
+ماكو شبكة تشويه بهالطبقة	This layer has no warp mesh
+ماكو شخصية بالعظام بهالمشهد	There is no rigged character in this scene
+ماكو شخصية بالمشهد	There is no character in the scene
+ماكو شخصية تركز عليها الكاميرا	There is no character for the camera to focus on
+ماكو شكل معبّى بهالخلية (التدرّج يحتاج شكل مسكّر بتعبئة)	There is no filled shape in this cell (a gradient needs a closed, filled shape)
+ماكو طبقة تحتها	There is no layer below
+ماكو عظام متحركة إلها توأم بنفس الاسم بهيكل ثاني. حرّك زاوية وحدة أولاً	No moving bones have a twin with the same name in another rig. Animate one angle first
+ماكو عين ترمش ولا جسم ساكت بهالشخصية، أو المدة قصيرة	This character has no blinking eyes or still body, or the length is too short
+ماكو فم بأشكال بهالشخصية. اختار طبقة التبديل مال الفم، أو عظمة الفك	This character has no mouth with shapes. Choose the mouth switch layer or the jaw bone
+ماكو مفاتيح عظام بهالمدى	There are no bone keys in this range
+مجموعة الاتجاهات غير موجودة	The view set does not exist
+مدى الإطارات غير صالح	Invalid frame range
+مشهد غير معروف: {0}	Unknown scene: {0}
+مشية غير معروفة: {0}. الموجود: {1}	Unknown gait: {0}. Available: {1}
+معرّف طبقة مكرر {0}	Duplicate layer id {0}
+معرّف عظمة غير صالح {0}	Invalid bone id {0}
+مفاتيح غير مرتبة	Keys are out of order
+مكان الهدف غير صالح	Invalid target position
+منحنى العظمة فاضي	The bone curve is empty
+ناقص فارزة أو قوس	A comma or bracket is missing
+ناقص قوس	A bracket is missing
+نفس الطبقة	Same layer
+نقطة غير موجودة	The point does not exist
+نقطتان متطابقتان بالسلسلة	Two identical points in the chain
+نوع جسيمات غير معروف: {0}	Unknown particle type: {0}
+نوع غير معروف: {0}	Unknown type: {0}
+هالشخصية ما بيها تحكم بالوجه (عيون أو فم أو حواجب تتحرك)	This character has no face controls (moving eyes, mouth or brows)
+هالشخصية ما بيها رجلين نقيس عليها	This character has no legs to measure by
+هالشخصية ما بيها رسم	This character has no drawing
+هالشخصية ما بيها هالإيد	This character does not have this hand
+هالطبقة ما بيها أشكال فم مختلفة	This layer has no different mouth shapes
+هاللون مو موجود على الشخصية	This colour is not on the character
+هاي الصورة إلها شبكة تشويه مربوطة، فكها أول	This image has a bound warp mesh, detach it first
+هاي الطبقة جزء من الشخصية نفسها	This layer is part of the same character
+هاي طبقة صورة، اختار طبقة رسم	This is an image layer, choose a drawing layer
+هاي مو طبقة صورة	This is not an image layer
+هذا آخر إطار؛ المشهد لازم بيه إطار واحد على الأقل	This is the last frame; a scene needs at least one
+هذا آخر مفتاح؛ شيل الخطاف كله	This is the last key; remove the whole hook instead
+هذا الأب يسبب حلقة	This parent would cause a loop
+هذا الربط يسوي حلقة	This binding would cause a loop
+هذي مو نسخة رمز	This is not a symbol copy
+وحدة التحكم غير موجودة	The controller does not exist
+وحدة من الطبقتين بيها حركة طبقة؛ الدمج يغيّر الحركة، فما سويناه	One of the layers has layer motion; merging would change it, so nothing was done

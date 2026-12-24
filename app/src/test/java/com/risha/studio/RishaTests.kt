@@ -310,6 +310,54 @@ class RishaTests {
         p.undo(); assertEquals(old, p.summary.bones.size); assertEquals(was, p.summary.tracks.size)
     }
 
+    /** درس البداية: كل خطوة تكمل بالفعل الحقيقي بس، وما تعبر بدونه. */
+    @Test fun starterLesson() {
+        val p = Project.openBytes(rig("fox.risha"), null).first
+        p.exec(cmd("set_doc", "frames" to 48))
+        val st = com.risha.studio.workspace.WorkState(p); st.addLayer(); com.risha.studio.workspace.Lesson.want()
+        val l = com.risha.studio.workspace.Lesson.take(st)!!; assertNull(com.risha.studio.workspace.Lesson.take(st))
+        fun at(s: String) = assertEquals(s, l.step.name)
+        l.check(); at("Play"); st.playing = true; l.check(); at("Play"); st.playing = false; l.check(); at("Draw")
+        l.check(); at("Draw")
+        p.exec(cmd("add_strokes", "layer" to st.layerId, "frame" to 0, "strokes" to JSONArray(listOf(stroke(listOf(10f to 10f, 90f to 90f), 0xFF112233, 8f))))); l.check(); at("Undo")
+        l.check(); at("Undo"); p.undo(); l.check(); at("Bone")
+        val b = p.summary.bones[1].id
+        fun key(f: Int, v: Float) = p.exec(cmd("set_key", "target" to JSONObject().put("type", "bone").put("id", b), "channel" to "rot", "frame" to f, "value" to v, "interp" to JSONObject().put("kind", "ease")))
+        st.frame = 0; l.check(); at("Bone"); st.mode = Mode.Animate; l.check(); at("Bone"); key(0, 0.3f); l.check(); at("Second")
+        key(3, 0.5f); st.frame = 3; l.check(); at("Second")
+        st.frame = 12; l.check(); at("Second"); key(12, -0.4f); l.check(); at("Watch")
+        st.playing = true; l.check(); st.playing = false; l.check(); at("Done")
+        com.risha.studio.workspace.Lesson.want()
+        shotWide("47_lesson.png") { WorkspaceScreen(p, ProjectStore(org.robolectric.RuntimeEnvironment.getApplication())) {} }
+        com.risha.studio.workspace.Lesson.want()
+        shot("48_lesson_port.png") { WorkspaceScreen(p, ProjectStore(org.robolectric.RuntimeEnvironment.getApplication())) {} }
+    }
+
+    /** الإنكليزي: القاموس ينقرا، القوالب والجمل المركبة تترجم، وبالعربي النص يرجع نفسه بدون أي شغل. */
+    @Test fun englishUi() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication(); val tr = com.risha.studio.ui.Lang::tr
+        assertEquals("تصدير", tr("تصدير"))
+        try {
+            com.risha.studio.ui.Lang.set(ctx, true)
+            assertEquals("Export", tr("تصدير")); assertEquals("Layer 3", tr("طبقة 3"))
+            assertEquals("Now talks: 5 mouth shapes, from frame 2 to 40, and blinks and moves its head", tr("صارت تحچي: 5 شكل فم، من إطار 2 إلى 40، وترمش وتحرك راسها"))
+            assertEquals("Export failed: The layer is empty", tr("فشل التصدير: الطبقة فارغة"))
+            assertEquals("Ali's fox", tr("Ali's fox")); assertEquals("حمودي", tr("حمودي"))
+            val left = ctx.assets.open("en.tsv").bufferedReader().readLines().filter { l -> l.substringAfter('\t').any { it in 'ء'..'ي' } }
+            assertTrue("$left", left.size <= 3)
+            val t0 = System.nanoTime(); repeat(2000) { i -> tr("الإطار ${i % 700} موجود من قبل") }; println("LANG ${(System.nanoTime() - t0) / 2000} ns/string")
+            val store = ProjectStore(ctx); val tony = Project.openBytes(rig("set_moho_tony.risha"), null).first
+            shot("40_en_start.png") { com.risha.studio.onboarding.OnboardingScreen {} }
+            shot("41_en_home.png") { HomeScreen(store, {}, {}) }
+            shotWide("42_en_work.png") { WorkspaceScreen(tony, store, Mode.Animate) {} }
+            shotWide("43_en_rig.png") { WorkspaceScreen(tony, store, Mode.Rig, "skeleton") {} }
+            shotDialog("44_en_export.png") { com.risha.studio.workspace.ExportDialog(com.risha.studio.workspace.WorkState(tony), {}, { _, _, _, _, _, _, _ -> }) }
+            shotDialog("45_en_settings.png") { com.risha.studio.info.InfoScreen("settings") {} }
+            shotDialog("46_en_privacy.png") { com.risha.studio.info.InfoScreen("privacy") {} }
+        } finally { com.risha.studio.ui.Lang.set(ctx, false) }
+        assertEquals("تصدير", tr("تصدير"))
+    }
+
     /** لفّة 360: نفس ملف تجربة المحرك (أمام وجنب)، تتسوى وتلف وتتراجع. */
     @Test fun turnaround() {
         val p = Project.create("لفّة", 1200, 900, 24, 24, null); val st = com.risha.studio.workspace.WorkState(p); st.addLayer()

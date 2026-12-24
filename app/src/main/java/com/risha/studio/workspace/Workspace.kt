@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import com.risha.studio.ui.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import kotlinx.coroutines.withContext
 fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = Mode.Draw, initialPanel: String? = null, onClose: () -> Unit) {
     val st = remember(project) { WorkState(project).also { it.mode = initialMode } }
     val ctl = remember(st) { ToolController(st) }
+    val lesson = remember(st) { Lesson.take(st) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var panel by remember { mutableStateOf(initialPanel) }   // layers | color | settings
@@ -128,6 +130,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             DocCanvas(st, ctl, { st.view = it })
             if (st.mode != Mode.Draw) JoystickOverlay(st)
             if (st.pieOn && st.mode == Mode.Draw) PieMenu(st)
+            lesson?.let { LessonCard(it, st, Modifier.align(if (wide) Alignment.BottomStart else Alignment.BottomEnd).padding(start = if (wide) 0.dp else 58.dp, bottom = if (wide) 0.dp else 4.dp)) }
             // شريط الأدوات الجانبي
             if (!wide) Column(Modifier.align(Alignment.CenterStart).padding(8.dp).shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
                 .background(Brand.Surface).padding(4.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -245,7 +248,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             if (st.mode == Mode.Rig) RigBar(st)
             if (st.mode == Mode.Animate || (st.mode == Mode.Rig && st.ctlEdit)) ControllerBar(st)
         }
-        Timeline(st, compact = wide)
+        if (wide) DarkPanel { Timeline(st, compact = true) } else Timeline(st)
     }
     }
     }
@@ -417,7 +420,7 @@ private fun FrameStepButtons(st: WorkState) {
     Row(Modifier.padding(end = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         listOf("+" to "إضافة إطار", "−" to "حذف هالإطار").forEach { (t, d) ->
             Box(Modifier.size(26.dp).clip(RoundedCornerShape(7.dp)).background(if (t == "+") Brand.SunnyOrange else Brand.RoosterRed)
-                .semantics { contentDescription = d }
+                .semantics { contentDescription = com.risha.studio.ui.tr(d) }
                 .clickable { if (t == "+") st.insertFrame() else st.deleteFrame() }, contentAlignment = Alignment.Center) {
                 Text(t, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
@@ -445,9 +448,12 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
         }.getOrNull() }
     }
     Column(Modifier.fillMaxWidth().background(if (compact) Ws.Bar else Color.White).padding(bottom = 4.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).then(if (compact) Modifier.height(34.dp) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).then(if (compact) Modifier.height(34.dp) else Modifier.horizontalScroll(rememberScrollState())), verticalAlignment = Alignment.CenterVertically) {
             FrameStepButtons(st)
             ToolButton(if (st.playing) Ic.Pause else Ic.Play, if (st.playing) "إيقاف" else "تشغيل") { st.playing = !st.playing }
+            Text("${st.frame + 1} / ${s.frames}", fontWeight = FontWeight.Bold, color = if (compact) Ws.Text else Brand.DeepPurple, fontSize = 13.sp, softWrap = false, maxLines = 1,
+                modifier = Modifier.clickable { timing = true }.padding(horizontal = 6.dp))
+            Text("${s.fps} إ/ث", fontSize = 11.sp, color = Brand.Muted, softWrap = false, maxLines = 1, modifier = Modifier.clickable { timing = true })
             ToolButton(Ic.Onion, "قشر البصل", st.onion) { st.onion = !st.onion }
             var quick by remember { mutableStateOf(false) }
             ToolButton(Ic.Viewer, "العارض السريع") { st.playing = false; quick = true }
@@ -456,11 +462,8 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
             ToolButton(Ic.Gray, "عرض رمادي (فحص الضوء والظل)", st.grayView) { st.grayView = !st.grayView }
             if (!compact) FlipStrip(st)
             if (quick) QuickViewer(st) { quick = false }
-            Text("${st.frame + 1} / ${s.frames}", fontWeight = FontWeight.Bold, color = if (compact) Ws.Text else Brand.DeepPurple, fontSize = 13.sp,
-                modifier = Modifier.clickable { timing = true }.padding(horizontal = 6.dp))
-            Text("${s.fps} إ/ث", fontSize = 11.sp, color = Brand.Muted, modifier = Modifier.clickable { timing = true })
             markers[st.frame]?.let { Text("⚑ $it", fontSize = 11.sp, color = Brand.RoosterRed, maxLines = 1, modifier = Modifier.padding(start = 6.dp).widthIn(max = 140.dp).clickable { markEdit = true }) }
-            Spacer(Modifier.weight(1f))
+            if (compact) Spacer(Modifier.weight(1f))
             ToolButton(Ic.Key, "علامة على هالإطار", markers.containsKey(st.frame), tint = Brand.RoosterRed) { markEdit = true }
             if (st.mode == Mode.Draw) {
                 ToolButton(Ic.Plus, "خلية رسم جديدة") { st.newCell(false) }
@@ -1287,7 +1290,7 @@ fun NodeFxDialog(st: WorkState, layer: Long, fx0: List<org.json.JSONObject>, off
                         drawRoundRect(if (i == sel && isNode) Color(0xFFF59E0B) else Color(0xFF9B2C7A), androidx.compose.ui.geometry.Offset(x0, y), androidx.compose.ui.geometry.Size(bw, bh),
                             androidx.compose.ui.geometry.CornerRadius(12f, 12f), style = androidx.compose.ui.graphics.drawscope.Stroke(2f, pathEffect = if (muted) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) else null))
                         tp.color = if (muted) 0xFF9A9A9A.toInt() else 0xFF2B2333.toInt()
-                        drawContext.canvas.nativeCanvas.drawText(if (muted) "$name (مطفية)" else name, size.width / 2f, y + bh / 2f + tp.textSize / 3f, tp)
+                        drawContext.canvas.nativeCanvas.drawText(com.risha.studio.ui.tr(if (muted) "$name (مطفية)" else name), size.width / 2f, y + bh / 2f + tp.textSize / 3f, tp)
                         if (k < labels.size - 1) {
                             val cx = size.width / 2f; val ay = y + bh; val by = (k + 1) * rowH + (rowH - bh) / 2f
                             drawLine(Color(0xFF9B2C7A), androidx.compose.ui.geometry.Offset(cx, ay), androidx.compose.ui.geometry.Offset(cx, by), 3f)

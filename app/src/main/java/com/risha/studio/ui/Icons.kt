@@ -53,7 +53,7 @@ fun DrawScope.drawIc(ic: Ic, c: Color) {
         Ic.Stop -> drawRoundRect(c, o(6f, 6f), Size(12f * s, 12f * s), androidx.compose.ui.geometry.CornerRadius(2f * s))
         Ic.Bone -> { circle(6f, 6f, 2.3f); circle(18f, 18f, 2.3f); line(7.6f, 7.6f, 16.4f, 16.4f) }
         Ic.Plus -> { line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f) }
-        Ic.Back -> { path { moveTo(10f, 5f); lineTo(17f, 12f); lineTo(10f, 19f) } } // RTL: السهم للخلف يشير لليمين
+        Ic.Back -> if (Lang.english) path { moveTo(14f, 5f); lineTo(7f, 12f); lineTo(14f, 19f) } else path { moveTo(10f, 5f); lineTo(17f, 12f); lineTo(10f, 19f) } // RTL: السهم للخلف يشير لليمين
         Ic.Arrow -> { line(5f, 12f, 19f, 12f); path { moveTo(13f, 6f); lineTo(19f, 12f); lineTo(13f, 18f) } }
         Ic.More -> { circle(12f, 5f, 1.4f, true); circle(12f, 12f, 1.4f, true); circle(12f, 19f, 1.4f, true) }
         Ic.Eye, Ic.EyeOff -> { path { moveTo(2f, 12f); cubicTo(5f, 6f, 9f, 5f, 12f, 5f); cubicTo(15f, 5f, 19f, 6f, 22f, 12f); cubicTo(19f, 18f, 15f, 19f, 12f, 19f); cubicTo(9f, 19f, 5f, 18f, 2f, 12f) }; circle(12f, 12f, 3f); if (ic == Ic.EyeOff) line(4f, 4f, 20f, 20f) }

@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,13 +52,13 @@ fun GradientButton(title: String, subtitle: String?, modifier: Modifier = Modifi
             .clip(RoundedCornerShape(50))
             .background(Brand.buttonGradient)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = title }
+            .semantics { contentDescription = tr(title) }
             .padding(start = 26.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, lineHeight = 22.sp)
-            if (subtitle != null) Text(subtitle, color = Color.White.copy(alpha = 0.92f), fontFamily = Poppins, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 14.sp)
+            if (subtitle != null && !Lang.english) Text(subtitle, color = Color.White.copy(alpha = 0.92f), fontFamily = Poppins, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 14.sp)
         }
         Spacer(Modifier.width(18.dp))
         Box(Modifier.size(48.dp).clip(CircleShape).background(Brand.Surface), contentAlignment = Alignment.Center) {
@@ -118,7 +117,7 @@ fun IconTile(icon: Ic, color: Color, size: Dp = 48.dp, selected: Boolean = false
             Modifier.size(size).shadow(if (selected) 8.dp else 2.dp, RoundedCornerShape(size * 0.3f))
                 .clip(RoundedCornerShape(size * 0.3f)).background(color)
                 .then(if (selected) Modifier.border(3.dp, Color.White, RoundedCornerShape(size * 0.3f)) else Modifier)
-                .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label ?: icon.name },
+                .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = tr(label ?: icon.name) },
             contentAlignment = Alignment.Center,
         ) { Icon(icon, Color.White, size * 0.5f) }
         if (label != null) Text(label, fontSize = 11.sp, color = Brand.Charcoal, modifier = Modifier.padding(top = 3.dp), maxLines = 1)
@@ -128,15 +127,15 @@ fun IconTile(icon: Ic, color: Color, size: Dp = 48.dp, selected: Boolean = false
 /** زر أداة للشاشات الفاتحة: نفس نظام الأزرار الموحد (مستطيل ناعم 3dp، خط برتقالي تحت المحدد، تلميح بالضغط المطول). */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun ToolButton(icon: Ic, label: String, selected: Boolean = false, enabled: Boolean = true, tint: Color = Brand.DeepPurple, onClick: () -> Unit) {
+fun ToolButton(icon: Ic, label: String, selected: Boolean = false, enabled: Boolean = true, tint: Color = com.risha.studio.workspace.panelTitle(), onClick: () -> Unit) {
     var tip by remember { mutableStateOf(false) }
     Box {
         Box(
-            Modifier.size(42.dp).clip(RoundedCornerShape(3.dp))
+            Modifier.size(42.dp).coach(label).clip(RoundedCornerShape(3.dp))
                 .background(if (selected) Color(0x14000000) else Color.Transparent)
                 .drawBehind { if (selected) drawLine(Pro.Accent, androidx.compose.ui.geometry.Offset(size.width * 0.2f, size.height - 1.5.dp.toPx()), androidx.compose.ui.geometry.Offset(size.width * 0.8f, size.height - 1.5.dp.toPx()), 2.dp.toPx()) }
                 .combinedClickable(enabled = enabled, role = Role.Button, onLongClick = { tip = true }, onClick = onClick)
-                .semantics { contentDescription = label },
+                .semantics { contentDescription = tr(label) },
             contentAlignment = Alignment.Center,
         ) { Icon(icon, if (!enabled) tint.copy(alpha = 0.38f) else tint, 21.dp) }
         if (tip) androidx.compose.ui.window.Popup(alignment = Alignment.BottomCenter, offset = androidx.compose.ui.unit.IntOffset(0, 110), onDismissRequest = { tip = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
@@ -150,7 +149,7 @@ fun ToolButton(icon: Ic, label: String, selected: Boolean = false, enabled: Bool
 fun BrandWordmark(size: Int = 26, withArabic: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Roosha", style = TextStyle(brush = Brand.logoGradient, fontFamily = Poppins, fontWeight = FontWeight.Bold, fontSize = size.sp))
-        if (withArabic) {
+        if (withArabic && !Lang.english) {
             Spacer(Modifier.width(6.dp))
             Text("ريشة", style = TextStyle(brush = Brand.titleGradient, fontWeight = FontWeight.Black, fontSize = (size * 0.9f).sp))
         }

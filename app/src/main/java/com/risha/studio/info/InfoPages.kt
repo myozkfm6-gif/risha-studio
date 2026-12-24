@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import com.risha.studio.ui.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +70,7 @@ private fun Modifier.horizontalScrollCompat(): Modifier = this.then(Modifier.hor
 
 @Composable
 private fun Para(t: String) {
-    t.trim().split("\n\n").forEach { block ->
+    com.risha.studio.ui.tr(t).trim().split("\n\n").forEach { block ->
         val lines = block.lines()
         if (lines.first().startsWith("# ")) {
             Text(lines.first().removePrefix("# "), fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple, fontSize = 16.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
@@ -97,6 +98,17 @@ private fun SettingsPage() {
             Text("يحفظ المشروع لما تطلع من التطبيق أو تقفل الشاشة.", fontSize = 12.sp, color = Brand.Muted)
         }
         Switch(auto, { auto = it; Prefs.setAutosave(ctx, it) })
+    }
+    HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Brand.Line)
+    com.risha.studio.ui.LangChooser()
+    HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Brand.Line)
+    var again by remember { mutableStateOf(!com.risha.studio.workspace.Lesson.done(ctx)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("درس البداية", fontWeight = FontWeight.Bold)
+            Text("يظهر بالشاشة الرئيسية ويعلّمك الأساسيات على شخصية حقيقية.", fontSize = 12.sp, color = Brand.Muted)
+        }
+        Switch(again, { again = it; if (it) com.risha.studio.workspace.Lesson.again(ctx) else com.risha.studio.workspace.Lesson.finish(ctx) })
     }
     HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Brand.Line)
     // ألوان التطبيق
@@ -179,10 +191,11 @@ private const val PRIVACY = """
 كل مشاريعك ورسوماتك تنحفظ بذاكرة التطبيق على جهازك. ريشة ما تطلب حساب ولا ترفع مشاريعك لأي مكان.
 
 # الصلاحيات
-التطبيق ما يطلب الكاميرا ولا الموقع ولا جهات الاتصال. الملفات الي تصدرها تنحفظ بمجلد Risha بالصور أو الأفلام أو التنزيلات، ولما تستورد ملف تختاره أنت بنفسك.
+التطبيق ما يطلب الموقع ولا جهات الاتصال. الكاميرا والمايك ينطلبون بس لما تفتح ميزة تحتاجهم: تحريك الشخصية بوجهك وجسمك، لقطة الكاميرا، تصوير رسمتك، أو تسجيل الصوت. الصورة والصوت ينحسبون على جوالك وما ينرفعون لأي مكان.
+الملفات الي تصدرها تنحفظ بمجلد Risha بالصور أو الأفلام أو التنزيلات، ولما تستورد ملف تختاره أنت بنفسك.
 
 # الإنترنت
-المحرك يشتغل بدون إنترنت. الميزات الي تحتاج سيرفر (مثل بوت تيليجرام أو غرفة الوكلاء) تنذكر بوضوح قبل الاستعمال، وما ترسل إلا الي تختاره أنت.
+المحرك يشتغل بدون إنترنت. قارئ الوجه والجسم والأصابع ينزل مرة وحدة أول ما تستعمله، وبعدها يشتغل بدون نت. الميزات الي تحتاج سيرفر (مثل بوت تيليجرام أو غرفة الوكلاء) تنذكر بوضوح قبل الاستعمال، وما ترسل إلا الي تختاره أنت.
 
 # الحذف
 حذف المشروع من التطبيق يحذفه نهائياً من الجهاز. حذف التطبيق يحذف كل المشاريع الداخلية.
@@ -228,8 +241,8 @@ object GpuInfo {
         val pm = ctx.packageManager
         val act = ctx as? android.app.Activity
         val hw = act?.window?.decorView?.isHardwareAccelerated == true
-        val vkLevel = pm.systemAvailableFeatures.firstOrNull { it.name == android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL }?.version ?: -1
-        val vkVer = pm.systemAvailableFeatures.firstOrNull { it.name == android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }?.version ?: 0
+        val vkLevel = pm.systemAvailableFeatures.orEmpty().firstOrNull { it.name == android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL }?.version ?: -1
+        val vkVer = pm.systemAvailableFeatures.orEmpty().firstOrNull { it.name == android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }?.version ?: 0
         val vk = if (vkLevel >= 0) "يدعم Vulkan ${vkVer shr 22}.${(vkVer shr 12) and 0x3FF} (مستوى $vkLevel)" else "ما يدعم Vulkan"
         val disp = act?.display ?: @Suppress("DEPRECATION") act?.windowManager?.defaultDisplay
         val hz = disp?.supportedModes?.maxOfOrNull { it.refreshRate }?.toInt() ?: 60

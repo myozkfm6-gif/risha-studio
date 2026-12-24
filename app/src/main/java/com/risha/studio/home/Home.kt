@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
+import com.risha.studio.ui.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -137,6 +138,26 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                 if (query.isNotEmpty()) Box(Modifier.clickable { query = "" }) { Icon(Ic.Close, Brand.Muted, 18.dp) }
             }
             Spacer(Modifier.height(16.dp))
+            var learn by remember { mutableStateOf(!com.risha.studio.workspace.Lesson.done(ctx)) }
+            if (learn) {
+                Row(Modifier.fillMaxWidth().shadow(4.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Brand.buttonGradient).clickable {
+                    val e = Examples.items.firstOrNull { it.file == com.risha.studio.workspace.Lesson.EXAMPLE }
+                    if (e != null) scope.launch {
+                        busy = true
+                        val r = withContext(Dispatchers.IO) { runCatching { store.import(Examples.bytes(ctx, e), "درس ريشة").first.also { com.risha.studio.workspace.Lesson.prepare(it) } } }
+                        busy = false
+                        r.onSuccess { com.risha.studio.workspace.Lesson.want(); reload(); onOpen(it) }.onFailure { message = "تعذّر فتح المثال: ${it.message}" }
+                    }
+                }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ic.Spark, Color.White, 26.dp); Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("تعلّم ريشة بدقيقتين", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                        Text("ترسم وتحرّك شخصية بإيدك، خطوة خطوة", color = Color.White, fontSize = 12.sp)
+                    }
+                    Box(Modifier.clip(CircleShape).clickable { com.risha.studio.workspace.Lesson.finish(ctx); learn = false }.padding(8.dp)) { Icon(Ic.Close, Color.White, 18.dp) }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
             // أدوات سريعة: كل زر ينشئ مشروعاً حقيقياً أو يفتح الاستيراد
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 IconTile(Ic.Brush, Brand.SunnyOrange, label = "رسم جديد") { newDialog = presets[0] }

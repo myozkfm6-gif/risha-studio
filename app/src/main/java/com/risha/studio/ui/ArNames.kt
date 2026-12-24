@@ -77,7 +77,7 @@ object ArNames {
 
     /** الاسم بالعربي (إذا بيه حروف إنكليزية أو صينية)، وغيره يرجع مثل ما هو. */
     fun ar(name: String): String {
-        if (name.isBlank()) return name
+        if (name.isBlank() || Lang.english) return name
         if (!latin.containsMatchIn(name) && name.none { it.code in 0x3040..0x9FFF }) return name
         return cache.getOrPut(name) { translate(name) }
     }

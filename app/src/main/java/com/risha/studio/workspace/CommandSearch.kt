@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import com.risha.studio.ui.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -87,7 +88,7 @@ fun CommandSearchDialog(st: WorkState, onExport: () -> Unit, onSave: () -> Unit,
     var q by remember { mutableStateOf("") }
     val all = remember { commandList(st, onExport, onSave) }
     val nq = normAr(q.trim())
-    val shown = if (nq.isEmpty()) all else all.filter { c -> nq.split(' ').filter { it.isNotBlank() }.all { w -> normAr(c.name + " " + c.keys).contains(w) } }
+    val shown = if (nq.isEmpty()) all else all.filter { c -> nq.split(' ').filter { it.isNotBlank() }.all { w -> normAr(c.name + " " + c.keys + " " + com.risha.studio.ui.tr(c.name)).contains(w) } }
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
     AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), onDismissRequest = onDismiss, title = { Text("ابحث عن أمر") },

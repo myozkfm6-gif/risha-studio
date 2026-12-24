@@ -111,6 +111,6 @@ fun RishaTheme(content: @Composable () -> Unit) {
         outline = Brand.Line,
     )
     MaterialTheme(colorScheme = scheme, typography = typography) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { content() }
+        CompositionLocalProvider(LocalLayoutDirection provides if (Lang.english) LayoutDirection.Ltr else LayoutDirection.Rtl) { content() }
     }
 }

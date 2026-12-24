@@ -9,7 +9,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,11 +67,11 @@ fun ProTool(
     val tint = if (selected && (Brand.dark || !Pro.light)) Color.White else Pro.Text
     Box {
         Column(
-            Modifier.padding(horizontal = 1.dp).width(width).height(Pro.ToolH).clip(RoundedCornerShape(3.dp)).background(bg)
+            Modifier.padding(horizontal = 1.dp).width(width).height(Pro.ToolH).coach(label).clip(RoundedCornerShape(3.dp)).background(bg)
                 .drawBehind { if (selected) drawLine(Pro.Accent, Offset(size.width * 0.18f, size.height - 1.5.dp.toPx()), Offset(size.width * 0.82f, size.height - 1.5.dp.toPx()), 2.dp.toPx()) }
                 .combinedClickable(interactionSource = src, indication = null, enabled = enabled, role = Role.Button, onLongClick = { tip = true }, onClick = onClick)
                 .alpha(if (enabled) 1f else 0.38f)
-                .semantics { contentDescription = label },
+                .semantics { contentDescription = tr(label) },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
             Icon(icon, tint, 20.dp)

@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.risha.studio.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -100,6 +100,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             val dir = if (targetState > initialState) -1 else 1
             (slideInHorizontally(tween(380)) { it * dir / 3 } + fadeIn(tween(380))) togetherWith (slideOutHorizontally(tween(300)) { -it * dir / 3 } + fadeOut(tween(250)))
         }, label = "onboard") { p -> StepPage(steps[p], p, steps.size, onNext = next, onSkip = onDone) }
+        if (page == 0) Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 4.dp)) { com.risha.studio.ui.LangChooser(compact = true) }
     }
 }
 
@@ -110,7 +111,7 @@ private fun Title(step: Step, big: Int) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Roosha", style = TextStyle(brush = Brand.logoGradient, fontFamily = Poppins, fontWeight = FontWeight.Bold, fontSize = (big * 1.15f).sp))
             Spacer(Modifier.width(8.dp))
-            Text(step.line2, style = TextStyle(brush = Brand.titleGradient, fontWeight = FontWeight.Black, fontSize = (big * 1.1f).sp))
+            if (!com.risha.studio.ui.Lang.english) Text(step.line2, style = TextStyle(brush = Brand.titleGradient, fontWeight = FontWeight.Black, fontSize = (big * 1.1f).sp))
         }
     } else {
         Text(step.line2, style = TextStyle(brush = Brand.titleGradient, fontWeight = FontWeight.Black, fontSize = (big * 1.2f).sp, lineHeight = (big * 1.35f).sp))

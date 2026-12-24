@@ -102,7 +102,7 @@ class BubbleService : Service() {
         }
         val iv = ImageView(this).apply { setImageResource(R.drawable.r_open); scaleType = ImageView.ScaleType.FIT_CENTER; elevation = 6f; contentDescription = "ريشة" }
         var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
-        val longPress = Runnable { Toast.makeText(this, "أُوقفت فقاعة ريشة", Toast.LENGTH_SHORT).show(); Bubble.set(this, false) }
+        val longPress = Runnable { Toast.makeText(this, com.risha.studio.ui.tr("أُوقفت فقاعة ريشة"), Toast.LENGTH_SHORT).show(); Bubble.set(this, false) }
         iv.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y; moved = false; iv.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).start(); h.postDelayed(longPress, 900) }

@@ -346,12 +346,24 @@ object BoneOverlay {
             fillP.color = 0xFFFFFFFF.toInt(); fillP.alpha = 255; c.drawCircle(q[0], q[1], 5f / scale, fillP); c.drawCircle(q[0], q[1], 5f / scale, line)
         }
         // اسم عظمة التحكم جنبها مثل موهو
-        if (labels.isNotEmpty()) for (k in 0 until n) {
-            val o = 1 + k * 8
-            val name = labels[bones[o].toLong()] ?: continue
-            labelP.textSize = 13f / scale
-            labelP.color = if (o == picked) 0xFFFFC93C.toInt() else 0xFF16B8C8.toInt()
-            c.drawText(com.risha.studio.ui.ArNames.ar(name), bones[o + 3] + 4f / scale, bones[o + 4] - 4f / scale, labelP)
+        // الأسماء الي تركب فوق بعض ما تنكتب: العظمة المختارة أول، وكل ما تكبّر اللوحة تطلع أسماء أكثر
+        if (labels.isNotEmpty()) {
+            labelP.textSize = 13f / scale; labelN = 0
+            if (picked >= 0) label(c, bones, picked, scale, true, labels, labelP)
+            for (k in 0 until n) { val o = 1 + k * 8; if (o != picked) label(c, bones, o, scale, false, labels, labelP) }
         }
+    }
+
+    private var labelBox = FloatArray(256); private var labelN = 0
+    private val labelW = HashMap<String, Float>()
+    private fun label(c: android.graphics.Canvas, bones: FloatArray, o: Int, scale: Float, on: Boolean, labels: Map<Long, String>, labelP: Paint) {
+        val name = com.risha.studio.ui.ArNames.ar(labels[bones[o].toLong()] ?: return)
+        val w = labelW.getOrPut(name) { labelP.measureText(name) * scale } / scale
+        val x = bones[o + 3] + 4f / scale; val y = bones[o + 4] - 4f / scale; val h = 15f / scale
+        for (i in 0 until labelN) { val j = i * 3; if (kotlin.math.abs(labelBox[j + 1] - y) < h && x < labelBox[j + 2] && labelBox[j] < x + w) return }
+        if (labelN * 3 + 3 > labelBox.size) labelBox = labelBox.copyOf(labelBox.size * 2)
+        labelBox[labelN * 3] = x; labelBox[labelN * 3 + 1] = y; labelBox[labelN * 3 + 2] = x + w; labelN++
+        labelP.color = if (on) 0xFFFFC93C.toInt() else 0xFF16B8C8.toInt()
+        c.drawText(name, x, y, labelP)
     }
 }
