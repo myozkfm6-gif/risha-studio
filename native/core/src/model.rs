@@ -979,7 +979,12 @@ impl Stroke {
 
 /// مفاصل خط منحني: يشتغل بس إذا عدد نقاط الخط بعده `n` (إذا تعدّل الخط ينطفي لوحده).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct Joints { pub n: u32, pub list: Vec<Joint> }
+pub struct Joints {
+    pub n: u32, pub list: Vec<Joint>,
+    /// النقاط الي على عظمتين تلف حول المفصل بدل المزج العادي: الكوع والركبة ما ينعصرون.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub round: bool,
+}
 
 /// نقطة منحني وحدة جيرانها على عظام ثانية. كلشي بوضع الراحة: موقع النقطة وجارتيها وعظامهم،
 /// والمقبضين (متجهات من النقطة)، وتأثير كل مقبض على نقاط الخط المرسومة.

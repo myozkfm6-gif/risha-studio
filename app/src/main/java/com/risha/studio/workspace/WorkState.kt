@@ -82,6 +82,8 @@ class WorkState(val project: Project) {
     var speakOpen by mutableStateOf(false)
     /** نافذة المخرج: القسم المفتوح. */
     var stage by mutableStateOf<Stage?>(null)
+    /** مصلّح المفاصل. */
+    var jointsOpen by mutableStateOf(false)
     /** مخزن الشخصيات. */
     var castOpen by mutableStateOf(false)
     var faceOpen by mutableStateOf(false)

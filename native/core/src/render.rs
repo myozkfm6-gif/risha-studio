@@ -197,12 +197,23 @@ fn fix_joints(doc: &Document, ctx: &FrameCtx, js: &Joints, out: &mut [(f32, f32,
 
 fn posed_points_skin(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -> Vec<(f32, f32, f32)> {
     let bone_m = layer.bone.and_then(|b| doc.bone_index(b)).map(|i| ctx.skin[i]);
+    let round = s.joints.as_ref().is_some_and(|j| j.round && j.n as usize == s.points.len());
+    let mut arcs = vec![];
     match &s.skin {
         Some(w) if w.len() == s.points.len() => s
             .points
             .iter()
             .zip(w)
             .map(|(p, w)| {
+                if round && w.w1 > 0.0 && w.d0 == [0.0; 2] && w.d1 == [0.0; 2] {
+                    let k = arcs.iter().position(|a: &(Id, Id, Option<crate::joints::Arc>)| a.0 == w.b0 && a.1 == w.b1).unwrap_or_else(|| { arcs.push((w.b0, w.b1, crate::joints::Arc::new(doc, ctx, w.b0, w.b1))); arcs.len() - 1 });
+                    if let Some(a) = &arcs[k].2 { let u = if a.child() == w.b1 { w.w1 } else { w.w0 } / (w.w0 + w.w1); let q = a.apply(p.x, p.y, u);
+                        if w.w2 <= 0.0 { return (q.0, q.1, p.p); }
+                        // عظمة ثالثة أو رابعة: الزوج يلف، والباقي ينمزج فوگه مثل العادة
+                        let t0 = w.w0 + w.w1; let (mut x, mut y, mut tw) = (q.0 * t0, q.1 * t0, t0);
+                        for (b, wt) in [(w.b2, w.w2), (w.b3, w.w3)] { if wt > 0.0 { if let Some(i) = doc.bone_index(b) { let r = ctx.skin[i].apply(p.x, p.y); x += r.0 * wt; y += r.1 * wt; tw += wt; } } }
+                        return (x / tw, y / tw, p.p); }
+                }
                 let (mut x, mut y, mut tw) = (0.0, 0.0, 0.0);
                 for (b, wt) in w.pairs() {
                     if let Some(i) = doc.bone_index(b) {

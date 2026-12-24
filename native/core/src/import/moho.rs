@@ -1378,7 +1378,7 @@ fn attach_joints(out: &mut [Stroke], curves: &[Option<CurveGeo>], pos: &[(f32, f
             for (j, wi, wo) in near.get(&(p.x.to_bits(), p.y.to_bits())).into_iter().flatten() { at.entry(*j).or_default().push((i as u32, *wi, *wo)); }
         }
         if at.is_empty() { continue; }
-        s.joints = Some(Box::new(Joints { n: s.points.len() as u32, list: at.into_iter().map(|(j, at)| Joint { at, ..js[j].clone() }).collect() }));
+        s.joints = Some(Box::new(Joints { n: s.points.len() as u32, list: at.into_iter().map(|(j, at)| Joint { at, ..js[j].clone() }).collect(), round: false }));
     }
 }
 

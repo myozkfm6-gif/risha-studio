@@ -57,6 +57,7 @@ fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<C
     out += Cmd("حرّك فم الشخصية بصوتك مباشر (مايك)", "mic voice live lipsync مايك صوت شفاه") { st.perform = "mic" }
     out += Cmd("خلّي الشخصية تحچي (كلام مكتوب)", "speak talk lipsync فم شفاه حجي كلام مزامنه") { st.speakOpen = true }
     out += Cmd("مخزن شخصياتي: احفظ أو ضيف شخصية", "character library store مخزن شخصيه اضافه") { st.castOpen = true }
+    out += Cmd("مصلّح المفاصل: كوع وركبة بدون تشوه", "joint fix elbow knee مفصل كوع ركبه تشوه اصلاح") { st.jointsOpen = true }
     out += Cmd("المخرج: رقص على الأغنية ومشي الحيوانات", "dance walk gait رقص ركص دبكة مشي ركض قفز حيوان ايقاع") { st.stage = Stage.Move }
     out += Cmd("المخرج: انقل حركة شخصية لشخصية", "copy motion retarget نسخ لصق حركه") { st.stage = Stage.Move }
     out += Cmd("المخرج: لقطات كاميرا بعمق ثلاثي", "camera depth parallax 3d كاميرا لقطه تقريب عمق سحب") { st.stage = Stage.Camera }

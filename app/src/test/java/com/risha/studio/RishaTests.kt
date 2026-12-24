@@ -272,6 +272,22 @@ class RishaTests {
         assertTrue(store.rename(store.list().first { it.name == "صاحبي" }, "ميلو")); store.list().forEach { store.delete(it) }; assertEquals(0, store.list().size)
     }
 
+    /** مصلّح المفاصل: ذراع بقطعتين تبين بيناتهم فتحة، تنلگي بصورة قبل وبعد، وتنصلح، والتراجع يرجعها. */
+    @Test fun jointFixer() {
+        val p = Project.create("ذراع", 800, 600, 24, 24, null)
+        fun bone(name: String, parent: Long?, x: Float, y: Float) = JSONObject().put("id", 0).put("name", name).put("parent", parent ?: JSONObject.NULL).put("x", x.toDouble()).put("y", y.toDouble()).put("rot", 0.0).put("sx", 1.0).put("sy", 1.0).put("length", 150.0).put("color", 0)
+        p.exec(cmd("add_bone", "bone" to bone("عضد", null, 150f, 300f))); val a = p.summary.bones.last().id
+        p.exec(cmd("add_bone", "bone" to bone("ساعد", a, 150f, 0f))); val b = p.summary.bones.last().id
+        fun piece(x0: Float, x1: Float, id: Long, layer: Long) { p.exec(cmd("add_strokes", "layer" to layer, "frame" to 0, "strokes" to JSONArray(listOf(stroke(listOf(x0 to 270f, x1 to 270f, x1 to 330f, x0 to 330f), fill = 0xFFE0A070, width = 4f, closed = true))))); p.exec(cmd("set_layer", "id" to layer, "bone" to id)) }
+        val st = com.risha.studio.workspace.WorkState(p)
+        val l0 = p.summary.layers[0].id; piece(150f, 304f, a, l0); st.addLayer(); piece(296f, 450f, b, p.summary.layers.first { it.id != l0 }.id)
+        val f = com.risha.studio.workspace.jointFaults(p)
+        assertEquals("gap", f.single().kind); assertFalse(f[0].before!!.sameAs(f[0].after)); assertEquals(2, p.summary.layers.size)
+        shotDialog("33_joints.png", 4000) { com.risha.studio.workspace.JointFixerDialog(st) {} }
+        p.call("joints_fix", obj()); assertEquals(3, p.summary.layers.size); assertEquals(0, com.risha.studio.workspace.jointFaults(p).size)
+        p.undo(); assertEquals(2, p.summary.layers.size)
+    }
+
     /** المخرج: كل زر يسوي أمره الحقيقي على مشهد بشخصيتين، والنافذة تنفتح بكل أقسامها. */
     @Test fun directorStage() {
         val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null)

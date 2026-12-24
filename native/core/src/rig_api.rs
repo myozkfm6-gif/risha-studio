@@ -645,6 +645,12 @@ impl Engine {
                 }).map(|r| serde_json::to_value(r).unwrap())
             })(),
             // فاحص التشوه قبل التصدير: أماكن الخطوط المشگوگة وإطاراتها
+            "joints_scan" => crate::cast::bones_of(&self.doc, who(a).as_deref()).map(|o| serde_json::to_value(crate::joints::scan(&self.doc, o.as_ref())).unwrap()),
+            "joints_fix" => (|| {
+                let mut only = crate::cast::bones_of(&self.doc, who(a).as_deref())?;
+                if let Ok(b) = u(a, "bone") { only = Some(std::collections::BTreeSet::from([b as Id])); }
+                self.edit(|d| Ok(crate::joints::fix(d, only.as_ref()))).map(|r| serde_json::to_value(r).unwrap())
+            })(),
             "check_distortion" => {
                 let step = u(a, "step").ok().map(|v| v as u32).unwrap_or((self.doc.fps / 6).max(self.doc.frames / 240).max(1));
                 Ok(serde_json::to_value(crate::check::distortion(&self.doc, step, (u(a, "from").unwrap_or(0) as u32, u(a, "to").map(|v| v as u32).unwrap_or(u32::MAX)))).unwrap())
