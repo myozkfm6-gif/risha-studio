@@ -882,9 +882,39 @@ pub struct Stroke {
     /// أوزان الربط لكل نقطة (Linear Blend Skinning بعظمتين). الإحداثيات مخزّنة بوضع الراحة.
     #[serde(default)]
     pub skin: Option<Vec<SkinW>>,
+    /// تصحيح مقابض المنحنيات عند المفاصل (موهو يعيد حساب المقبض من الجارتين بعد حركة العظام).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joints: Option<Box<Joints>>,
     /// تدرّج للتعبئة: من لون fill للون color2، على حدود الشكل (يمشي ويا الحركة).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gradient: Option<Gradient>,
+}
+
+/// مفاصل خط منحني: يشتغل بس إذا عدد نقاط الخط بعده `n` (إذا تعدّل الخط ينطفي لوحده).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Joints { pub n: u32, pub list: Vec<Joint> }
+
+/// نقطة منحني وحدة جيرانها على عظام ثانية. كلشي بوضع الراحة: موقع النقطة وجارتيها وعظامهم،
+/// والمقبضين (متجهات من النقطة)، وتأثير كل مقبض على نقاط الخط المرسومة.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Joint {
+    pub p: [f32; 2], pub b: Id,
+    pub prev: [f32; 2], pub pb: Id,
+    pub next: [f32; 2], pub nb: Id,
+    pub hin: [f32; 2], pub hout: [f32; 2],
+    /// (رقم النقطة، وزن المقبض الداخل، وزن المقبض الخارج)
+    pub at: Vec<(u32, f32, f32)>,
+}
+
+impl Joints {
+    /// نفس تحويل نقاط الخط (تحريك/تكبير/تدوير بوضع الراحة).
+    pub fn map(&mut self, f: impl Fn(f32, f32) -> (f32, f32)) {
+        let o = f(0.0, 0.0);
+        for j in self.list.iter_mut() {
+            for q in [&mut j.p, &mut j.prev, &mut j.next] { let r = f(q[0], q[1]); *q = [r.0, r.1]; }
+            for q in [&mut j.hin, &mut j.hout] { let r = f(q[0], q[1]); *q = [r.0 - o.0, r.1 - o.1]; }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]

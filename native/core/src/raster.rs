@@ -783,7 +783,7 @@ mod grain_tests {
             d.layers.iter_mut().find(|l| l.id == lid).unwrap().cells.push(crate::model::Cell { frame: 0, strokes: vec![crate::model::Stroke {
                 id: 50 + k as u64, color: 0xFF000000, width: 30.0, brush: br, opacity: 1.0,
                 points: [(20.0, 30.0), (180.0, 30.0)].iter().map(|&(x, y)| crate::model::Pt { x, y, p: 1.0 }).collect(),
-                fill: None, closed: false, skin: None, gradient: None }] });
+                fill: None, closed: false, skin: None, joints: None, gradient: None }] });
             let img = super::rasterize(&d, &crate::render::draw_list(&d, 0.0, None), &Default::default(), 1.0, true);
             let light = (60..140).filter(|&x| img.px[((30 * 200 + x) * 4) as usize] > 128).count();
             if br == Brush::Pen { assert_eq!(light, 0, "القلم مصمت"); } else { assert!(light > 5, "الطباشير بيه فراغات: {light}"); }

@@ -108,6 +108,43 @@ pub fn posed_points(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -
 }
 
 fn posed_points_raw(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -> Vec<(f32, f32, f32)> {
+    let mut out = posed_points_skin(doc, ctx, layer, s);
+    if let Some(j) = s.joints.as_ref().filter(|j| s.skin.is_some() && j.n as usize == out.len()) { fix_joints(doc, ctx, j, &mut out); }
+    out
+}
+
+/// يعيد حساب مقابض المفاصل بعد حركة العظام مثل موهو: المقبض يلف ويا منصّف الزاوية الجديدة ويطول ويا ضلعه.
+/// بوضع الراحة (أو إذا الجارتين تحركن ويا نفس العظمة) التصحيح صفر.
+fn fix_joints(doc: &Document, ctx: &FrameCtx, js: &Joints, out: &mut [(f32, f32, f32)]) {
+    let bis = |a: [f32; 2], p: [f32; 2], b: [f32; 2]| -> Option<((f32, f32), f32, f32)> {
+        let (i, o) = ((p[0] - a[0], p[1] - a[1]), (b[0] - p[0], b[1] - p[1]));
+        let (li, lo) = (i.0.hypot(i.1), o.0.hypot(o.1));
+        if li < 1e-3 || lo < 1e-3 { return None; }
+        let t = (i.0 / li + o.0 / lo, i.1 / li + o.1 / lo);
+        let l = t.0.hypot(t.1);
+        // قريب من طيّة كاملة (180 درجة): المنصّف ما إله معنى ثابت
+        if l < 0.05 { return None; }
+        Some(((t.0 / l, t.1 / l), li, lo))
+    };
+    for j in &js.list {
+        let (Some(b), Some(pb), Some(nb)) = (doc.bone_index(j.b), doc.bone_index(j.pb), doc.bone_index(j.nb)) else { continue };
+        let m = &ctx.skin[b];
+        let q = |i: usize, p: [f32; 2]| { let r = ctx.skin[i].apply(p[0], p[1]); [r.0, r.1] };
+        let (Some((r0, li0, lo0)), Some((r1, li1, lo1))) = (bis(j.prev, j.p, j.next), bis(q(pb, j.prev), q(b, j.p), q(nb, j.next))) else { continue };
+        let z = m.apply(0.0, 0.0);
+        let lin = |v: [f32; 2]| { let r = m.apply(v[0], v[1]); (r.0 - z.0, r.1 - z.1) };
+        let (ex, ey) = (lin([1.0, 0.0]), lin([0.0, 1.0]));
+        if ex.0 * ey.1 - ex.1 * ey.0 <= 0.0 { continue; }
+        let (c, s) = (r0.0 * r1.0 + r0.1 * r1.1, r0.0 * r1.1 - r0.1 * r1.0);
+        let d = |h: [f32; 2], k: f32| { let o = lin(h); ((h[0] * c - h[1] * s) * k - o.0, (h[0] * s + h[1] * c) * k - o.1) };
+        let (di, dn) = (d(j.hin, li1 / li0), d(j.hout, lo1 / lo0));
+        for (i, wi, wo) in &j.at {
+            if let Some(p) = out.get_mut(*i as usize) { p.0 += di.0 * wi + dn.0 * wo; p.1 += di.1 * wi + dn.1 * wo; }
+        }
+    }
+}
+
+fn posed_points_skin(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -> Vec<(f32, f32, f32)> {
     let bone_m = layer.bone.and_then(|b| doc.bone_index(b)).map(|i| ctx.skin[i]);
     match &s.skin {
         Some(w) if w.len() == s.points.len() => s

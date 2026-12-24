@@ -127,6 +127,10 @@ pub fn compose(bg_bytes: &[u8], ch_bytes: &[u8], r: &Recipe) -> Result<Vec<u8>, 
                     p.y = r.place[1] + (p.y - r.anchor[1]) * r.scale.max(0.01);
                 }
                 s.width *= r.scale.max(0.01);
+                if let Some(j) = s.joints.as_mut() {
+                    j.map(|x, y| (r.place[0] + (x - r.anchor[0]) * sxw, r.place[1] + (y - r.anchor[1]) * r.scale.max(0.01)));
+                    for q in j.list.iter_mut() { for b in [&mut q.b, &mut q.pb, &mut q.nb] { *b = m(*b); } }
+                }
                 if let Some(sk) = s.skin.as_mut() {
                     for w in sk.iter_mut() {
                         for b in [&mut w.b0, &mut w.b1, &mut w.b2, &mut w.b3] { if *b != 0 { *b = m(*b); } }

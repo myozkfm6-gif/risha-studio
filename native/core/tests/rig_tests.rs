@@ -12,7 +12,7 @@ fn rect_stroke(id: Id, x0: f32, y0: f32, x1: f32, y1: f32) -> Stroke {
     for i in 0..n { pts.push(Pt { x: x1, y: y0 + (y1 - y0) * i as f32 / n as f32, p: 1.0 }); }
     for i in 0..n { pts.push(Pt { x: x1 - (x1 - x0) * i as f32 / n as f32, y: y1, p: 1.0 }); }
     for i in 0..n { pts.push(Pt { x: x0, y: y1 - (y1 - y0) * i as f32 / n as f32, p: 1.0 }); }
-    Stroke { id, color: 0xFF222222, width: 2.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: Some(0xFFE0A060), closed: true, skin: None, gradient: None }
+    Stroke { id, color: 0xFF222222, width: 2.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: Some(0xFFE0A060), closed: true, skin: None, joints: None, gradient: None }
 }
 
 fn add(doc: &mut Document, name: &str, r: [f32; 4]) -> Id {

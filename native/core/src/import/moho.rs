@@ -1050,7 +1050,48 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
         }
         if combo == 3 && rest { for s in &out[first_new..] { c.inter.insert(s.id); } }
     }
+    if rest { attach_joints(&mut out, &curves, &pos, &pbone, &steps); }
     out
+}
+
+/// يعرف كل نقطة مرسومة من أي قطعة منحني إجت (الموقع نفسه بالضبط) ويسجل مفاصل الخط الي جيرانها على عظام ثانية.
+fn attach_joints(out: &mut [Stroke], curves: &[Option<CurveGeo>], pos: &[(f32, f32)], pbone: &[Option<Id>], steps: &Steps) {
+    let mut js: Vec<Joint> = vec![];
+    let mut near: HashMap<(u32, u32), Vec<(usize, f32, f32)>> = HashMap::new();
+    for (ci, g) in curves.iter().enumerate() {
+        let Some(g) = g else { continue };
+        let n = g.pts.len();
+        for i in 0..n {
+            if !g.closed && (i == 0 || i + 1 == n) { continue; }
+            let (pi, ni) = ((i + n - 1) % n, (i + 1) % n);
+            let (p, a, b) = (g.pts[i], g.pts[pi], g.pts[ni]);
+            let (Some(bp), Some(ba), Some(bb)) = (pbone[p], pbone[a], pbone[b]) else { continue };
+            if bp == ba && bp == bb { continue; }
+            let v = |q: (f32, f32)| [q.0, q.1];
+            let id = js.len();
+            js.push(Joint { p: v(pos[p]), b: bp, prev: v(pos[a]), pb: ba, next: v(pos[b]), nb: bb,
+                hin: [g.h_in[i].0 - pos[p].0, g.h_in[i].1 - pos[p].1], hout: [g.h_out[i].0 - pos[p].0, g.h_out[i].1 - pos[p].1], at: vec![] });
+            for (seg_i, outgoing) in [(i, true), (pi, false)] {
+                let Some(st) = steps.get(&(ci, seg_i)) else { continue };
+                let Some((_, _, sm)) = segment(g, seg_i, pos, Some(*st)) else { continue };
+                for (q, t, _) in sm.iter().take(sm.len() - 1).skip(1) {
+                    let u = 1.0 - t;
+                    let w = if outgoing { (0.0, 3.0 * u * u * t) } else { (3.0 * u * t * t, 0.0) };
+                    near.entry((q.0.to_bits(), q.1.to_bits())).or_default().push((id, w.0, w.1));
+                }
+            }
+        }
+    }
+    if js.is_empty() { return; }
+    for s in out.iter_mut() {
+        if s.skin.is_none() { continue; }
+        let mut at: std::collections::BTreeMap<usize, Vec<(u32, f32, f32)>> = Default::default();
+        for (i, p) in s.points.iter().enumerate() {
+            for (j, wi, wo) in near.get(&(p.x.to_bits(), p.y.to_bits())).into_iter().flatten() { at.entry(*j).or_default().push((i as u32, *wi, *wo)); }
+        }
+        if at.is_empty() { continue; }
+        s.joints = Some(Box::new(Joints { n: s.points.len() as u32, list: at.into_iter().map(|(j, at)| Joint { at, ..js[j].clone() }).collect() }));
+    }
 }
 
 fn signed_area(p: &[(f32, f32)]) -> f32 {
@@ -1916,5 +1957,51 @@ mod smart_tests {
         // عرض الساق بالنص قريب من معدل العرضين فوق وجوه
         let l = segment(&g, 0, &pos, Some(8)).unwrap().2[4].0; let r = segment(&g, 2, &pos, Some(8)).unwrap().2[4].0;
         assert!(r.0 - l.0 > 50.0, "مخنوقة: {}", r.0 - l.0);
+    }
+
+    /// ركبة مثنية 90 درجة: المنحني لازم يطلع نفس حساب موهو (نحرك النقاط بالعظام وبعدين نحسب المقابض)
+    #[test]
+    fn bent_knee_matches_handles_recomputed_after_bones() {
+        let val = |v: f64| json!({"when":[0],"val":[v]});
+        let cps: Vec<Value> = (0..6).map(|i| json!({"point":i,"segments_on":true,"smoothness":val(0.35)})).collect();
+        let cv = json!({"closed":true,"points":cps});
+        let pos: Vec<(f32, f32)> = vec![(80.0, 100.0), (120.0, 100.0), (118.0, 210.0), (110.0, 300.0), (90.0, 300.0), (82.0, 190.0)];
+        let mut d = Document::new("ركبة", 400, 400, 24, 10);
+        for (id, y, parent) in [(1001u64, 100.0f32, None), (1002, 200.0, Some(1001u64))] {
+            let root = parent.is_none();
+            let b = Bone::new(id, "ع", parent, 100.0, if root { y } else { 0.0 }, if root { std::f32::consts::FRAC_PI_2 } else { 0.0 }, 100.0);
+            d.bones.push(b);
+        }
+        let bone = [1001u64, 1001, 1002, 1002, 1002, 1001];
+        let pb: Vec<Option<Id>> = bone.iter().map(|b| Some(*b)).collect();
+        let g = curve_geo(&cv, &pos, false).unwrap();
+        let mut steps = Steps::new();
+        let mut ring = vec![]; let mut skin = vec![];
+        for s in 0..6 {
+            let (a, b, sm) = segment(&g, s, &pos, Some(8)).unwrap();
+            steps.insert((0, s), 8);
+            for (p, t, o) in sm.iter().take(8) { ring.push(*p); skin.push(skin_bez(pb[a], pb[b], *t, *o).unwrap()); }
+        }
+        let mut st = stroke(77, &ring, 0xFF000000, 2.0, None, true, 1.0);
+        st.skin = Some(skin);
+        let mut v = vec![st];
+        attach_joints(&mut v, &[Some(g)], &pos, &pb, &steps);
+        assert!(v[0].joints.is_some());
+        let layer = Layer { bone: None, ..d.layers[0].clone() };
+        d.tracks.push(Track { target: Target::Bone(1002), channel: Channel::Rot, keys: vec![Key { frame: 0.0, value: 90f32.to_radians(), interp: Interp::Linear }] });
+        let ctx = crate::render::frame_ctx(&d, 0.0);
+        let got = crate::render::posed_points(&d, &ctx, &layer, &v[0]);
+        let mv: Vec<(f32, f32)> = pos.iter().zip(bone).map(|(p, b)| ctx.skin[d.bone_index(b).unwrap()].apply(p.0, p.1)).collect();
+        assert!((mv[3].0 - pos[3].0).abs() > 50.0, "العظمة ما انثنت");
+        let want_g = curve_geo(&cv, &mv, false).unwrap();
+        let mut plain = v[0].clone(); plain.joints = None;
+        let old = crate::render::posed_points(&d, &ctx, &layer, &plain);
+        let (mut e, mut eo) = (0.0f32, 0.0f32);
+        for s in 0..6 { for (k, w) in segment(&want_g, s, &mv, Some(8)).unwrap().2.iter().take(8).enumerate() {
+            let i = s * 8 + k;
+            e = e.max((got[i].0 - w.0 .0).hypot(got[i].1 - w.0 .1)); eo = eo.max((old[i].0 - w.0 .0).hypot(old[i].1 - w.0 .1));
+        } }
+        assert!(e < 0.05, "الفرق عن موهو {e}");
+        assert!(eo > 3.0, "الاختبار ما يفرق ({eo})");
     }
 }

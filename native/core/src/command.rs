@@ -417,6 +417,7 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
                         p.x = x;
                         p.y = y;
                     }
+                    if let Some(j) = s.joints.as_mut() { j.map(|x, y| a.apply(x, y)); }
                     if (scale - 1.0).abs() > 1e-4 {
                         s.width = (s.width * scale).clamp(0.2, 2000.0);
                     }
