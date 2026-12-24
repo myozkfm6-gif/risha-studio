@@ -290,7 +290,7 @@ fun rememberStopMotionCamera(st: WorkState): () -> Unit {
 
 /** يختار ملف صوت من الجوال ويضيفه للمشروع يبدي من الإطار الحالي. */
 @Composable
-fun rememberAudioPicker(st: WorkState): () -> Unit {
+fun rememberAudioPicker(st: WorkState, missing: Pair<String, Float>? = null): () -> Unit {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -303,11 +303,32 @@ fun rememberAudioPicker(st: WorkState): () -> Unit {
                     Triple(name, ctx.contentResolver.getType(uri) ?: "audio/*", bytes)
                 }
             }
-            r.onSuccess { (n, m, b) -> st.run { com.risha.studio.export.AudioMix.add(st.project, n, m, b, st.frame.toFloat()) }; st.audioRev++; st.message = "انضاف الصوت «$n» يبدي من الإطار ${st.frame + 1}" }
+            r.onSuccess { (n, m, b) ->
+                val start = missing?.second ?: st.frame.toFloat()
+                st.run {
+                    com.risha.studio.export.AudioMix.add(st.project, n, m, b, start)
+                    if (missing != null) st.project.call("resolve_missing_audio", org.json.JSONObject().put("name", missing.first))
+                }
+                st.audioRev++; st.message = "انضاف الصوت «$n» يبدي من الإطار ${start.roundToInt() + 1}"
+            }
              .onFailure { st.message = "ما كدرت أضيف الصوت: ${it.message}" }
         }
     }
     return { launcher.launch(arrayOf("audio/*")) }
+}
+
+/** صوت يحتاجه الملف المستورد وما كان وياه (مثل ملف موهو يشير لـ mp3 بحاسبة صاحبه): نطلب من المستخدم يختاره. */
+@Composable
+fun MissingAudioCard(st: WorkState, m: Pair<String, Float>) {
+    val pick = rememberAudioPicker(st, m)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFFFFE9D6)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("صوت ناقص: ${m.first}", fontWeight = FontWeight.Bold, color = Brand.DeepPurple, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("الملف المستورد يحتاج هالصوت بس الصوت ما كان داخل الملف (كان بحاسبة صاحب المشروع). اختاره من جوالك ويتحط بمكانه (إطار ${m.second.roundToInt() + 1}).", fontSize = 12.sp, color = Color(0xFF6B6470))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AssistChip({ pick() }, { Text("اختار الصوت") })
+            AssistChip({ st.run { st.project.call("resolve_missing_audio", org.json.JSONObject().put("name", m.first)) }; st.audioRev++ }, { Text("تجاهل") })
+        }
+    }
 }
 
 /** لوحة الصوت: المقاطع، البداية، مستوى الصوت، كتم، حذف. */
@@ -325,6 +346,10 @@ fun AudioPanelContent(st: WorkState) {
             AssistChip({ pick() }, { Text("إضافة صوت من الجوال") })
             VoiceRecordChip(st)
         }
+        val missing = remember(st.audioRev, st.project.revision) {
+            (st.project.query("missing_audio", org.json.JSONObject()) as? org.json.JSONArray)?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getString("name") to o.optDouble("start", 0.0).toFloat() } } } ?: emptyList()
+        }
+        missing.forEach { m -> MissingAudioCard(st, m) }
         if (clips.isEmpty()) Text("ماكو صوت بالمشروع. الصوت ينحفظ داخل ملف المشروع ويطلع ويا تصدير MP4.", fontSize = 12.sp, color = Color(0xFF6B6470))
         clips.forEach { c ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Brand.Cream).padding(8.dp)) {

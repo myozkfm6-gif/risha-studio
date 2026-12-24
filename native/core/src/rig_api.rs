@@ -179,6 +179,12 @@ impl Engine {
             })(),
             // ── أدراج العظام ──
             // الأدراج ويا زاوية كل عظمة (بالدرجات) بالإطار المطلوب
+            "missing_audio" => Ok(serde_json::json!(self.doc.missing_audio)),
+            "resolve_missing_audio" => {
+                // المستخدم اختار الصوت الناقص (أو ما يريده): ينشال من القائمة
+                let name = a.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                self.edit(|d| { d.missing_audio.retain(|m| m.name != name); Ok(()) }).map(|_| serde_json::json!(self.doc.missing_audio))
+            }
             "drawers_get" => {
                 let frame = a.get("frame").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
                 let mut sets = self.doc.drawers.clone();

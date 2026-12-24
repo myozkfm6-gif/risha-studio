@@ -85,8 +85,7 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
             .onFailure { message = "تعذّر فتح المشروع: ${it.message}" }
     }
 
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) scope.launch {
+    fun importUri(uri: Uri) = scope.launch {
             busy = true
             val r = withContext(Dispatchers.IO) {
                 runCatching {
@@ -109,7 +108,19 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
             busy = false
             r.onSuccess { (p, warn) -> if (warn.isNotBlank()) message = warn; reload(); onOpen(p) }
                 .onFailure { message = it.message ?: "تعذّر استيراد الملف" }
-        }
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> if (uri != null) importUri(uri) }
+    // ملف وصل من مشاركة أو «فتح بواسطة»: نستورده ونفتحه (الأول، والباقي ينحفظ بالقائمة)
+    LaunchedEffect(com.risha.studio.Incoming.uris) {
+        val list = com.risha.studio.Incoming.uris
+        if (list.isEmpty()) return@LaunchedEffect
+        com.risha.studio.Incoming.uris = emptyList()
+        list.drop(1).forEach { u -> withContext(Dispatchers.IO) { runCatching {
+            val raw = ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() }
+            val full = displayName(ctx, u) ?: "مستورد"
+            com.risha.studio.engine.Native.importMany(full, raw).forEachIndexed { i, (t, b) -> store.import(b, t.ifBlank { full.substringBeforeLast('.') + " ${i + 1}" }).first.close() }
+        } } }
+        importUri(list.first())
     }
 
     Box(Modifier.fillMaxSize().background(Brand.bgGradient)) {

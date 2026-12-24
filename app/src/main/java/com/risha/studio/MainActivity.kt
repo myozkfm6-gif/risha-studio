@@ -30,9 +30,34 @@ sealed interface Screen {
     data class Work(val project: Project) : Screen
 }
 
+/** ملفات وصلت لريشة من «مشاركة» أو «فتح بواسطة» (تلجرام، الملفات...): الشاشة الرئيسية تستوردها. */
+object Incoming {
+    var uris by mutableStateOf<List<android.net.Uri>>(emptyList())
+    fun take(intent: android.content.Intent?) {
+        intent ?: return
+        val list = when (intent.action) {
+            android.content.Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            android.content.Intent.ACTION_SEND -> listOfNotNull(
+                if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM))
+            android.content.Intent.ACTION_SEND_MULTIPLE ->
+                (if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM)) ?: emptyList()
+            else -> emptyList()
+        }
+        if (list.isNotEmpty()) uris = uris + list
+    }
+}
+
 class MainActivity : ComponentActivity() {
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        Incoming.take(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) Incoming.take(intent)
         enableEdgeToEdge()
         highestRefreshRate()
         com.risha.studio.bubble.Bubble.restore(this)
@@ -81,6 +106,11 @@ fun RishaApp() {
     LaunchedEffect(screen) {
         act?.requestedOrientation = if (screen is Screen.Work && com.risha.studio.info.Prefs.landscape(ctx))
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+    LaunchedEffect(Incoming.uris, screen) {
+        val s = screen
+        if (Incoming.uris.isNotEmpty() && s is Screen.Work) { withContext(Dispatchers.IO) { runCatching { s.project.save() } }; s.project.close(); screen = Screen.Home }
+        if (Incoming.uris.isNotEmpty() && screen is Screen.Onboarding) { prefs.edit().putBoolean("onboarded", true).apply(); screen = Screen.Home }
     }
     AnimatedContent(screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen",
         contentKey = { it::class }) { s ->

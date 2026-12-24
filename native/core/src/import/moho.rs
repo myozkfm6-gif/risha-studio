@@ -1264,13 +1264,18 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
             "AudioLayer" => {
                 let exts = [".wav", ".mp3", ".m4a", ".ogg", ".aac", ".aif", ".aiff", ".flac"];
                 let path = file_ref(l, &exts).unwrap_or_default();
-                let Some(bytes) = find_file(c.files, &path) else { c.media.2.push(if path.is_empty() { name.clone() } else { path }); continue };
+                let start = f0(l.get("timing_offset"), 0.0) as f32 * -1.0;
+                let Some(bytes) = find_file(c.files, &path) else {
+                    let base = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
+                    c.im.doc.missing_audio.push(MissingAudio { name: if base.is_empty() { name.clone() } else { base }, start: start.max(0.0) });
+                    c.media.2.push(if path.is_empty() { name.clone() } else { path });
+                    continue
+                };
                 let ext = path.rsplit('.').next().unwrap_or("wav").to_lowercase();
                 let mime = match ext.as_str() { "mp3" => "audio/mpeg", "m4a" | "aac" => "audio/mp4", "ogg" => "audio/ogg", "flac" => "audio/flac", "aif" | "aiff" => "audio/aiff", _ => "audio/wav" };
                 let aid = c.im.doc.alloc();
                 c.im.doc.assets.push(AssetRef { id: aid, name: name.clone(), mime: mime.into(), width: 0, height: 0 });
                 c.im.assets.insert(aid, bytes.clone());
-                let start = f0(l.get("timing_offset"), 0.0) as f32 * -1.0;
                 let cid = c.im.doc.alloc();
                 c.im.doc.audio.push(AudioClip { id: cid, asset: aid, name: name.clone(), start: start.max(0.0), volume: 1.0, trim: 0.0, muted: false });
                 c.media.1 += 1;

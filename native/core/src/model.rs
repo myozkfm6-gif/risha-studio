@@ -52,6 +52,9 @@ pub struct Document {
     /// مقاطع الصوت على الخط الزمني (الملف الصوتي محفوظ كأصل داخل المشروع).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub audio: Vec<AudioClip>,
+    /// أصوات يحتاجها ملف مستورد بس ما كانت ويا الملف (مسار بحاسبة صاحبه): الاسم وإطار البداية، حتى المستخدم يختارها.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_audio: Vec<MissingAudio>,
     /// أهداف حركتها تتكرر (مثل Cycles ببلندر): بعد آخر مفتاح ترجع تعيد من أول مفتاح.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cycles: Vec<Target>,
@@ -84,6 +87,9 @@ pub struct Strip {
 }
 
 fn one_u() -> u32 { 1 }
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct MissingAudio { pub name: String, pub start: f32 }
 
 /// مقطع صوت: يبدي بإطار معيّن، بمستوى صوت، ويمكن قصّ بدايته.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -1078,6 +1084,7 @@ impl Document {
             fx: vec![],
             camera: None,
             audio: vec![],
+            missing_audio: vec![],
             cycles: vec![],
             strips: vec![],
             drawers: vec![],

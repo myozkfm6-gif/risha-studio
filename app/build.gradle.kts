@@ -13,8 +13,8 @@ android {
         applicationId = "com.risha.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 35
-        versionName = "2.8.8"
+        versionCode = 36
+        versionName = "2.8.9"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
