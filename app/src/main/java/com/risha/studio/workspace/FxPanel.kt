@@ -25,7 +25,7 @@ val PARTICLES_AR = linkedMapOf(
 
 private val FX_AR = mapOf(
     "spring" to "نابض", "look_at" to "نظر نحو", "stretch_to" to "تمطط للهدف", "driver" to "مشغّل", "copy_loc" to "يلحق المكان", "copy_rot" to "نسخ دوران", "wiggle" to "اهتزاز ناعم",
-    "squash" to "تمطيط وانضغاط", "ik_pin" to "تثبيت IK", "shake" to "اهتزاز الكاميرا", "parallax" to "عمق الطبقة", "particles" to "جسيمات",
+    "squash" to "تمطيط وانضغاط", "ik_pin" to "تثبيت IK", "gaze" to "العيون تتابع", "shake" to "اهتزاز الكاميرا", "parallax" to "عمق الطبقة", "particles" to "جسيمات",
 )
 
 /** إعدادات النابض الجاهزة: الصلابة، التخميد، الجاذبية، الريح. */
@@ -166,6 +166,7 @@ fun FxPanel(st: WorkState, onClose: () -> Unit) {
                     "particles" -> PARTICLES_AR[f.optString("preset")] ?: f.optString("preset")
                     "shake" -> "من ${f.optInt("from")} إلى ${f.optInt("to")}"
                     "parallax" -> "عمق ${f.optDouble("depth")}"
+                    "gaze" -> boneName(f.optLong("target"))
                     "ik_pin" -> "سلسلة ${f.optLong("chain")}"
                     else -> boneName(f.optLong("bone"))
                 }

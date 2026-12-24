@@ -636,6 +636,42 @@ impl Engine {
                     Ok(r)
                 }).map(|r| serde_json::to_value(r).unwrap())
             })(),
+            // فاحص التشوه قبل التصدير: أماكن الخطوط المشگوگة وإطاراتها
+            "check_distortion" => {
+                let step = u(a, "step").ok().map(|v| v as u32).unwrap_or((self.doc.fps / 6).max(self.doc.frames / 240).max(1));
+                Ok(serde_json::to_value(crate::check::distortion(&self.doc, step, (u(a, "from").unwrap_or(0) as u32, u(a, "to").map(|v| v as u32).unwrap_or(u32::MAX)))).unwrap())
+            }
+            // تعابير الوجه: أي أجزاء تشتغل بهالشخصية، وتعبير بضغطة، ورمش تلقائي
+            "face" => (|| {
+                let f = crate::face::read(&self.doc, a.get("frame").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32);
+                Ok(json!({"parts": crate::face::parts(&f), "mouths": f.mouths.iter().map(|l| l.iter().map(|x| [x.1.open, x.1.wide, x.1.curve]).collect::<Vec<_>>()).collect::<Vec<_>>(), "moods": crate::face::moods().iter().map(|m| json!({"id": m.0, "name": m.1})).collect::<Vec<_>>()}))
+            })(),
+            "express" => (|| {
+                let args: crate::face::MoodArgs = serde_json::from_value(a.clone()).map_err(|e| format!("تعبير غير صالح: {e}"))?;
+                let who = who(a).or_else(|| crate::cast::visible_angle(&self.doc, args.from));
+                self.edit(|d| crate::cast::on(d, who.as_deref(), |d| crate::face::express(d, &args))).map(|p| json!({"parts": p}))
+            })(),
+            // العيون تتابع هدف (نقطة تنسحب، أو عظمة موجودة)
+            "look_at" => (|| {
+                let args: crate::gaze::LookArgs = serde_json::from_value(a.clone()).map_err(|e| format!("نظرة غير صالحة: {e}"))?;
+                let who = who(a);
+                self.edit(|d| { let b = crate::cast::bones_of(d, who.as_deref())?; crate::gaze::look(d, &args, b.as_ref()) }).map(|(t, n)| json!({"target": t, "eyes": n}))
+            })(),
+            "eyes" => (|| {
+                let b = crate::cast::bones_of(&self.doc, who(a).as_deref())?;
+                Ok(serde_json::to_value(crate::gaze::find(&self.doc, f(a, "frame").unwrap_or(0.0), b.as_ref())).unwrap())
+            })(),
+            "auto_blink" => (|| {
+                let (from, to) = (f(a, "from").unwrap_or(0.0).max(0.0), f(a, "to").unwrap_or(self.doc.frames as f32 - 1.0));
+                let who = who(a).or_else(|| crate::cast::visible_angle(&self.doc, from));
+                let seed = a.get("seed").and_then(|v| v.as_u64()).unwrap_or(7) as u32;
+                let breath = a.get("breathe").and_then(|v| v.as_bool()).unwrap_or(false);
+                self.edit(|d| crate::cast::on(d, who.as_deref(), |d| {
+                    let n = crate::face::blinks(d, from, to, seed);
+                    let b = if breath { crate::presets::breathe(d, from, to) } else { 0 };
+                    if n + b == 0 { Err("ماكو عين ترمش ولا جسم ساكت بهالشخصية، أو المدة قصيرة".into()) } else { Ok((n, b)) }
+                })).map(|(n, b)| json!({"blinks": n, "breath": b}))
+            })(),
             "pose_to" => (|| {
                 let args: crate::presets::PoseArgs = serde_json::from_value(a.clone()).map_err(|e| format!("وضعية غير صالحة: {e}"))?;
                 let who = who(a);

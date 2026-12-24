@@ -107,6 +107,7 @@ impl Local {
     }
 }
 
+#[derive(Clone)]
 pub struct Pose {
     pub locals: Vec<Local>,
     /// رقم المنطقة لكل طبقة صورة (بنفس ترتيب الطبقات) والشفافية.

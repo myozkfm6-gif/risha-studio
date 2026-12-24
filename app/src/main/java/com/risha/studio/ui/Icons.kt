@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** أيقونات ريشة المرسومة يدوياً (خطوط دائرية الأطراف على شبكة 24×24) — بلا مكتبات أيقونات خارجية. */
-enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export, Wind, Music, Bucket, Iron, Magnet, Thick, Thin, Scissors, Finger, Hook, Nodes, Track, Viewer, Flip, FlipV, Gray, Speed, Clock, Symbol, Wave, Dash, Speak }
+enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export, Wind, Music, Bucket, Iron, Magnet, Thick, Thin, Scissors, Finger, Hook, Nodes, Track, Viewer, Flip, FlipV, Gray, Speed, Clock, Symbol, Wave, Dash, Speak, Face }
 
 @Composable
 fun Icon(ic: Ic, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
@@ -68,6 +68,7 @@ fun DrawScope.drawIc(ic: Ic, c: Color) {
         Ic.Rect -> rect(4f, 6f, 16f, 12f)
         Ic.Ellipse -> drawOval(c, o(3f, 6f), Size(18f * s, 12f * s), style = st)
         Ic.Speak -> { path { moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 16f); lineTo(12f, 16f); lineTo(7f, 20.5f); lineTo(7f, 16f); lineTo(4f, 16f); close() }; line(8f, 9f, 16f, 9f); line(8f, 12f, 13f, 12f) }
+        Ic.Face -> { circle(12f, 12f, 9f); circle(8.5f, 10f, 1.2f, true); circle(15.5f, 10f, 1.2f, true); path { moveTo(7.5f, 14.5f); cubicTo(9.5f, 18f, 14.5f, 18f, 16.5f, 14.5f) } }
         Ic.Joystick -> { circle(12f, 12f, 9f); circle(15f, 9f, 3f, true) }
         Ic.Tree -> { circle(12f, 4.5f, 2f); circle(5f, 19f, 2f); circle(12f, 19f, 2f); circle(19f, 19f, 2f); line(12f, 6.5f, 12f, 17f); line(12f, 11f, 5f, 17f); line(12f, 11f, 19f, 17f) }
         Ic.Turn -> { drawOval(c, o(3f, 8f), Size(18f * s, 8f * s), style = st); path { moveTo(16f, 5f); lineTo(19f, 8f); lineTo(16f, 11f) }; line(12f, 3f, 12f, 21f) }

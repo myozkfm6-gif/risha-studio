@@ -1,5 +1,6 @@
 package com.risha.studio.workspace
 
+import com.risha.studio.ui.AlertDialog
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -475,6 +476,7 @@ fun ControllerBar(st: WorkState) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!rig.isEmpty) AssistChip({ moho = true }, { Text("عظام التحكم (${rig.smart.size + rig.switches.size})", color = Color(0xFF16B8C8), fontWeight = FontWeight.Bold) })
             AssistChip({ st.speakOpen = true }, { Text("خلّيها تحچي") })
+            AssistChip({ st.faceOpen = true }, { Text("تعابير") })
             if (twins) AssistChip({ st.copyToTwins() }, { Text("وزّع الحركة على كل الزوايا") })
             FilterChip(st.showControllers, { st.showControllers = !st.showControllers }, { Text("إظهار العصي") }, leadingIcon = { Icon(Ic.Joystick, panelTitle(), 16.dp) })
             FilterChip(st.ctlEdit, { st.ctlEdit = !st.ctlEdit }, { Text("ترتيب العصي") })

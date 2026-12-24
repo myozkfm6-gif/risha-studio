@@ -1,5 +1,6 @@
 package com.risha.studio.workspace
 
+import com.risha.studio.ui.AlertDialog
 import com.risha.studio.ui.WritingDialog
 import com.risha.studio.ui.tapHidesKeyboard
 import androidx.compose.foundation.clickable
@@ -52,6 +53,8 @@ fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<C
     out += Cmd("سوّي نسخة رمز", "symbol رمز") { st.symbolInstance(st.layerId) }
     out += Cmd("الخط الذكي (يعدّل الأشكال)", "smart شكل دائره مربع") { st.smartStroke = !st.smartStroke }
     out += Cmd("خلّي الشخصية تحچي (كلام مكتوب)", "speak talk lipsync فم شفاه حجي كلام مزامنه") { st.speakOpen = true }
+    out += Cmd("تعابير الوجه (فرحان، حزين، معصّب…)", "face expression mood تعبير حزين فرحان خايف متفاجئ نعسان زعلان وجه حواجب") { st.faceOpen = true }
+    out += Cmd("رمش وتنفس تلقائي", "blink breathe عين ترمش نفس") { st.autoAlive(null) }
     if (st.hasTwins()) out += Cmd("وزّع الحركة على كل الزوايا", "twins زوايا هياكل نسخ حركه") { st.copyToTwins() }
     out += Cmd("الماكرو: سجّل خطوات وأعدها", "macro تسجيل اعاده") { st.macroOpen = true }
     out += Cmd("مرجع ثلاثي الأبعاد", "3d مانيكان راس مكعب كره مجسم") { st.ref3dOpen = true }

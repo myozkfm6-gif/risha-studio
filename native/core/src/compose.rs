@@ -135,7 +135,7 @@ pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_
         }
         for _ in 0..8 {
             let n0 = need.len();
-            for f in &out.fx { let b = f.bones(); if b.first().map_or(false, |x| need.contains(x)) || matches!(f, crate::fx::Fx::IkPin { chain, .. } if out.ik_chains.iter().any(|c| c.id == *chain && c.bones.iter().any(|x| need.contains(x)))) { need.extend(b); } }
+            for f in &out.fx { let b = f.bones(); if b.first().map_or(false, |x| need.contains(x)) || matches!(f, crate::fx::Fx::Gaze { .. }) || matches!(f, crate::fx::Fx::IkPin { chain, .. } if out.ik_chains.iter().any(|c| c.id == *chain && c.bones.iter().any(|x| need.contains(x)))) { need.extend(b); } }
             for s in &out.smart_bones { if s.samples.iter().any(|q| !q.points.is_empty() || !q.switch.is_empty() || !q.vis.is_empty() || q.bones.iter().any(|b| need.contains(&b.0))) || !s.paint.is_empty() || !s.grad.is_empty() || !s.alpha.is_empty() { need.insert(s.bone); } }
             if need.len() == n0 { break; }
         }
@@ -370,6 +370,7 @@ pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_
             Fx::CopyLoc { bone, source, dx, dy, .. } => { *bone = m(*bone); *source = m(*source); *dx *= sxw; *dy *= sc; }
             Fx::CopyRot { bone, source, .. } | Fx::Driver { bone, source, .. } => { *bone = m(*bone); *source = m(*source); }
             Fx::IkPin { chain, target, .. } => { *chain = m(*chain); *target = m(*target); }
+            Fx::Gaze { target, eyes, .. } => { *target = m(*target); for e in eyes { for p in e.white.iter_mut().chain(&mut e.pupil) { *p = m(*p); } } }
             // جسيمات طالعة من عظمة الشخصية تجي وياها؛ مؤثرات المشهد كله (مطر، اهتزاز كاميرا، عمق) تبقى مال الخلفية
             Fx::Particles(p) if p.bone.is_some() => { p.bone = p.bone.map(m); p.layer = p.layer.filter(|l| live(l)).map(m); p.size *= sc; p.speed *= sc; }
             _ => continue,

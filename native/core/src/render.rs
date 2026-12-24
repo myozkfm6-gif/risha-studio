@@ -5,6 +5,7 @@ use crate::geom::*;
 use crate::model::*;
 use crate::rig;
 use crate::stroke;
+use std::collections::HashMap;
 
 pub const ITEM_POLY: f32 = 0.0;
 pub const ITEM_IMAGE: f32 = 1.0;
@@ -109,7 +110,9 @@ pub fn frame_ctx(doc: &Document, frame: f32) -> FrameCtx {
     };
     let world = rig::world(doc, &pose.locals);
     let skin = rig::skin_matrices(doc, &world);
-    FrameCtx { pose, world, skin }
+    let mut ctx = FrameCtx { pose, world, skin };
+    if frame >= 0.0 { crate::gaze::apply(doc, &mut ctx, frame); }
+    ctx
 }
 
 /// الخط بألوانه الحالية إذا عظمة ذكية تغيّرها.
@@ -364,7 +367,7 @@ fn group_back(doc: &Document, ctx: &FrameCtx, b: &GroupBack, li: usize, fi: u32,
 
 /// قائمة الرسم المضغوطة. `only_layer`: لرسم طبقة واحدة (مثلاً للمعاينة).
 /// حركة الطبقة كلها (مسار الحركة): إزاحة ودوران حول نقطة الطبقة.
-fn layer_motion(layer: &Layer, mv: [f32; 4]) -> Option<Affine> {
+pub(crate) fn layer_motion(layer: &Layer, mv: [f32; 4]) -> Option<Affine> {
     if mv == [0.0, 0.0, 0.0, 1.0] { return None; }
     let [px, py] = layer.pivot.unwrap_or([0.0, 0.0]);
     let sc = if mv[3].is_finite() && mv[3].abs() > 1e-4 { mv[3] } else { 1.0 };
@@ -630,15 +633,47 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
     out
 }
 
+/// حركة المشهد الي تشيل كل شخصية: بملفات موهو طبقة الشخصية كلها تمشي (مو عظامها)، فعظامها لازم تنرسم وتنلمس بمكان الرسمة الظاهر.
+/// لكل هيكل ناخذ الحركة المشتركة لأغلب طبقاته. فارغ = ماكو طبقات متحركة.
+pub fn bone_carry(doc: &Document, ctx: &FrameCtx) -> Vec<Affine> {
+    const STILL: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+    if ctx.pose.layer_move.iter().all(|m| *m == STILL) { return vec![]; }
+    let root = |mut i: usize| { for _ in 0..512 { match doc.bones[i].parent.and_then(|p| doc.bone_index(p)) { Some(p) => i = p, None => break } } i };
+    let roots: Vec<usize> = (0..doc.bones.len()).map(root).collect();
+    let owner = |r: usize| doc.bones[r].owner.as_deref().filter(|o| !o.is_empty());
+    let mut votes: HashMap<usize, Vec<(Affine, usize)>> = HashMap::new();
+    for (li, l) in doc.layers.iter().enumerate() {
+        let by_skin = || l.cells.iter().flat_map(|c| &c.strokes).find_map(|s| s.skin.as_ref()?.first()).map(|w| w.b0).filter(|b| *b != 0);
+        let Some(b) = by_skin().or(l.bone).and_then(|b| doc.bone_index(b)) else { continue };
+        let m = layer_motion(l, ctx.pose.layer_move[li]).unwrap_or_default();
+        let v = votes.entry(roots[b]).or_default();
+        let same = |a: &Affine| a.to_array().iter().zip(m.to_array()).enumerate().all(|(i, (x, y))| (x - y).abs() < if i < 4 { 1e-3 } else { 0.5 });
+        match v.iter_mut().find(|x| same(&x.0)) { Some(x) => x.1 += 1, None => v.push((m, 1)) }
+    }
+    let best = |r: usize| votes.get(&r).and_then(|v| v.iter().max_by_key(|x| x.1)).copied();
+    // هيكل ما يحرك رسم (عظام تحكم) يمشي ويا أكبر هيكل لنفس الشخصية
+    let with = |r: usize| best(r).or_else(|| { let o = owner(r)?; votes.keys().filter(|k| owner(**k) == Some(o)).filter_map(|k| best(*k)).max_by_key(|x| x.1) }).map_or(Affine::IDENTITY, |x| x.0);
+    let mut memo: HashMap<usize, Affine> = HashMap::new();
+    roots.iter().map(|r| *memo.entry(*r).or_insert_with(|| with(*r))).collect()
+}
+
+/// مكان كل عظمة مثل ما يبين على الشاشة (الهيكل + حركة طبقة الشخصية).
+pub fn shown_world(doc: &Document, ctx: &FrameCtx) -> Vec<Affine> {
+    let c = bone_carry(doc, ctx);
+    if c.is_empty() { return ctx.world.clone(); }
+    ctx.world.iter().zip(&c).map(|(w, m)| m.mul(w)).collect()
+}
+
 /// تراكب العظام للواجهة: [n, لكل عظمة: id, x0,y0,x1,y1, لون(2), عمق].
 pub fn bones_overlay(doc: &Document, frame: f32) -> Vec<f32> {
     let ctx = frame_ctx(doc, frame);
+    let world = shown_world(doc, &ctx);
     // العظام المخفية (مثل عظام موهو «الخجولة») ما تنرسم، وعظام التحكم الذكية بلون فيروزي مثل موهو
     let shown: Vec<usize> = (0..doc.bones.len()).filter(|&i| !doc.bones[i].hidden).collect();
     let mut out = vec![shown.len() as f32];
     for i in shown {
         let b = &doc.bones[i];
-        let ((x0, y0), (x1, y1)) = rig::bone_segment(doc, &ctx.world, i);
+        let ((x0, y0), (x1, y1)) = rig::bone_segment(doc, &world, i);
         out.extend_from_slice(&[b.id as f32, x0, y0, x1, y1]);
         let smart = doc.smart_bones.iter().any(|s| s.bone == b.id);
         push_color(&mut out, if smart { 0xFF16B8C8 } else if b.color == 0 { 0xFF9B2C7A } else { b.color });

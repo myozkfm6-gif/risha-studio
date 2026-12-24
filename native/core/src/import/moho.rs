@@ -991,7 +991,13 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
     }
     // عظام التحكم (قرص الشفايف، الرمش...) ما تتشارك نقاط طبقة وحدة ويا عظام الجسم: وإلا القرص ينمط لما الجسم يتحرك،
     // أو قطعة من الجسم تنسحب لما القرص يدور.
-    if only.is_empty() && layer_bone.is_none() && c.in_bones > 0 {
+    // الطبقة (أو مجموعتها) مربوطة بعظمة: كلها تتحرك وياها قطعة وحدة، وأرقام العظام القديمة على النقاط (تبقى من نسخ الطبقة،
+    // مثل ركبة يمين منسوخة من اليسار) ما تنحسب. بس إذا الربط بهيكل أعلى (راس بيه عظام أذن خاصة بيه، كف بأصابع) نقاطه تبقى على عظامه،
+    // والنقطة بلا ربط تتبع أقرب عظمة من هيكلها مثل موهو مو عظمة الذراع الي شايل الكف (وإلا الكف ينمط للكوع لما الأصابع تتحرك).
+    let end = (c.bbase + c.bcount).min(c.bones.len());
+    let whole = layer_bone.map_or(false, |b| c.bones[c.bbase.min(end)..end].contains(&b));
+    let fixed = if whole || c.bcount == 0 { layer_bone } else { None };
+    if only.is_empty() && fixed.is_none() && c.in_bones > 0 {
         let dials = c.dials();
         if !dials.is_empty() {
             let auto: Vec<usize> = points.iter().zip(&pos).filter(|(p, _)| p.get("parent").and_then(|v| v.as_i64()).unwrap_or(-1) < 0)
@@ -1004,16 +1010,12 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             }
         }
     }
-    // الطبقة (أو مجموعتها) مربوطة بعظمة: كلها تتحرك وياها قطعة وحدة، وأرقام العظام القديمة على النقاط (تبقى من نسخ الطبقة،
-    // مثل ركبة يمين منسوخة من اليسار) ما تنحسب. بس إذا الربط بهيكل أعلى (راس بيه عظام أذن خاصة بيه) نقاطه تبقى على عظامه.
-    let end = (c.bbase + c.bcount).min(c.bones.len());
-    let whole = layer_bone.map_or(false, |b| c.bones[c.bbase.min(end)..end].contains(&b));
     let pbone: Vec<Option<Id>> = points.iter().zip(&pos).map(|(p, &q)| {
         let i = if whole { -1 } else { p.get("parent").and_then(|v| v.as_i64()).unwrap_or(-1) };
         if i >= 0 && (i as usize) < c.bcount { Some(c.bones[c.bbase + i as usize]) }
-        else if layer_bone.is_some() { layer_bone }
-        else if c.in_bones > 0 { c.nearest_in(q, &only).or_else(|| c.nearest_in(q, &[])).map(|k| c.bones[k]) }
-        else { None }
+        else if fixed.is_some() { fixed }
+        else if c.in_bones > 0 { c.nearest_in(q, &only).or_else(|| c.nearest_in(q, &[])).map(|k| c.bones[k]).or(layer_bone) }
+        else { layer_bone }
     }).collect();
     let pwidth: Vec<f32> = points.iter().map(|p| f0(p.get("width"), 1.0) as f32).collect();
     let curves: Vec<Option<CurveGeo>> = m.get("curves").and_then(|v| v.as_array()).map(|a| a.iter().map(|cv| curve_geo(cv, &pos, lm.0[0] * lm.0[3] - lm.0[1] * lm.0[2] < 0.0)).collect()).unwrap_or_default();
@@ -2313,6 +2315,34 @@ mod smart_tests {
         let (f1, h1) = (at(&free, 8.0), at(&held, 8.0));
         let body = f1[0].mul(&f0[0].invert().unwrap());
         for i in 1..3 { let w = body.mul(&f1[i]); assert!(same(&w, &h1[i]), "الحركة {i}: {w:?} {:?}", h1[i]); }
+    }
+    /// كف بهيكل أصابع خاص بيه، مربوط بعظمة الذراع: النقطة بلا ربط تتبع أقرب إصبع مو الذراع (وإلا الكف ينمط للكوع).
+    #[test]
+    fn hand_with_its_own_fingers_moves_as_one() {
+        let v2 = |x: f64, y: f64| json!({"type":"Vec2","when":[0],"val":[{"x":x,"y":y}]});
+        let val = |w: Value, v: Value| json!({"type":"Val","when":w,"val":v,"interp":[{"im":0,"v1":0,"v2":0},{"im":0,"v1":0,"v2":0}]});
+        let pts: Vec<Value> = [(0.5, 0.0, -1), (0.6, 0.1, 0), (0.7, 0.0, -1), (0.6, -0.1, 0)].iter().map(|p| json!({"position":v2(p.0, p.1),"parent":p.2})).collect();
+        let cps: Vec<Value> = (0..4).map(|i| json!({"point":i,"segments_on":true,"smoothness":{"type":"Val","when":[0],"val":[0.0]}})).collect();
+        let doc = json!({"project_data":{"width":400,"height":400,"fps":24,"start_frame":1,"end_frame":10},
+          "layers":[{"type":"BoneLayer","name":"body","visible":true,"parent_bone":-1,"skeleton":{"bones":[{"name":"arm","parent":-1,"length":0.5,"anim_pos":v2(0.0, 0.0),"anim_angle":val(json!([0]), json!([0.0]))}]},
+            "layers":[{"type":"BoneLayer","name":"hand","visible":true,"parent_bone":0,"skeleton":{"bones":[{"name":"palm","parent":-1,"length":0.2,"anim_pos":v2(0.5, 0.0),"anim_angle":val(json!([0,1,9]), json!([0.0,0.0,2.4]))}]},
+              "layers":[{"type":"MeshLayer","name":"palm","visible":true,"parent_bone":-1,"mesh":{"points":pts,"curves":[{"closed":true,"points":cps}],
+                "shapes":[{"has_fill":true,"has_outline":false,"style":{"fill_color":{"val":[{"r":1.0,"g":0.0,"b":0.0,"a":1.0}]}},"edges":{"curve":[0,0,0,0],"segment":[0,1,2,3]}}]}}]}]}]});
+        let d = import("t", &doc).unwrap().doc;
+        let palm = d.bones.iter().find(|b| b.name == "palm").unwrap().id;
+        let l = d.layers.iter().find(|l| l.name == "palm").unwrap();
+        for w in l.cells[0].strokes[0].skin.as_ref().unwrap() { assert_eq!(w.b0, palm, "كل نقاط الكف على عظمة الكف"); }
+        assert!(crate::check::distortion(&d, 1, (0, u32::MAX)).tears.is_empty());
+        // نفس الكف وقطعة منه لازگة بالذراع: الفاحص يلگاها بمكانها وبإطارها
+        let mut bad = d.clone();
+        let arm = bad.bones.iter().find(|b| b.name == "arm").unwrap().id;
+        let l = bad.layers.iter_mut().find(|l| l.name == "palm").unwrap();
+        let sk = l.cells[0].strokes[0].skin.as_mut().unwrap();
+        let n = sk.len(); for w in sk[..n / 4].iter_mut() { *w = SkinW::from_pairs(vec![(arm, 1.0)]); }
+        let c = crate::check::distortion(&bad, 1, (0, u32::MAX));
+        assert_eq!(c.tears.len(), 1, "{c:?}");
+        assert!(c.tears[0].worst >= 6 && c.tears[0].from > 0, "{:?}", c.tears[0]);
+        assert!(crate::check::distortion(&bad, 1, (0, 1)).tears.is_empty(), "البداية سليمة");
     }
     /// قوة العظمة صفر بموهو = ما تسحب النقاط الحرة (اليد الواگفة جنب الورك ما تاخذ الورك وياها)؛ وإذا كلهن صفر فالأقرب مثل قبل.
     #[test]

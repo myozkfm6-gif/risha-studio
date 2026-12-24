@@ -142,6 +142,17 @@
 "doc": "",
 "file": "rig_api.rs"
 },
+"auto_blink": {
+"args": [
+"seed",
+"breathe",
+"from",
+"to",
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
 "auto_build_skeleton": {
 "args": [
 "replace",
@@ -271,6 +282,11 @@
 "doc": "",
 "file": "lib.rs"
 },
+"bones": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "bounce": {
 "args": [],
 "doc": "",
@@ -311,6 +327,15 @@
 "characters": {
 "args": [],
 "doc": "",
+"file": "rig_api.rs"
+},
+"check_distortion": {
+"args": [
+"step",
+"from",
+"to"
+],
+"doc": "فاحص التشوه قبل التصدير: أماكن الخطوط المشگوگة وإطاراتها",
 "file": "rig_api.rs"
 },
 "chest": {
@@ -440,6 +465,11 @@
 "args": [],
 "doc": "",
 "file": "lib.rs"
+},
+"dance": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
 },
 "delete_frame": {
 "args": [
@@ -581,6 +611,13 @@
 "doc": "",
 "file": "lib.rs"
 },
+"express": {
+"args": [
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
 "eye": {
 "args": [],
 "doc": "",
@@ -590,6 +627,21 @@
 "args": [],
 "doc": "",
 "file": "autorig.rs"
+},
+"eyes": {
+"args": [
+"frame",
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"face": {
+"args": [
+"frame"
+],
+"doc": "تعابير الوجه: أي أجزاء تشتغل بهالشخصية، وتعبير بضغطة، ورمش تلقائي",
+"file": "rig_api.rs"
 },
 "facing": {
 "args": [
@@ -866,6 +918,11 @@
 "doc": "",
 "file": "rig_api.rs"
 },
+"layers": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "leaves": {
 "args": [],
 "doc": "",
@@ -926,6 +983,13 @@
 ],
 "doc": "",
 "file": "lib.rs"
+},
+"look_at": {
+"args": [
+"who"
+],
+"doc": "العيون تتابع هدف (نقطة تنسحب، أو عظمة موجودة)",
+"file": "rig_api.rs"
 },
 "lower_arm": {
 "args": [],
@@ -1085,6 +1149,11 @@
 ],
 "doc": "",
 "file": "lib.rs"
+},
+"pickup": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
 },
 "ping_pong": {
 "args": [
@@ -1337,6 +1406,11 @@
 "doc": "",
 "file": "presets.rs"
 },
+"sit": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
 "skeleton_tree": {
 "args": [],
 "doc": "",
@@ -1395,19 +1469,15 @@
 },
 "speak": {
 "args": [
-"text",
-"start",
-"amps",
-"end",
-"bone",
-"amount",
-"switch"
+"who"
 ],
 "doc": "switch طبقة تبديل وحدة (بدونها كل أفواه الشخصية)، bone عظمة فك بدل التبديل.",
 "file": "lib.rs"
 },
 "speech_mouths": {
-"args": [],
+"args": [
+"frame"
+],
 "doc": "أفواه المشروع الي تكدر تحچي: اسمها وأي رسمة لكل صوت",
 "file": "lib.rs"
 },
@@ -1432,6 +1502,11 @@
 "doc": "",
 "file": "presets.rs"
 },
+"stairs": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
 "stars": {
 "args": [],
 "doc": "",
@@ -1451,6 +1526,11 @@
 "file": "lib.rs"
 },
 "summary": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"summary_ui": {
 "args": [],
 "doc": "",
 "file": "lib.rs"
@@ -1530,6 +1610,11 @@
 "args": [],
 "doc": "",
 "file": "presets.rs"
+},
+"tracks": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
 },
 "trim_stroke": {
 "args": [

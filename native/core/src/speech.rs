@@ -1,6 +1,6 @@
 //! كلام مكتوب ← حركة فم: النص (عربي أو إنكليزي) يصير أشكال فم متتالية، وكل شكل ينربط بخيار من طبقة التبديل
 //! حسب اسمه (AI، O، FV…)، وإذا الأسماء ما تدل (فم 1، فم 2) حسب قياس الرسمة نفسها.
-use crate::model::{Document, SwitchSet};
+use crate::model::{Channel, Document, Interp, Key, SwitchSet, Target, Track};
 
 /// شكل الفم.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -36,7 +36,7 @@ impl Mouth {
         match self { Rest | Closed => 0.0, F => 0.15, Etc => 0.3, W => 0.35, U => 0.4, L | Th => 0.45, E => 0.55, O => 0.8, Open => 1.0 }
     }
     /// عرض الفم 0..1.
-    fn wide(self) -> f32 {
+    pub fn wide(self) -> f32 {
         match self { U | W => 0.0, O => 0.25, Closed | Rest => 0.6, F | L | Th => 0.6, Open => 0.7, Etc => 0.85, E => 1.0 }
     }
     /// ما ينشال لما الوقت ضيق: تسكير الشفاه هو الي يخلي الحچي مقنع.
@@ -213,7 +213,7 @@ fn mouthy(name: &str) -> bool {
 
 /// أفواه المشروع الجاهزة للكلام: (طبقة التبديل، خيار كل شكل، انعرفت بالأسماء؟).
 pub fn mouth_sets(doc: &Document) -> Vec<(crate::model::Id, Vec<(Mouth, u32)>, bool)> {
-    doc.switches.iter().filter_map(|s| plan(doc, s, mouthy(&s.name)).map(|(m, n)| (s.id, m, n))).collect()
+    doc.switches.iter().filter_map(|s| plan(doc, s, mouthy(&s.name) || crate::face::driven_by_mouth(doc, s)).map(|(m, n)| (s.id, m, n))).collect()
 }
 
 /// `sure`: المستخدم اختارها أو اسمها فم، فنقبل القياس. غير هذا لازم الأسماء تدل على 4 أشكال على الأقل.
@@ -225,6 +225,117 @@ pub fn plan(doc: &Document, sw: &SwitchSet, sure: bool) -> Option<(Vec<(Mouth, u
     if known >= 4 { return Some((m, true)); }
     if !sure { return None; }
     by_size(doc, sw).map(|m| (m, false))
+}
+
+/// طلب الكلام.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+pub struct SpeakArgs {
+    #[serde(default)] pub text: String,
+    #[serde(default)] pub start: f32,
+    #[serde(default)] pub end: Option<f32>,
+    /// علو تسجيل الصوت لكل إطار
+    #[serde(default)] pub amps: Option<Vec<f32>>,
+    #[serde(default)] pub switch: Option<u64>,
+    #[serde(default)] pub bone: Option<u64>,
+    #[serde(default)] pub amount: Option<f32>,
+    /// رمش وهزة راس وإشارات إيدين ويا الكلام
+    #[serde(default)] pub blink: bool,
+    #[serde(default)] pub head: bool,
+    #[serde(default)] pub hands: bool,
+}
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct Spoken { pub mouths: Vec<String>, pub keys: usize, pub start: u32, pub end: u32, pub blinks: usize, pub body: Vec<&'static str> }
+
+/// مدة الكلام بالإطارات (البداية، الطول).
+pub fn span(fps: u32, a: &SpeakArgs) -> (u32, u32) {
+    let start = a.start.max(0.0) as u32;
+    let len = match (&a.amps, a.end) {
+        (_, Some(e)) if e as u32 > start => e as u32 - start,
+        (Some(v), _) if !v.is_empty() => v.len() as u32,
+        _ => (seconds(&mouths(&a.text)) * fps as f32).round().max(2.0) as u32,
+    };
+    (start, len.min(100_000))
+}
+
+fn dial_track(doc: &mut Document, bone: u64, ch: Channel, start: u32, end: u32, keys: Vec<Key>) {
+    let target = Target::Bone(bone);
+    let i = match doc.tracks.iter().position(|t| t.target == target && t.channel == ch) { Some(i) => i, None => { doc.tracks.push(Track { target, channel: ch, keys: vec![] }); doc.tracks.len() - 1 } };
+    // قبل الكلام الفم يبقى مثل ما جان
+    let hold = match (start, doc.bone_index(bone)) {
+        (1.., Some(b)) => { let l = crate::anim::evaluate_keys(doc, start as f32 - 1.0).locals[b].clone(); Some(if ch == Channel::Rot { l.rot } else { l.sy }) }
+        _ => None,
+    };
+    let k = &mut doc.tracks[i].keys;
+    if let Some(value) = hold { let f = start as f32 - 1.0; if !k.iter().any(|k| (k.frame - f).abs() < 1e-3) { k.push(Key { frame: f, value, interp: Interp::Step }); } }
+    k.retain(|k| k.frame < start as f32 || k.frame > end as f32);
+    k.extend(keys);
+    k.sort_by(|a, b| a.frame.total_cmp(&b.frame));
+}
+
+/// كلام مكتوب ← فم يتحرك، ومعاه رمش وراس وإيدين إذا طلبهم.
+pub fn speak(doc: &mut Document, a: &SpeakArgs) -> Result<Spoken, String> {
+    use crate::smart;
+    let m = mouths(&a.text);
+    if m.is_empty() { return Err("اكتب الكلام أولاً".into()); }
+    let (start, len) = span(doc.fps, a);
+    let line = timeline(&m, start, len, doc.fps, a.amps.as_deref().filter(|v| !v.is_empty()));
+    let end = line.last().map_or(start, |l| l.0).max(start + len);
+    let mut names = vec![];
+    if let Some(b) = a.bone {
+        let bone = doc.bone(b).ok_or("العظمة غير موجودة")?;
+        let (rest, amount) = (bone.sy, a.amount.unwrap_or(1.2));
+        names.push(bone.name.clone());
+        let keys = line.iter().map(|(f, v)| Key { frame: *f as f32, value: rest * (1.0 + amount * v.open()), interp: Interp::Ease }).collect();
+        dial_track(doc, b, Channel::Sy, start, end, keys);
+    } else {
+        // الفم بقرص كلام مباشر (بدون طبقة تبديل)
+        let talk = crate::face::talk_dials(doc, start as f32);
+        let (sets, talk): (Vec<_>, Vec<_>) = match a.switch {
+            Some(id) if talk.iter().any(|t| t.0 == id) => (vec![], talk.into_iter().filter(|t| t.0 == id).collect()),
+            Some(id) => {
+                let s = doc.switches.iter().find(|s| s.id == id).ok_or("طبقة التبديل مو موجودة")?;
+                (vec![(s.id, plan(doc, s, true).ok_or("هالطبقة ما بيها أشكال فم مختلفة")?.0)], vec![])
+            }
+            None => (mouth_sets(doc).into_iter().map(|s| (s.0, s.1)).collect(), talk),
+        };
+        if sets.is_empty() && talk.is_empty() { return Err("ماكو فم بأشكال بهالشخصية. اختار طبقة التبديل مال الفم، أو عظمة الفك".into()); }
+        for (bone, map) in talk {
+            names.push(doc.bone(bone).map(|b| b.name.clone()).unwrap_or_default());
+            let mut keys: Vec<Key> = vec![];
+            for (f, v) in &line {
+                let Some(value) = map.iter().find(|x| x.0 == *v).map(|x| x.1) else { continue };
+                if keys.last().map_or(true, |k| k.value != value) { keys.push(Key { frame: *f as f32, value, interp: Interp::Step }); }
+            }
+            dial_track(doc, bone, Channel::Rot, start, end, keys);
+        }
+        let mut done: Vec<u64> = vec![];
+        for (id, map) in sets {
+            let s = doc.switches.iter().find(|s| s.id == id).unwrap().clone();
+            names.push(s.name.clone());
+            let mut keys: Vec<[u32; 2]> = s.keys.iter().filter(|k| k[0] < start || k[0] > end).cloned().collect();
+            for (f, v) in &line {
+                let o = map.iter().find(|x| x.0 == *v).map_or(s.default, |x| x.1);
+                if keys.iter().rev().find(|k| k[0] >= start && k[0] < *f).map_or(true, |k| k[1] != o) { keys.push([*f, o]); }
+            }
+            // قرص تحكم يختار الفم (مثل موهو): أثره يغلب مفاتيح التبديل، فندوّر القرص نفسه لنفس الرسمة
+            for sb in doc.smart_bones.clone() {
+                let at = |o: u32| sb.samples.iter().find(|q| q.switch.iter().any(|x| x.0 == id && x.1 == o)).map(|q| q.t);
+                if (0..s.options.len() as u32).filter(|o| at(*o).is_some()).count() < 3 { continue; }
+                let k = keys.iter().filter(|k| k[0] >= start && k[0] <= end).filter_map(|[f, o]| smart::angle_of(&sb.curve, at(*o).unwrap_or(0.0)).map(|value| Key { frame: *f as f32, value, interp: Interp::Step })).collect();
+                done.push(sb.bone);
+                dial_track(doc, sb.bone, Channel::Rot, start, end, k);
+            }
+            keys.sort();
+            doc.switches.iter_mut().find(|s| s.id == id).unwrap().keys = keys;
+        }
+    }
+    let seed = a.text.chars().fold(7u32, |h, c| h.wrapping_mul(31).wrapping_add(c as u32));
+    let (from, to) = (start as f32, end as f32);
+    let blinks = if a.blink { crate::face::blinks(doc, from, to, seed) } else { 0 };
+    // المقاطع المشددة: كل ما ينفتح الفم بعد تسكيرة، أو أول الكلام
+    let beats: Vec<f32> = line.iter().enumerate().filter(|(i, l)| l.1.open() >= 0.55 && (*i == 0 || line[i - 1].1.open() < 0.5)).map(|(_, l)| l.0 as f32).collect();
+    let body = if a.head || a.hands { crate::presets::talk_body(doc, from, to, &beats, a.hands, seed) } else { vec![] };
+    Ok(Spoken { mouths: names, keys: line.len(), start, end, blinks, body })
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 package com.risha.studio.workspace
 
+import com.risha.studio.ui.AlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*

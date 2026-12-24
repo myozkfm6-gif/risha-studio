@@ -470,6 +470,11 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
             }
         }
         // الرأس: آخر عظمة كبيرة بالعمود؛ الرقبة الي قبلها إذا قصيرة؛ الصدر وين تتفرع الإيدين
+        // بعض الشخصيات فوق عظمة الراس عظام تحكم (عيون، حواجب) تطلع أعلى منها: الراس هو الي شايل الرسم مو عظمة التحكم
+        let direct = |i: usize| doc.layers.iter().filter(|l| crate::intel::layer_influence(l).0.contains(&doc.bones[i].id)).count();
+        let mut at = s.len() - 1;
+        while at > 1 && kids[s[at - 1]].len() < 40 && direct(s[at - 1]) >= 5 && direct(s[at - 1]) > 3 * direct(s[at]) { at -= 1; }
+        let s = s[..=at].to_vec();
         let head = *s.last().unwrap();
         if free(r, head) { r[head] = Role::Head; }
         let arms_at = sp.iter().copied().rev().skip(1).find(|&i| kids[i].iter().filter(|&&c| !sp.contains(&c) && reach(c, &kids, doc) > hgt * 0.15).count() >= 1);
@@ -520,6 +525,134 @@ impl Leg {
 }
 
 /// وضع الأساس: وضع الرسم الأصلي بس بحجم الشخصية الظاهر (مفاتيح المقياس إذا الملف يخزن الحجم كمفتاح).
+/// الراس والصدر واتجاه الوجه بالرسم (للتعابير وحركة الكلام).
+pub(crate) fn head_chest(doc: &Document) -> (Option<usize>, Option<usize>, f32) {
+    let rs = roles(doc);
+    let find = |r: Role| rs.iter().position(|x| *x == r);
+    (find(Role::Head).or_else(|| find(Role::Neck)), find(Role::Chest), rest_facing(doc))
+}
+
+/// تنفس هادئ: الصدر يصعد وينزل شوية، الراس يبقى مستقر، والأكتاف تلحقه. بس العظام الساكتة، والحركة الموجودة ما تنلمس.
+pub fn breathe(doc: &mut Document, from: f32, to: f32) -> usize {
+    let fps = doc.fps.max(1) as f32;
+    if to - from < fps { return 0; }
+    let rs = roles(doc);
+    let rest = base_world(doc);
+    let dir = rest_facing(doc);
+    let n = ((to - from) / (fps * 3.4)).round().max(1.0);
+    let (a, mut done) = (crate::anim::evaluate_keys(doc, from), 0);
+    for i in 0..rs.len() {
+        let k = match rs[i] { Role::Chest => -0.018, Role::Head => 0.012, Role::ArmL | Role::ArmR => 0.02, _ => continue };
+        let id = doc.bones[i].id;
+        if doc.ik_chains.iter().any(|c| c.bones.contains(&id)) { continue; }
+        if doc.tracks.iter().any(|t| t.target == Target::Bone(id) && t.channel == Channel::Rot && t.keys.iter().any(|x| x.frame > from + 0.5 && x.frame <= to)) { continue; }
+        let (base, s) = (a.locals[i].rot, crate::rig::turn_sign(doc, &rest, i) * dir * k);
+        let late = if rs[i] == Role::Chest { 0.0 } else { 0.06 };
+        let half = (to - from) / (n * 2.0);
+        // شهيق أسرع من الزفير مثل الطبيعي
+        let mut keys = vec![];
+        for c in 0..n as usize { let t0 = from + c as f32 * half * 2.0; keys.push(((t0 + half * (0.85 + late)).round(), base + s, Interp::Ease)); if c + 1 < n as usize { keys.push(((t0 + half * 2.0).round(), base, Interp::Ease)); } }
+        keys.push((to, base, Interp::Ease));
+        crate::face::write(doc, id, Channel::Rot, from, to, &keys);
+        done += 1;
+    }
+    done
+}
+
+/// جسم يحچي: هزات راس خفيفة على المقاطع المشددة، والصدر وياه، والإيدين تتناوب بإشارات طبيعية وترجع لمكانها.
+/// `beats` إطارات المقاطع المشددة. العظمة الي عدها حركة أصلاً بهالمدة (يمشي، يلوّح) ما تنلمس. يرجّع أسماء الأدوار الي تحركت.
+pub fn talk_body(doc: &mut Document, from: f32, to: f32, beats: &[f32], hands: bool, seed: u32) -> Vec<&'static str> {
+    let fps = doc.fps.max(1) as f32;
+    let mut did = vec![];
+    if to - from < fps * 0.5 || beats.is_empty() { return did; }
+    let rs = roles(doc);
+    let rest = base_world(doc);
+    let dir = rest_facing(doc);
+    let sign: Vec<f32> = (0..rs.len()).map(|i| crate::rig::turn_sign(doc, &rest, i)).collect();
+    let mut r = seed.wrapping_mul(747796405).wrapping_add(2891336453);
+    let mut rnd = || { r ^= r << 13; r ^= r >> 17; r ^= r << 5; (r % 1000) as f32 / 1000.0 };
+    let free = |doc: &Document, i: usize| !doc.tracks.iter().any(|t| t.target == Target::Bone(doc.bones[i].id) && t.channel == Channel::Rot && t.keys.iter().any(|k| k.frame > from + 0.5 && k.frame < to - 0.5));
+    let (a, b) = (crate::anim::evaluate_keys(doc, from), crate::anim::evaluate_keys(doc, to));
+    // الراس: كل مقطع مشدد نزلة صغيرة، وبين المقاطع يميل يمنة ويسرة
+    let mut nods: Vec<f32> = vec![];
+    for &f in beats { if f >= from && f < to - fps * 0.35 && nods.last().map_or(true, |l| f - l >= fps * 0.75) { nods.push(f); } }
+    for (role, k, late) in [(Role::Head, 1.0, 0.0), (Role::Chest, 0.3, 2.0)] {
+        let Some(i) = rs.iter().position(|x| *x == role) else { continue };
+        if !free(doc, i) { continue; }
+        let base = a.locals[i].rot;
+        let mut keys = vec![]; let mut side = 1.0f32;
+        for &f in &nods {
+            let deep = 0.055 + 0.04 * rnd();
+            keys.push(((f + late + fps * 0.1).round(), base + sign[i] * dir * deep * k, Interp::Ease));
+            keys.push(((f + late + fps * 0.35).round(), base + sign[i] * side * (0.015 + 0.03 * rnd()) * k, Interp::Ease));
+            side = -side;
+        }
+        keys.retain(|x| x.0 < to - 1.0);
+        keys.push((to, b.locals[i].rot, Interp::Ease));
+        crate::face::write(doc, doc.bones[i].id, Channel::Rot, from, to, &keys);
+        did.push(if role == Role::Head { "head" } else { "chest" });
+    }
+    if !hands { return did; }
+    // الإيدين: عضد وساعد لكل جهة
+    let arms: Vec<(usize, usize)> = [(Role::ArmL, Role::ForeL), (Role::ArmR, Role::ForeR)].iter().filter_map(|(x, y)| {
+        let u = rs.iter().position(|r| r == x)?; let f = rs.iter().position(|r| r == y)?;
+        (ancestors(doc, f).contains(&u) && free(doc, u) && free(doc, f)).then_some((u, f))
+    }).collect();
+    if arms.is_empty() { return did; }
+    let ik: Vec<Id> = doc.ik_chains.iter().flat_map(|c| c.bones.iter().copied()).collect();
+    let arms: Vec<_> = arms.into_iter().filter(|(u, f)| !ik.contains(&doc.bones[*u].id) && !ik.contains(&doc.bones[*f].id)).collect();
+    let mid = rs.iter().position(|r| *r == Role::Chest).or_else(|| rs.iter().position(|r| *r == Role::Body)).map(|i| rest[i].tx);
+    let len = |u: usize, f: usize| (rest[f].tx - rest[u].tx).hypot(rest[f].ty - rest[u].ty).max(1.0);
+    // وضعية الإشارة: (عضد، ساعد) لكل إيد، بزوايا حقيقية من الرسمة
+    let pose = |u: usize, f: usize, up: f32, fore: f32| -> (f32, f32) {
+        // إيد بعيدة عن وسط الجسم تنفتح لبرا، والي يم الوسط (جانبي) لقدام
+        let off = mid.map_or(0.0, |m| rest[u].tx - m);
+        let side = if off.abs() > 0.3 * len(u, f) { off.signum() } else { dir };
+        let lu = (rest[f].ty - rest[u].ty).atan2(rest[f].tx - rest[u].tx);
+        let lf = rest[f].b.atan2(rest[f].a);
+        let tu = crate::geom::wrap_angle(PI * 0.5 - side * up - lu);
+        let tf = crate::geom::wrap_angle(PI * 0.5 - side * fore - lf);
+        (doc.bones[u].rot + tu * sign[u], doc.bones[f].rot + crate::geom::wrap_angle(tf - tu) * sign[f])
+    };
+    let mut plan: Vec<Vec<(f32, f32, f32)>> = vec![vec![]; arms.len()];
+    let (rise, fall) = ((fps * 0.33).round(), (fps * 0.42).round());
+    let (mut at, mut turn) = (beats[0].max(from), 0usize);
+    while at + rise + fall + fps * 0.3 < to {
+        let hold = (fps * (0.45 + 0.6 * rnd())).round().min(to - at - rise - fall);
+        let both = arms.len() == 2 && rnd() < 0.3;
+        for (k, &(u, f)) in arms.iter().enumerate() {
+            if !both && k != turn % arms.len() { continue; }
+            let (up, fore) = (0.16 + 0.16 * rnd(), 1.5 + 0.55 * rnd());
+            let (p, q) = (pose(u, f, up, fore), pose(u, f, up + 0.05, fore - 0.22));
+            let (ru, rf) = (a.locals[u].rot, a.locals[f].rot);
+            plan[k].push((at, ru, rf));
+            plan[k].push((at + rise, p.0, p.1));
+            plan[k].push((at + rise + (hold * 0.45).round(), q.0, q.1));
+            plan[k].push((at + rise + hold, p.0, p.1));
+            plan[k].push((at + rise + hold + fall, ru, rf));
+        }
+        turn += 1;
+        // الإشارة الجاية تبدي ويا أول مقطع مشدد بعد ما ترجع الإيد
+        let done = at + rise + hold + fall * if both { 1.0 } else { 0.5 };
+        at = beats.iter().copied().find(|b| *b >= done).unwrap_or(f32::MAX);
+        // نفس الإيد ما تبدي قبل ما ترجع
+        if arms.len() == 1 || both { at = at.max(done); }
+        if at.is_finite() { let k = turn % arms.len(); if let Some(l) = plan[k].last() { at = at.max(l.0 + 1.0); } }
+    }
+    for (k, &(u, f)) in arms.iter().enumerate() {
+        if plan[k].is_empty() { continue; }
+        // إيد ترتفع بالاثنين وهي بعدها نازلة من قبل: ناخذ بالوقت الجديد بس
+        let mut p = plan[k].clone(); let mut last = -1.0; p.retain(|x| { let ok = x.0 > last; if ok { last = x.0; } ok });
+        for (i, w) in [(u, 1), (f, 2)] {
+            let mut keys: Vec<(f32, f32, Interp)> = p.iter().map(|x| (x.0.round(), if w == 1 { x.1 } else { x.2 }, Interp::Ease)).filter(|x| x.0 < to).collect();
+            keys.push((to, b.locals[i].rot, Interp::Ease));
+            crate::face::write(doc, doc.bones[i].id, Channel::Rot, from, to, &keys);
+        }
+        if !did.contains(&"hands") { did.push("hands"); }
+    }
+    did
+}
+
 pub(crate) fn base_world(doc: &Document) -> Vec<crate::geom::Affine> { crate::rig::world(doc, &base_locals(doc)) }
 
 fn base_locals(doc: &Document) -> Vec<crate::anim::Local> {

@@ -1110,3 +1110,148 @@ fn elbow_helper_is_not_the_forearm() {
     assert_eq!((role("L_low").as_str(), role("R_low").as_str()), ("forearm_l", "forearm_r"), "{r:?}");
     assert_eq!((role("L_forearm").as_str(), role("R_forearm").as_str()), ("", ""));
 }
+
+/// شخصية مصنوعة: راس وعين وفم وحاجبين، كل واحد بقرص ذكي مثل موهو.
+fn face_doc() -> (Engine, [u64; 3]) {
+    use risha_core::model::*;
+    let mut e = Engine::new(Document::new("f", 400, 400, 24, 240));
+    let mut bone = |e: &mut Engine, name: &str, parent: Value, x: f32, y: f32, rot: f32, len: f32| e.exec(serde_json::from_value(json!({"op":"add_bone","bone":{"id":0,"name":name,"parent":parent,"x":x,"y":y,"rot":rot,"sx":1.0,"sy":1.0,"length":len}})).unwrap()).unwrap()["id"].as_u64().unwrap();
+    let body = bone(&mut e, "body", Value::Null, 200.0, 300.0, -std::f32::consts::FRAC_PI_2, 80.0);
+    let head = bone(&mut e, "head", json!(body), 80.0, 0.0, 0.0, 60.0);
+    let dials = ["Blink", "VISMS", "Eyebrows"].map(|n| bone(&mut e, n, Value::Null, 20.0, 20.0, 0.0, 10.0));
+    let p = |v: &[(f32, f32)]| v.iter().map(|q| json!({"x": q.0, "y": q.1, "p": 1.0})).collect::<Vec<_>>();
+    // عين، فم، حاجب يسار، حاجب يمين
+    let art = [p(&[(180.0, 180.0), (190.0, 172.0), (200.0, 180.0), (190.0, 188.0)]), p(&[(180.0, 210.0), (190.0, 209.0), (200.0, 210.0), (210.0, 211.0), (220.0, 210.0)]), p(&[(170.0, 160.0), (180.0, 160.0), (190.0, 160.0)]), p(&[(210.0, 160.0), (220.0, 160.0), (230.0, 160.0)])];
+    let mut ids = vec![];
+    for a in &art {
+        let l = e.exec(serde_json::from_value(json!({"op":"add_layer","name":"l","kind":"draw","index":null})).unwrap()).unwrap()["id"].as_u64().unwrap();
+        e.exec(serde_json::from_value(json!({"op":"add_strokes","layer":l,"frame":0,"strokes":[{"id":0,"color":0xff000000u32,"width":2.0,"brush":"ink","opacity":1.0,"fill":null,"closed":false,"points":a}]})).unwrap()).unwrap();
+        let s = e.doc.layer(l).unwrap().cells[0].strokes[0].id;
+        e.doc.layer_mut(l).unwrap().bone = Some(head);
+        ids.push(s);
+    }
+    let mut dial = |e: &mut Engine, i: usize, name: &str, shapes: Vec<Vec<(u64, Vec<[f32; 2]>)>>| {
+        let n = shapes.len();
+        let samples = shapes.into_iter().enumerate().map(|(t, pts)| serde_json::from_value(json!({"t": t as f32, "bones": [], "points": pts, "switch": [], "vis": [], "z": []})).unwrap()).collect();
+        e.doc.smart_bones.push(SmartBone { bone: dials[i], name: name.into(), curve: (0..n).map(|k| [k as f32 * 0.5, k as f32]).collect(), samples, paint: vec![], alpha: vec![], grad: vec![] });
+    };
+    let z = |n: usize| vec![[0.0f32, 0.0]; n];
+    dial(&mut e, 0, "Blink", vec![vec![(ids[0], z(4))], vec![(ids[0], vec![[0.0, 0.0], [0.0, 8.0], [0.0, 0.0], [0.0, -8.0]])]]);
+    let m = |c: f32, o: f32, w: f32| vec![(ids[1], vec![[-w, -c], [-w * 0.5, -o], [0.0, c], [w * 0.5, o], [w, -c]])];
+    dial(&mut e, 1, "VISMS", vec![m(0.0, 0.0, 0.0), m(0.0, 14.0, 0.0), m(0.0, 10.0, -9.0), m(6.0, 6.0, 4.0), m(-6.0, 0.0, 0.0)]);
+    let b = |out: f32, inn: f32| vec![(ids[2], vec![[0.0, out], [0.0, (out + inn) / 2.0], [0.0, inn]]), (ids[3], vec![[0.0, inn], [0.0, (out + inn) / 2.0], [0.0, out]])];
+    dial(&mut e, 2, "Eyebrows", vec![b(0.0, 0.0), b(-10.0, -10.0), b(3.0, -7.0), b(-3.0, 7.0)]);
+    (e, dials)
+}
+
+fn dial_at(e: &Engine, id: u64, f: f32) -> f32 { let i = e.doc.bone_index(id).unwrap(); (risha_core::anim::evaluate_keys(&e.doc, f).locals[i].rot * 2.0 * 100.0).round() / 100.0 }
+
+/// تعبير بضغطة: كل تعبير ياخذ الحاجب والفم الصحيحين، وينتهي ويرجع مثل ما جان، والكلام ما ينمسح.
+#[test]
+fn expressions_pick_the_right_shapes() {
+    let (mut e, [blink, mouth, brow]) = face_doc();
+    assert_eq!(e.call("face", &json!({})).unwrap()["parts"], json!(["eyes", "mouth", "brows"]));
+    for (name, m, b) in [("happy", 3.0, None), ("sad", 4.0, Some(2.0)), ("angry", 4.0, Some(3.0)), ("surprised", 2.0, Some(1.0)), ("neutral", 0.0, Some(0.0))] {
+        e.call("express", &json!({"name": name, "from": 24, "to": 72})).unwrap();
+        assert!((dial_at(&e, mouth, 48.0) - m).abs() < 0.5, "{name} الفم {}", dial_at(&e, mouth, 48.0));
+        if let Some(b) = b { assert_eq!(dial_at(&e, brow, 48.0), b, "{name} الحاجب"); }
+        for d in [blink, mouth, brow] { assert_eq!((dial_at(&e, d, 0.0), dial_at(&e, d, 80.0)), (0.0, 0.0), "{name}: قبله وبعده مثل ما جان"); }
+        e.call("undo", &json!({})).unwrap();
+    }
+    e.call("express", &json!({"name": "sleepy", "from": 10})).unwrap();
+    assert!((0.5..0.95).contains(&dial_at(&e, blink, 200.0)), "نعسان: عين نص مسكّرة لنهاية المشهد");
+    e.call("undo", &json!({})).unwrap();
+    // كلام وبعده تعبير بنفس الوقت: الفم يبقى يحچي
+    e.call("speak", &json!({"text": "ماما بابا", "start": 0, "end": 72})).unwrap();
+    let said: Vec<f32> = (0..73).map(|f| dial_at(&e, mouth, f as f32)).collect();
+    e.call("express", &json!({"name": "happy", "from": 6, "to": 60})).unwrap();
+    assert_eq!(said, (0..73).map(|f| dial_at(&e, mouth, f as f32)).collect::<Vec<_>>());
+    assert!(e.call("express", &json!({"name": "xx"})).is_err());
+}
+
+/// كلام بقرص شفاه مباشر: الباء تسد الفم والألف تفتحه، والرمش يسد العين ويرجعها.
+#[test]
+fn speech_uses_viseme_dial_and_blinks() {
+    let (mut e, [blink, mouth, _]) = face_doc();
+    assert_eq!(e.call("speech_mouths", &json!({})).unwrap()[0]["dial"], json!(true));
+    let r = e.call("speak", &json!({"text": "ماما بابا ماما بابا", "start": 0, "end": 120, "blink": true, "head": true, "hands": true})).unwrap();
+    assert_eq!((r["mouths"].clone(), r["body"].clone()), (json!(["VISMS"]), json!(["head"])), "بلا صدر ولا إيدين: الراس بس");
+    let seen: std::collections::BTreeSet<i32> = (0..120).map(|f| dial_at(&e, mouth, f as f32) as i32).collect();
+    assert!(seen.contains(&1) && seen.iter().any(|v| *v == 0 || *v == 4), "{seen:?}");
+    assert!(r["blinks"].as_u64().unwrap() >= 1);
+    let eye: Vec<f32> = (0..=120).map(|f| dial_at(&e, blink, f as f32)).collect();
+    assert!(eye.iter().any(|v| *v > 0.95) && eye[0] == 0.0 && eye[120] == 0.0);
+    assert!(eye.iter().filter(|v| **v > 0.5).count() < 24, "الرمشة قصيرة");
+    e.call("undo", &json!({})).unwrap();
+    let r = e.call("auto_blink", &json!({"breathe": true})).unwrap();
+    assert!(r["blinks"].as_u64().unwrap() >= 2 && r["breath"].as_u64().unwrap() == 1, "{r}");
+}
+
+/// العيون تتابع الهدف: البؤبؤ يروح باتجاهه وما يطلع برا البياض، وبعد نهاية النظرة يرجع لمكانه.
+#[test]
+fn eyes_follow_the_target_inside_the_white() {
+    let mut d = Document::new("وجه", 600, 600, 24, 60);
+    d.layers.clear();
+    add(&mut d, "Head", [150.0, 100.0, 450.0, 400.0]);
+    let mut ids = vec![];
+    for (n, x) in [("Eye L", 200.0), ("Eye R", 320.0)] {
+        let w = add(&mut d, n, [x, 180.0, x + 80.0, 230.0]);
+        d.layer_mut(w).unwrap().cells[0].strokes[0].fill = Some(0xFFFFFFFF);
+        let sid = d.alloc();
+        let mut s = rect_stroke(sid, x + 30.0, 195.0, x + 50.0, 215.0);
+        s.fill = Some(0xFF000000);
+        d.layer_mut(w).unwrap().cells[0].strokes.push(s);
+        ids.push((w, sid, x));
+    }
+    let mut e = Engine::new(d);
+    let r = e.call("look_at", &json!({"x": 2000.0, "y": 205.0, "from": 10, "to": 40})).unwrap();
+    assert_eq!(r["eyes"], 2);
+    let mid = |e: &Engine, w: Id, sid: Id, f: f32| {
+        let c = render::frame_ctx(&e.doc, f);
+        let l = e.doc.layer(w).unwrap();
+        let p = render::posed_points(&e.doc, &c, l, l.cells[0].strokes.iter().find(|s| s.id == sid).unwrap());
+        let (a, b) = p.iter().fold((f32::MAX, f32::MIN), |m, q| (m.0.min(q.0), m.1.max(q.0)));
+        (a, b)
+    };
+    for (w, sid, x) in ids {
+        assert_eq!(mid(&e, w, sid, 0.0), (x + 30.0, x + 50.0), "قبل النظرة ما يتحرك");
+        let (a, b) = mid(&e, w, sid, 25.0);
+        assert!(a > x + 42.0 && b <= x + 81.0, "راح يمين وبقى جوه: {a} {b}");
+        assert_eq!(mid(&e, w, sid, 59.0), (x + 30.0, x + 50.0), "بعد النظرة يرجع");
+    }
+    // نظرة ثانية بنفس الوقت تعوض الأولى، والتراجع يرجعها
+    e.call("look_at", &json!({"x": -2000.0, "y": 205.0, "from": 10, "to": 40})).unwrap();
+    assert_eq!(e.doc.fx.len(), 1);
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.fx.len(), 1);
+}
+
+/// شخصيتين بمشهد ووحدة منهن طبقتها كلها تمشي (علي بابا والحمار): عظامها تنرسم وتنلمس وتنسحب وياها، والثانية تبقى بمكانها.
+#[test]
+fn bones_travel_with_a_moving_character_layer() {
+    let mut d = Document::new("اثنين", 1000, 600, 24, 48);
+    d.layers.clear();
+    let mut out = vec![];
+    for (n, x) in [("donkey", 100.0), ("baba", 150.0)] {
+        let l = add(&mut d, n, [x, 200.0, x + 60.0, 400.0]);
+        let b = d.alloc();
+        let mut bone = Bone::new(b, n, None, x + 30.0, 220.0, std::f32::consts::FRAC_PI_2, 160.0);
+        bone.owner = Some(n.into());
+        d.bones.push(bone);
+        let layer = d.layer_mut(l).unwrap();
+        let s = &mut layer.cells[0].strokes[0];
+        s.skin = Some(vec![SkinW::from_pairs(vec![(b, 1.0)]); s.points.len()]);
+        out.push((l, b));
+    }
+    let key = |frame: f32, value: f32| Key { frame, value, interp: Interp::Linear };
+    d.tracks.push(Track { target: Target::Layer(out[1].0), channel: Channel::X, keys: vec![key(0.0, 0.0), key(40.0, 600.0)] });
+    let mut e = Engine::new(d);
+    let at = |e: &Engine, i: usize, f: f32| { let o = render::bones_overlay(&e.doc, f); (o[1 + i * 8 + 1], o[1 + i * 8 + 2]) };
+    assert_eq!((at(&e, 0, 40.0), at(&e, 1, 40.0)), ((130.0, 220.0), (780.0, 220.0)));
+    let hit = e.call("pick_bone", &json!({"frame": 40, "x": 780, "y": 300, "tol": 30})).unwrap();
+    assert_eq!(hit["bone"], out[1].1);
+    // سحب طرف العظمة لليمين: زاويتها تصير صفر من مكانها الظاهر
+    e.call("pose", &json!({"frame": 40, "bone": out[1].1, "x": 990, "y": 220, "mode": "rotate"})).unwrap();
+    let o = render::bones_overlay(&e.doc, 40.0);
+    assert!((o[1 + 8 + 3] - 940.0).abs() < 0.5 && (o[1 + 8 + 4] - 220.0).abs() < 0.5, "{:?}", &o[9..17]);
+}

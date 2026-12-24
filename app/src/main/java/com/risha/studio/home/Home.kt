@@ -1,5 +1,6 @@
 package com.risha.studio.home
 
+import com.risha.studio.ui.AlertDialog
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -477,7 +478,7 @@ fun ExampleGrid(all: List<Example>, start: String, onPick: (Example) -> Unit, on
     var q by remember { mutableStateOf("") }
     var g by remember { mutableStateOf(start) }
     val groups = remember(all) { all.map { it.group }.distinct() }
-    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    com.risha.studio.ui.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         ExampleGridContent(all, g, { g = it }, q, { q = it }, groups, onPick, onClose, ctx)
     }
 }

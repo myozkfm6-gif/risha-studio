@@ -156,7 +156,7 @@ fun AgentsRoom(store: ProjectStore, onOpen: (Project) -> Unit, onClose: () -> Un
     LaunchedEffect(Unit) {
         client.lastJob?.let { (id, file) -> if (client.paired) { pick = projects.firstOrNull { it.file.path == file } ?: pick; follow(id, pick) } }
     }
-    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    com.risha.studio.ui.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         AgentsRoomContent(paired, pairText, { pairText = it },
             onPair = {
                 st.busy = true; st.error = null

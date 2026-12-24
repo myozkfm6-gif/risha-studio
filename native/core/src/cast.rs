@@ -39,6 +39,7 @@ fn solo(doc: &Document, bones: &BTreeSet<Id>) -> Document {
     d.tracks = doc.tracks.iter().filter(|t| match t.target { Target::Bone(b) => bones.contains(&b), Target::Layer(l) => lids.contains(&l), _ => false }).cloned().collect();
     d.ik_chains = doc.ik_chains.iter().filter(|c| c.bones.iter().all(|b| bones.contains(b))).cloned().collect();
     d.fx = doc.fx.iter().filter(|f| { let b = f.bones(); !b.is_empty() && b.iter().all(|b| bones.contains(b)) }).cloned().collect();
+    d.switches = doc.switches.iter().filter(|s| s.options.iter().flat_map(|o| o.layers.iter()).any(|l| lids.contains(l))).cloned().map(|mut s| { for o in &mut s.options { o.layers.retain(|l| lids.contains(l)); } s }).collect();
     d.smart_bones = doc.smart_bones.iter().filter(|s| bones.contains(&s.bone)).cloned().collect();
     d
 }
@@ -114,6 +115,14 @@ fn pick(doc: &Document, who: &str) -> Result<Actor, String> {
     }
 }
 
+/// عظام شخصية مختارة (فارغة = المشهد كله شخصية وحدة).
+pub fn bones_of(doc: &Document, who: Option<&str>) -> Result<Option<BTreeSet<Id>>, String> {
+    match who.filter(|w| !w.trim().is_empty()) {
+        Some(w) if !actors(doc).is_empty() => Ok(Some(pick(doc, w)?.bones)),
+        _ => Ok(None),
+    }
+}
+
 /// يشغّل التعديل على شخصية وحدة ويرجع مفاتيح عظامها للمشهد؛ الباقي ما ينلمس.
 pub fn on<R>(doc: &mut Document, who: Option<&str>, f: impl FnOnce(&mut Document) -> Result<R, String>) -> Result<R, String> {
     let Some(who) = who.filter(|w| !w.trim().is_empty()) else { return f(doc) };
@@ -122,6 +131,7 @@ pub fn on<R>(doc: &mut Document, who: Option<&str>, f: impl FnOnce(&mut Document
     let r = f(&mut d)?;
     let mine = |t: &Track| matches!(t.target, Target::Bone(b) if a.bones.contains(&b));
     doc.tracks.retain(|t| !mine(t));
+    for s in d.switches { if let Some(x) = doc.switches.iter_mut().find(|x| x.id == s.id) { x.keys = s.keys; } }
     doc.tracks.extend(d.tracks.into_iter().filter(|t| mine(t)));
     Ok(r)
 }

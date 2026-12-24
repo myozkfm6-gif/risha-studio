@@ -101,6 +101,15 @@ pub enum Fx {
         chain: Id,
         target: Id,
     },
+    /// العيون تتابع عظمة هدف: البؤبؤ يتحرك جوه بياض العين (شوف gaze.rs).
+    Gaze {
+        #[serde(default)] id: Id,
+        target: Id,
+        eyes: Vec<crate::gaze::Eye>,
+        #[serde(default)] from: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")] to: Option<f32>,
+        #[serde(default = "one")] influence: f32,
+    },
     Shake {
         #[serde(default)] id: Id,
         from: f32,
@@ -177,14 +186,14 @@ impl Fx {
     pub fn id(&self) -> Id {
         match self {
             Fx::Spring { id, .. } | Fx::Driver { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
-            | Fx::IkPin { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } => *id,
+            | Fx::IkPin { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } => *id,
             Fx::Particles(p) => p.id,
         }
     }
     pub fn set_id(&mut self, v: Id) {
         match self {
             Fx::Spring { id, .. } | Fx::Driver { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
-            | Fx::IkPin { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } => *id = v,
+            | Fx::IkPin { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } => *id = v,
             Fx::Particles(p) => p.id = v,
         }
     }
@@ -195,7 +204,7 @@ impl Fx {
             Fx::LookAt { bone, target, .. } | Fx::StretchTo { bone, target, .. } => vec![*bone, *target],
             Fx::CopyLoc { bone, source, .. } | Fx::Driver { bone, source, .. } => vec![*bone, *source],
             Fx::CopyRot { bone, source, .. } => vec![*bone, *source],
-            Fx::IkPin { target, .. } => vec![*target],
+            Fx::IkPin { target, .. } | Fx::Gaze { target, .. } => vec![*target],
             Fx::Particles(p) => p.bone.into_iter().collect(),
             _ => vec![],
         }

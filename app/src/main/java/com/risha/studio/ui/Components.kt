@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -165,6 +164,35 @@ fun Card(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(1
     }
 }
 
+/**
+ * نافذة السؤال بكل التطبيق. نافذة Material ترسم نفسها من اليسار لليمين حتى لو التطبيق عربي،
+ * فهاي نفس استعمالها بس باتجاه لغة التطبيق وبلون بطاقاته.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun AlertDialog(
+    onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit, modifier: Modifier = Modifier, dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null, text: (@Composable () -> Unit)? = null, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(22.dp),
+    containerColor: Color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+    properties: androidx.compose.ui.window.DialogProperties = androidx.compose.ui.window.DialogProperties(),
+) {
+    val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val type = androidx.compose.material3.MaterialTheme.typography
+    androidx.compose.material3.BasicAlertDialog(onDismissRequest, modifier, properties) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides dir) {
+            Surface(shape = shape, color = containerColor) {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                    if (title != null) { androidx.compose.material3.ProvideTextStyle(type.titleLarge, title); Spacer(Modifier.height(10.dp)) }
+                    if (text != null) Box(Modifier.weight(1f, fill = false)) { androidx.compose.material3.ProvideTextStyle(type.bodyMedium, text) }
+                    Row(Modifier.padding(top = 8.dp).align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        dismissButton?.invoke(); confirmButton()
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun ConfirmDialog(title: String, text: String, confirm: String, danger: Boolean = true, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
@@ -195,3 +223,12 @@ fun doneKeyboard(): androidx.compose.foundation.text.KeyboardActions {
 
 /** نافذة بيها كتابة: تنسد بأزرارها أو بزر الرجوع بس. */
 val WritingDialog = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false)
+
+/** نافذة حرة تبقى من اليمين لليسار مثل باقي التطبيق (نافذة كومبوز العادية تاخذ اتجاه لغة الجهاز). */
+@Composable
+fun Dialog(onDismissRequest: () -> Unit, properties: androidx.compose.ui.window.DialogProperties = androidx.compose.ui.window.DialogProperties(), content: @Composable () -> Unit) {
+    val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+    androidx.compose.ui.window.Dialog(onDismissRequest, properties) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides dir, content = content)
+    }
+}

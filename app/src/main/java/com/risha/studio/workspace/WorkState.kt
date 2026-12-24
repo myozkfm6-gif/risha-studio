@@ -80,6 +80,7 @@ class WorkState(val project: Project) {
     var spacingOpen by mutableStateOf(false)
     var macroOpen by mutableStateOf(false)
     var speakOpen by mutableStateOf(false)
+    var faceOpen by mutableStateOf(false)
     /** الكلام المكتوب يبقى حتى لو انسدت النافذة. */
     var speakText by mutableStateOf("")
     var ref3dOpen by mutableStateOf(false)

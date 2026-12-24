@@ -125,7 +125,7 @@ pub fn bone_segment(doc: &Document, w: &[Affine], i: usize) -> ((f32, f32), (f32
 /// أقرب عظمة لنقطة (للتحديد باللمس): يعيد (index, المسافة).
 pub fn pick_bone(doc: &Document, w: &[Affine], x: f32, y: f32) -> Option<(usize, f32)> {
     let mut best: Option<(usize, f32)> = None;
-    for i in 0..doc.bones.len() {
+    for i in (0..doc.bones.len()).filter(|&i| !doc.bones[i].hidden) {
         let ((ax, ay), (bx, by)) = bone_segment(doc, w, i);
         let (d2, _) = seg_dist2(x, y, ax, ay, bx, by);
         let d = d2.sqrt();

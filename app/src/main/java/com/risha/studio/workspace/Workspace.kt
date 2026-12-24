@@ -1,5 +1,6 @@
 package com.risha.studio.workspace
 
+import com.risha.studio.ui.AlertDialog
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedVisibility
@@ -251,6 +252,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
 
     if (st.spacingOpen) SpacingDialog(st) { st.spacingOpen = false }
     if (st.speakOpen) SpeakDialog(st) { st.speakOpen = false }
+    if (st.faceOpen) FaceDialog(st) { st.faceOpen = false }
     if (st.macroOpen) MacroDialog(st) { st.macroOpen = false }
     if (st.ref3dOpen) Ref3DDialog(st) { st.ref3dOpen = false }
     st.textAt?.let { (tx, ty) -> TextDialog(onDismiss = { st.textAt = null }) { t, size, bold, anim, hold -> st.textAt = null
@@ -756,18 +758,28 @@ private fun SwitchRow(t: String, v: Boolean, on: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, Float, Boolean, (Float) -> Unit, () -> Unit) -> Unit) {
+internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, Float, Boolean, (Float) -> Unit, () -> Unit) -> Unit) {
     var fmt by remember { mutableStateOf(Format.Mp4) }
     var scale by remember { mutableFloatStateOf(if (st.project.summary.width > 1920) 0.5f else 1f) }
     var transparent by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<Float?>(null) }
     val s = st.project.summary
+    // فاحص التشوه: اختياري، مطفي إلى أن المستخدم يشغله
+    var check by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    var tears by remember { mutableStateOf<List<Tear>?>(null) }
+    val scope = rememberCoroutineScope()
+    val canCheck = s.bones.isNotEmpty() && fmt != Format.Risha && fmt != Format.Timelapse && fmt != Format.Png
+    val go = { progress = 0f; start(fmt, scale, transparent, { progress = it }) { progress = null; onDismiss() } }
     // نافذة مضغوطة تنسحب لفوق وجوه، حتى بالعرضي (الشاشة قصيرة) يبين الفيديو والدقة
-    androidx.compose.ui.window.Dialog({ if (progress == null) onDismiss() }) {
+    com.risha.studio.ui.Dialog({ if (progress == null) onDismiss() }) {
         Surface(shape = RoundedCornerShape(24.dp), color = Brand.Card) {
             Column(Modifier.widthIn(max = 560.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.92f).dp).padding(18.dp)) {
                 Text("تصدير", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple)
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                val found = tears
+                if (found != null) Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                    TearList(found) { t -> st.playing = false; st.frame = t.worst; st.layerId = t.layer; onDismiss() }
+                } else Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
                     // أول شي تختار اللغة (المحرك الي راح يفتح الملف)، وبعدها الصيغة
                     Text("اللغة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                     val hasRig = s.meta.containsKey("moho_rig")
@@ -831,11 +843,21 @@ private fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, F
                         if (fmt == Format.Png || fmt == Format.PngSeq) SwitchRow("خلفية شفافة", transparent) { transparent = it }
                     }
                     }
+                    if (canCheck) SwitchRow("افحص تشوه الشخصيات قبل التصدير", check) { if (progress == null) check = it }
                 }
                 progress?.let { LinearProgressIndicator({ it }, Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Brand.SunnyOrange) }
+                if (checking) Text("أفحص الشخصيات إطار إطار…", fontSize = 12.sp, color = Brand.Muted)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onDismiss, enabled = progress == null) { Text("إلغاء") }
-                    Button({ progress = 0f; start(fmt, scale, transparent, { progress = it }) { progress = null; onDismiss() } }, enabled = progress == null) { Text("تصدير") }
+                    Button({
+                        if (!check || !canCheck || tears != null) { tears = null; go() }
+                        else scope.launch {
+                            progress = 0f; checking = true
+                            val r = withContext(Dispatchers.Default) { runCatching { checkDistortion(st.project) { progress = it } } }
+                            checking = false; progress = null
+                            r.onSuccess { if (it.isEmpty()) go() else tears = it }.onFailure { st.message = "ما گدرت أفحص: ${it.message}"; onDismiss() }
+                        }
+                    }, enabled = progress == null) { Text(if (tears != null) "صدّر على أي حال" else "تصدير") }
                 }
             }
         }
@@ -1213,7 +1235,7 @@ fun NodeFxDialog(st: WorkState, layer: Long, fx0: List<org.json.JSONObject>, off
         val nf = fx.toMutableList(); val no = off.toMutableList()
         nf[i] = fx[j]; nf[j] = fx[i]; no[i] = off[j]; no[j] = off[i]; sel = j; save(nf, no)
     }
-    androidx.compose.ui.window.Dialog(onClose) {
+    com.risha.studio.ui.Dialog(onClose) {
         Surface(shape = RoundedCornerShape(18.dp), color = Color.White) {
             Column(Modifier.padding(14.dp).fillMaxWidth()) {
                 Text("محرر العقد", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Brand.DeepPurple)

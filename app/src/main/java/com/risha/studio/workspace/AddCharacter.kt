@@ -1,5 +1,6 @@
 package com.risha.studio.workspace
 
+import com.risha.studio.ui.AlertDialog
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background

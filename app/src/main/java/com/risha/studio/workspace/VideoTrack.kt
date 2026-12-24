@@ -21,7 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import com.risha.studio.ui.Dialog
 import com.risha.studio.engine.PointTracker
 import com.risha.studio.ui.Brand
 import kotlinx.coroutines.Dispatchers

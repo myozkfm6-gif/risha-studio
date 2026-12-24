@@ -73,7 +73,7 @@ class RishaTests {
             act.setContent { RishaTheme { content() } }
             val loop = Shadows.shadowOf(android.os.Looper.getMainLooper())
             loop.idle()
-            repeat(10) { Thread.sleep(wait / 10); loop.idle() }
+            repeat(10) { Thread.sleep(wait / 10); loop.idleFor(java.time.Duration.ofMillis(100)) }
             val v = org.robolectric.shadows.ShadowDialog.getLatestDialog()!!.window!!.decorView
             assertTrue(v.width > 100 && v.height > 100)
             val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
@@ -157,6 +157,36 @@ class RishaTests {
         assertTrue(p.summary.frames >= maxOf(frames, 3 + 8 * p.summary.fps))
         p.undo(); assertEquals("تراجع بخطوة", frames, p.summary.frames)
         shotDialog("19_speak.png") { com.risha.studio.workspace.SpeakDialog(st) {} }
+        p.close()
+    }
+
+    /** نافذة التعابير تنفتح، والأمر يغيّر الوجه فعلاً إذا الشخصية بيها وجه يتحرك، وإلا رسالة واضحة. */
+    @Test fun faceDialogAndLanguage() {
+        val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null)
+        val st = com.risha.studio.workspace.WorkState(p)
+        val info = st.faceInfo(0)
+        assertEquals(7, info.moods.size)
+        val frames = p.summary.frames
+        val ok = st.express("happy", "فرحان", 1f, 1f, null)
+        assertEquals(st.message, info.parts.isNotEmpty(), ok)
+        assertEquals(frames, p.summary.frames)
+        assertTrue(st.message, st.lookAt(null, 2f, null))
+        assertEquals("هدف النظر", p.summary.bones.first { it.id == st.selBone }.name)
+        shotDialog("20_face.png", 2500) { com.risha.studio.workspace.FaceDialog(st) {} }
+        assertEquals("ar", com.risha.studio.export.Voice.localeOf("هلو بيكم").language)
+        assertEquals("en", com.risha.studio.export.Voice.localeOf("hello").language)
+        p.close()
+    }
+
+    /** فاحص التشوه: شخصية سليمة تطلع نظيفة، والمشگوگة تنلگي بنفس الإطار مهما كانت الدفعات. */
+    @Test fun distortionCheckBeforeExport() {
+        val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null)
+        val st = WorkState(p)
+        var last = -1f
+        assertEquals(emptyList<Any>(), com.risha.studio.workspace.checkDistortion(p) { assertTrue(it >= last); last = it })
+        shotDialog("21_export_check.png") { com.risha.studio.workspace.ExportDialog(st, {}) { _, _, _, _, _ -> } }
+        val sample = listOf(com.risha.studio.workspace.Tear(1, "الإيد اليمين", 11, 30, 24, 6f, listOf("كف", "ذراع")), com.risha.studio.workspace.Tear(2, "الرجل", 5, 5, 5, 4f, emptyList()))
+        shotDialog("22_tears.png") { com.risha.studio.ui.AlertDialog({}, { }, text = { androidx.compose.foundation.layout.Column { com.risha.studio.workspace.TearList(sample) {} } }) }
         p.close()
     }
 

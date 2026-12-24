@@ -1,5 +1,6 @@
 package com.risha.studio.workspace
 
+import com.risha.studio.ui.AlertDialog
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -135,6 +136,7 @@ fun WideBars(
     Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         WBtn(Ic.Spark, "حركات جاهزة", text = true, selected = true, onClick = onPresets)
         if (s.bones.isNotEmpty()) WBtn(Ic.Speak, "خلّيها تحچي", text = true, selected = true, accent = Color(0xFF16B8C8)) { st.speakOpen = true }
+        if (s.bones.isNotEmpty()) WBtn(Ic.Face, "تعابير", text = true, selected = true) { st.faceOpen = true }
         Box {
             WBtn(Ic.Plus, "إضافة", text = true) { addMenu = true }
             DropdownMenu(addMenu, { addMenu = false }) {
