@@ -30,6 +30,33 @@ fn lerp4(a: [f32; 4], b: [f32; 4], u: f32) -> [f32; 4] {
     [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u]
 }
 
+/// المفتاحين حوالي الوقت t ونسبة المزج بينهم.
+fn span<T>(ks: &[(f32, T)], t: f32) -> (usize, usize, f32) {
+    let a = ks.iter().rposition(|k| k.0 <= t).unwrap_or(0);
+    let b = (a + 1).min(ks.len() - 1);
+    (a, b, if ks[b].0 > ks[a].0 { ((t - ks[a].0) / (ks[b].0 - ks[a].0)).clamp(0.0, 1.0) } else { 0.0 })
+}
+
+fn mix_argb(a: u32, b: u32, u: f32) -> u32 {
+    (0..4).fold(0, |o, i| { let s = i * 8; let (x, y) = ((a >> s & 255) as f32, (b >> s & 255) as f32); o | ((x + (y - x) * u).round() as u32) << s })
+}
+
+/// يشيل المفاتيح الي على خط مستقيم بين جيرانها (الملف أصغر والنتيجة نفسها).
+pub fn thin<T: Clone>(ks: Vec<(f32, T)>, near: impl Fn(&T, &T, &T, f32) -> bool) -> Vec<(f32, T)> {
+    let mut out: Vec<(f32, T)> = vec![];
+    let mut a = 0;
+    for i in 0..ks.len() {
+        if i == 0 || i + 1 == ks.len() { out.push(ks[i].clone()); a = i; continue; }
+        // كل المفاتيح من آخر واحد محفوظ لحد الجاي لازم تكون على الخط
+        let e = i + 1;
+        if !(a + 1..e).all(|k| near(&ks[a].1, &ks[e].1, &ks[k].1, (ks[k].0 - ks[a].0) / (ks[e].0 - ks[a].0).max(1e-6))) { out.push(ks[i].clone()); a = i; }
+    }
+    out
+}
+pub fn thin_paint(ks: Vec<(f32, Vec<u32>)>) -> Vec<(f32, Vec<u32>)> {
+    thin(ks, |a, b, m, u| m.iter().enumerate().all(|(i, c)| { let w = mix_argb(a[i], b[i], u); (0..4).all(|k| ((w >> (k * 8) & 255) as i32 - (c >> (k * 8) & 255) as i32).abs() <= 2) }))
+}
+
 /// الخيار المختار بالخط الزمني لطبقة تبديل.
 pub fn switch_at(s: &SwitchSet, frame: u32) -> u32 {
     let mut sel = s.default;
@@ -49,7 +76,21 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
     for sb in &doc.smart_bones {
         let Some(bi) = doc.bone_index(sb.bone) else { continue };
         let t = time_of(&sb.curve, pose.locals[bi].rot);
-        if t <= 1e-4 || sb.samples.is_empty() { continue; }
+        if t <= 1e-4 { continue; }
+        for (id, ks) in &sb.paint {
+            let (a, b, u) = span(ks, t);
+            let mix: Vec<u32> = ks[a].1.iter().zip(&ks[b].1).map(|(x, y)| mix_argb(*x, *y, u)).collect();
+            pose.stroke_paint.insert(*id, mix);
+        }
+        for (id, ks) in &sb.grad {
+            let (a, b, u) = span(ks, t);
+            pose.stroke_grad.insert(*id, std::array::from_fn(|i| ks[a].1[i] + (ks[b].1[i] - ks[a].1[i]) * u));
+        }
+        for (id, ks) in &sb.alpha {
+            let (a, b, u) = span(ks, t);
+            if let Some(li) = doc.layer_index(*id) { pose.layer_opacity[li] = (pose.layer_opacity[li] + ks[a].1 + (ks[b].1 - ks[a].1) * u).clamp(0.0, 1.0); }
+        }
+        if sb.samples.is_empty() { continue; }
         let j = sb.samples.iter().rposition(|s| s.t <= t).unwrap_or(0);
         let a = &sb.samples[j];
         let b = sb.samples.get(j + 1).unwrap_or(a);

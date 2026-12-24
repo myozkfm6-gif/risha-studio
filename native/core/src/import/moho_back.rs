@@ -38,6 +38,9 @@ pub fn keep_source(im: &mut Imported, project: &[u8], files: &HashMap<String, Ve
     im.assets.insert(id, bytes);
 }
 
+/// مشروع بدون أصل حديث يرجعله (ملف نصي قديم).
+pub fn drop_source(im: &mut Imported) { im.doc.meta.remove(META); }
+
 /// هل المشروع بيه أصل موهو نكدر نرجعله؟
 pub fn available(doc: &Document) -> bool { doc.meta.contains_key(META) && doc.assets.iter().any(|a| a.mime == MIME) }
 

@@ -404,7 +404,7 @@ private fun AboutDialog(onIntro: () -> Unit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val credits = remember {
         buildString {
-            Examples.items.groupBy { it.credit }.forEach { (c, l) -> append("• $c — ${l.first().license} (${l.size})\n") }
+            Examples.items.groupBy { it.credit to it.license }.forEach { (c, l) -> append("• ${c.first} — ${c.second} (${l.size})\n") }
             append("• خطوط Cairo وPoppins — SIL OFL 1.1")
         }
     }

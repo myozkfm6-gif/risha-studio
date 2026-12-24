@@ -219,6 +219,15 @@ pub struct SmartBone {
     /// (زاوية العظمة بالراديان، وقت الحركة) مرتبة حسب الوقت.
     pub curve: Vec<[f32; 2]>,
     pub samples: Vec<SmartSample>,
+    /// ألوان خطوط تتغير بالعظمة (ليل ونهار، خدود تحمر): الخط ← (وقت، [لون الخط، التعبئة، لون التدرج الثاني، الوسطية…]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paint: Vec<(Id, Vec<(f32, Vec<u32>)>)>,
+    /// شفافية طبقات تتغير بالعظمة (النجوم تطلع بالليل): الطبقة ← (وقت، فرق الشفافية).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alpha: Vec<(Id, Vec<(f32, f32)>)>,
+    /// مقبض التدرج يتحرك بالعظمة: الخط ← (وقت، [x0, y0, x1, y1]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grad: Vec<(Id, Vec<(f32, [f32; 4])>)>,
 }
 
 /// حالة العظمة الذكية بوقت t: إزاحات عظام [x, y, دوران, حجم]، إزاحة نقاط خطوط، اختيار تبديل، ظهور طبقات.
@@ -400,6 +409,9 @@ pub struct Layer {
     /// هالطبقة مربوطة بخطاف بطبقة ثانية (تمشي ويا حركته).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook_to: Option<HookLink>,
+    /// ظل أرضي: يمشي ويا الشخصية يمين ويسار ويبقى مسطح على الأرض (ما ينعوج ويا القدم ولا يطير بالقفز).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ground: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -926,6 +938,24 @@ pub struct Stroke {
     pub shade: Option<Shade>,
 }
 
+impl Stroke {
+    /// كل ألوان الخط بترتيب ثابت (للعظام الذكية الي تغيّر الألوان).
+    pub fn paint(&self) -> Vec<u32> {
+        let mut v = vec![self.color, self.fill.unwrap_or(0)];
+        if let Some(g) = &self.gradient { v.push(g.color2); v.extend(g.mid.iter().take(g.mid_n as usize).map(|m| m.1)); }
+        v
+    }
+    pub fn set_paint(&mut self, v: &[u32]) {
+        let g = |i: usize, d: u32| v.get(i).copied().unwrap_or(d);
+        self.color = g(0, self.color);
+        if let Some(f) = self.fill { self.fill = Some(g(1, f)); }
+        if let Some(gr) = &mut self.gradient {
+            gr.color2 = g(2, gr.color2);
+            for i in 0..gr.mid_n as usize { gr.mid[i].1 = g(3 + i, gr.mid[i].1); }
+        }
+    }
+}
+
 /// مفاصل خط منحني: يشتغل بس إذا عدد نقاط الخط بعده `n` (إذا تعدّل الخط ينطفي لوحده).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Joints { pub n: u32, pub list: Vec<Joint> }
@@ -1320,6 +1350,7 @@ impl Layer {
             clip_sub: vec![],
             mask_no_lines: false,
             mask_grow: 0.0,
+            ground: false,
             symbol_of: None,
             parents: vec![],
             z3d: 0.0,

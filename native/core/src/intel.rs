@@ -225,12 +225,12 @@ pub fn motion_check(doc: &Document, e: &Expect) -> Value {
     let poses: Vec<crate::anim::Pose> = samples.iter().map(|&f| crate::anim::evaluate(doc, f)).collect();
     let mut moved: Vec<String> = vec![];
     for (i, b) in doc.bones.iter().enumerate() {
-        let (mut lo, mut hi) = ([f32::MAX; 4], [f32::MIN; 4]);
+        let (mut lo, mut hi) = ([f32::MAX; 5], [f32::MIN; 5]);
         for p in &poses {
             let l = p.locals[i];
-            for (k, v) in [l.rot, l.x, l.y, l.sy].into_iter().enumerate() { lo[k] = lo[k].min(v); hi[k] = hi[k].max(v); }
+            for (k, v) in [l.rot, l.x, l.y, l.sy, l.sx.abs()].into_iter().enumerate() { lo[k] = lo[k].min(v); hi[k] = hi[k].max(v); }
         }
-        if hi[0] - lo[0] > 0.03 || hi[1] - lo[1] > 1.0 || hi[2] - lo[2] > 1.0 || hi[3] - lo[3] > 0.02 {
+        if hi[0] - lo[0] > 0.03 || hi[1] - lo[1] > 1.0 || hi[2] - lo[2] > 1.0 || hi[3] - lo[3] > 0.01 || hi[4] - lo[4] > 0.01 {
             moved.push(if roles[i].is_empty() { b.name.clone() } else { roles[i].clone() });
         }
     }

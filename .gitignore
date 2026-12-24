@@ -6,3 +6,6 @@ local.properties
 *.iml
 .idea/
 __pycache__/
+# شخصيات ما عدنا إذن ننشرها (المستودع عام): تبقى بنسخة صاحب ريشة بس
+examples-src/private/
+app/private-assets/

@@ -112,6 +112,16 @@ pub fn frame_ctx(doc: &Document, frame: f32) -> FrameCtx {
     FrameCtx { pose, world, skin }
 }
 
+/// الخط بألوانه الحالية إذا عظمة ذكية تغيّرها.
+fn painted(ctx: &FrameCtx, s: &Stroke) -> Option<Stroke> {
+    let (p, g) = (ctx.pose.stroke_paint.get(&s.id), ctx.pose.stroke_grad.get(&s.id));
+    if p.is_none() && g.is_none() { return None; }
+    let mut t = s.clone();
+    if let Some(p) = p { t.set_paint(p); }
+    if let (Some(g), Some(gr)) = (g, t.gradient.as_mut()) { gr.line = Some(*g); }
+    Some(t)
+}
+
 /// نقاط الخط بعد التشويه.
 pub fn posed_points(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -> Vec<(f32, f32, f32)> {
     // العظام الذكية تغيّر شكل النقاط (فم، جفون) قبل التشويه بالعظام
@@ -125,6 +135,28 @@ pub fn posed_points(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -
 
 fn posed_points_raw(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -> Vec<(f32, f32, f32)> {
     let mut out = posed_points_skin(doc, ctx, layer, s);
+    if layer.ground && !out.is_empty() {
+        // مكانها على الأرض من عظمة «مكان الشخصية» إذا الشخصية مضافة لمشهد ثاني، والحركة يمين/يسار بس
+        let top = s.skin.as_ref().and_then(|w| w.first()).map(|w| w.b0).or(layer.bone).or_else(|| layer.parents.first().map(|p| p.0)).and_then(|b| doc.bone_index(b)).map(|mut i| {
+            while let Some(p) = doc.bones[i].parent.and_then(|p| doc.bone_index(p)) { i = p; }
+            i
+        }).filter(|&i| doc.bones[i].name.starts_with(crate::compose::CARRIER));
+        let base = top.map(|i| ctx.skin[i]).unwrap_or_default();
+        let flat: Vec<(f32, f32)> = s.points.iter().map(|p| base.apply(p.x, p.y)).collect();
+        // الإزاحة: معدل حركة العظام الي شايلته (القدمين مثلاً) من مواقعها، حتى دوران القدم ما يزيحه
+        let ids: std::collections::BTreeSet<Id> = match &s.skin {
+            Some(w) => w.iter().flat_map(|w| w.pairs().into_iter().filter(|p| p.1 > 0.0).map(|p| p.0).collect::<Vec<_>>()).collect(),
+            None => layer.bone.into_iter().chain(layer.parents.iter().map(|p| p.0)).collect(),
+        };
+        let moves: Vec<f32> = ids.iter().filter_map(|b| doc.bone_index(*b)).filter_map(|i| {
+            let o = (ctx.world[i].tx, ctx.world[i].ty);
+            let r = ctx.skin[i].invert()?.apply(o.0, o.1);
+            Some(o.0 - base.apply(r.0, r.1).0)
+        }).collect();
+        let dx = moves.iter().sum::<f32>() / moves.len().max(1) as f32;
+        for (o, r) in out.iter_mut().zip(&flat) { o.0 = r.0 + dx; o.1 = r.1; }
+        return out;
+    }
     if let Some(j) = s.joints.as_ref().filter(|j| s.skin.is_some() && j.n as usize == out.len()) { fix_joints(doc, ctx, j, &mut out); }
     out
 }
@@ -264,6 +296,7 @@ fn shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Option<Affin
             let ho = if layer.hook_to.is_some() { doc.hook_offset(layer, fi as f32) } else { (0.0, 0.0) };
             let lm = layer_motion(layer, ctx.pose.layer_move[li]);
             for s in &src.cells[ci].strokes {
+                let tint = painted(ctx, s); let s = tint.as_ref().unwrap_or(s);
                 let mut pts = posed_points(doc, ctx, src, s);
                 if let Some(m) = &lm { for p in pts.iter_mut() { let (x, y) = m.apply(p.0, p.1); p.0 = x; p.1 = y; } }
                 for p in pts.iter_mut() { p.0 += ho.0; p.1 += ho.1; }
@@ -465,6 +498,7 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                 let src = cell_source(doc, layer);
                 let Some(ci) = Document::cell_index_at(src, fi) else { continue };
                 for s in &src.cells[ci].strokes {
+                    let tint = painted(&ctx, s); let s = tint.as_ref().unwrap_or(s);
                     let mut pts = posed_points(doc, &ctx, src, s);
                     if let Some(lt) = &layer.lattice {
                         let offs = lt.offsets_at(frame.max(0.0));

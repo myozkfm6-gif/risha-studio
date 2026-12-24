@@ -603,6 +603,8 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         match a.name.as_str() { "run" => fps * 0.6, "walk" | "walk_in_place" => fps * 1.0, "jump" => fps * 1.2, "wave" => fps * 0.8,
             "idle" => fps * 3.0, "nod" => fps * 1.0, "tail_wag" => fps * 0.5, "flap" => fps * 0.4, _ => fps * 0.8 }
     };
+    // الحركة الي بمكانها تخلص بدورات كاملة (القفزة تنتهي بهبوط مو بالهوا، والتكرار ما ينقطع)
+    let cycle = if a.cycle > 0.0 || matches!(a.name.as_str(), "walk" | "run") { cycle } else { (to - from) / ((to - from) / cycle).round().max(1.0) };
     if matches!(a.name.as_str(), "walk" | "run" | "walk_in_place") && !has_legs {
         rep.warnings.push("ما لقيت عظام رجلين: الشخصية راح تنزلق وتنطّ بدون خطوات".into());
     }
@@ -753,7 +755,19 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         let top = char_bounds(doc, from).map_or(head, |b| b[1]);
         ((top - 6.0) / jump_h).max(0.25)
     } else { 1.0 };
+    // جذر واگف (كل ملفات موهو): طول العظمة هو ارتفاع الشخصية، فالضغط والمط ينعكس محوره.
+    // والعظمة الي بيها «حفظ الحجم» تعدّل عرضها لوحدها، فما نضربه مرتين.
+    let upright = doc.bones[root_i].rot.sin().abs() > 0.7;
+    let (root_sy, keeps_volume) = (doc.bones[root_i].sy, doc.bones[root_i].squash > 0.0);
+    let squash_root = |doc: &mut Document, put: &mut dyn FnMut(&mut Document, usize, Channel, f32, f32), fr: f32, tall: f32, wide: f32| {
+        if !upright { put(doc, root_i, Channel::Sy, fr, root_sy * tall); put(doc, root_i, Channel::Sx, fr, root_sx * wide); return; }
+        // حتى العرض ما يزيد عن المطلوب مهما كانت قوة «حفظ الحجم»
+        let tall = if keeps_volume { let k = wide.max(0.1).powf(-1.0 / doc.bones[root_i].squash.max(1.0)); if tall < 1.0 { tall.max(k) } else { tall.min(k.max(1.0)) } } else { tall };
+        put(doc, root_i, Channel::Sx, fr, root_sx * tall);
+        if !keeps_volume { put(doc, root_i, Channel::Sy, fr, root_sy * wide); }
+    };
     let waver = if name == "wave" && !quad { wave_arm(doc, &rs) } else { None };
+    let plain = !rs.iter().any(|r| matches!(r, Role::Head | Role::Neck | Role::Chest | Role::Body));
     for &fr in &frames {
         let t = phase_at(fr);
         let p = 2.0 * PI * t;
@@ -814,8 +828,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                     match r {
                         _ if i == root_i => {
                             put(doc, i, Channel::Y, fr, y0 + dy + crouch * leg_len * 0.15);
-                            put(doc, i, Channel::Sy, fr, b.sy * (1.0 - 0.12 * crouch + if dy < -1.0 { 0.06 } else { 0.0 }));
-                            put(doc, i, Channel::Sx, fr, root_sx * (1.0 + 0.10 * crouch));
+                            squash_root(doc, &mut put, fr, 1.0 - 0.12 * crouch + if dy < -1.0 { 0.06 } else { 0.0 }, 1.0 + 0.10 * crouch);
                         }
                         Role::ThighL | Role::ThighR | Role::FThighL | Role::FThighR | Role::BThighL | Role::BThighR => put(doc, i, Channel::Rot, fr, rot(-dir * 0.5 * crouch)),
                         Role::ShinL | Role::ShinR | Role::FShinL | Role::FShinR | Role::BShinL | Role::BShinR => put(doc, i, Channel::Rot, fr, rot(dir * 0.9 * crouch)),
@@ -839,6 +852,8 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                         _ => {}
                     }
                 }
+                // شخصية بلا صدر ولا راس معروفين (بيضة، كيس، غرض): تتنفس كلها من الجذر
+                "idle" if plain && i == root_i => { let v = 0.025 * st * p.sin(); squash_root(doc, &mut put, fr, 1.0 + v, 1.0 - v); }
                 "idle" => match r {
                     Role::Chest | Role::Body => { put(doc, i, Channel::Sy, fr, b.sy * (1.0 + 0.025 * st * p.sin())); }
                     Role::Head => put(doc, i, Channel::Rot, fr, rot(0.03 * st * (p + 0.6).sin())),
@@ -847,6 +862,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                     Role::Ear | Role::Hair => put(doc, i, Channel::Rot, fr, rot(0.05 * (p - 0.7).sin())),
                     _ => {}
                 },
+                "nod" if plain && i == root_i => put(doc, i, Channel::Rot, fr, rot(dir * 0.10 * st * p.sin().max(0.0))),
                 "nod" => if *r == Role::Head { put(doc, i, Channel::Rot, fr, rot(dir * 0.25 * st * p.sin().max(0.0))) } else if *r == Role::Neck { put(doc, i, Channel::Rot, fr, rot(dir * 0.08 * st * p.sin().max(0.0))) },
                 "tail_wag" => if let Role::Tail(k) = r { put(doc, i, Channel::Rot, fr, rot(0.45 * st * (p - *k as f32 * 0.8).sin())) },
                 "flap" => match r {
@@ -858,8 +874,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                     let s = (p).sin();
                     put(doc, i, Channel::Y, fr, y0 - jump_h * st.min(jump_max) * s.max(0.0));
                     let squash = if s < -0.6 { 0.18 } else { -0.08 * s.max(0.0) };
-                    put(doc, i, Channel::Sy, fr, b.sy * (1.0 - squash * st));
-                    put(doc, i, Channel::Sx, fr, root_sx * (1.0 + squash * st));
+                    squash_root(doc, &mut put, fr, 1.0 - squash * st, 1.0 + squash * st);
                 },
                 _ => {}
             }
@@ -935,7 +950,8 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         }
     }
     // عبر اللوحة: نقيس حدود الرسمة الحقيقية على طول المشي (مو بوضعية البداية بس) ونضبط المسار حتى تبقى كلها داخل اللوحة
-    if a.across && travel && doc.bones[root_i].parent.is_none() {
+    let auto_len = !a.across && a.distance < 0.0 && char_bounds(doc, from).map_or(false, |b| b[0] >= 0.0 && b[2] <= doc.width as f32);
+    if (a.across || auto_len) && travel && doc.bones[root_i].parent.is_none() {
         let w = doc.width as f32;
         let (lo, hi) = (6.0, w - 6.0);
         let id = doc.bones[root_i].id;
@@ -951,11 +967,11 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
             let extra = (r - l) - (hi - lo);
             let (k, shift) = if pass == 0 && extra > 0.0 && distance > 1.0 {
                 (((distance - extra) / distance).max(0.0), 0.0)
-            } else if !a.from_edge && distance > 1.0 && ((want > 0.0 && r > hi) || (want < 0.0 && l < lo)) {
+            } else if (auto_len || !a.from_edge) && distance > 1.0 && ((want > 0.0 && r > hi) || (want < 0.0 && l < lo)) {
                 // تبدي من مكانها الحالي (بدون قفزة): نقصر المسافة بدل ما نزحف البداية
                 let over = if want > 0.0 { r - hi } else { lo - l };
                 (((distance - over) / distance).max(0.0), 0.0)
-            } else if r > hi { (1.0, hi - r) } else if l < lo { (1.0, lo - l) } else { break };
+            } else if auto_len { break } else if r > hi { (1.0, hi - r) } else if l < lo { (1.0, lo - l) } else { break };
             if let Some(t) = doc.tracks.iter_mut().find(|t| t.target == Target::Bone(id) && t.channel == Channel::X) {
                 for key in t.keys.iter_mut().filter(|k| k.frame >= from - 1e-3 && k.frame <= to + 1e-3) {
                     key.value = x0 + (key.value - x0) * k + shift;
@@ -967,6 +983,24 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
             }
         }
         rep.distance = distance;
+    }
+    // القفز: ذراع أو غرض مرفوع يوصل أعلى من الراس، فنقيس الرسمة الحقيقية ونخفف القفزة حتى ما ينگص شي من فوگ
+    if (name == "jump" || name == "bounce") && doc.bones[root_i].parent.is_none() && char_bounds(doc, from).map_or(false, |b| b[1] >= 0.0) {
+        let id = doc.bones[root_i].id;
+        let least = leg_len * 0.1;
+        for _ in 0..2 {
+            let ys: Vec<(f32, f32)> = doc.tracks.iter().find(|t| t.target == Target::Bone(id) && t.channel == Channel::Y)
+                .map(|t| t.keys.iter().filter(|k| k.frame >= from && k.frame <= to && k.value < y0 - 1.0).map(|k| (k.frame, y0 - k.value)).collect()).unwrap_or_default();
+            let high = ys.iter().map(|y| y.1).fold(0.0f32, f32::max);
+            let near: Vec<f32> = ys.iter().filter(|y| y.1 > high * 0.6).map(|y| y.0).collect();
+            let fk = fk_doc(doc);
+            let over = near.iter().step_by((near.len() / 8).max(1)).filter_map(|&f| char_bounds(&fk, f)).map(|b| 4.0 - b[1]).fold(0.0f32, f32::max);
+            if over <= 1.0 || high <= least { break; }
+            let k = ((high - over) / high).max(least / high).min(1.0);
+            if let Some(t) = doc.tracks.iter_mut().find(|t| t.target == Target::Bone(id) && t.channel == Channel::Y) {
+                for key in t.keys.iter_mut().filter(|q| q.frame >= from && q.frame <= to && q.value < y0) { key.value = y0 - (y0 - key.value) * k; }
+            }
+        }
     }
     if !pins.is_empty() {
         pins_follow(doc, &pins, &frames, from, to);
@@ -985,6 +1019,60 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         return Err("ما لقيت عظام مناسبة لهاي الحركة بهذي الشخصية".into());
     }
     Ok(rep)
+}
+
+/// ظل على الأرض: اسمه ظل (بأي لغة شائعة) وشكله مسطح (عرضه ضعف ارتفاعه أو أكثر).
+fn ground_shadow(l: &Layer) -> bool {
+    let n = l.name.to_lowercase();
+    if !["shadow", "shd", "ظل", "影", "sombra", "ombre", "schatten", "тень", "그림자"].iter().any(|k| n.contains(k)) { return false; }
+    let strokes: Vec<&Stroke> = l.cells.iter().flat_map(|c| &c.strokes).filter(|s| !s.points.is_empty()).collect();
+    !strokes.is_empty() && strokes.iter().all(|s| { let b = raw_box(std::iter::once(*s)); b[2] - b[0] > 2.0 * (b[3] - b[1]) })
+}
+
+fn raw_box<'a>(it: impl Iterator<Item = &'a Stroke>) -> [f32; 4] {
+    it.flat_map(|s| &s.points).fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p.x), b[1].min(p.y), b[2].max(p.x), b[3].max(p.y)])
+}
+
+/// بعد الحركة الجاهزة: ظل الأرض المربوط بالقدم ينعوج ويطير وياها، والظل غير المربوط يبقى ورا الشخصية.
+/// نخلي ظل الشخصية الي تحركت مسطح على الأرض ويمشي وياها (الشخصيات الثانية ظلها ما يتغير).
+pub fn settle_ground_shadows(doc: &mut Document, before: &Document, from: f32) {
+    if !doc.layers.iter().any(|l| !l.ground && ground_shadow(l)) { return; }
+    let of = |d: &Document, id: Id| d.tracks.iter().filter(|t| t.target == Target::Bone(id)).cloned().collect::<Vec<_>>();
+    let moved: Vec<usize> = (0..doc.bones.len()).filter(|&i| { let id = doc.bones[i].id; of(doc, id) != of(before, id) }).collect();
+    let kids = |r: usize| -> Vec<usize> { (0..doc.bones.len()).filter(|&i| i == r || ancestors(doc, i).contains(&r)).collect() };
+    let Some(root) = moved.iter().copied().filter(|&i| !ancestors(doc, i).iter().any(|a| moved.contains(a))).max_by_key(|&i| kids(i).len()) else { return };
+    let body: std::collections::HashSet<Id> = kids(root).into_iter().map(|i| doc.bones[i].id).collect();
+    let follows = |b: Id| body.contains(&b) || doc.bone_index(b).map_or(false, |i| moved.contains(&i) || ancestors(doc, i).iter().any(|a| moved.contains(a)));
+    let infl = |l: &Layer| crate::intel::layer_influence(l).0;
+    // حدود الشخصيات بمكانها الفعلي ببداية الحركة (مو مكان الرسم الأصلي)
+    let box_of = |has: &dyn Fn(Id) -> bool| -> [f32; 4] {
+        let ctx = crate::render::frame_ctx(before, from);
+        before.layers.iter().enumerate().filter(|(_, l)| l.visible && !ground_shadow(l) && infl(l).into_iter().any(has))
+            .flat_map(|(li, _)| crate::render::layer_shapes(before, &ctx, li, from as u32, None)).flatten()
+            .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)])
+    };
+    let bx = box_of(&|b| body.contains(&b));
+    // أكثر من شخصية: كل ظل لأقرب وحدة إله (راس الحمار فوگ ظل صاحبه ما يعني إن الظل للحمار)
+    let others: Vec<f32> = crate::cast::actors(before).iter().filter(|a| !a.bones.iter().any(|b| body.contains(b))).map(|a| box_of(&|b| a.bones.contains(&b))).map(|b| (b[0] + b[2]) * 0.5).collect();
+    // حركة الجذر عن مكانه الأصلي ببداية الحركة: حتى الظل ما يقفز لما نربطه
+    let at = |d: &Document, l: &[crate::anim::Local]| crate::rig::world(d, l)[root].tx;
+    let dx0 = at(before, &crate::anim::evaluate_keys(before, from).locals) - at(before, &before.bones.iter().map(crate::anim::Local::rest).collect::<Vec<_>>());
+    let root_id = doc.bones[root].id;
+    let ids: Vec<(Id, bool)> = doc.layers.iter().filter(|l| !l.ground && ground_shadow(l)).map(|l| { let i = infl(l); (l.id, i.is_empty(), i.into_iter().any(&follows)) }).filter(|x| x.1 || x.2).map(|x| (x.0, x.1)).collect();
+    for (id, free) in ids {
+        let Some(l) = doc.layer_mut(id) else { continue };
+        if !free { l.ground = true; continue; }
+        for s in l.cells.iter_mut().flat_map(|c| c.strokes.iter_mut()).filter(|s| !s.points.is_empty()) {
+            let b = raw_box(std::iter::once(&*s));
+            let (mid, tall) = ((b[0] + b[2]) * 0.5, bx[3] - bx[1]);
+            if mid < bx[0] || mid > bx[2] || ((b[1] + b[3]) * 0.5 - bx[3]).abs() > tall * 0.15 { continue; }
+            let near = (mid - (bx[0] + bx[2]) * 0.5).abs();
+            if others.iter().any(|x| (mid - x).abs() < near) { continue; }
+            for p in s.points.iter_mut() { p.x -= dx0; }
+            s.skin = Some(vec![SkinW::two(root_id, 1.0, 0, 0.0); s.points.len()]);
+            l.ground = true;
+        }
+    }
 }
 
 fn role_key(r: Role) -> String {

@@ -124,6 +124,9 @@ pub struct Pose {
     pub layer_move: Vec<[f32; 4]>,
     /// إزاحة نقاط خطوط من العظام الذكية (معرّف الخط → إزاحة كل نقطة) قبل التشويه بالعظام.
     pub stroke_off: std::collections::HashMap<Id, Vec<[f32; 2]>>,
+    /// ألوان خطوط تغيّرها العظام الذكية (بترتيب Stroke::paint).
+    pub stroke_grad: std::collections::HashMap<Id, [f32; 4]>,
+    pub stroke_paint: std::collections::HashMap<Id, Vec<u32>>,
     /// الخيار المختار بكل طبقة تبديل (نفس ترتيب doc.switches).
     pub switch_sel: Vec<u32>,
 }
@@ -140,6 +143,8 @@ impl Pose {
             camera: doc.camera.as_ref().map_or([0.0, 0.0, 1.0, 0.0], |c| [c.x, c.y, c.zoom, c.rot]),
             camera_z: 0.0,
             stroke_off: Default::default(),
+            stroke_paint: Default::default(),
+            stroke_grad: Default::default(),
             switch_sel: doc.switches.iter().map(|s| s.default).collect(),
         }
     }

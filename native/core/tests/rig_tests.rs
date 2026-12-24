@@ -765,6 +765,15 @@ fn preset_moves_only_the_chosen_character() {
     };
     let one = person(&mut d, "ali", 300.0);
     let two = person(&mut d, "sara", 800.0);
+    // ظل لكل وحدة بطبقة وحدة، وما مربوطين بأي عظمة
+    let shd = d.alloc();
+    let mut l = Layer::new_draw(shd, "shd");
+    for x in [300.0f32, 800.0] {
+        let sid = d.alloc();
+        let points = [(-60.0, 0.0), (0.0, -8.0), (60.0, 0.0), (0.0, 8.0)].iter().map(|&(a, b)| Pt { x: x + a, y: 422.0 + b, p: 1.0 }).collect();
+        l.cells[0].strokes.push(Stroke { id: sid, color: 0, width: 0.0, brush: Brush::Pen, opacity: 1.0, points, fill: Some(0x47000000), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None });
+    }
+    d.layers.insert(0, l);
     let mut e = Engine::new(d);
     let list = e.call("characters", &serde_json::json!({})).unwrap();
     assert_eq!(list.as_array().unwrap().len(), 2, "{list}");
@@ -776,6 +785,18 @@ fn preset_moves_only_the_chosen_character() {
         e.call("undo", &serde_json::json!({})).unwrap();
     }
     assert_eq!(keys(&e, &two), 0, "التراجع يرجع كلشي");
+    // المشي: ظل ساره يمشي وياها مسطح، وظل علي يبقى مكانه
+    e.call("apply_preset", &serde_json::json!({"name": "walk", "from": 0, "to": 47, "who": "sara"})).unwrap();
+    let mids = |e: &Engine, f: f32| -> Vec<(f32, f32)> { let c = risha_core::render::frame_ctx(&e.doc, f);
+        risha_core::render::layer_shapes(&e.doc, &c, 0, f as u32, None).iter().filter(|s| !s.is_empty()).map(|s| (s.iter().map(|p| p.0).sum::<f32>() / s.len() as f32, s.iter().map(|p| p.1).sum::<f32>() / s.len() as f32)).collect() };
+    let (a, b) = (mids(&e, 0.0), mids(&e, 47.0));
+    let (last, first) = (risha_core::anim::evaluate(&e.doc, 47.0).locals, risha_core::anim::evaluate(&e.doc, 0.0).locals);
+    let ri = e.doc.bone_index(two[0]).unwrap();
+    let went = last[ri].x - first[ri].x;
+    assert!(went.abs() > 30.0);
+    assert!((a[0].0 - b[0].0).abs() < 0.5, "ظل علي ثابت: {a:?} {b:?}");
+    assert!((b[1].0 - a[1].0 - went).abs() < 1.0 && (b[1].1 - a[1].1).abs() < 0.5, "ظل ساره وياها ({went}): {a:?} {b:?}");
+    e.call("undo", &serde_json::json!({})).unwrap();
     assert!(e.call("apply_preset", &serde_json::json!({"name": "wave", "from": 0, "to": 47, "who": "ghost"})).unwrap_err().contains("ali"));
     // التلويح: الكف مرفوع وبرا الراس، والحركة ترجع وتروح
     e.call("apply_preset", &serde_json::json!({"name": "wave", "from": 0, "to": 47, "who": "ali"})).unwrap();
@@ -784,4 +805,59 @@ fn preset_moves_only_the_chosen_character() {
     let xs: Vec<f32> = (0..47).map(|f| tip(hand, f as f32).0).collect();
     for f in 0..47 { let (x, y) = tip(hand, f as f32); assert!(y < 215.0 && (x - 300.0).abs() > 12.0, "إطار {f}: {x},{y}"); }
     assert!(xs.iter().cloned().fold(f32::MIN, f32::max) - xs.iter().cloned().fold(f32::MAX, f32::min) > 8.0);
+}
+
+/// جذر واگف (مثل كل ملفات موهو) وعنده «حفظ الحجم»: النط يضغط الشخصية وما ينمطها، والعرض ما يزيد عن المعقول، والتنفس يشتغل بلا صدر ولا راس.
+#[test]
+fn upright_root_squashes_the_right_way() {
+    for squash in [0.0f32, 1.0, 2.0] {
+        let mut d = Document::new("egg", 600, 600, 24, 72);
+        let id = d.alloc();
+        d.bones.push(Bone { id, name: "B1".into(), parent: None, x: 300.0, y: 560.0, rot: -std::f32::consts::FRAC_PI_2, sx: 1.0, sy: 1.0, length: 300.0, color: 0, limit: None, locked: false, hidden: false, fixed_angle: false, squash, solo_scale: false, group: None, part: None, owner: None });
+        let mut e = Engine::new(d);
+        e.call("apply_preset", &serde_json::json!({"name": "bounce", "from": 0, "to": 71})).unwrap();
+        let (mut low, mut wide, mut tall) = (f32::MAX, f32::MIN, f32::MIN);
+        for f in 0..72 {
+            let w = risha_core::rig::world(&e.doc, &risha_core::anim::evaluate(&e.doc, f as f32).locals)[0];
+            let (t, s) = (w.apply(300.0, 0.0), w.apply(0.0, 100.0));
+            let (h, x) = ((t.1 - w.ty).abs() / 300.0, (s.0 - w.tx).abs() / 100.0);
+            low = low.min(h); tall = tall.max(h); wide = wide.max(x);
+        }
+        assert!(low < 0.95, "ينضغط: {low}");
+        assert!(wide > 1.1 && wide < 1.25, "squash {squash}: العرض {wide}");
+        assert!(tall < 1.12, "ما ينمط: {tall}");
+        // أي مدة: القفزة تبدي وتنتهي على الأرض، وبالنص ترتفع فعلاً
+        for (name, last) in [("bounce", 71), ("jump", 47), ("jump", 60), ("jump", 20)] {
+            e.call("undo", &serde_json::json!({})).unwrap();
+            e.call("apply_preset", &serde_json::json!({"name": name, "from": 0, "to": last})).unwrap();
+            let y: Vec<f32> = (0..=last).map(|f| risha_core::anim::evaluate(&e.doc, f as f32).locals[0].y).collect();
+            assert!((y[0] - y[last as usize]).abs() < 1.5, "{name} {last}: {} ← {}", y[0], y[last as usize]);
+            assert!(y[0] - y.iter().cloned().fold(f32::MAX, f32::min) > 3.0, "{name} {last}: ترتفع");
+        }
+        e.call("undo", &serde_json::json!({})).unwrap();
+        e.call("apply_preset", &serde_json::json!({"name": "idle", "from": 0, "to": 47})).unwrap();
+    }
+}
+
+/// ظل أرضي مربوط بالقدم: بالمشي والقفز يبقى مسطح على الأرض ويمشي ويا الشخصية.
+#[test]
+fn ground_shadow_stays_flat() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/main/assets/examples");
+    let Ok(b) = std::fs::read(dir.join("set_moho_traveling_girl.risha")) else { return };
+    for name in ["walk", "jump"] {
+        let mut e = Engine::from_bytes(&b).unwrap().0;
+        let last = e.doc.frames - 1;
+        e.call("clear_bone_tracks", &serde_json::json!({})).unwrap();
+        let li = e.doc.layers.iter().position(|l| l.name == "shadow").unwrap();
+        let bx = |e: &Engine, f: u32| { let c = risha_core::render::frame_ctx(&e.doc, f as f32);
+            risha_core::render::layer_shapes(&e.doc, &c, li, f, None).into_iter().flatten().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]) };
+        let a = bx(&e, 0);
+        e.call("apply_preset", &serde_json::json!({"name": name, "from": 0, "to": last})).unwrap();
+        for f in (0..=last).step_by(3) {
+            let q = bx(&e, f);
+            assert!((q[1] - a[1]).abs() < 3.0 && (q[3] - a[3]).abs() < 3.0, "{name} إطار {f}: ارتفاع الظل {q:?} بدل {a:?}");
+            assert!(((q[2] - q[0]) - (a[2] - a[0])).abs() < 3.0, "{name} إطار {f}: عرض الظل {q:?} بدل {a:?}");
+        }
+        if name == "walk" { assert!(((bx(&e, last)[0]) - a[0]).abs() > 50.0, "الظل يمشي وياها"); }
+    }
 }

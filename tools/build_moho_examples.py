@@ -2,9 +2,10 @@
 """
 يعيد بناء أمثلة موهو المرفقة بالتطبيق من ملفاتها الأصلية (examples-src/moho) بمستورد ريشة الحالي.
 يشتغل تلقائياً ويا كل بناء للتطبيق (مهمة mohoExamples بـ gradle)، فأي إصلاح بالمستورد يوصل للأمثلة بنفس النسخة.
-الاستخدام: python3 tools/build_moho_examples.py RISHA_BIN
+الاستخدام: python3 tools/build_moho_examples.py RISHA_BIN [SRC OUT]
+بدون SRC وOUT: الأمثلة العامة. وياهن: مجلد خاص بفهرسه (شخصيات ما ننشرها).
 """
-import json, os, subprocess, sys, tempfile, zipfile
+import json, os, shutil, subprocess, sys, tempfile, zipfile
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -38,19 +39,26 @@ def is_still(risha, path, td):
     return True
 
 def main():
+    global SRC, EX
     risha = sys.argv[1]
+    if len(sys.argv) > 3:
+        SRC, EX = os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3])
+        shutil.rmtree(EX, ignore_errors=True); os.makedirs(os.path.join(EX, 'thumbs'))
+        json.dump([], open(os.path.join(EX, 'index.json'), 'w'))
     items = json.load(open(os.path.join(SRC, 'list.json'), encoding='utf-8'))
     idx_p = os.path.join(EX, 'index.json'); idx = json.load(open(idx_p, encoding='utf-8'))
+    from concurrent.futures import ThreadPoolExecutor
     mine = {i['file'] for i in items} | {'set_' + i['file'] for i in items}
     for f in mine:
         if os.path.exists(os.path.join(EX, f)): os.remove(os.path.join(EX, f))
     keep = [e for e in idx if e['file'] not in mine]
     added = []
-    with tempfile.TemporaryDirectory() as td:
-        for it in items:
+    with tempfile.TemporaryDirectory() as td0:
+        def one(ki):
+            k, it = ki; td = os.path.join(td0, str(k)); os.makedirs(td)
             out = os.path.join(EX, it['file'])
             r = subprocess.run([risha, 'import', os.path.join(SRC, it['src']), out], capture_output=True, text=True)
-            if r.returncode != 0: sys.exit(f"فشل استيراد {it['src']}: {r.stderr[-400:]}")
+            if r.returncode != 0: raise RuntimeError(f"فشل استيراد {it['src']}: {r.stderr[-400:]}")
             recompress(out)
             # الشخصيات الواقفة (بدون حركة) اسمها يبدي بـ set_ مثل باقي الأمثلة الواقفة
             if is_still(risha, out, td) and not it['file'].startswith('set_'):
@@ -58,8 +66,10 @@ def main():
             elif not is_still(risha, out, td) and it['file'].startswith('set_'):
                 print('  تنبيه: صار بيه حركة', it['file'])
             thumb(risha, it['frame'], os.path.join(td, 't.png'), out).save(os.path.join(EX, 'thumbs', it['thumb']), optimize=True)
-            added.append({'file': it['file'], 'title': it['title'], 'kind': 'rig', 'group': GROUP, 'credit': it.get('credit', CREDIT), 'license': it.get('license', LIC), 'thumb': 'thumbs/' + it['thumb']})
+            e = ({'file': it['file'], 'title': it['title'], 'kind': 'rig', 'group': it.get('group', GROUP), 'credit': it.get('credit', CREDIT), 'license': it.get('license', LIC), 'thumb': 'thumbs/' + it['thumb']})
             print('✔', it['file'], os.path.getsize(out) // 1024, 'KB')
+            return e
+        with ThreadPoolExecutor(3) as ex: added = list(ex.map(one, enumerate(items)))
     # أمثلة موهو أول القائمة
     json.dump(added + keep, open(idx_p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('أمثلة موهو:', len(added), '— المجموع:', len(added) + len(keep))

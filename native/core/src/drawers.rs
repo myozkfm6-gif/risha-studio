@@ -140,7 +140,7 @@ mod tests {
     #[test]
     fn smart_only_takes_smart_bones() {
         let mut d = rig();
-        d.smart_bones.push(SmartBone { bone: 3, name: "blink".into(), curve: vec![], samples: vec![] });
+        d.smart_bones.push(SmartBone { bone: 3, name: "blink".into(), curve: vec![], samples: vec![], paint: vec![], alpha: vec![], grad: vec![] });
         let sets = auto(&d, true);
         let all: Vec<Id> = sets.iter().flat_map(|s| s.drawers.iter().flat_map(|x| x.bones.clone())).collect();
         assert_eq!(all, vec![3]);

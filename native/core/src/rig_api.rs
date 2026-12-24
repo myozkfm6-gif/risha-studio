@@ -579,7 +579,12 @@ impl Engine {
                     from_edge: a.get("from_edge").and_then(|v| v.as_bool()).unwrap_or(false),
                 };
                 let who = who(a);
-                self.edit(|d| crate::cast::on(d, who.as_deref(), |d| crate::presets::apply(d, &args))).map(|r| serde_json::to_value(r).unwrap())
+                self.edit(|d| {
+                    let before = d.clone();
+                    let r = crate::cast::on(d, who.as_deref(), |d| crate::presets::apply(d, &args))?;
+                    crate::presets::settle_ground_shadows(d, &before, args.from);
+                    Ok(r)
+                }).map(|r| serde_json::to_value(r).unwrap())
             })(),
             "pose_to" => (|| {
                 let args: crate::presets::PoseArgs = serde_json::from_value(a.clone()).map_err(|e| format!("وضعية غير صالحة: {e}"))?;

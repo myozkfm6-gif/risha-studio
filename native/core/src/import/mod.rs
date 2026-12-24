@@ -12,6 +12,7 @@ pub mod synfig;
 pub mod skeletal;
 pub mod psd;
 pub mod bvh;
+mod anme;
 pub mod moho;
 pub mod moho_back;
 pub mod xfl;
@@ -92,8 +93,7 @@ fn unsupported(name: &str, b: &[u8]) -> Option<String> {
         return Some(msg("Blender", "من Blender صدّر: File ▸ Export ▸ FBX (شخصية بعظامها، فعّل Embed Textures) أو SVG (Grease Pencil) أو Lottie، وافتحه هنا."));
     }
     match ext.as_str() {
-        "moho" | "mohoproj" if !b.starts_with(b"PK") && !b.starts_with(b"{") => Some("ملف Moho هذا مو بصيغة موهو 12 أو أحدث (zip بداخله Project.mohoproj). افتحه بموهو واحفظه من جديد، وبعدها يفتح هنا بعظامه وطبقاته.".into()),
-        "anme" | "anime" => Some(msg("Moho (قديم)", "افتحه بموهو 12 أو أحدث واحفظه ‎.moho‎ وافتحه هنا، يطلع بعظامه وطبقاته.")),
+        "moho" | "mohoproj" | "anme" | "anime" if !b.starts_with(b"PK") && !b.starts_with(b"{") && !anme::is_anme(b) && !b.starts_with(&[0x1f, 0x8b]) => Some("ملف Moho هذا تالف أو ناقص (ما بيه بداية ملف موهو ولا Anime Studio). افتحه بموهو واحفظه من جديد، وبعدها يفتح هنا بعظامه وطبقاته.".into()),
         "tnz" | "pli" | "tlv" => Some(msg("OpenToonz", "من OpenToonz صدّر المستوى كـSVG (Level ▸ Export Level) أو الإطارات PNG/GIF وافتحها هنا.")),
         "tbh" | "xstage" | "tpl" => Some(msg("Toon Boom", "من Toon Boom صدّر SVG أو PNG sequence أو GIF وافتحه هنا.")),
         "fla" if b.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) => Some(msg("Flash CS4 أو أقدم", "افتحه بـAdobe Animate واحفظه من جديد (‎.fla‎ الحديث)، وبعدها يفتح هنا برموزه وحركته.")),
@@ -123,6 +123,9 @@ pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<Stri
         use std::io::Read;
         flate2::read::GzDecoder::new(bytes).read_to_end(&mut out).map_err(|e| format!("ملف مضغوط تالف: {e}"))?;
         return import_any(name.trim_end_matches('z'), &out);
+    }
+    if anme::is_anme(bytes) {
+        return import_moho_entry(name, &HashMap::from([(name.to_string(), bytes.to_vec())])).map(|(b, t, mut n)| { n.retain(|x| !x.starts_with("من الحزمة")); (b, t, n) });
     }
     if fbx::is_fbx(bytes) {
         return fbx::import(title, bytes)?.finish();
@@ -269,7 +272,7 @@ fn import_zip(name: &str, title: &str, bytes: &[u8]) -> Result<(Vec<u8>, String,
 
 /// ملفات موهو داخل حزمة zip (مرتبة بالاسم).
 fn moho_entries(files: &HashMap<String, Vec<u8>>) -> Vec<String> {
-    let mut v: Vec<String> = files.keys().filter(|k| { let l = k.to_lowercase(); l.ends_with(".moho") || l.ends_with(".anime") || l.ends_with(".mohoproj") }).cloned().collect();
+    let mut v: Vec<String> = files.keys().filter(|k| { let l = k.to_lowercase(); l.ends_with(".moho") || l.ends_with(".anime") || l.ends_with(".anme") || l.ends_with(".mohoproj") }).cloned().collect();
     v.sort_by(|a, b| natural(a).cmp(&natural(b)).then(a.cmp(b)));
     v
 }
@@ -288,9 +291,12 @@ fn import_moho_entry(k: &str, files: &HashMap<String, Vec<u8>>) -> Result<(Vec<u
         z.by_name(&name).map_err(|e| e.to_string())?.read_to_end(&mut v).map_err(|e| e.to_string())?;
         v
     } else { data.clone() };
-    let j: serde_json::Value = serde_json::from_slice(&proj).map_err(|e| format!("{k}: مشروع موهو تالف (ملفات موهو القديمة قبل نسخة 14 ما مدعومة): {e}"))?;
+    let old = anme::is_anme(&proj);
+    let j: serde_json::Value = if old { anme::to_json(&proj).map_err(|e| format!("{k}: {e}"))? } else { serde_json::from_slice(&proj).map_err(|e| format!("{k}: مشروع موهو تالف: {e}"))? };
     let mut im = moho::import_with(title, &j, files)?;
-    moho_back::keep_source(&mut im, &proj, files);
+    // الصيغة النصية ما نحتفظ بأصلها: التصدير لموهو ينبني من جديد بالصيغة الحديثة
+    if old { moho_back::drop_source(&mut im); im.notes.push(format!("ملف Anime Studio قديم (صيغة {}) انقرا بعظامه وأفعاله", anme::version(&proj))); }
+    else { moho_back::keep_source(&mut im, &proj, files); }
     let (b, t, mut notes) = im.finish()?;
     notes.insert(0, format!("من الحزمة: {k}"));
     Ok((b, t, notes))
@@ -303,7 +309,7 @@ pub fn import_many(name: &str, bytes: &[u8]) -> Result<Vec<(Vec<u8>, String, Vec
         if let Ok(mut z) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) {
             let names: Vec<String> = (0..z.len()).filter_map(|i| z.by_index(i).ok().map(|f| f.name().to_string())).collect();
             let has_proj = names.iter().any(|n| n.ends_with(".mohoproj") || n.ends_with(".animeproj"));
-            let mohos = names.iter().filter(|n| { let l = n.to_lowercase(); l.ends_with(".moho") || l.ends_with(".anime") }).count();
+            let mohos = names.iter().filter(|n| { let l = n.to_lowercase(); l.ends_with(".moho") || l.ends_with(".anime") || l.ends_with(".anme") }).count();
             if !has_proj && mohos > 1 {
                 use std::io::Read;
                 let mut files: HashMap<String, Vec<u8>> = HashMap::new();
@@ -312,7 +318,7 @@ pub fn import_many(name: &str, bytes: &[u8]) -> Result<Vec<(Vec<u8>, String, Vec
                     if f.is_dir() || f.size() > 256 << 20 { continue; }
                     let l = f.name().to_lowercase();
                     // نقرا ملفات موهو والصور والأصوات بس (الحزم بيها برامج وسكربتات كبيرة ما نحتاجها)
-                    let media = [".moho", ".anime", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".wav", ".mp3", ".m4a", ".ogg", ".aac", ".aif", ".aiff", ".flac"];
+                    let media = [".moho", ".anime", ".anme", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".wav", ".mp3", ".m4a", ".ogg", ".aac", ".aif", ".aiff", ".flac"];
                     if !media.iter().any(|e| l.ends_with(e)) { continue; }
                     let mut v = Vec::new();
                     f.read_to_end(&mut v).map_err(|e| e.to_string())?;

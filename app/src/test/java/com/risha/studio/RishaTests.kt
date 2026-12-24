@@ -65,6 +65,23 @@ class RishaTests {
         save(b, name)
     }
 
+    /** يصور نافذة (Dialog) — شباك منفصل عن الشاشة. */
+    private fun shotDialog(name: String, wait: Long = 1500, content: @Composable () -> Unit) {
+        org.robolectric.RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+        try {
+            val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+            act.setContent { RishaTheme { content() } }
+            val loop = Shadows.shadowOf(android.os.Looper.getMainLooper())
+            loop.idle()
+            repeat(10) { Thread.sleep(wait / 10); loop.idle() }
+            val v = org.robolectric.shadows.ShadowDialog.getLatestDialog()!!.window!!.decorView
+            assertTrue(v.width > 100 && v.height > 100)
+            val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(b))
+            save(b, name)
+        } finally { org.robolectric.RuntimeEnvironment.setQualifiers("w411dp-h891dp-port") }
+    }
+
     /** قلب الطبقة والتحديد عمودي وأفقي: الرسمة نفسها تتغير، والتراجع يرجعها. */
     @Test fun flipLayerVerticalAndHorizontal() {
         val p = Project.create("قلب", 800, 600, 24, 24, null)
@@ -359,8 +376,8 @@ class RishaTests {
         p.call("apply_preset", com.risha.studio.engine.obj("name" to "wave", "from" to 0, "to" to 47, "who" to tony))
         assertFalse(l0.sameAs(half(20f, true)))
         assertTrue(r0.sameAs(half(20f, false)))
-        shotWide("17_who_moves.png") { com.risha.studio.workspace.PresetDialog(st) {} }
-        shotWide("18_add_character.png") { com.risha.studio.workspace.AddCharacterDialog(st) {} }
+        shotDialog("17_who_moves.png") { com.risha.studio.workspace.PresetDialog(st) {} }
+        shotDialog("18_add_character.png") { com.risha.studio.workspace.AddCharacterDialog(st) {} }
         p.undo(); p.undo()
         assertEquals(layers, p.summary.layers.size)
         p.close()

@@ -106,6 +106,18 @@ val mohoExamples by tasks.registering(Exec::class) {
     commandLine("sh", "-c", "cd native && cargo build --release -p risha-cli -q && cd .. && python3 tools/build_moho_examples.py native/target/release/risha")
 }
 tasks.named("preBuild") { dependsOn(mohoExamples) }
+// أمثلة خاصة (examples-src/private، مو بالمستودع): تدخل نسخة صاحب ريشة بس، ونسخة السوق ما بيها
+if (!store && rootProject.file("examples-src/private/list.json").isFile) {
+    val privateExamples by tasks.registering(Exec::class) {
+        dependsOn(mohoExamples)
+        inputs.dir(rootProject.file("examples-src/private")); inputs.dir(nativeDir.resolve("core/src")); inputs.file(rootProject.file("tools/build_moho_examples.py"))
+        outputs.file(file("private-assets/examples_private/index.json"))
+        workingDir(rootProject.projectDir)
+        commandLine("python3", "tools/build_moho_examples.py", "native/target/release/risha", "examples-src/private", "app/private-assets/examples_private")
+    }
+    android.sourceSets["main"].assets.srcDir("private-assets")
+    tasks.named("preBuild") { dependsOn(privateExamples) }
+}
 
 if (store) {
     val storeAssets by tasks.registering(Exec::class) {

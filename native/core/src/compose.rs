@@ -99,6 +99,9 @@ pub fn compose(bg_bytes: &[u8], ch_bytes: &[u8], r: &Recipe) -> Result<Vec<u8>, 
     io::encode(&out, &assets, crate::APP_VERSION)
 }
 
+/// العظمة الي تشيل الشخصية المضافة لمشهد (مكانها وحجمها واتجاهها).
+pub const CARRIER: &str = "مكان الشخصية";
+
 type Assets = std::collections::HashMap<Id, Vec<u8>>;
 
 struct Src<'a> { doc: &'a Document, assets: &'a Assets }
@@ -133,7 +136,7 @@ pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_
         for _ in 0..8 {
             let n0 = need.len();
             for f in &out.fx { let b = f.bones(); if b.first().map_or(false, |x| need.contains(x)) || matches!(f, crate::fx::Fx::IkPin { chain, .. } if out.ik_chains.iter().any(|c| c.id == *chain && c.bones.iter().any(|x| need.contains(x)))) { need.extend(b); } }
-            for s in &out.smart_bones { if s.samples.iter().any(|q| !q.points.is_empty() || !q.switch.is_empty() || !q.vis.is_empty() || q.bones.iter().any(|b| need.contains(&b.0))) { need.insert(s.bone); } }
+            for s in &out.smart_bones { if s.samples.iter().any(|q| !q.points.is_empty() || !q.switch.is_empty() || !q.vis.is_empty() || q.bones.iter().any(|b| need.contains(&b.0))) || !s.paint.is_empty() || !s.grad.is_empty() || !s.alpha.is_empty() { need.insert(s.bone); } }
             if need.len() == n0 { break; }
         }
         let parent: std::collections::HashMap<Id, Option<Id>> = out.bones.iter().map(|b| (b.id, b.parent)).collect();
@@ -146,7 +149,7 @@ pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_
         let chains: std::collections::HashSet<Id> = out.ik_chains.iter().map(|c| c.id).collect();
         let ok = |t: &Target| match t { Target::Bone(b) => need.contains(b), Target::Layer(l) => lids.contains(l), _ => true };
         out.smart_bones.retain(|s| need.contains(&s.bone));
-        for s in out.smart_bones.iter_mut() { for q in s.samples.iter_mut() { q.bones.retain(|b| need.contains(&b.0)); q.vis.retain(|v| lids.contains(&v.0)); q.z.retain(|v| lids.contains(&v.0)); } }
+        for s in out.smart_bones.iter_mut() { s.alpha.retain(|a| lids.contains(&a.0)); for q in s.samples.iter_mut() { q.bones.retain(|b| need.contains(&b.0)); q.vis.retain(|v| lids.contains(&v.0)); q.z.retain(|v| lids.contains(&v.0)); } }
         for s in out.switches.iter_mut() { for o in s.options.iter_mut() { o.layers.retain(|l| lids.contains(l)); } }
         out.switches.retain(|s| s.options.iter().any(|o| !o.layers.is_empty()));
         out.fx.retain(|f| f.bones().iter().all(|b| need.contains(b)) && !matches!(f, crate::fx::Fx::IkPin { chain, .. } if !chains.contains(chain)));
@@ -190,7 +193,7 @@ pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_
     let mut max_id = off;
     let mut bump = |id: Id| { if id > max_id { max_id = id; } id };
     let wrapper = Bone {
-        id: 0, name: "مكان الشخصية".into(), parent: None, x: r.place[0], y: r.place[1], rot: 0.0,
+        id: 0, name: CARRIER.into(), parent: None, x: r.place[0], y: r.place[1], rot: 0.0,
         sx: r.scale.max(0.01) * if r.dir < 0.0 { -1.0 } else { 1.0 }, sy: r.scale.max(0.01), length: 40.0,
         color: 0xFFFF8A1E, limit: None, locked: false, hidden: false, fixed_angle: false, squash: 0.0, solo_scale: false, group: None, part: Some("root".into()), owner: None,
     };
@@ -334,6 +337,9 @@ pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_
             q.vis.retain(|v| live(&v.0)); for (k, _) in q.vis.iter_mut() { *k = m(*k); }
             q.z.retain(|v| live(&v.0)); for (k, _) in q.z.iter_mut() { *k = m(*k); }
         }
+        for (k, _) in n.paint.iter_mut() { *k = m(*k); }
+        for (k, _) in n.grad.iter_mut() { *k = m(*k); }
+        n.alpha.retain(|a| live(&a.0)); for (k, _) in n.alpha.iter_mut() { *k = m(*k); }
         out.smart_bones.push(n);
     }
     for s in &ch.doc.switches {
