@@ -375,6 +375,49 @@ pub fn argb(r: f32, g: f32, b: f32, a: f32) -> u32 {
     (c(a) << 24) | (c(r) << 16) | (c(g) << 8) | c(b)
 }
 
+/// يقلل مفاتيح قناة مأخوذة كل إطار بخطأ محدود: أي إطار محذوف يبقى ضمن `tol` من الخط بين المفاتيح الباقية.
+/// (المقارنة بالجيران وحدها تراكم الخطأ وتسطّح الحركات البطيئة.)
+pub fn sparse_keys(vals: &[f32], tol: f32) -> Vec<Key> {
+    let n = vals.len();
+    if n == 0 { return vec![]; }
+    let mut keep = vec![false; n];
+    keep[0] = true;
+    keep[n - 1] = true;
+    let mut st = vec![(0usize, n - 1)];
+    while let Some((a, b)) = st.pop() {
+        if b <= a + 1 { continue; }
+        let (mut wi, mut we) = (a, tol);
+        for i in a + 1..b {
+            let l = vals[a] + (vals[b] - vals[a]) * (i - a) as f32 / (b - a) as f32;
+            let e = (l - vals[i]).abs();
+            if e > we || !e.is_finite() { we = e; wi = i; }
+            if !e.is_finite() { break; }
+        }
+        if wi != a { keep[wi] = true; st.push((a, wi)); st.push((wi, b)); }
+    }
+    (0..n).filter(|i| keep[*i]).map(|i| key(i as f32, vals[i], Interp::Linear)).collect()
+}
+
 pub fn key(frame: f32, value: f32, interp: Interp) -> Key {
     Key { frame, value, interp }
+}
+
+#[cfg(test)]
+mod sparse_tests {
+    use super::sparse_keys;
+    #[test]
+    fn slow_motion_is_not_flattened() {
+        // حركة بطيئة: الفرق بين كل إطار وجيرانه أصغر من السماح، بس الحركة كلها كبيرة
+        let v: Vec<f32> = (0..400).map(|i| 40.0 * (i as f32 / 400.0 * std::f32::consts::TAU).sin()).collect();
+        let ks = sparse_keys(&v, 0.02);
+        assert!(ks.len() < 200, "{}", ks.len());
+        for w in ks.windows(2) {
+            for f in w[0].frame as usize..=w[1].frame as usize {
+                let t = (f as f32 - w[0].frame) / (w[1].frame - w[0].frame);
+                assert!((w[0].value + (w[1].value - w[0].value) * t - v[f]).abs() <= 0.0201);
+            }
+        }
+        assert_eq!(sparse_keys(&[1.0, 2.0, 3.0, 4.0], 0.01).len(), 2);
+        assert_eq!(sparse_keys(&[5.0], 0.01).len(), 1);
+    }
 }

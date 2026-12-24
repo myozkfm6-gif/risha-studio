@@ -317,14 +317,8 @@ fn motion_tracks(c: &mut Ctx) {
         if triv.iter().all(|t| *t) { continue; }
         for i in 0..4 {
             if i >= 2 && triv[i] { continue; }
-            let mut keys = std::mem::take(&mut ch[i]);
-            // نحذف المفاتيح الوسطية الي على خط مستقيم بين جيرانها
-            let mut j = 1;
-            while j + 1 < keys.len() {
-                let (a, b, n) = (&keys[j - 1], &keys[j], &keys[j + 1]);
-                let lin = a.value + (n.value - a.value) * (b.frame - a.frame) / (n.frame - a.frame).max(1e-6);
-                if (lin - b.value).abs() < 1e-3 { keys.remove(j); } else { j += 1; }
-            }
+            let vals: Vec<f32> = ch[i].iter().map(|k| k.value).collect();
+            let keys = super::sparse_keys(&vals, if i < 2 { 0.02 } else { 0.0002 });
             c.im.doc.tracks.push(Track { target: Target::Layer(id), channel: chans[i], keys });
         }
     }
@@ -540,11 +534,7 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         for (ci, (ch, vals)) in chans.into_iter().enumerate() {
             let tol = if ci < 2 { 0.05 } else { 0.0005 };
             if vals.iter().all(|v| (v - rests[ci]).abs() < tol) { continue; }
-            let mut keys = vec![];
-            for r in 0..vals.len() {
-                if r > 0 && r + 1 < vals.len() && ((vals[r - 1] + vals[r + 1]) * 0.5 - vals[r]).abs() < tol * 0.5 { continue; }
-                keys.push(key(r as f32, vals[r], Interp::Linear));
-            }
+            let keys = super::sparse_keys(&vals, tol * 0.5);
             c.im.doc.tracks.push(Track { target: Target::Bone(id), channel: ch, keys });
         }
     }
@@ -1421,11 +1411,7 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
             let tol = if ci < 2 { 0.05 } else { 0.0005 };
             if vals.iter().all(|v| (v - rest[ci]).abs() < tol) { continue; }
             moved = true;
-            let mut keys = vec![];
-            for r in 0..vals.len() {
-                if r > 0 && r + 1 < vals.len() && ((vals[r - 1] + vals[r + 1]) * 0.5 - vals[r]).abs() < tol * 0.5 { continue; }
-                keys.push(key(r as f32, vals[r], Interp::Linear));
-            }
+            let keys = super::sparse_keys(&vals, tol * 0.5);
             im.doc.tracks.retain(|t| !(t.target == Target::Camera && t.channel == chans[ci]));
             im.doc.tracks.push(Track { target: Target::Camera, channel: chans[ci], keys });
         }
