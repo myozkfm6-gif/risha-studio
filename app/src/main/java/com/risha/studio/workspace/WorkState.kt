@@ -82,6 +82,8 @@ class WorkState(val project: Project) {
     var speakOpen by mutableStateOf(false)
     /** نافذة المخرج: القسم المفتوح. */
     var stage by mutableStateOf<Stage?>(null)
+    /** مخزن الشخصيات. */
+    var castOpen by mutableStateOf(false)
     var faceOpen by mutableStateOf(false)
     /** الأداء الحي: "cam" بالكاميرا، "mic" بالصوت. */
     var perform by mutableStateOf<String?>(null)

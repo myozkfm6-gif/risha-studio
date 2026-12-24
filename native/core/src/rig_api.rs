@@ -740,6 +740,23 @@ impl Engine {
                 Ok(json!({"clip": id, "steps": t.len(), "frames": t.iter().map(|x| x.frame).collect::<Vec<_>>()}))
             })(),
             "auto_depth" => { let fr = f(a, "frame").unwrap_or(0.0); self.edit(|d| crate::stage::auto_depth(d, fr)).map(|v| json!(v)) }
+            // للمخزن: يبقي شخصية وحدة بعظامها وحركتها، وكل شي غيرها ينمسح من الملف
+            "keep_character" => (|| {
+                let w = who(a);
+                self.edit(|d| {
+                    crate::stage::isolate(d, w.as_deref())?;
+                    let keep: std::collections::HashSet<Id> = crate::stage::character_layers(d, w.as_deref())?;
+                    d.layers.retain(|l| keep.contains(&l.id));
+                    crate::compose::prune(d);
+                    d.audio.clear();
+                    for k in ["outfits", "moho_rig", "composed_from"] { d.meta.remove(k); }
+                    Ok(())
+                })?;
+                if let Some(n) = s(a, "name") { self.doc.name = n; }
+                let used: std::collections::HashSet<Id> = self.doc.layers.iter().filter_map(|l| l.image.as_ref().map(|i| i.asset)).collect();
+                self.doc.assets.retain(|x| used.contains(&x.id));
+                Ok(json!({"layers": self.doc.layers.len(), "bones": self.doc.bones.len()}))
+            })(),
             "isolate" => { let w = who(a); self.edit(|d| crate::stage::isolate(d, w.as_deref())).map(|n| json!({"hidden": n})) }
             "camera_shot" => (|| {
                 let args: crate::stage::ShotArgs = serde_json::from_value(a.clone()).map_err(|e| format!("لقطة غير صالحة: {e}"))?;

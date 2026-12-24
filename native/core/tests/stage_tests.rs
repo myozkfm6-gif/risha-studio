@@ -224,3 +224,40 @@ fn dyeing_a_shirt_keeps_its_shadows_and_the_outfit_comes_back() {
     e.call("outfit_wear", &json!({"index": 0})).unwrap();
     assert_eq!((fill(&e, a), fill(&e, b)), (0xFF2050E0, 0xFF1A41B6));
 }
+
+/// المخزن: كل شخصية تطلع لوحدها بعظامها وحركتها، وشكلها بالمشهد ما يتغير، وترجع تنضاف لمشهد ثاني.
+#[test]
+fn character_leaves_scene_alone() {
+    let read = |n: &str| std::fs::read(format!("{}/../../app/src/main/assets/examples/{n}", env!("CARGO_MANIFEST_DIR"))).ok();
+    let (Some(a), Some(b)) = (read("set_moho_tony.risha"), read("set_moho_milo.risha")) else { return };
+    let mut e = Engine::from_bytes(&a).unwrap().0;
+    e.add_character(&b).unwrap();
+    let total = e.doc.layers.len();
+    let mut sum = 0;
+    for who in ["1", "2"] {
+        let mut c = Engine::from_bytes(&e.save_bytes().unwrap()).unwrap().0;
+        let r = c.call("keep_character", &serde_json::json!({"who": who, "name": "بطلي"})).unwrap();
+        assert_eq!(c.doc.name, "بطلي");
+        assert!(r["bones"].as_u64().unwrap() > 20, "{r}");
+        sum += c.doc.layers.len();
+        assert_eq!(risha_core::cast::actors(&c.doc).len(), 0, "شخصية وحدة");
+        let bytes = c.save_bytes().unwrap();
+        let mut back = Engine::from_bytes(&a).unwrap().0;
+        back.add_character(&bytes).unwrap();
+        assert_eq!(risha_core::cast::actors(&back.doc).len(), 2);
+    }
+    assert!(sum <= total && sum > total / 2, "{sum} من {total}");
+}
+
+/// العرضي يصير طولي: النافذة تبقى داخل اللوحة والشخصية بنصها.
+#[test]
+fn reframe_follows() {
+    let Ok(a) = std::fs::read(format!("{}/../../app/src/main/assets/examples/set_moho_tony.risha", env!("CARGO_MANIFEST_DIR"))) else { return };
+    let e = Engine::from_bytes(&a).unwrap().0;
+    let p = risha_core::stage::reframe(&e.doc, 9.0, 16.0, None);
+    assert_eq!(p.len(), e.doc.frames as usize);
+    let b = risha_core::presets::char_bounds(&e.doc, 0.0).unwrap();
+    assert!((p[0][0] - (b[0] + b[2]) * 0.5).abs() < 40.0, "{:?} {b:?}", p[0]);
+    let half = e.doc.height as f32 * 9.0 / 16.0 * 0.5;
+    assert!(p.iter().all(|c| c[0] >= half - 0.5 && c[0] <= e.doc.width as f32 - half + 0.5));
+}

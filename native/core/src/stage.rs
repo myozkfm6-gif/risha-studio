@@ -222,12 +222,17 @@ pub fn reframe(doc: &Document, w: f32, h: f32, who: Option<&str>) -> Vec<[f32; 2
     (0..n).map(|f| { let x = f as f32 / step; let i = (x as usize).min(len - 1); let j = (i + 1).min(len - 1); let u = x - i as f32; std::array::from_fn(|c| soft[i][c] + (soft[j][c] - soft[i][c]) * u.clamp(0.0, 1.0)) }).collect()
 }
 
-/// يبقي الشخصية بس (للملصقات): باقي الطبقات تختفي وتأثيرات المشهد والكاميرا تنشال.
-pub fn isolate(doc: &mut Document, who: Option<&str>) -> Result<usize, String> {
-    let cast = crate::cast::actors(doc);
-    let keep: std::collections::BTreeSet<Id> = match crate::cast::bones_of(doc, who)? { Some(b) => b, None => cast.first().map(|a| a.bones.clone()).unwrap_or_else(|| doc.bones.iter().map(|b| b.id).collect()) };
+/// طبقات شخصية وحدة (بدون تحديد: الأولى، أو كل المربوط بعظام إذا المشهد بيه وحدة).
+pub fn character_layers(doc: &Document, who: Option<&str>) -> Result<std::collections::HashSet<Id>, String> {
+    let keep: std::collections::BTreeSet<Id> = match crate::cast::bones_of(doc, who)? { Some(b) => b, None => crate::cast::actors(doc).first().map(|a| a.bones.clone()).unwrap_or_else(|| doc.bones.iter().map(|b| b.id).collect()) };
     let ids: std::collections::HashSet<Id> = doc.layers.iter().filter(|l| crate::intel::layer_influence(l).0.iter().any(|b| keep.contains(b))).map(|l| l.id).collect();
     if ids.is_empty() { return Err("ماكو شخصية بالعظام بهالمشهد".into()); }
+    Ok(ids)
+}
+
+/// يبقي الشخصية بس (للملصقات): باقي الطبقات تختفي وتأثيرات المشهد والكاميرا تنشال.
+pub fn isolate(doc: &mut Document, who: Option<&str>) -> Result<usize, String> {
+    let ids = character_layers(doc, who)?;
     doc.tracks.retain(|t| !matches!(t.target, Target::Camera));
     doc.fx.retain(|f| !f.bones().is_empty());
     let mut hid = 0;

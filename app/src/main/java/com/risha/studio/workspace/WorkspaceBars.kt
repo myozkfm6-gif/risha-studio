@@ -60,8 +60,6 @@ fun WideBars(
     var menu by remember { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
     var clearAsk by remember { mutableStateOf(false) }
-    var addChar by remember { mutableStateOf(false) }
-    if (addChar) AddCharacterDialog(st) { addChar = false }
     val imagePicker = rememberImageLayerPicker(st)
     val refPicker = rememberImageLayerPicker(st, 0.5f)
     val stopMotion = rememberStopMotionCamera(st)
@@ -145,7 +143,7 @@ fun WideBars(
             WBtn(Ic.Plus, "إضافة", text = true) { addMenu = true }
             DropdownMenu(addMenu, { addMenu = false }) {
                 DropdownMenuItem({ Text("طبقة رسم") }, { addMenu = false; st.addLayer() })
-                DropdownMenuItem({ Text("شخصية من مشروع ثاني…") }, { addMenu = false; addChar = true })
+                DropdownMenuItem({ Text("شخصية (مخزن شخصياتي، مشروع، مثال)…") }, { addMenu = false; st.castOpen = true })
                 DropdownMenuItem({ Text("صورة من المعرض") }, { addMenu = false; imagePicker() })
                 DropdownMenuItem({ Text("صورة مرجع شفافة (ارسم فوقها)") }, { addMenu = false; refPicker() })
                 DropdownMenuItem({ Text("لقطة كاميرا (إيقاف الحركة)") }, { addMenu = false; stopMotion() })

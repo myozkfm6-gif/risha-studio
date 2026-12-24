@@ -254,6 +254,24 @@ class RishaTests {
         p.close()
     }
 
+    /** المخزن: شخصية من مشهد بيه ثنين تنحفظ لوحدها بصورة، وتنضاف لمشهد جديد. */
+    @Test fun characterStore() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val store = com.risha.studio.home.CastStore(ctx)
+        val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null); p.addCharacter(rig("set_moho_milo.risha"))
+        val before = p.saveBytes().size
+        val m = store.save(p, "1", "صاحبي", 0f)
+        assertEquals("المشهد ما تغير", before, p.saveBytes().size)
+        assertTrue(m.file.length() > 1000); assertNotNull(store.thumb(m)); save(store.thumb(m)!!, "32_cast_thumb.png")
+        store.save(p, "2", "صاحبي", 0f)
+        assertEquals(setOf("صاحبي", "صاحبي (2)"), store.list().map { it.name }.toSet())
+        val q = Project.create("جديد", 1920, 1080, 24, 24, null); q.addCharacter(m.file.readBytes())
+        assertTrue(q.summary.bones.size > 20)
+        save(Renderer().renderFrame(q, 0f, 0.4f), "32_cast_added.png")
+        shotDialog("32_cast.png") { com.risha.studio.workspace.AddCharacterDialog(com.risha.studio.workspace.WorkState(p)) {} }
+        assertTrue(store.rename(store.list().first { it.name == "صاحبي" }, "ميلو")); store.list().forEach { store.delete(it) }; assertEquals(0, store.list().size)
+    }
+
     /** المخرج: كل زر يسوي أمره الحقيقي على مشهد بشخصيتين، والنافذة تنفتح بكل أقسامها. */
     @Test fun directorStage() {
         val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null)
