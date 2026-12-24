@@ -43,6 +43,8 @@ class WorkState(val project: Project) {
     }
     var frame by mutableIntStateOf(0)
     var mode by mutableStateOf(Mode.Draw)
+    /** ضاف حركة جاهزة بهالجلسة: الي بعدها تكمل وراها تلقائياً. */
+    var motionAdded = false
     var tool by mutableStateOf(Tool.Brush)
     var brush by mutableStateOf(BrushKind.Pen)
     /** فرشاة من المكتبة (null = الفرش الأساسية). */
@@ -78,6 +80,8 @@ class WorkState(val project: Project) {
     var spacingOpen by mutableStateOf(false)
     var macroOpen by mutableStateOf(false)
     var speakOpen by mutableStateOf(false)
+    /** الكلام المكتوب يبقى حتى لو انسدت النافذة. */
+    var speakText by mutableStateOf("")
     var ref3dOpen by mutableStateOf(false)
     var searchOpen by mutableStateOf(false)
     /** زر القائمة الدائرية فوق اللوحة. */
@@ -153,7 +157,25 @@ class WorkState(val project: Project) {
         val t = tick + liveTick * 7919
         if (t != drawCacheTick) { drawCache.clear(); drawCacheTick = t }
         if (drawCache.size > 24) drawCache.clear()
-        return drawCache.getOrPut(frame) { project.drawList(frame.toFloat()) }
+        return drawCache.getOrPut(frame) { project.drawList(frame.toFloat()).also { scene.weigh(it.size) } }
+    }
+    /** رسم المشاهد الثقيلة بخيط ثاني (الشاشة ما تتجمد). */
+    val scene = SceneRenderer(this)
+    /** آخر خط انرسم، يبقى ظاهر لحد ما توصل الرسمة الجديدة من الخيط الثاني. */
+    var ghost: PreviewStroke? = null
+
+    private var boneCache = FloatArray(0); private var boneKey = -1L to -1
+    /** أماكن العظام بهالإطار (تنحسب مرة وحدة لكل تغيير، مو لكل رسمة شاشة). */
+    fun cachedBones(frame: Int): FloatArray {
+        val k = (tick.toLong() * 7919 + liveTick) to frame
+        if (k != boneKey) { boneCache = project.bones(frame.toFloat()); boneKey = k }
+        return boneCache
+    }
+    private var ctlCache: List<Ctl> = emptyList(); private var ctlKey = -1 to -1
+    fun cachedControllers(): List<Ctl> {
+        val k = tick to frame
+        if (k != ctlKey) { ctlCache = runCatching { controllerList() }.getOrDefault(emptyList()); ctlKey = k }
+        return ctlCache
     }
     fun touch() { localTick++ }
     /** تحديث حي أثناء السحب (عظمة، عصا، شبكة): يعيد رسم اللوحة بس، مو كل الواجهة.

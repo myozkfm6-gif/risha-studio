@@ -134,6 +134,7 @@ fun WideBars(
     // ── الشريط 3: العرض ──
     Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         WBtn(Ic.Spark, "حركات جاهزة", text = true, selected = true, onClick = onPresets)
+        if (s.bones.isNotEmpty()) WBtn(Ic.Speak, "خلّيها تحچي", text = true, selected = true, accent = Color(0xFF16B8C8)) { st.speakOpen = true }
         Box {
             WBtn(Ic.Plus, "إضافة", text = true) { addMenu = true }
             DropdownMenu(addMenu, { addMenu = false }) {
@@ -199,6 +200,9 @@ fun sceneCharacters(p: com.risha.studio.engine.Project): List<Pair<String, Strin
     }
 }.getOrDefault(emptyList())
 
+/** آخر إطار بيه مفتاح عظمة (صفر = ماكو حركة). */
+fun lastMotionFrame(p: com.risha.studio.engine.Project): Int = p.summary.tracks.filter { it.targetType == "bone" }.maxOfOrNull { t -> t.keys.maxOfOrNull { it.toInt() } ?: 0 } ?: 0
+
 /** نافذة الحركات الجاهزة: تختار الحركة والمدة والاتجاه، وتنكتب مفاتيح حقيقية على العظام. */
 @Composable
 fun PresetDialog(st: WorkState, onDismiss: () -> Unit) {
@@ -210,18 +214,28 @@ fun PresetDialog(st: WorkState, onDismiss: () -> Unit) {
     var dir by remember { mutableIntStateOf(0) }
     var strength by remember { mutableFloatStateOf(1f) }
     // مشهد بيه أكثر من شخصية (علي بابا والحمار): تختار منو يتحرك
-    val cast = remember { sceneCharacters(st.project) }
-    var who by remember { mutableStateOf(cast.firstOrNull()?.first) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("حركات جاهزة بالعظام") }, text = {
+    // تنقرا بالخلفية: المشهد الثقيل ما يعلّق النافذة
+    val cast by produceState(emptyList<Pair<String, String>>()) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { sceneCharacters(st.project) } }
+    var picked by remember { mutableStateOf<String?>(null) }
+    val who = picked ?: cast.firstOrNull()?.first
+    // منين تبدي: حتى تتسلسل الحركات (مشي وبعده تلويح)
+    val last = remember { lastMotionFrame(st.project) }
+    var start by remember { mutableIntStateOf(if (last > 0 && st.motionAdded) 2 else 0) }
+    AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), onDismissRequest = onDismiss, title = { Text("حركات جاهزة بالعظام") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (cast.isNotEmpty()) {
                 Text("منو يتحرك؟", fontSize = 13.sp)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    cast.forEach { (k, v) -> FilterChip(who == k, { who = k }, { Text(v, fontSize = 12.sp) }) }
+                    cast.forEach { (k, v) -> FilterChip(who == k, { picked = k }, { Text(v, fontSize = 12.sp) }) }
                 }
             }
             list.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { (k, v) -> FilterChip(sel == k, { sel = k }, { Text(v, fontSize = 12.sp) }) } }
+            }
+            Text("منين تبدي؟", fontSize = 13.sp)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (listOf(0 to "من البداية", 1 to "من الإطار الحالي (${st.frame + 1})") + if (last > 0) listOf(2 to "بعد آخر حركة") else emptyList())
+                    .forEach { (k, v) -> FilterChip(start == k, { start = k }, { Text(v, fontSize = 12.sp) }) }
             }
             OutlinedTextField(seconds, { seconds = it.filter(Char::isDigit).take(3) }, label = { Text("المدة بالثواني") }, singleLine = true)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -237,15 +251,17 @@ fun PresetDialog(st: WorkState, onDismiss: () -> Unit) {
         TextButton({
             val secs = seconds.toIntOrNull()?.coerceIn(1, 600) ?: 2
             st.run {
-                val frames = secs * s.fps
+                val from = when (start) { 1 -> st.frame; 2 -> last + 1; else -> 0 }
+                // المشروع يطول إذا لازم، وما يقصر على حركة موجودة بعدها
+                val frames = maxOf(from + secs * s.fps, last + 1, if (from > 0) s.frames else 0)
                 st.project.begin()
                 try {
                     if (frames != s.frames) st.project.exec(cmd("set_doc", "frames" to frames))
-                    val r = st.project.call("apply_preset", obj("name" to sel, "from" to 0, "to" to frames - 1, "across" to across, "direction" to dir, "strength" to strength.toDouble(), "who" to (who ?: ""))) as JSONObject
+                    val r = st.project.call("apply_preset", obj("name" to sel, "from" to from, "to" to from + secs * s.fps - 1, "across" to across, "direction" to dir, "strength" to strength.toDouble(), "who" to (who ?: ""))) as JSONObject
                     st.project.commit()
                     val w = r.getJSONArray("warnings")
                     st.message = "تمت الحركة: ${r.getInt("keys")} مفتاح على ${r.getInt("bones")} عظمة خلال $secs ثانية." + (0 until w.length()).joinToString("") { "\n⚠ " + w.getString(it) }
-                    st.mode = Mode.Animate; st.frame = 0
+                    st.mode = Mode.Animate; st.frame = from; st.motionAdded = true
                 } catch (e: EngineError) { st.project.rollback(); throw e }
             }
             onDismiss()

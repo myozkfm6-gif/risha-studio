@@ -976,3 +976,137 @@ fn shadow_drawn_with_the_background_follows() {
     assert!(at(23.0)[0] - at(0.0)[0] > 100.0, "{:?} {:?}", at(0.0), at(23.0));
     assert_eq!(e.doc.layers[0].cells[0].strokes.len(), 1, "الخلفية تبقى لحالها");
 }
+
+/// أسماء تخدع: عظمة مساعدة «R_Arm Child»، ربطة عنق «Tie R»، قدم «Leg L Front»، وترقوة حدودها ضيگة. الأطراف لازم تبقى الحقيقية،
+/// والتلويح يرفع كف حقيقي جنب الراس بدون ما يحرك الرجل (المدير، ديف، الساحر، الولد الجانبي).
+#[test]
+fn misleading_names_do_not_steal_the_limbs() {
+    let mut d = moho_like();
+    let id = |d: &Document, n: &str| d.bones.iter().find(|b| b.name == n).unwrap().id;
+    for (n, new) in [("B5", "L_Shoulder"), ("B6", "L_Arm"), ("B8", "L_Elbow"), ("B9", "R_Shoulder"), ("B10", "R_Arm"), ("B12", "R_Elbow"), ("B14", "L_Thigh"), ("B15", "L_Knee"), ("B16", "R_Thigh"), ("B17", "R_Knee"), ("B4", "Head"), ("B2", "Chest")] {
+        let i = id(&d, n); d.bones.iter_mut().find(|b| b.id == i).unwrap().name = new.into();
+    }
+    let mut e = Engine::new(d);
+    // عظام مساعدة وزينة مربوط عليها رسم
+    for (par, r, name) in [("L_Arm", [352.0, 400.0, 352.0, 412.0], "L_Arm Child"), ("R_Arm", [448.0, 400.0, 448.0, 412.0], "R_Arm Child"), ("L_Thigh", [380.0, 630.0, 380.0, 642.0], "L_Thigh Child"),
+        ("R_Thigh", [420.0, 630.0, 420.0, 642.0], "R_Thigh Child"), ("L_Knee", [380.0, 780.0, 400.0, 780.0], "Leg L Front"), ("R_Knee", [420.0, 780.0, 440.0, 780.0], "Leg R back"),
+        ("B13", [440.0, 512.0, 448.0, 512.0], "Forearm R start")] {
+        let pid = id(&e.doc, par);
+        let b = e.call("add_bone_world", &json!({"x0": r[0], "y0": r[1], "x1": r[2], "y1": r[3], "name": name, "parent": pid})).unwrap()["id"].as_u64().unwrap();
+        let l = add(&mut e.doc, "x", [r[0] - 5.0, r[1] - 5.0, r[2] + 5.0, r[3] + 5.0]);
+        e.doc.layers.iter_mut().find(|x| x.id == l).unwrap().bone = Some(b);
+    }
+    let r: HashMap<String, String> = risha_core::presets::bone_roles(&e.doc).into_iter().collect();
+    for (b, want) in [("L_Arm", "arm_l"), ("L_Elbow", "forearm_l"), ("R_Arm", "arm_r"), ("R_Elbow", "forearm_r"), ("L_Thigh", "leg_l"), ("L_Knee", "shin_l"), ("R_Thigh", "leg_r"), ("R_Knee", "shin_r"),
+        ("Leg L Front", ""), ("Leg R back", ""), ("L_Arm Child", ""), ("Forearm R start", "")] {
+        assert_eq!(r[b], want, "{b}: {r:?}");
+    }
+    let hip = id(&e.doc, "Forearm R start");
+    let k = e.doc.bone_index(hip).unwrap();
+    let before = render::frame_ctx(&e.doc, 0.0).world[k];
+    e.call("apply_preset", &json!({"name": "wave", "from": 0, "to": 23})).unwrap();
+    let ctx = render::frame_ctx(&e.doc, 8.0);
+    assert!((ctx.world[k].tx - before.tx).hypot(ctx.world[k].ty - before.ty) < 1.0, "قطعة الورك ما تلحق الإيد");
+    let up = ["L_Elbow", "R_Elbow"].iter().any(|n| { let i = e.doc.bone_index(id(&e.doc, n)).unwrap(); ctx.world[i].apply(e.doc.bones[i].length, 0.0).1 < 330.0 });
+    assert!(up, "الكف مرفوع فوق الكتف");
+}
+
+/// بعد المشي تلويح: الأرجل تستقر بنعومة (ما تبقى مجمدة بنص الخطوة) وما تقفز بين إطارين.
+#[test]
+fn legs_settle_smoothly_after_walking() {
+    let mut e = Engine::new(moho_like());
+    e.call("exec", &json!({"op": "set_doc", "frames": 90})).unwrap();
+    // ٤٤ إطار: المشي يوگف والرجلين مفتوحة
+    e.call("apply_preset", &json!({"name": "walk", "from": 0, "to": 44, "distance": 150})).unwrap();
+    e.call("apply_preset", &json!({"name": "wave", "from": 45, "to": 89})).unwrap();
+    let rot = |f: f32, n: &str| { let i = e.doc.bones.iter().position(|b| b.name == n).unwrap(); anim::evaluate_keys(&e.doc, f).locals[i].rot };
+    for n in ["B14", "B15", "B16", "B17"] {
+        let home = e.doc.bones.iter().find(|b| b.name == n).unwrap().rot;
+        assert!((rot(75.0, n) - home).abs() < 0.01, "{n} ما استقرت: {} بدل {home}", rot(75.0, n));
+        for f in 44..75 { assert!((rot(f as f32 + 1.0, n) - rot(f as f32, n)).abs() < 0.2, "{n} قفزت بالإطار {f}"); }
+    }
+    // وضعية قاعد مقصودة: التلويح ما يوگفه
+    e.call("apply_preset", &json!({"name": "sit", "from": 0, "to": 44})).unwrap();
+    let seated = { let i = e.doc.bones.iter().position(|b| b.name == "B14").unwrap(); anim::evaluate_keys(&e.doc, 44.0).locals[i].rot };
+    e.call("apply_preset", &json!({"name": "wave", "from": 45, "to": 89})).unwrap();
+    let i = e.doc.bones.iter().position(|b| b.name == "B14").unwrap();
+    assert!((anim::evaluate_keys(&e.doc, 80.0).locals[i].rot - seated).abs() < 0.02, "يبقى قاعد وهو يلوّح");
+}
+
+/// الحركات الجديدة: القاعد ينزل وقدمه على الأرض، الواگع ينام على الأرض، والگومة ترجعه واگف مثل ما جان.
+#[test]
+fn sit_pickup_fall_and_getup() {
+    let feet = |e: &Engine, f: f32| risha_core::presets::foot_points(&e.doc, &render::frame_ctx(&e.doc, f).world);
+    let root_y = |e: &Engine, f: f32| anim::evaluate_keys(&e.doc, f).locals[0].y;
+    let low = |v: &Vec<[f32; 2]>| v.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+    for (name, at) in [("sit", 40.0), ("pickup", 22.0)] {
+        let mut e = Engine::new(moho_like());
+        let (y0, g) = (root_y(&e, 0.0), low(&feet(&e, 0.0)));
+        e.call("apply_preset", &json!({"name": name, "from": 0, "to": 47})).unwrap();
+        assert!(root_y(&e, at) > y0 + 60.0, "{name}: الجسم ينزل");
+        for f in 0..48 { assert!((low(&feet(&e, f as f32)) - g).abs() < 2.0, "{name}: القدم على الأرض بالإطار {f}"); }
+        if name == "pickup" { assert!((root_y(&e, 47.0) - y0).abs() < 2.0, "يرجع واگف"); }
+    }
+    let mut e = Engine::new(moho_like());
+    e.call("exec", &json!({"op": "set_doc", "frames": 96})).unwrap();
+    e.call("apply_preset", &json!({"name": "fall", "from": 0, "to": 47})).unwrap();
+    let r0 = e.doc.bones[0].rot;
+    let rr = |e: &Engine, f: f32| anim::evaluate_keys(&e.doc, f).locals[0].rot;
+    assert!((rr(&e, 47.0) - r0).abs() > 1.3, "نايم على الأرض");
+    e.call("apply_preset", &json!({"name": "getup", "from": 48, "to": 95})).unwrap();
+    assert!((rr(&e, 95.0) - r0).abs() < 0.02 && (root_y(&e, 95.0) - e.doc.bones[0].y).abs() < 4.0, "رجع واگف");
+}
+
+/// صعود الدرج: كل قدم واگفة تبقى ثابتة على درجتها، والشخصية توصل للدرجة الأخيرة، والدرج ينرسم طبقة ورا الشخصية.
+#[test]
+fn stairs_feet_land_on_the_steps() {
+    let mut e = Engine::new(moho_like());
+    e.doc.width = 1600; e.doc.height = 1000;
+    let before = e.doc.layers.len();
+    let g = risha_core::presets::foot_points(&e.doc, &render::frame_ctx(&e.doc, 0.0).world);
+    let r = e.call("apply_preset", &json!({"name": "stairs", "from": 0, "to": 47, "direction": 1})).unwrap();
+    assert_eq!(e.doc.layers.len(), before + 1);
+    assert_eq!(e.doc.layers[0].name, "درج");
+    let edge: Vec<[f32; 2]> = serde_json::from_value(r["stairs"].clone()).unwrap();
+    let top = edge.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+    let end = risha_core::presets::foot_points(&e.doc, &render::frame_ctx(&e.doc, 47.0).world);
+    for (a, b) in end.iter().zip(&g) { assert!((a[1] - (b[1] - (edge[0][1] - top))).abs() < 3.0, "القدم على آخر درجة: {a:?} {top}"); assert!(a[0] > edge[edge.len() - 3][0] && a[0] < edge.last().unwrap()[0], "بنص الدرجة"); }
+    // بكل إطار وحدة من القدمين واگفة (ما تنزلق)
+    for f in 0..47 {
+        let p = |x: i32| risha_core::presets::foot_points(&e.doc, &render::frame_ctx(&e.doc, x as f32).world);
+        let (a, b) = (p(f), p(f + 1));
+        let slip = a.iter().zip(&b).map(|(u, v)| (u[0] - v[0]).hypot(u[1] - v[1])).fold(f32::MAX, f32::min);
+        assert!(slip < 3.0, "انزلاق {slip} بالإطار {f}");
+    }
+    e.call("undo", &json!({})).unwrap(); assert_eq!(e.doc.layers.len(), before, "التراجع يشيل الدرج وياها");
+}
+
+/// تيمي: عظمة كوع نص طول العضد بين العضد والساعد. الساعد الحقيقي هو الي ياخذ الدور.
+#[test]
+fn elbow_helper_is_not_the_forearm() {
+    let mut d = Document::new("كوع", 800, 800, 24, 24);
+    let mut bone = |n: &str, parent: Option<u64>, x: f32, y: f32, rot: f32, len: f32| { let id = d.alloc(); d.bones.push(Bone::new(id, n, parent, x, y, rot, len)); id };
+    let body = bone("body", None, 400.0, 500.0, -1.5708, 90.0);
+    let chest = bone("chest", Some(body), 90.0, 0.0, 0.0, 90.0);
+    bone("head", Some(chest), 90.0, 0.0, 0.0, 120.0);
+    for (n, s) in [("L", 1.0f32), ("R", -1.0)] {
+        let a = bone(&format!("{n}_arm"), Some(chest), 80.0, 40.0 * s, 2.8 * s, 68.0);
+        let h = bone(&format!("{n}_forearm"), Some(a), 68.0, 0.0, 0.0, 34.0);
+        let f = bone(&format!("{n}_low"), Some(h), 10.0, 0.0, 0.0, 53.0);
+        bone(&format!("{n}_hand"), Some(f), 53.0, 0.0, 0.0, 33.0);
+        let t = bone(&format!("{n}_thigh"), Some(body), 0.0, 30.0 * s, 3.1416, 80.0);
+        bone(&format!("{n}_shin"), Some(t), 80.0, 0.0, 0.0, 80.0);
+    }
+    // رسمة لكل عظمة حتى تنحسب من الجسم
+    let w = risha_core::rig::world(&d, &risha_core::rig::rest_locals(&d));
+    for i in 0..d.bones.len() {
+        let (p, q) = (w[i].apply(0.0, 0.0), w[i].apply(d.bones[i].length, 0.0));
+        let l = add(&mut d, "x", [p.0.min(q.0) - 6.0, p.1.min(q.1) - 6.0, p.0.max(q.0) + 6.0, p.1.max(q.1) + 6.0]);
+        let b = d.bones[i].id;
+        d.layers.iter_mut().find(|x| x.id == l).unwrap().bone = Some(b);
+    }
+    let r = risha_core::presets::bone_roles(&d);
+    let role = |n: &str| r.iter().find(|x| x.0 == n).unwrap().1.clone();
+    assert_eq!((role("L_low").as_str(), role("R_low").as_str()), ("forearm_l", "forearm_r"), "{r:?}");
+    assert_eq!((role("L_forearm").as_str(), role("R_forearm").as_str()), ("", ""));
+}

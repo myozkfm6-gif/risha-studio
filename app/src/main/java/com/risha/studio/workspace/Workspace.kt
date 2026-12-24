@@ -67,19 +67,27 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     // حفظ تلقائي عند مغادرة التطبيق
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
-        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE && com.risha.studio.info.Prefs.autosave(ctx) && project.isOpen && project.summary.dirty) runCatching { project.save(); store.writeThumb(project) } }
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE && com.risha.studio.info.Prefs.autosave(ctx) && project.isOpen && project.summary.dirty)
+            // بخيط ثاني: حفظ ملف ثقيل على خيط الشاشة يطلّع «التطبيق لا يستجيب»
+            kotlin.concurrent.thread(name = "risha-autosave") { runCatching { project.save(); store.writeThumb(project) } } }
         owner.lifecycle.addObserver(o)
         onDispose { owner.lifecycle.removeObserver(o) }
     }
     // التشغيل الحقيقي بمعدل إطارات المشروع
     val audioPreview = remember(project) { com.risha.studio.export.AudioMix.Preview(ctx, project) }
+    DisposableEffect(st) { onDispose { st.scene.close() } }
     DisposableEffect(audioPreview) { onDispose { audioPreview.stop() } }
     LaunchedEffect(st.playing) {
         if (st.playing) runCatching { audioPreview.play(st.frame.toFloat()) } else audioPreview.stop()
         var last = st.frame
+        // الوقت الحقيقي هو الي يحدد الإطار: إذا الجهاز تأخر يقفز إطار وما تصير الحركة بطيئة ولا تطلع برا الصوت
+        val f0 = st.frame; val t0 = System.nanoTime()
         while (st.playing) {
-            delay((1000L / project.summary.fps.coerceAtLeast(1)))
-            st.frame = (st.frame + 1) % project.summary.frames.coerceAtLeast(1)
+            val fps = project.summary.fps.coerceAtLeast(1)
+            val step = ((System.nanoTime() - t0) / 1e9 * fps).toLong()
+            delay((((step + 1) * 1000.0 / fps) - (System.nanoTime() - t0) / 1e6).toLong().coerceAtLeast(1))
+            if (!st.playing) break
+            st.frame = ((f0 + ((System.nanoTime() - t0) / 1e9 * fps + 0.05).toLong()) % project.summary.frames.coerceAtLeast(1)).toInt()
             if (st.frame < last) runCatching { audioPreview.play(0f) } // رجع للبداية: الصوت يرجع وياه
             last = st.frame
         }
@@ -379,7 +387,7 @@ private fun RigBar(st: WorkState) {
     }
     if (rename && bone != null) {
         var n by remember { mutableStateOf(bone.name) }
-        AlertDialog(onDismissRequest = { rename = false }, title = { Text("اسم العظمة") }, text = { OutlinedTextField(n, { n = it }, singleLine = true) },
+        AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), onDismissRequest = { rename = false }, title = { Text("اسم العظمة") }, text = { OutlinedTextField(n, { n = it }, singleLine = true) },
             confirmButton = { TextButton({ st.renameBone(n); rename = false }) { Text("حفظ") } }, dismissButton = { TextButton({ rename = false }) { Text("إلغاء") } })
     }
 }
@@ -479,7 +487,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
     }
     if (markEdit) {
         var t by remember { mutableStateOf(markers[st.frame] ?: "") }
-        AlertDialog(onDismissRequest = { markEdit = false }, title = { Text("علامة على الإطار ${st.frame + 1}") },
+        AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), onDismissRequest = { markEdit = false }, title = { Text("علامة على الإطار ${st.frame + 1}") },
             text = { OutlinedTextField(t, { t = it }, singleLine = true, placeholder = { Text("مثلاً: هنا يبدي يركض") }) },
             confirmButton = { TextButton({ st.run { st.project.call("set_marker", org.json.JSONObject().put("frame", st.frame).put("text", t)) }; st.touch(); markEdit = false }) { Text("حفظ") } },
             dismissButton = { TextButton({ st.run { st.project.call("set_marker", org.json.JSONObject().put("frame", st.frame).put("text", "")) }; st.touch(); markEdit = false }) { Text("شيل العلامة") } })
@@ -487,7 +495,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
     if (timing) {
         var fps by remember { mutableStateOf(s.fps.toString()) }
         var frames by remember { mutableStateOf(s.frames.toString()) }
-        AlertDialog(onDismissRequest = { timing = false }, title = { Text("التوقيت") }, text = {
+        AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), onDismissRequest = { timing = false }, title = { Text("التوقيت") }, text = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(fps, { fps = it.filter(Char::isDigit).take(2) }, label = { Text("إطار/ثانية") }, singleLine = true, modifier = Modifier.weight(1f))
                 OutlinedTextField(frames, { frames = it.filter(Char::isDigit).take(4) }, label = { Text("الإطارات") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -674,7 +682,7 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
     del?.let { id -> ConfirmDialog("حذف الطبقة؟", "يمكنك التراجع بعد الحذف.", "حذف", onDismiss = { del = null }) { st.removeLayer(id) } }
     rename?.let { id ->
         var n by remember { mutableStateOf(s.layers.firstOrNull { it.id == id }?.name ?: "") }
-        AlertDialog(onDismissRequest = { rename = null }, title = { Text("اسم الطبقة") }, text = { OutlinedTextField(n, { n = it }, singleLine = true) },
+        AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), onDismissRequest = { rename = null }, title = { Text("اسم الطبقة") }, text = { OutlinedTextField(n, { n = it }, singleLine = true) },
             confirmButton = { TextButton({ st.setLayer(id, "name" to n.take(60)); rename = null }) { Text("حفظ") } }, dismissButton = { TextButton({ rename = null }) { Text("إلغاء") } })
     }
 }
@@ -889,7 +897,7 @@ fun TextDialog(onDismiss: () -> Unit, onOk: (String, Float, Boolean, Int, Int) -
     var bold by remember { mutableStateOf(true) }
     var anim by remember { mutableIntStateOf(0) }
     var hold by remember { mutableIntStateOf(2) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("اكتب النص") },
+    AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), onDismissRequest = onDismiss, title = { Text("اكتب النص") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth(), placeholder = { Text("مثلاً: ريشة") })
             LabeledSlider("الحجم", size, 16f..300f, "${size.toInt()}") { size = it }

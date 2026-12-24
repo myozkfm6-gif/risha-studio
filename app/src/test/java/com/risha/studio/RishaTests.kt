@@ -160,6 +160,26 @@ class RishaTests {
         p.close()
     }
 
+    /** فمين بنفس الترجمة ما يطلعون بنفس الاسم بالأزرار. */
+    @Test fun mouthButtonsHaveDifferentNames() {
+        val l = com.risha.studio.workspace.mouthLabels(listOf("Mouth", "mouth", "Mouth").mapIndexed { i, n -> com.risha.studio.workspace.SpeakMouth(i.toLong(), n, true, emptyMap()) })
+        assertEquals(l.toString(), 3, l.distinct().size)
+    }
+
+    /** لمسة برا الورقة ما ترسم خط على حافتها، والخط الي يطلع برا يوگف عند الحافة. */
+    @Test fun touchOutsideThePaperDrawsNothing() {
+        val p = Project.create("edge", 400, 300, 24, 24, null)
+        val st = WorkState(p); st.mode = Mode.Draw
+        st.view = View(100f, 100f, 1f)
+        fun inkAt(x: Int, y: Int) = p.query("pick", obj("frame" to 0, "x" to x, "y" to y, "tol" to 6)) is org.json.JSONObject
+        val t = ToolController(st)
+        t.down(20f, 150f, 1f, false); t.move(30f, 200f, 1f); t.move(20f, 260f, 1f); t.up()
+        for (y in 0..300 step 10) assertFalse("برا الورقة: بدون رسم عالحافة $y", inkAt(0, y))
+        t.down(150f, 150f, 1f, false); for (i in 1..10) t.move(150f + i * 8f, 150f + i * 4f, 1f); t.up()
+        assertTrue("داخل الورقة يرسم: ${st.message}", inkAt(90, 70))
+        p.close()
+    }
+
     @Test fun examplesOpenRenderAndExport() {
         val ex = Examples.ensureIndex(ctx)
         // بطلب صاحب ريشة: الأمثلة شخصيات بالعظام بس (موهو، دمى، حيوانات، روبوتات) بدون أماكن وتعابير

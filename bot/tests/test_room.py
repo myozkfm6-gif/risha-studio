@@ -30,7 +30,7 @@ class ParseTest(unittest.TestCase):
         self.assertEqual((p["tasks"][0]["preset"], p["tasks"][0]["seconds"], p["tasks"][0]["ease"]), ("run", 5.0, "in"))
 
     def test_unknown_actions_go_to_the_model(self):
-        for q in ["خليه يمشي وينام", "خليه يمشي 3 ثواني وبعدين ينام على الأرض", "سويله رقصة", ""]:
+        for q in ["خليه يمشي وينام", "خليه يمشي 3 ثواني وبعدين ينام على الأرض", "سويله شقلبة بالهوا", ""]:
             self.assertIsNone(R.parse_intent(q), q)
 
 

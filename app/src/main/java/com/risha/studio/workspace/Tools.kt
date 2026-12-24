@@ -30,6 +30,11 @@ class ToolController(private val st: WorkState) : CanvasInput {
         return a.coerceIn(0f, s.width.toFloat()) to b.coerceIn(0f, s.height.toFloat())
     }
     private fun tol(px: Float) = px / st.view.scale
+    /** الإصبع برا الورقة (على الأشرطة الفارغة حواليها). */
+    private fun outside(x: Float, y: Float): Boolean {
+        val (a, b) = st.view.toDoc(x, y); val s = st.project.summary
+        return a < 0f || b < 0f || a > s.width || b > s.height
+    }
 
     /** إذا الطبقة الحالية صورة أو مقفلة أو مخفية: ننتقل لأعلى طبقة رسم صالحة، وإذا ماكو نسوي وحدة جديدة فوق كلشي. */
     private fun drawableLayer(): Boolean {
@@ -82,7 +87,11 @@ class ToolController(private val st: WorkState) : CanvasInput {
         }
         when (st.mode) {
             Mode.Draw -> when (st.tool) {
-                Tool.Brush -> { if (!drawableLayer()) return false; action = Action.Stroke; pts += listOf(dx, dy, p); updateStrokePreview() }
+                Tool.Brush -> {
+                    if (!drawableLayer()) return false
+                    // اللمسة برا الورقة ما ترسم خط على الحافة؛ الخط يبدي من يدخل الإصبع للورقة
+                    action = Action.Stroke; if (!outside(x, y)) { pts += listOf(dx, dy, p); updateStrokePreview() }
+                }
                 Tool.Eraser -> { if (!drawableLayer()) return false; action = Action.Erase; begin(); erase(dx, dy) }
                 Tool.Fill -> { if (!drawableLayer()) return false; action = Action.Lasso; pts += listOf(dx, dy, 1f) }
                 Tool.Line, Tool.Rect, Tool.Ellipse -> { if (!drawableLayer()) return false; action = Action.Shape }
@@ -145,6 +154,11 @@ class ToolController(private val st: WorkState) : CanvasInput {
         val (dx, dy) = doc(x, y)
         when (action) {
             Action.Stroke -> {
+                val out = outside(x, y)
+                if (pts.isEmpty()) { if (!out) { pts += listOf(dx, dy, p); updateStrokePreview() }; lx = dx; ly = dy; return }
+                if (out) { // طلع من الورقة: الخط يخلص عند الحافة، وإذا رجع يبدي خط جديد
+                    pts += listOf(dx, dy, p); updateStrokePreview(); upImpl(); action = Action.Stroke; return
+                }
                 // مثبّت الخط: متوسط متحرك أسي حسب القوة
                 val k = 1f - st.stabilizer * 0.85f
                 val px = pts[pts.size - 3]; val py = pts[pts.size - 2]
@@ -182,6 +196,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
         val a = action; action = Action.None
         when (a) {
             Action.Stroke -> {
+                if (pts.size < 3) { pts.clear(); st.preview = null; return }
                 if (st.rulerCapture) {
                     // هالخط يصير المسطرة المنحنية بدل ما ينرسم
                     st.curveRuler = FloatArray(pts.size / 3 * 2).also { o -> for (i in 0 until pts.size / 3) { o[2 * i] = pts[3 * i]; o[2 * i + 1] = pts[3 * i + 1] } }
@@ -248,6 +263,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
             Action.Pen -> { pts.clear(); st.penPreview(); return }
             Action.None -> {}
         }
+        if (a == Action.Stroke || a == Action.Lasso || a == Action.Shape) st.ghost = st.preview
         pts.clear(); st.preview = null
     }
 

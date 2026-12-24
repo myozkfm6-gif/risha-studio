@@ -4,7 +4,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -51,7 +57,7 @@ fun SpeakDialog(st: WorkState, onDismiss: () -> Unit) {
     val mouths = remember(st.tick) { st.speakMouths() }
     val clips = remember(st.tick, st.audioRev) { runCatching { AudioMix.clips(st.project) }.getOrDefault(emptyList()) }
     val jaw = st.selBone?.let { id -> st.project.summary.bones.firstOrNull { it.id == id } }
-    var text by remember { mutableStateOf("") }
+    var text by st::speakText
     var pick by remember { mutableStateOf<Long?>(null) }
     var useBone by remember { mutableStateOf(mouths.isEmpty() && jaw != null) }
     var secs by remember { mutableFloatStateOf(0f) }
@@ -61,42 +67,70 @@ fun SpeakDialog(st: WorkState, onDismiss: () -> Unit) {
         clip?.let { c -> value = withContext(Dispatchers.IO) { runCatching { AudioMix.clipEnvelope(ctx, st.project, c) }.getOrNull() } }
     }
     val ready = text.isNotBlank() && (useBone && jaw != null || !useBone && mouths.isNotEmpty()) && (clip == null || env != null)
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("خلّي الشخصية تحچي", fontWeight = FontWeight.Bold) },
-        confirmButton = { Button({
-            st.speak(text, pick, if (useBone) jaw?.id else null, secs.takeIf { it > 0f }, env, clip?.start?.roundToInt() ?: st.frame)
-            onDismiss()
-        }, enabled = ready) { Text("حرّك الفم") } },
-        dismissButton = { TextButton(onDismiss) { Text("إلغاء") } },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("اكتب الكلام (عربي أو إنكليزي)") }, minLines = 2, maxLines = 4)
-                if (mouths.isEmpty() && jaw == null) Text("ماكو أشكال فم بهالشخصية. اختار عظمة الفك من اللوحة وارجع، والفك ينفتح وينسد ويا الكلام.", fontSize = 12.sp, color = Brand.RoosterRed)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (mouths.isNotEmpty()) FilterChip(!useBone && pick == null, { useBone = false; pick = null }, { Text(if (mouths.size > 1) "كل الأفواه (${mouths.size})" else ArNames.ar(mouths[0].name)) })
-                    if (mouths.size > 1) mouths.forEach { m -> FilterChip(!useBone && pick == m.id, { useBone = false; pick = m.id }, { Text(ArNames.ar(m.name)) }) }
-                    if (jaw != null) FilterChip(useBone, { useBone = true }, { Text("عظمة: ${ArNames.ar(jaw.name)}") })
-                }
-                val shown = mouths.firstOrNull { it.id == pick } ?: mouths.firstOrNull()
-                if (!useBone && shown != null) {
-                    if (!shown.named) Text("أسماء الأفواه ما تدل على الأصوات، فاختارينا حسب انفتاح الرسمة.", fontSize = 11.sp, color = panelMuted())
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SOUNDS.forEach { (k, ar) -> shown.shapes[k]?.let { Text("$ar ← $it", fontSize = 11.sp, color = panelMuted()) } }
+    val names = remember(mouths) { mouthLabels(mouths) }
+    val go = {
+        st.speak(text, pick, if (useBone) jaw?.id else null, secs.takeIf { it > 0f }, env, clip?.start?.roundToInt() ?: st.frame)
+        onDismiss()
+    }
+    // نافذة كاملة العرض: بالعرضي الكتابة يسار والخيارات يمين فكلشي ظاهر، وترتفع فوق الكيبورد
+    Dialog(onDismiss, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        BoxWithConstraints(Modifier.fillMaxSize().tapHidesKeyboard().safeDrawingPadding().imePadding().padding(8.dp), contentAlignment = Alignment.Center) {
+            val wide = maxWidth > 560.dp
+            Surface(Modifier.widthIn(max = 860.dp).fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 12.dp) {
+                Column(Modifier.tapHidesKeyboard().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("خلّي الشخصية تحچي", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1)
+                        TextButton(onDismiss) { Text("إلغاء") }
+                        Button(go, enabled = ready) { Text("حرّك الفم") }
+                    }
+                    val field = @Composable { m: Modifier ->
+                        OutlinedTextField(text, { text = it }, m.fillMaxWidth(), label = { Text("اكتب الكلام (عربي أو إنكليزي)") }, minLines = 2, maxLines = 4,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = doneKeyboard())
+                    }
+                    val options = @Composable {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            if (mouths.isEmpty() && jaw == null) Text("ماكو أشكال فم بهالشخصية. اختار عظمة الفك من اللوحة وارجع، والفك ينفتح وينسد ويا الكلام.", fontSize = 12.sp, color = Brand.RoosterRed)
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (mouths.isNotEmpty()) FilterChip(!useBone && pick == null, { useBone = false; pick = null }, { Text(if (mouths.size > 1) "كل الأفواه (${mouths.size})" else names[0]) })
+                                if (mouths.size > 1) mouths.forEachIndexed { i, m -> FilterChip(!useBone && pick == m.id, { useBone = false; pick = m.id }, { Text(names[i]) }) }
+                                if (jaw != null) FilterChip(useBone, { useBone = true }, { Text("عظمة: ${ArNames.ar(jaw.name)}") })
+                            }
+                            if (clips.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(clip == null, { clip = null }, { Text("بدون صوت") })
+                                clips.forEach { c -> FilterChip(clip?.id == c.id, { clip = c }, { Text("ويا: ${c.name}", maxLines = 1) }) }
+                            }
+                            if (clip == null) {
+                                Text((if (secs <= 0f) "المدة: طبيعية حسب طول الكلام" else "المدة: ${"%.1f".format(secs)} ثانية") + " · يبدي من الإطار ${st.frame + 1}", fontSize = 12.sp)
+                                Slider(secs, { secs = if (it < 0.3f) 0f else it }, Modifier.height(32.dp), valueRange = 0f..15f)
+                            } else Text("الفم ينسد وقت السكوت بالتسجيل. اكتب نفس الكلام المسجل.", fontSize = 11.sp, color = panelMuted())
+                        }
+                    }
+                    val shapes = @Composable {
+                        val shown = mouths.firstOrNull { it.id == pick } ?: mouths.firstOrNull()
+                        if (!useBone && shown != null) Column {
+                            if (!shown.named) Text("أسماء الأفواه ما تدل على الأصوات، فاختارينا حسب انفتاح الرسمة.", fontSize = 11.sp, color = panelMuted())
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SOUNDS.forEach { (k, ar) -> shown.shapes[k]?.let { Text("$ar ← $it", fontSize = 11.sp, color = panelMuted()) } }
+                            }
+                        }
+                    }
+                    Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
+                        if (wide) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { field(Modifier); shapes() }
+                            Column(Modifier.weight(1f).padding(top = 8.dp)) { options() }
+                        } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { field(Modifier); options(); shapes() }
                     }
                 }
-                if (clips.isNotEmpty()) {
-                    Text("التوقيت", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(clip == null, { clip = null }, { Text("بدون صوت") })
-                        clips.forEach { c -> FilterChip(clip?.id == c.id, { clip = c }, { Text("ويا: ${c.name}", maxLines = 1) }) }
-                    }
-                }
-                if (clip == null) {
-                    Text(if (secs <= 0f) "المدة: طبيعية حسب طول الكلام" else "المدة: ${"%.1f".format(secs)} ثانية", fontSize = 12.sp)
-                    Slider(secs, { secs = if (it < 0.3f) 0f else it }, valueRange = 0f..15f)
-                    Text("يبدي من الإطار ${st.frame + 1}", fontSize = 11.sp, color = panelMuted())
-                } else Text("الفم ينسد وقت السكوت بالتسجيل. اكتب نفس الكلام المسجل.", fontSize = 11.sp, color = panelMuted())
             }
-        })
+        }
+    }
+}
+
+/** أسماء الأفواه للأزرار بدون تكرار: إذا الترجمة نفسها نكتب الاسم الأصلي، وإذا حتى الأصلي نفسه نرقّم. */
+fun mouthLabels(mouths: List<SpeakMouth>): List<String> {
+    val ar = mouths.map { ArNames.ar(it.name) }
+    val full = mouths.mapIndexed { i, m -> if (ar.count { it == ar[i] } > 1 && m.name.trim() != ar[i]) "${ar[i]} (${m.name.trim()})" else ar[i] }
+    return full.mapIndexed { i, n -> if (full.count { it == n } > 1) "$n ${full.take(i + 1).count { it == n }}" else n }
 }
 
 /** هل بالمشروع هياكل مكررة (شخصية بعدة زوايا، كل زاوية بعظامها وبنفس الأسماء)؟ */

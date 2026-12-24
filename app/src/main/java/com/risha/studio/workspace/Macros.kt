@@ -1,5 +1,7 @@
 package com.risha.studio.workspace
 
+import com.risha.studio.ui.WritingDialog
+import com.risha.studio.ui.tapHidesKeyboard
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -90,7 +92,7 @@ fun MacroDialog(st: WorkState, onDismiss: () -> Unit) {
     var list by remember { mutableStateOf(MacroStore.load(ctx)) }
     var name by remember { mutableStateOf("ماكرو ${list.size + 1}") }
     val recording = st.macroSteps != null
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("الماكرو (تسجيل خطوات وإعادتها)") },
+    AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), onDismissRequest = onDismiss, title = { Text("الماكرو (تسجيل خطوات وإعادتها)") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!recording) {
                 Text("اضغط «سجّل»، سوّي خطواتك (رسم، طبقات، مفاتيح...)، وارجع اضغط «وكّف». بعدين تكدر تعيدها على أي طبقة وإطار.", fontSize = 12.sp)

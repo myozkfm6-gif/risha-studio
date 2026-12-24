@@ -33,7 +33,7 @@ data class Summary(
     val meta: Map<String, String> = emptyMap(),
 ) {
     /** إطارات فيها مفاتيح (لأي عظمة/طبقة) — لعرضها على الخط الزمني. */
-    val keyFrames: Set<Int> get() = tracks.flatMap { t -> t.keys.map { it.toInt() } }.toSet()
+    val keyFrames: Set<Int> by lazy { HashSet<Int>().also { o -> tracks.forEach { t -> t.keys.forEach { o.add(it.toInt()) } } } }
     fun keyFramesOf(boneId: Long): Set<Int> = tracks.filter { it.targetType == "bone" && it.targetId == boneId }.flatMap { t -> t.keys.map { it.toInt() } }.toSet()
 }
 
@@ -47,6 +47,11 @@ class Project private constructor(private var handle: Long, var file: File?) {
     var summary by mutableStateOf(Summary())
         private set
     private val bitmaps = HashMap<Long, Bitmap>()
+    /** خيط الرسم والحفظ يقرون المشروع ويا الشاشة: الإغلاق ينتظرهم يخلصون (وإلا ينهار). */
+    private val gate = java.util.concurrent.locks.ReentrantReadWriteLock()
+    private inline fun <T> using(block: () -> T): T { val l = gate.readLock(); l.lock(); try { check(handle != 0L) { "closed" }; return block() } finally { l.unlock() } }
+
+    private var have = JSONObject()
 
     init { refresh() }
 
@@ -80,7 +85,8 @@ class Project private constructor(private var handle: Long, var file: File?) {
     val nativeHandle: Long get() = handle
 
     fun close() {
-        if (handle != 0L) { Native.nFree(handle); handle = 0 }
+        val l = gate.writeLock(); l.lock()
+        try { if (handle != 0L) { Native.nFree(handle); handle = 0 } } finally { l.unlock() }
         bitmaps.values.forEach { it.recycle() }
         bitmaps.clear()
     }
@@ -90,8 +96,7 @@ class Project private constructor(private var handle: Long, var file: File?) {
 
     /** نداء عام للنواة. يرمي [EngineError] عند الخطأ (المشروع لا يتغير). */
     fun call(method: String, args: JSONObject? = null, touch: Boolean = true): Any? {
-        check(handle != 0L) { "closed" }
-        val r = Native.nCall(handle, method, args?.toString() ?: "")
+        val r = using { Native.nCall(handle, method, args?.toString() ?: "") }
         if (r.startsWith("err:")) throw EngineError(r.substring(4))
         if (touch && method !in NOT_RECORDED) recorder?.invoke(method, args?.let { JSONObject(it.toString()) })
         val body = r.removePrefix("ok:")
@@ -108,8 +113,7 @@ class Project private constructor(private var handle: Long, var file: File?) {
 
     /** يضيف شخصية من بايتات مشروع ‎.risha‎ ثاني (أمر واحد قابل للتراجع). */
     fun addCharacter(bytes: ByteArray): JSONObject {
-        check(handle != 0L) { "closed" }
-        val r = Native.nAddCharacter(handle, bytes)
+        val r = using { Native.nAddCharacter(handle, bytes) }
         if (!r.startsWith("ok:")) throw EngineError(r.removePrefix("err:"))
         refresh()
         return JSONObject(r.removePrefix("ok:"))
@@ -124,15 +128,19 @@ class Project private constructor(private var handle: Long, var file: File?) {
 
     fun query(method: String, args: JSONObject): Any? = call(method, args, touch = false)
 
-    fun refresh() {
-        val s = Native.nCall(handle, "summary", "")
+    /** بصمات القوائم الي عدنا: النواة ترسل بس القائمة الي تغيرت (المشروع الثقيل بيه مئات العظام). */
+
+    @Synchronized fun refresh() {
+        val s = using { Native.nCall(handle, "summary_ui", JSONObject().put("have", have).toString()) }
         if (!s.startsWith("ok:")) return
-        summary = parseSummary(JSONObject(s.substring(3)))
+        val o = JSONObject(s.substring(3))
+        summary = parseSummary(o, summary)
+        have = o.getJSONObject("have")
         revision++
     }
 
-    fun drawList(frame: Float, onlyLayer: Long = 0): FloatArray = Native.nDrawList(handle, frame, onlyLayer)
-    fun bones(frame: Float): FloatArray = Native.nBones(handle, frame)
+    fun drawList(frame: Float, onlyLayer: Long = 0): FloatArray = using { Native.nDrawList(handle, frame, onlyLayer) }
+    fun bones(frame: Float): FloatArray = using { Native.nBones(handle, frame) }
 
     fun addImageAsset(name: String, bmp: Bitmap): Long {
         val out = ByteArrayOutputStream()
@@ -152,16 +160,17 @@ class Project private constructor(private var handle: Long, var file: File?) {
     }
 
     @Synchronized fun bitmap(id: Long): Bitmap? = bitmaps[id] ?: run {
-        val b = Native.nAsset(handle, id)
+        val b = using { Native.nAsset(handle, id) }
         if (b.isEmpty()) null else BitmapFactory.decodeByteArray(b, 0, b.size)?.also { bitmaps[id] = it }
     }
 
+    private val saveLock = Any()
     /** حفظ ذري. */
-    fun save(to: File? = file) {
+    fun save(to: File? = file) = synchronized(saveLock) {
         val f = to ?: throw EngineError("لا يوجد مسار للحفظ")
         f.parentFile?.mkdirs()
         runCatching { Versions.snapshot(f) }
-        val err = Native.nSave(handle, f.absolutePath)
+        val err = using { Native.nSave(handle, f.absolutePath) }
         if (err.isNotEmpty()) throw EngineError(err)
         file = f
         refresh()
@@ -171,9 +180,9 @@ class Project private constructor(private var handle: Long, var file: File?) {
     /** تصدير بلغة محرك ثاني (moho | adobe | blender) لملف. يرجع JSON بالملاحظات أو error. */
     fun exportForeign(target: String, path: String): String = Native.nExport(handle, target, path)
 
-    private fun parseSummary(o: JSONObject): Summary {
+    private fun parseSummary(o: JSONObject, old: Summary): Summary {
         fun JSONObject.optLongOrNull(k: String): Long? = if (isNull(k) || !has(k)) null else getLong(k)
-        val layers = o.getJSONArray("layers").let { a ->
+        val layers = o.optJSONArray("layers").let { a -> if (a == null) old.layers else
             (0 until a.length()).map { i ->
                 val l = a.getJSONObject(i)
                 val cells = l.getJSONArray("cells").let { c -> (0 until c.length()).map { j -> c.getJSONArray(j).let { CellInfo(it.getInt(0), it.getInt(1)) } } }
@@ -184,13 +193,13 @@ class Project private constructor(private var handle: Long, var file: File?) {
                     l.optDouble("z3d", 0.0).toFloat())
             }
         }
-        val bones = o.getJSONArray("bones").let { a ->
+        val bones = o.optJSONArray("bones").let { a -> if (a == null) old.bones else
             (0 until a.length()).map { i ->
                 val b = a.getJSONObject(i)
                 BoneInfo(b.getLong("id"), b.getString("name"), b.optLongOrNull("parent"), b.getDouble("length").toFloat(), b.optLong("color").toInt())
             }
         }
-        val tracks = o.getJSONArray("tracks").let { a ->
+        val tracks = o.optJSONArray("tracks").let { a -> if (a == null) old.tracks else
             (0 until a.length()).map { i ->
                 val t = a.getJSONObject(i)
                 val tg = t.getJSONObject("target")
@@ -198,7 +207,7 @@ class Project private constructor(private var handle: Long, var file: File?) {
                 TrackInfo(tg.getString("type"), tg.optLong("id", 0L), t.getString("channel"), keys)
             }
         }
-        val meta = o.optJSONObject("meta")?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } } ?: emptyMap()
+        val meta = o.optJSONObject("meta")?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } } ?: old.meta
         return Summary(o.getString("name"), o.getInt("width"), o.getInt("height"), o.getInt("fps"), o.getInt("frames"),
             o.getLong("background").toInt(), o.getBoolean("dirty"), o.getBoolean("can_undo"), o.getBoolean("can_redo"), layers, bones, tracks, meta)
     }

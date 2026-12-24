@@ -1,5 +1,7 @@
 package com.risha.studio.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.combinedClickable
@@ -174,3 +176,22 @@ fun ConfirmDialog(title: String, text: String, confirm: String, danger: Boolean 
         containerColor = Brand.Card,
     )
 }
+
+/** لمسة على مكان فارغ تنزّل الكيبورد (وما تسد النافذة ولا تضيع الكتابة). */
+@Composable
+fun Modifier.tapHidesKeyboard(): Modifier {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    return this.pointerInput(Unit) { detectTapGestures { focus.clearFocus(); kb?.hide() } }
+}
+
+/** زر «تم» بالكيبورد ينزّله. */
+@Composable
+fun doneKeyboard(): androidx.compose.foundation.text.KeyboardActions {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    return androidx.compose.foundation.text.KeyboardActions(onDone = { focus.clearFocus(); kb?.hide() })
+}
+
+/** نافذة بيها كتابة: تنسد بأزرارها أو بزر الرجوع بس. */
+val WritingDialog = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false)

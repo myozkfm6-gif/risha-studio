@@ -60,7 +60,7 @@ fun MohoControlsDialog(st: WorkState, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val values = remember(st.tick, st.frame) { floats(runCatching { st.project.query("smart_state", obj("frame" to st.frame)) }.getOrNull()) }
     val sel = remember(st.tick, st.frame) { floats(runCatching { st.project.query("switch_state", obj("frame" to st.frame)) }.getOrNull()).map { it.toInt() } }
-    AlertDialog(
+    AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), 
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onDismiss) { Text("تم") } },
         title = { Text("عظام التحكم — الإطار ${st.frame + 1}", fontWeight = FontWeight.Bold) },

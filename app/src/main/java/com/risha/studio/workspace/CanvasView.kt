@@ -154,18 +154,25 @@ fun DocCanvas(
             c.drawRect(0f, 0f, s.width.toFloat(), s.height.toFloat(), bg)
             c.save(); c.clipRect(0f, 0f, s.width.toFloat(), s.height.toFloat())
             val fr = st.frame.toFloat()
-            if (st.onion && !st.playing) {
-                // قبل = أحمر، بعد = أزرق، والأبعد أخف
-                st.onionFrames().forEach { (sf, a) ->
-                    val f = kotlin.math.abs(sf) - 1
-                    val shifted = sf < 0 && (st.traceDx != 0f || st.traceDy != 0f || st.traceRot != 0f)
-                    if (shifted) { c.save(); c.translate(st.traceDx, st.traceDy); c.rotate(st.traceRot, s.width / 2f, s.height / 2f) }
-                    renderer.draw(c, st.cachedDrawList(f), st.project::bitmap, if (sf < 0) 0xFFF43D4E.toInt() else 0xFF2EA8E6.toInt(), a)
-                    if (shifted) c.restore()
-                }
+            // قبل = أحمر، بعد = أزرق، والأبعد أخف
+            val ghosts = if (st.onion && !st.playing) st.onionFrames().map { (sf, a) ->
+                SceneRenderer.Ghost(kotlin.math.abs(sf) - 1, if (sf < 0) 0xFFF43D4E.toInt() else 0xFF2EA8E6.toInt(), a, sf < 0 && (st.traceDx != 0f || st.traceDy != 0f || st.traceRot != 0f))
+            } else emptyList()
+            // المشهد الثقيل: ينرسم بخيط ثاني، وهنا نعرض آخر صورة جاهزة بس
+            val far = st.scene.heavy && size.width > 0f && run {
+                st.scene.request(SceneRenderer.Req(st.tick.toLong() * 7919 + st.liveTick, st.frame, st.view, size.width.toInt(), size.height.toInt(), ghosts,
+                    listOf(st.traceDx, st.traceDy, st.traceRot), st.playing))
+                st.scene.draw(c)
             }
-            runCatching { renderer.draw(c, if (st.frame.toFloat() == fr) st.cachedDrawList(st.frame) else st.project.drawList(fr), st.project::bitmap) }
-                .onFailure { android.util.Log.w("Risha", "draw failed", it) }
+            if (!far) {
+                ghosts.forEach { g ->
+                    if (g.shifted) { c.save(); c.translate(st.traceDx, st.traceDy); c.rotate(st.traceRot, s.width / 2f, s.height / 2f) }
+                    renderer.draw(c, st.cachedDrawList(g.frame), st.project::bitmap, g.tint, g.alpha)
+                    if (g.shifted) c.restore()
+                }
+                runCatching { renderer.draw(c, st.cachedDrawList(st.frame), st.project::bitmap) }
+                    .onFailure { android.util.Log.w("Risha", "draw failed", it) }
+            }
             if (grayLayer >= 0) c.restoreToCount(grayLayer)
             if (st.showGrid) {
                 line.color = 0x405B124F; line.alpha = 70; line.strokeWidth = 1f / st.view.scale
@@ -215,7 +222,7 @@ fun DocCanvas(
                 }
             }
             // معاينة الضربة الجارية
-            st.preview?.let { pv ->
+            (st.preview ?: st.ghost.takeIf { far })?.let { pv ->
                 line.color = pv.color; line.alpha = (pv.alpha * 255).toInt(); line.strokeWidth = pv.width
                 if (pv.points.size >= 2) {
                     val path = android.graphics.Path()
@@ -266,36 +273,7 @@ fun DocCanvas(
             }
             // العظام
             if (st.mode != Mode.Draw && st.showBones) {
-                val bones = st.project.bones(fr)
-                val n = if (bones.isEmpty()) 0 else bones[0].toInt()
-                val labels = st.smartLabels()
-                for (k in 0 until n) {
-                    val o = 1 + k * 8
-                    val id = bones[o].toLong()
-                    val x0 = bones[o + 1]; val y0 = bones[o + 2]; val x1 = bones[o + 3]; val y1 = bones[o + 4]
-                    val col = (bones[o + 5].toInt() shl 16) or (bones[o + 6].toInt() and 0xFFFF)
-                    val sel = id == st.selBone
-                    val len = hypot(x1 - x0, y1 - y0).coerceAtLeast(1f)
-                    val nx = -(y1 - y0) / len; val ny = (x1 - x0) / len
-                    val w = (len * 0.12f).coerceIn(4f / st.view.scale, 18f / st.view.scale)
-                    val p = android.graphics.Path().apply {
-                        moveTo(x0, y0); lineTo(x0 + (x1 - x0) * 0.2f + nx * w, y0 + (y1 - y0) * 0.2f + ny * w)
-                        lineTo(x1, y1); lineTo(x0 + (x1 - x0) * 0.2f - nx * w, y0 + (y1 - y0) * 0.2f - ny * w); close()
-                    }
-                    fillP.color = if (sel) 0xFFFFC93C.toInt() else col; fillP.alpha = if (sel) 230 else 170
-                    c.drawPath(p, fillP)
-                    line.color = if (sel) 0xFF5B124F.toInt() else 0xFFFFFFFF.toInt(); line.alpha = 255; line.strokeWidth = 1.6f / st.view.scale
-                    c.drawPath(p, line)
-                    fillP.color = 0xFFFFFFFF.toInt(); fillP.alpha = 255
-                    c.drawCircle(x0, y0, 5f / st.view.scale, fillP)
-                    line.color = col; c.drawCircle(x0, y0, 5f / st.view.scale, line)
-                    // اسم عظمة التحكم جنبها مثل موهو
-                    labels[id]?.let { name ->
-                        labelP.textSize = 13f / st.view.scale
-                        labelP.color = if (sel) 0xFFFFC93C.toInt() else 0xFF16B8C8.toInt()
-                        c.drawText(com.risha.studio.ui.ArNames.ar(name), x1 + 4f / st.view.scale, y1 - 4f / st.view.scale, labelP)
-                    }
-                }
+                BoneOverlay.draw(c, st.cachedBones(st.frame), st.selBone, st.view.scale, st.smartLabels(), fillP, line, labelP)
             }
             c.restore()
         }
@@ -305,3 +283,75 @@ fun DocCanvas(
 /** معاينة مؤقتة على اللوحة (ضربة جارية، شكل، لاسو). النقاط بإحداثيات المستند. */
 data class PreviewStroke(val points: FloatArray, val color: Int, val width: Float, val alpha: Float = 1f,
                          val closed: Boolean = false, val fill: Int = 0, val dashed: Boolean = false)
+
+/** رسم العظام: كل العظام بأربع أوامر رسم بدل خمس أوامر لكل عظمة (شخصية بـ600 عظمة = 3000 أمر بكل لمسة). */
+object BoneOverlay {
+    private val points = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val p = android.graphics.Path()
+
+    private fun corner(b: FloatArray, o: Int, scale: Float, out: FloatArray) {
+        val x0 = b[o + 1]; val y0 = b[o + 2]; val x1 = b[o + 3]; val y1 = b[o + 4]
+        val len = hypot(x1 - x0, y1 - y0).coerceAtLeast(1f)
+        val nx = -(y1 - y0) / len; val ny = (x1 - x0) / len
+        val w = (len * 0.12f).coerceIn(4f / scale, 18f / scale)
+        val mx = x0 + (x1 - x0) * 0.2f; val my = y0 + (y1 - y0) * 0.2f
+        out[0] = x0; out[1] = y0; out[2] = mx + nx * w; out[3] = my + ny * w; out[4] = x1; out[5] = y1; out[6] = mx - nx * w; out[7] = my - ny * w
+    }
+
+    fun draw(c: android.graphics.Canvas, bones: FloatArray, sel: Long?, scale: Float, labels: Map<Long, String>, fillP: Paint, line: Paint, labelP: Paint) {
+        val n = if (bones.isEmpty()) 0 else bones[0].toInt()
+        if (n == 0) return
+        val q = FloatArray(8)
+        val lines = FloatArray(n * 16)
+        val byColor = LinkedHashMap<Int, ArrayList<Int>>()
+        var picked = -1
+        for (k in 0 until n) {
+            val o = 1 + k * 8
+            if (bones[o].toLong() == sel) picked = o
+            byColor.getOrPut((bones[o + 5].toInt() shl 16) or (bones[o + 6].toInt() and 0xFFFF)) { ArrayList() }.add(o)
+            corner(bones, o, scale, q)
+            for (e in 0 until 4) { val a = e * 2; val b = (e + 1) % 4 * 2; val i = k * 16 + e * 4; lines[i] = q[a]; lines[i + 1] = q[a + 1]; lines[i + 2] = q[b]; lines[i + 3] = q[b + 1] }
+        }
+        // التعبئة: مثلثات بأمر واحد (أندرويد 10 وفوق على كرت الشاشة)، والأقدم مسار لكل لون
+        if (android.os.Build.VERSION.SDK_INT >= 29 && n > 40) {
+            val v = FloatArray(n * 12); val cols = IntArray(n * 6)
+            for (k in 0 until n) {
+                val o = 1 + k * 8; corner(bones, o, scale, q)
+                val i = k * 12
+                for (j in 0 until 6) v[i + j] = q[j]
+                v[i + 6] = q[0]; v[i + 7] = q[1]; v[i + 8] = q[4]; v[i + 9] = q[5]; v[i + 10] = q[6]; v[i + 11] = q[7]
+                val col = (((bones[o + 5].toInt() shl 16) or (bones[o + 6].toInt() and 0xFFFF)) and 0xFFFFFF) or (170 shl 24)
+                for (j in 0 until 6) cols[k * 6 + j] = col
+            }
+            fillP.color = -1; fillP.alpha = 255
+            c.drawVertices(android.graphics.Canvas.VertexMode.TRIANGLES, v.size, v, 0, null, 0, cols, 0, null, 0, 0, fillP)
+        } else byColor.forEach { (col, os) ->
+            p.rewind(); p.fillType = android.graphics.Path.FillType.WINDING
+            os.forEach { o -> corner(bones, o, scale, q); p.moveTo(q[0], q[1]); p.lineTo(q[2], q[3]); p.lineTo(q[4], q[5]); p.lineTo(q[6], q[7]); p.close() }
+            fillP.color = col; fillP.alpha = 170; c.drawPath(p, fillP)
+        }
+        line.color = 0xFFFFFFFF.toInt(); line.alpha = 255; line.strokeWidth = 1.6f / scale
+        c.drawLines(lines, line)
+        // المفاصل: حلقة بلون العظمة وجواها أبيض
+        byColor.forEach { (col, os) ->
+            val xy = FloatArray(os.size * 2); os.forEachIndexed { i, o -> xy[i * 2] = bones[o + 1]; xy[i * 2 + 1] = bones[o + 2] }
+            points.color = col; points.strokeWidth = 11.6f / scale; c.drawPoints(xy, points)
+            points.color = 0xFFFFFFFF.toInt(); points.strokeWidth = 8.4f / scale; c.drawPoints(xy, points)
+        }
+        if (picked >= 0) {
+            corner(bones, picked, scale, q)
+            p.rewind(); p.moveTo(q[0], q[1]); p.lineTo(q[2], q[3]); p.lineTo(q[4], q[5]); p.lineTo(q[6], q[7]); p.close()
+            fillP.color = 0xFFFFC93C.toInt(); fillP.alpha = 230; c.drawPath(p, fillP)
+            line.color = 0xFF5B124F.toInt(); line.alpha = 255; c.drawPath(p, line)
+            fillP.color = 0xFFFFFFFF.toInt(); fillP.alpha = 255; c.drawCircle(q[0], q[1], 5f / scale, fillP); c.drawCircle(q[0], q[1], 5f / scale, line)
+        }
+        // اسم عظمة التحكم جنبها مثل موهو
+        if (labels.isNotEmpty()) for (k in 0 until n) {
+            val o = 1 + k * 8
+            val name = labels[bones[o].toLong()] ?: continue
+            labelP.textSize = 13f / scale
+            labelP.color = if (o == picked) 0xFFFFC93C.toInt() else 0xFF16B8C8.toInt()
+            c.drawText(com.risha.studio.ui.ArNames.ar(name), bones[o + 3] + 4f / scale, bones[o + 4] - 4f / scale, labelP)
+        }
+    }
+}

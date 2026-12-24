@@ -632,6 +632,7 @@ impl Engine {
                     let before = d.clone();
                     let r = crate::cast::on(d, who.as_deref(), |d| crate::presets::apply(d, &args))?;
                     crate::presets::settle_ground_shadows(d, &before, args.from);
+                    if !r.stairs.is_empty() { crate::presets::draw_stairs(d, &r.stairs); }
                     Ok(r)
                 }).map(|r| serde_json::to_value(r).unwrap())
             })(),

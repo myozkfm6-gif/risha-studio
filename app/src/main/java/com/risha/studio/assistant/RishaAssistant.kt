@@ -18,6 +18,12 @@ object RishaAssistant {
 
     private val PRESET_WORDS = listOf(
         "walk_in_place" to listOf("بمكانه", "بمكانها", "بمكان", "في مكانه", "في مكانها"),
+        "getup" to listOf("يگوم من الارض", "تگوم من الارض", "گومه من الارض", "يقوم من الارض", "تقوم من الارض", "ينهض", "تنهض"),
+        "fall" to listOf("وقوع", "يوگع", "توگع", "يوقع", "توقع", "يطيح", "تطيح", "يسقط", "تسقط"),
+        "stairs" to listOf("درج", "سلم"),
+        "pickup" to listOf("ياخذ من الارض", "تاخذ من الارض", "غرض من الارض", "يشيل من الارض", "تشيل من الارض", "يلتقط", "تلتقط"),
+        "sit" to listOf("قعده", "يگعد", "تگعد", "يقعد", "تقعد", "يجلس", "تجلس", "جلوس"),
+        "dance" to listOf("رقص", "يرقص", "ترقص"),
         "run" to listOf("ركض", "يركض", "تركض", "اركض", "يجري", "تجري", "ركضة"),
         "jump" to listOf("قفز", "يقفز", "تقفز", "قفزة", "ينط عالي"),
         "wave" to listOf("تلويح", "يلوح", "تلوح", "يأشر", "تأشر", "يسلم", "تسلم", "باي"),
@@ -88,7 +94,8 @@ object RishaAssistant {
     }
 
     val NAMES = mapOf("walk" to "مشي للأمام", "run" to "ركض", "walk_in_place" to "مشي بمكانه", "jump" to "قفز", "wave" to "تلويح",
-        "idle" to "وقوف وتنفّس", "nod" to "هز الرأس", "tail_wag" to "هز الذيل", "flap" to "رفرفة", "bounce" to "نطّ كرتوني")
+        "idle" to "وقوف وتنفّس", "nod" to "هز الرأس", "tail_wag" to "هز الذيل", "flap" to "رفرفة", "bounce" to "نطّ كرتوني",
+        "sit" to "قعدة", "stairs" to "صعود درج", "pickup" to "ياخذ غرض من الأرض", "dance" to "رقص", "fall" to "وقوع", "getup" to "گومة من الأرض")
 
     fun describe(plan: Plan) = buildString {
         append("فهمت: ")

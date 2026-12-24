@@ -76,6 +76,16 @@ fun WorkState.skeletonTree(): SkeletonTree {
     return SkeletonTree(o.strOrNull("character"), bones, layers)
 }
 
+/** شجرة العظام للوحات: الشخصية الثقيلة تنقرا بخيط ثاني واللوحة القديمة تبقى ظاهرة لحد ما تجهز. */
+@Composable
+fun rememberTree(st: WorkState): SkeletonTree? {
+    if (st.project.summary.bones.size <= 150) return remember(st.tick) { runCatching { st.skeletonTree() }.getOrNull() }
+    val s = produceState<SkeletonTree?>(null, st.tick) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { st.skeletonTree() }.getOrNull() }?.let { value = it }
+    }
+    return s.value
+}
+
 fun WorkState.controllerList(): List<Ctl> {
     val a = project.query("controllers", obj("frame" to frame.toDouble())) as JSONArray
     return (0 until a.length()).map { i ->
@@ -159,7 +169,7 @@ fun RigPanelBox(title: String, onClose: () -> Unit, content: @Composable ColumnS
 
 @Composable
 fun SkeletonPanel(st: WorkState, onClose: () -> Unit) {
-    val tree = remember(st.tick) { runCatching { st.skeletonTree() }.getOrNull() }
+    val tree = rememberTree(st)
     var confirmReplace by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf<TreeBone?>(null) }
     RigPanelBox("شجرة الهيكل", onClose) {
@@ -170,7 +180,8 @@ fun SkeletonPanel(st: WorkState, onClose: () -> Unit) {
             AssistChip({ st.rigOp("auto_name_bones") { "سُمّيت ${(it as JSONObject).getInt("renamed")} عظمة" } }, { Text("تسمية تلقائية") })
             AssistChip({ st.jointTest() }, { Text("فحص المفاصل") })
         }
-        if (tree == null || tree.bones.isEmpty()) {
+        if (tree == null && st.project.summary.bones.isNotEmpty()) Text("جارٍ قراءة ${st.project.summary.bones.size} عظمة…", fontSize = 12.sp, color = Brand.Muted, modifier = Modifier.padding(vertical = 8.dp))
+        else if (tree == null || tree.bones.isEmpty()) {
             Text("ماكو عظام بعد. ارسم كل جزء بطبقة (رأس، جسم، ذراع يمين…) ثم اضغط «بناء تلقائي»، أو استعمل أداة إضافة عظمة.",
                 fontSize = 12.sp, color = Brand.Muted, modifier = Modifier.padding(vertical = 8.dp))
         } else {
@@ -211,7 +222,7 @@ fun SkeletonPanel(st: WorkState, onClose: () -> Unit) {
         onDismiss = { confirmReplace = false }) { confirmReplace = false; st.autoBuild(true) {} }
     rename?.let { b ->
         var n by remember(b.id) { mutableStateOf(b.name) }
-        AlertDialog(onDismissRequest = { rename = null }, title = { Text("اسم العظمة") }, text = { OutlinedTextField(n, { n = it }, singleLine = true) },
+        AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), onDismissRequest = { rename = null }, title = { Text("اسم العظمة") }, text = { OutlinedTextField(n, { n = it }, singleLine = true) },
             confirmButton = { TextButton({ st.boneSet(b.id, "name" to n.take(60)); rename = null }) { Text("حفظ") } },
             dismissButton = { TextButton({ rename = null }) { Text("إلغاء") } })
     }
@@ -222,7 +233,7 @@ fun SkeletonPanel(st: WorkState, onClose: () -> Unit) {
 @Composable
 fun CharacterPanel(st: WorkState, onClose: () -> Unit) {
     val an = remember(st.tick) { runCatching { st.analyzeCharacter() }.getOrNull() }
-    val tree = remember(st.tick) { runCatching { st.skeletonTree() }.getOrNull() }
+    val tree = rememberTree(st)
     var pick by remember { mutableStateOf<PartGuess?>(null) }
     RigPanelBox("فهم الشخصية", onClose) {
         if (an == null) { Text("تعذّر التحليل", color = Brand.RoosterRed); return@RigPanelBox }
@@ -272,7 +283,7 @@ fun CharacterPanel(st: WorkState, onClose: () -> Unit) {
 @Composable
 fun ViewsPanel(st: WorkState, onClose: () -> Unit) {
     val sets = remember(st.tick, st.frame) { runCatching { st.viewSets() }.getOrDefault(emptyList()) }
-    val tree = remember(st.tick) { runCatching { st.skeletonTree() }.getOrNull() }
+    val tree = rememberTree(st)
     val cur = tree?.layers?.firstOrNull { it.id == st.layerId }
     RigPanelBox("الاتجاهات والدوران 360°", onClose) {
         Text("ارسم كل اتجاه بطبقات خاصة بيه وحدد اتجاه كل طبقة. عصا «الجسم» تلف الشخصية وتبدّل الرسومات.", fontSize = 11.sp, color = Brand.Muted)
@@ -307,7 +318,7 @@ fun ViewsPanel(st: WorkState, onClose: () -> Unit) {
 @Composable
 fun JoystickOverlay(st: WorkState, modifier: Modifier = Modifier) {
     if (!st.showControllers) return
-    val ctls = remember(st.tick, st.frame) { runCatching { st.controllerList() }.getOrDefault(emptyList()) }
+    val ctls = remember(st.tick, st.frame) { st.cachedControllers() }
     val dens = LocalDensity.current
     val free = ctls.filter { it.visible && it.kind != "bone" }
     val bones = ctls.filter { it.visible && it.kind == "bone" }
@@ -338,10 +349,11 @@ private fun BoxScope.BoneStickPanel(st: WorkState, bones: List<Ctl>) {
     Row(Modifier.align(Alignment.TopStart).width(230.dp).fillMaxHeight().background(Color(0xB0101016)).padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         cols.forEachIndexed { sec, list ->
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(SECTION_NAMES[sec], color = Color(0xFF16B8C8), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(vertical = 3.dp))
-                if (list.isEmpty()) Text("—", color = Color(0x66FFFFFF), fontSize = 10.sp)
-                list.forEach { c -> key(c.id) { StickDial(st, c, 60.dp) } }
+            // قائمة كسولة: مئات العصي، وترتسم بس الي ظاهرة
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                item { Text(SECTION_NAMES[sec], color = Color(0xFF16B8C8), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(vertical = 3.dp)) }
+                if (list.isEmpty()) item { Text("—", color = Color(0x66FFFFFF), fontSize = 10.sp) }
+                items(list.size, key = { list[it].id }) { StickDial(st, list[it], 60.dp) }
             }
         }
     }
@@ -453,7 +465,7 @@ private fun toKnob(p: Offset, r: Float, dial: Boolean): Offset {
 /** شريط العصي: إظهار/تعديل المواقع/الحجم/القفل/تسجيل حالة/حذف. */
 @Composable
 fun ControllerBar(st: WorkState) {
-    val ctls = remember(st.tick, st.frame) { runCatching { st.controllerList() }.getOrDefault(emptyList()) }
+    val ctls = remember(st.tick, st.frame) { st.cachedControllers() }
     val sel = ctls.firstOrNull { it.id == st.selController }
     var del by remember { mutableStateOf(false) }
     var moho by remember { mutableStateOf(false) }

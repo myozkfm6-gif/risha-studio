@@ -519,4 +519,4 @@ class Renderer {
 }
 
 /** مربعات ملمس الفرش مشتركة بين كل الرسامين. */
-internal object GrainTiles { val cache = HashMap<Int, android.graphics.BitmapShader>() }
+internal object GrainTiles { val cache = java.util.concurrent.ConcurrentHashMap<Int, android.graphics.BitmapShader>() }

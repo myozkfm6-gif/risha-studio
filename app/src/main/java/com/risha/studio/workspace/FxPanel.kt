@@ -67,7 +67,7 @@ private fun st0(f: Int) = f.toFloat()
 @Composable
 fun FxPanel(st: WorkState, onClose: () -> Unit) {
     val (list, cam) = remember(st.tick) { runCatching { st.fxState() }.getOrDefault(JSONArray() to null) }
-    val tree = remember(st.tick) { runCatching { st.skeletonTree() }.getOrNull() }
+    val tree = rememberTree(st)
     val bones = tree?.bones.orEmpty()
     val boneName = { id: Long -> bones.firstOrNull { it.id == id }?.name ?: "#$id" }
     val sel = st.selBone

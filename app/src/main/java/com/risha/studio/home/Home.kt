@@ -263,7 +263,7 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
         var name by remember { mutableStateOf(if (p.title.contains(":") || p.title.contains("A4")) "رسمة جديدة" else p.title) }
         var fps by remember { mutableStateOf(p.fps.toString()) }
         var frames by remember { mutableStateOf(p.frames.toString()) }
-        AlertDialog(onDismissRequest = { newDialog = null }, title = { Text("مشروع جديد · ${p.w}×${p.h}") }, text = {
+        AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), onDismissRequest = { newDialog = null }, title = { Text("مشروع جديد · ${p.w}×${p.h}") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("الاسم") }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -352,7 +352,7 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
     }
     renameFor?.let { e ->
         var name by remember { mutableStateOf(e.name) }
-        AlertDialog(onDismissRequest = { renameFor = null }, title = { Text("إعادة تسمية") }, text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+        AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), onDismissRequest = { renameFor = null }, title = { Text("إعادة تسمية") }, text = { OutlinedTextField(name, { name = it }, singleLine = true) },
             confirmButton = { TextButton({ if (!store.rename(e, name)) message = "تعذّرت إعادة التسمية"; renameFor = null; reload() }) { Text("حفظ") } },
             dismissButton = { TextButton({ renameFor = null }) { Text("إلغاء") } })
     }
@@ -439,7 +439,7 @@ private fun AssistantCard(store: ProjectStore, onOpen: (Project) -> Unit, onMess
             Spacer(Modifier.width(6.dp))
             Box(Modifier.size(44.dp).clip(CircleShape).background(if (busy) Brand.Muted else Brand.SunnyOrange).clickable(enabled = !busy && cmdText.isNotBlank()) {
                 val plan = com.risha.studio.assistant.RishaAssistant.parse(cmdText)
-                if (plan == null) { reply = "ما فهمت الحركة المطلوبة. الحركات: مشي، ركض، مشي بمكانه، قفز، تلويح، تنفس، هز الراس، هز الذيل، رفرفة، نط."; return@clickable }
+                if (plan == null) { reply = "ما فهمت الحركة المطلوبة. الحركات: مشي، ركض، مشي بمكانه، قفز، تلويح، تنفس، هز الراس، هز الذيل، رفرفة، نط، قعدة، درج، رقص، ياخذ غرض من الأرض، وقوع، گومة من الأرض."; return@clickable }
                 busy = true; reply = com.risha.studio.assistant.RishaAssistant.describe(plan) + "… جاري التنفيذ"
                 scope.launch {
                     val r = withContext(Dispatchers.IO) { runCatching { com.risha.studio.assistant.RishaAssistant.run(plan, store, null) }.getOrElse { com.risha.studio.assistant.RishaAssistant.Result(false, "خطأ: ${it.message}") } }

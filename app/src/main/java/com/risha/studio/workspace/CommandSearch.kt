@@ -1,5 +1,7 @@
 package com.risha.studio.workspace
 
+import com.risha.studio.ui.WritingDialog
+import com.risha.studio.ui.tapHidesKeyboard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,7 +69,7 @@ fun CommandSearchDialog(st: WorkState, onExport: () -> Unit, onSave: () -> Unit,
     val shown = if (nq.isEmpty()) all else all.filter { c -> nq.split(' ').filter { it.isNotBlank() }.all { w -> normAr(c.name + " " + c.keys).contains(w) } }
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("ابحث عن أمر") },
+    AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), onDismissRequest = onDismiss, title = { Text("ابحث عن أمر") },
         text = { Column {
             OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().focusRequester(fr), singleLine = true, placeholder = { Text("مثلاً: دمج، رمادي، توقيت") })
             Spacer(Modifier.height(6.dp))
