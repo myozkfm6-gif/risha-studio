@@ -14,7 +14,14 @@ use std::collections::{BTreeMap, HashMap};
 pub struct Live {
     pub bones: Vec<(Id, Channel, f32)>,
     pub switches: Vec<(Id, u32)>,
-    pub look: Option<(Vec<Eye>, f32, f32)>,
+    /// نظرة كل ممثل
+    pub look: Vec<(Vec<Eye>, f32, f32)>,
+    /// وقت العرض بالثواني: الشعر والملابس والذيل يتهزون وأنت تمثل
+    pub t: f32,
+}
+impl Live {
+    /// ممثلين سوه: كل واحد عظامه وعيونه.
+    pub fn join(mut self, o: &Live) -> Live { self.bones.extend(o.bones.iter().cloned()); self.switches.extend(o.switches.iter().cloned()); self.look.extend(o.look.iter().cloned()); self.t = self.t.max(o.t); self }
 }
 
 /// قراءة خام وحدة: من نموذج الوجه (أسماء ARKit)، مصفوفة الراس، نقاط الجسم، أو الصوت.
@@ -548,7 +555,7 @@ impl Performer {
         let a = Act::from(o).stretch(self.gain);
         self.act = a;
         let p = &self.puppet;
-        let mut out = Live::default();
+        let mut out = Live { t: r.t, ..Default::default() };
         let put = |w: Way, out: &mut Live| match w { Way::Dial { bone, angle } => { out.bones.retain(|b| !(b.0 == bone && b.1 == Channel::Rot)); out.bones.push((bone, Channel::Rot, angle)); } Way::Switch { id, option } => { out.switches.retain(|s| s.0 != id); out.switches.push((id, option)); } };
         if faced {
             for (o, c, half, side) in &p.blink {
@@ -565,7 +572,7 @@ impl Performer {
                 self.mem.brow[k] = best;
                 put(list[best].0, &mut out);
             }
-            if !p.eyes.is_empty() { out.look = Some((p.eyes.clone(), a.look_x, a.look_y)); }
+            if !p.eyes.is_empty() { out.look = vec![(p.eyes.clone(), a.look_x, a.look_y)]; }
         }
         // الفم: أقرب شكل مرسوم لشكل فمك (انفتاح، عرض، ابتسامة)
         self.mem.mouth.resize(p.mouths.len(), usize::MAX);
@@ -694,7 +701,7 @@ impl Performer {
 pub fn blend(a: &Live, b: &Live, u: f32, jump: &std::collections::BTreeSet<Id>) -> Live {
     let mut o = b.clone(); let u = u.clamp(0.0, 1.0);
     for (id, c, v) in &mut o.bones { if jump.contains(id) { continue; } if let Some(x) = a.bones.iter().find(|x| x.0 == *id && x.1 == *c) { *v = x.2 + (*v - x.2) * u; } }
-    if let (Some(x), Some(y)) = (&a.look, &mut o.look) { y.1 = x.1 + (y.1 - x.1) * u; y.2 = x.2 + (y.2 - x.2) * u; }
+    for (x, y) in a.look.iter().zip(&mut o.look) { y.1 = x.1 + (y.1 - x.1) * u; y.2 = x.2 + (y.2 - x.2) * u; }
     o
 }
 
@@ -729,6 +736,8 @@ pub struct WriteArgs {
     #[serde(default)] pub only: Option<Vec<String>>,
     /// المبالغة (1 = بدون)
     #[serde(default)] pub gain: Option<f32>,
+    /// لحظة بداية التسجيل بنفس ساعة القراءات (بدونها أول قراءة): الصورة والصوت يبقون سوه
+    #[serde(default)] pub start: Option<f32>,
 }
 #[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct Written { pub from: u32, pub to: u32, pub keys: usize, pub parts: Vec<&'static str> }
@@ -768,7 +777,7 @@ pub fn write(doc: &mut Document, a: &WriteArgs, who: Option<&str>) -> Result<Wri
     if s.len() < 2 { return Err("التسجيل فاضي، ماكو قراءات".into()); }
     let fps = doc.fps.max(1) as f32;
     let from = a.from.max(0.0).round();
-    let t0 = s[0].t;
+    let t0 = a.start.filter(|t| *t < s[s.len() - 1].t && (*t - s[0].t).abs() < 1.0).unwrap_or(s[0].t);
     let n = (((s[s.len() - 1].t - t0) * fps).round() as usize + 1).clamp(2, 60 * 60 * 10);
     let p = puppet_of(doc, who, from, a.body, a.only.as_deref())?;
     let parts = p.parts();
@@ -781,7 +790,7 @@ pub fn write(doc: &mut Document, a: &WriteArgs, who: Option<&str>) -> Result<Wri
     let mut j = 0;
     for i in 0..n {
         let t = t0 + i as f32 / fps;
-        while j + 2 < s.len() && s[j + 1].t < t { j += 1; }
+        while j + 2 < s.len() && s[j + 1].t <= t { j += 1; }
         let (x, y) = (&s[j], &s[j + 1]);
         let r = mix(x, y, ((t - x.t) / (y.t - x.t).max(1e-4)).clamp(0.0, 1.0), t);
         lives.push(pf.step(doc, from + i as f32, &r));
@@ -803,7 +812,7 @@ pub(crate) fn lay(doc: &mut Document, lives: Vec<Live>, from: f32, snap: &std::c
     for (i, l) in lives.into_iter().enumerate() {
         for (b, c, v) in l.bones { let e = dials.entry((b, c)).or_default(); while e.len() < i { let f = e.last().copied().unwrap_or(v); e.push(f); } e.push(v); }
         for (id, o) in l.switches { let e = sw.entry(id).or_default(); while e.len() < i { let f = e.last().copied().unwrap_or(o); e.push(f); } e.push(o); }
-        if let Some((_, x, y)) = l.look { while look.len() < i { let f = look.last().copied().unwrap_or((x, y)); look.push(f); } look.push((x, y)); }
+        if let Some((_, x, y)) = l.look.into_iter().next() { while look.len() < i { let f = look.last().copied().unwrap_or((x, y)); look.push(f); } look.push((x, y)); }
     }
     let to = from + n as f32 - 1.0;
     let mut keys = 0;

@@ -117,7 +117,7 @@ pub fn find(doc: &Document, frame: f32, bones: Option<&BTreeSet<Id>>) -> Vec<Eye
 
 /// يحط البؤبؤ باتجاه الهدف. يشتغل بعد ما العظام والعظام الذكية تاخذ مكانها.
 pub fn apply(doc: &Document, ctx: &mut FrameCtx, frame: f32) {
-    let live = doc.live.as_ref().and_then(|l| l.look.as_ref());
+    let live = doc.live.as_ref().map(|l| &l.look).filter(|l| !l.is_empty());
     if live.is_none() && !doc.fx.iter().any(|f| matches!(f, Fx::Gaze { .. })) { return; }
     let at: std::collections::HashMap<Id, (usize, &Stroke)> = doc.layers.iter().enumerate().filter(|(i, l)| l.visible && ctx.pose.layer_opacity[*i] > 0.02)
         .filter_map(|(i, l)| Some((i, &l.cells[Document::cell_index_at(l, frame.max(0.0) as u32)?].strokes))).flat_map(|(i, v)| v.iter().map(move |s| (s.id, (i, s)))).collect();
@@ -125,7 +125,7 @@ pub fn apply(doc: &Document, ctx: &mut FrameCtx, frame: f32) {
     // (العيون، القوة، نقطة بالمشهد أو اتجاه من مكان البؤبؤ المرسوم)
     enum Aim { At(f32, f32), Turn(f32, f32) }
     let mut jobs: Vec<(&Vec<Eye>, f32, Aim)> = vec![];
-    if let Some((eyes, x, y)) = live { jobs.push((eyes, 1.0, Aim::Turn(*x, *y))); }
+    for (eyes, x, y) in live.into_iter().flatten() { jobs.push((eyes, 1.0, Aim::Turn(*x, *y))); }
     for f in doc.fx.iter().filter(|_| live.is_none()) {
         let Fx::Gaze { target, eyes, from, to, influence, parallel, .. } = f else { continue };
         let k = (((frame - from) / EASE + 1.0).min(to.map_or(1.0, |t| (t - frame) / EASE + 1.0))).clamp(0.0, 1.0);

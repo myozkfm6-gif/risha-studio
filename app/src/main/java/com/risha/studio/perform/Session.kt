@@ -24,7 +24,10 @@ import kotlin.math.min
  * وخيط ثاني يرسمها. الشاشة ما تشتغل بيها إلا عرض الصورة الجاهزة، فحتى الجهاز الضعيف ما يعلگ.
  * المشروع ما يتغير إلا من ينكتب التسجيل.
  */
-class PerformSession(val project: Project, val from: Int, private val who: String?, private val body: Boolean, private val only: List<String>?) {
+class PerformSession(val project: Project, val from: Int, private val who: String?, private val body: Boolean, private val only: List<String>?, private val partner: String? = null) {
+    /** ممثلين اثنين قدام نفس الكاميرا. */
+    val people = if (partner != null) 2 else 1
+    private val actors = listOfNotNull(Pair(who, 0), partner?.let { Pair(it, 1) })
     enum class Zoom(val label: String) { Face("الوجه"), Half("النص"), Full("كلها") }
 
     var parts by mutableStateOf<List<String>>(emptyList()); private set
@@ -36,14 +39,14 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
     @Volatile var recording = false; private set
     private var bounds: FloatArray? = null
     private var head: FloatArray? = null
-    private val samples = ArrayList<JSONObject>()
+    private val samples = List(2) { ArrayList<JSONObject>() }
     private var t0 = 0f
     private val born = SystemClock.elapsedRealtimeNanos()
     fun now() = (SystemClock.elapsedRealtimeNanos() - born) / 1e9f
 
-    private var neutral: JSONObject? = null
-    private var steady = 0
-    @Volatile private var askNeutral = false
+    private val neutral = arrayOfNulls<JSONObject>(2)
+    private val steady = IntArray(2)
+    private val set = BooleanArray(2)
     /** صارت المعايرة على وجهك. */
     var calibrated by mutableStateOf(false); private set
 
@@ -57,12 +60,17 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
     private var pen: Thread? = null
 
     fun start() {
-        val a = obj("frame" to from, "body" to body)
-        if (who != null) a.put("who", who)
-        if (only != null) a.put("only", JSONArray(only))
-        val r = project.query("perform_start", a) as JSONObject
+        val rs = actors.map { (w, slot) ->
+            val a = obj("frame" to from, "body" to body, "slot" to slot)
+            if (w != null) a.put("who", w)
+            if (only != null) a.put("only", JSONArray(only))
+            project.query("perform_start", a) as JSONObject
+        }
+        val r = rs[0]
         fun box(k: String) = r.optJSONArray(k)?.let { b -> FloatArray(4) { i -> b.getDouble(i).toFloat() } }
         bounds = box("bounds"); head = box("head")
+        // الاثنين يبقون بالصورة، ومقاس الراس راس الأول
+        if (rs.size > 1) { rs[1].optJSONArray("bounds")?.let { b -> val o = FloatArray(4) { b.getDouble(it).toFloat() }; bounds = bounds?.let { a -> floatArrayOf(min(a[0], o[0]), min(a[1], o[1]), max(a[2], o[2]), max(a[3], o[3])) } ?: o }; zoom = Zoom.Full }
         parts = r.getJSONArray("parts").let { p -> (0 until p.length()).map(p::getString) }
         if (parts == listOf("mouth")) zoom = Zoom.Face
         pen = Thread({ draw() }, "risha-perform").apply { isDaemon = true; start() }
@@ -70,7 +78,7 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
     }
 
     /** يعاير على وجهك هسه (باوع گدامك وأنت مرتاح). */
-    fun calibrate() { askNeutral = true; steady = 0; calibrated = false }
+    fun calibrate() { steady.fill(0); set.fill(false); calibrated = false }
 
     private fun legsSeen(raw: JSONObject): Boolean {
         val p = raw.optJSONArray("pose") ?: return false
@@ -84,56 +92,73 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
     @Volatile private var fedAt = 0L
     @Volatile private var every = 0f
     /** قراءة وحدة من الكاميرا أو المايك. من خيط واحد بس. */
-    fun feed(raw: JSONObject) {
-        if (closed) return
+    fun feed(raw: JSONObject) = feed(listOf(raw))
+    /** قراءة لكل ممثل بنفس اللحظة. الي غاب عن الصورة تبقى شخصيته على آخر وضع. */
+    fun feed(all: List<JSONObject>) {
+        if (closed || all.isEmpty()) return
+        val t = all[0].getDouble("t").toFloat()
+        val gap = t - lastFeed; lastFeed = t
+        val glide = every > 42f
+        var r: JSONObject? = null
+        actors.forEach { (_, slot) ->
+            val raw = all.getOrNull(slot) ?: return@forEach
+            if (people > 1 && !raw.has("shapes") && !raw.has("pose")) { steady[slot] = 0; return@forEach }
+            one(slot, raw, t, glide).also { if (r == null) r = it }
+        }
+        if (gap in 0.001f..0.5f) every += (gap * 1000f - every) * (if (every == 0f) 1f else 0.2f)
+        fedAt = SystemClock.elapsedRealtime()
+        if (gap in 0.001f..1f) { val v = 1f / gap; val q = r; ui.post { if (q != null) act = q; fps += (v - fps) * 0.1f } }
+        kick()
+    }
+    private fun one(slot: Int, raw: JSONObject, t: Float, glide: Boolean): JSONObject? {
         // بعيد ومبيّن كلك: الوجه صغير وما ينقري، فالوقفة تكفي للمعايرة
         val face = raw.has("shapes") || body && legsSeen(raw)
-        if (face && !calibrated) {
+        if (face && !set[slot]) {
             // عشر قراءات متتالية والوجه مبيّن = نثبت وجه الراحة
-            if (++steady >= 10) { neutral = JSONObject(raw.toString()); raw.put("neutral", true); askNeutral = false; ui.post { calibrated = true } }
-        } else if (!face) steady = 0
-        val t = raw.getDouble("t").toFloat()
+            if (++steady[slot] >= 10) { neutral[slot] = JSONObject(raw.toString()); raw.put("neutral", true); set[slot] = true; if (actors.all { set[it.second] }) ui.post { calibrated = true } }
+        } else if (!face) steady[slot] = 0
         val rec = recording
         val fr = if (rec) from + ((t - t0) * project.summary.fps).toInt() else from
         shownFrame = min(fr, project.summary.frames - 1).coerceAtLeast(0)
         raw.put("frame", shownFrame)
-        raw.put("gain", gain.toDouble()).put("glide", every > 42f)
+        raw.put("gain", gain.toDouble()).put("glide", glide).put("slot", slot)
         val r = runCatching { project.query("perform_frame", raw) as? JSONObject }.getOrNull()
-        if (rec) synchronized(samples) { if (recording) samples.add(JSONObject(raw.toString()).apply { remove("neutral"); remove("frame"); remove("glide"); remove("gain") }) }
-        val gap = t - lastFeed; lastFeed = t
-        if (gap in 0.001f..0.5f) every += (gap * 1000f - every) * (if (every == 0f) 1f else 0.2f)
-        fedAt = SystemClock.elapsedRealtime()
-        if (gap in 0.001f..1f) { val v = 1f / gap; ui.post { act = r; fps += (v - fps) * 0.1f } }
-        kick()
+        if (rec) synchronized(samples) { if (recording) samples[slot].add(JSONObject(raw.toString()).apply { for (k in listOf("neutral", "frame", "glide", "gain", "slot")) remove(k) }) }
+        return r
     }
 
     fun size(width: Int, height: Int) { if (width != w || height != h) { w = width; h = height; kick() } }
     fun kick() = synchronized(lock) { dirty = true; lock.notifyAll() }
 
-    fun record() { synchronized(samples) { samples.clear() }; t0 = now(); recording = true }
+    fun record() { synchronized(samples) { samples.forEach { it.clear() } }; t0 = now(); recording = true }
     val recorded get() = if (recording) now() - t0 else 0f
 
     /** يوقف ويكتب المفاتيح (ويا الصوت إذا موجود) كخطوة تراجع وحدة. */
     fun finish(audio: ByteArray?, cutEnd: Float = 0f): JSONObject? {
         if (!recording) return null
         recording = false
-        val list = synchronized(samples) { ArrayList(samples).also { samples.clear() } }
+        val lists = synchronized(samples) { samples.map { l -> ArrayList(l).also { l.clear() } } }
         // «وحدي»: آخر ثانيتين انت ماشي للجوال حتى توگف التسجيل
-        if (cutEnd > 0f && list.size > 2) { val end = list.last().getDouble("t") - cutEnd; if (end - list.first().getDouble("t") > 1.0) while (list.last().getDouble("t") > end) list.removeAt(list.size - 1) }
+        for (list in lists) if (cutEnd > 0f && list.size > 2) { val end = list.last().getDouble("t") - cutEnd; if (end - list.first().getDouble("t") > 1.0) while (list.last().getDouble("t") > end) list.removeAt(list.size - 1) }
         // المحرك يرجع من المعاينة أول، والباقي أمر واحد
-        val a = obj("from" to from, "body" to body, "gain" to gain).put("samples", JSONArray(list))
-        neutral?.let { a.put("neutral", it) }
-        if (who != null) a.put("who", who)
-        if (only != null) a.put("only", JSONArray(only))
+        val seen = actors.filter { lists[it.second].size >= 2 }.ifEmpty { listOf(actors[0]) }
         project.begin()
         return try {
-            val r = project.call("perform_write", a) as JSONObject
+            var r = JSONObject()
+            for ((w, slot) in seen) {
+                val a = obj("from" to from, "body" to body, "gain" to gain, "start" to t0).put("samples", JSONArray(lists[slot]))
+                neutral[slot]?.let { a.put("neutral", it) }
+                if (w != null) a.put("who", w)
+                if (only != null) a.put("only", JSONArray(only))
+                val one = project.call("perform_write", a) as JSONObject
+                r = if (r.length() == 0) one else r.put("keys", r.optInt("keys") + one.optInt("keys")).put("to", max(r.optInt("to"), one.optInt("to")))
+            }
             if (audio != null) AudioMix.add(project, "تسجيل الأداء", "audio/wav", audio, from.toFloat())
             project.commit(); r
         } catch (e: Exception) { runCatching { project.rollback() }; throw e }
     }
 
-    fun cancelRecording() { recording = false; synchronized(samples) { samples.clear() } }
+    fun cancelRecording() { recording = false; synchronized(samples) { samples.forEach { it.clear() } } }
 
     fun close() {
         if (closed) return
@@ -173,7 +198,7 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
             runCatching {
                 val u = if (every > 42f && fedAt > 0) (t - fedAt) / every else 2f
                 val glide = u < 1.4f
-                if (glide) project.query("perform_glide", obj("u" to min(1f, u)))
+                if (glide) project.query("perform_glide", obj("u" to min(1f, u), "t" to now()))
                 // جهاز بطيء: صورة أصغر بدل ما تتقطع
                 q = when { ms > 55f -> max(0.35f, q * 0.85f); ms < 22f -> min(1f, q * 1.06f); else -> q }
                 val fit = min(1f, 1000f / max(w, h)) * q

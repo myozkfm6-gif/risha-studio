@@ -61,7 +61,7 @@ pub struct Engine {
     /// للفيديو المسرّع (تايم لابس): يعرض بس الخطوط الي رقمها ≤ هالرقم. مؤقت، ما ينحفظ.
     pub reveal: Option<Id>,
     /// الي يحرك الشخصية من الكاميرا أو المايك، بين start و stop.
-    pub(crate) performer: Option<perform::Performer>,
+    pub(crate) performers: Vec<perform::Performer>,
 }
 
 fn f(v: &Value, k: &str) -> Result<f32, String> {
@@ -85,7 +85,7 @@ impl Engine {
     }
 
     pub fn new(doc: Document) -> Engine {
-        Engine { doc, assets: HashMap::new(), history: History::default(), revision: 0, saved_revision: 0, drag_origin: None, reveal: None, performer: None }
+        Engine { doc, assets: HashMap::new(), history: History::default(), revision: 0, saved_revision: 0, drag_origin: None, reveal: None, performers: vec![] }
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<(Engine, Vec<String>), String> {
@@ -1844,6 +1844,14 @@ impl Engine {
     pub fn save_bytes(&mut self) -> Result<Vec<u8>, String> {
         self.history.commit();
         io::encode(&self.doc, &self.assets, APP_VERSION)
+    }
+
+    /// وضعية كل الممثلين هاللحظة فوق المشهد.
+    pub(crate) fn show_live(&mut self, t: f32) {
+        let mut l = self.performers.iter().filter_map(|p| p.goal.as_ref()).fold(perform::Live::default(), |l, g| l.join(&g.1));
+        l.t = t;
+        self.doc.live = Some(Box::new(l));
+        self.revision += 1;
     }
 
     /// لقطة مستقلة للحفظ: الكتابة على القرص تصير بدون ما تحجز المحرك (الشاشة تبقى تشتغل).

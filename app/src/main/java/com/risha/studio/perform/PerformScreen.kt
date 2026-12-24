@@ -64,7 +64,7 @@ enum class Take(val label: String, val only: List<String>?) {
 }
 
 /** لقطة من الكاميرا جاهزة للعرض: معكوسة مثل المراية، ونقاط وجهك وجسمك فوگها. */
-class CamShot(val bmp: Bitmap, val face: FloatArray?, val body: FloatArray?, val hands: List<FloatArray> = emptyList())
+class CamShot(val bmp: Bitmap, val face: FloatArray?, val body: FloatArray?, val hands: List<FloatArray> = emptyList(), val face2: FloatArray? = null, val body2: FloatArray? = null)
 
 /**
  * الأداء الحي: الكاميرا يسار والشخصية يمين. وجهك (وإيديك) يحركوها مباشرة، أو صوتك بس.
@@ -76,6 +76,9 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
     val cast by produceState<List<Pair<String, String>>?>(null) { value = withContext(Dispatchers.Default) { sceneCharacters(st.project) } }
     var picked by remember { mutableStateOf<String?>(null) }
     var body by remember { mutableStateOf(false) }
+    // شخصين قدام الكاميرا، كل واحد شخصيته
+    var duo by remember { mutableStateOf(false) }
+    var picked2 by remember { mutableStateOf<String?>(null) }
     // نسجل طبقة طبقة: الجسم مرة، وبعده الوجه فوگه بدون ما ينمسح
     var take by remember { mutableStateOf(Take.All) }
     var fingers by remember { mutableStateOf(true) }
@@ -112,10 +115,11 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
     // الشخصية: جلسة جديدة كل ما يتغير الاختيار
     val who = picked ?: cast?.firstOrNull()?.first
     val ready = cast != null
-    DisposableEffect(ready, who, body, take) {
+    val who2 = if (duo && !voiceOnly) picked2?.takeIf { it != who } ?: cast?.firstOrNull { it.first != who }?.first else null
+    DisposableEffect(ready, who, who2, body, take) {
         var s: PerformSession? = null; var gone = false
         if (ready) scope.launch {
-            val made = withContext(Dispatchers.Default) { runCatching { PerformSession(st.project, st.frame, who, body, if (voiceOnly) listOf("mouth") else take.only).also { it.start() } } }
+            val made = withContext(Dispatchers.Default) { runCatching { PerformSession(st.project, st.frame, who, body, if (voiceOnly) listOf("mouth") else take.only, who2).also { it.start() } } }
             made.onSuccess { if (gone) withContext(Dispatchers.Default) { it.close() } else { s = it; session = it; if (able) problem = null } }
                 .onFailure { problem = it.message; session = null }
         }
@@ -150,17 +154,18 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
                     val an = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                         .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(ResolutionStrategy(android.util.Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()).build()
-                    val pool = ShotPool()
+                    val pool = ShotPool(); var lastT = -1f
                     an.setAnalyzer(exec) { img ->
                         // خطأ بصورة وحدة ما يوگف التطبيق
                         try {
-                            val tr = tracker ?: Tracker(ctx, body, wantHands = hands).also { tracker = it }
-                            val t = s.now()
+                            val tr = tracker ?: Tracker(ctx, body, wantHands = hands, people = s.people).also { tracker = it }
+                            // وقت التقاط الصورة، مو وقت وصولها: الشفايف تبقى ويا صوتك
+                            val t = (s.now() - lagOf(img.imageInfo.timestamp, android.os.SystemClock.elapsedRealtimeNanos(), System.nanoTime())).coerceAtLeast(lastT + 0.001f); lastT = t
                             val up = pool.upright(img.toBitmap(), img.imageInfo.rotationDegrees)
-                            val r = tr.read(up, t, (t * 1000).toLong())
-                            s.feed(r.json)
+                            val all = tr.readAll(up, t, (t * 1000).toLong()); val r = all[0]
+                            s.feed(all.map { it.json })
                             val view = pool.mirror(up, front)
-                            shot = CamShot(view, r.face, r.body, r.hands)
+                            shot = CamShot(view, r.face, r.body, r.hands, all.getOrNull(1)?.face, all.getOrNull(1)?.body)
                         } catch (e: Throwable) {
                             android.util.Log.w("Risha", "track", e)
                             if (tracker == null) { problem = if (e is LinkageError) "قارئ الوجه ما يدعم معالج هالجهاز. تكدر تستعمل المايك." else "ما اشتغل قارئ الوجه: ${e.message}"; an.clearAnalyzer() }
@@ -199,7 +204,8 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
 
     val s = session
     val legs = shot?.body?.let { b -> b.size >= 87 && intArrayOf(23, 24, 27, 28).all { b[it * 3 + 2] > 0.5f } } == true
-    val faceSeen = shot?.face != null || body && legs
+    val pair = s != null && s.people > 1
+    val faceSeen = (shot?.face != null || body && legs) && (!pair || shot?.face2 != null || shot?.body2 != null)
     val rec = secs > 0f && s?.recording == true
     val status = when {
         problem != null -> problem!!
@@ -211,6 +217,7 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
         rec -> "دا يسجّل ${"%.1f".format(java.util.Locale.US, secs)} ث"
         voiceOnly -> if (mic?.meter?.works == true) "احچي، الفم يتبعك. من تجهز دوس تسجيل" else "احچي حتى أسمع صوتك"
         shot == null -> "أفتح الكاميرا…"
+        !faceSeen && pair -> "أشوف واحد بس: وگفوا اثنينكم قدام الكاميرا، والي يسار الشاشة يحرك الشخصية الأولى"
         !faceSeen -> "ما أشوف وجهك: قرب شوية وخلي الضوة گدامك"
         !s.calibrated -> "باوع گدامك وأنت مرتاح، أعاير على وجهك…"
         body && !legs && take != Take.Face -> "الوجه والإيدين تمام. ابتعد حتى تبين رجليك إذا تريد مشي ونط"
@@ -240,6 +247,10 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
         stage = { CharacterStage(s) },
         chips = {
             cast?.takeIf { it.size > 1 }?.forEach { (k, v) -> FilterChip(who == k, { if (!rec) picked = k }, { Text(v, fontSize = 11.sp) }) }
+            if (!voiceOnly && (cast?.size ?: 0) > 1) {
+                FilterChip(duo, { if (!rec) duo = !duo }, { Text("إحنا اثنين", fontSize = 11.sp) })
+                if (duo && (cast?.size ?: 0) > 2) cast?.filter { it.first != who }?.forEach { (k, v) -> FilterChip(who2 == k, { if (!rec) picked2 = k }, { Text("الثاني: $v", fontSize = 11.sp) }) }
+            }
             PerformSession.Zoom.entries.forEach { z -> FilterChip(s?.zoom == z, { s?.zoom = z; s?.kick() }, { Text(z.label, fontSize = 11.sp) }) }
             if (!voiceOnly) {
                 FilterChip(body, { if (!rec) { body = !body } }, { Text("جسمي كله", fontSize = 11.sp) })
@@ -262,6 +273,9 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
         onRetry = { if (rec) stopRecording(false) }, onClose = close,
     )
 }
+
+/** عمر الصورة بالثواني: الكاميرات تختم الصورة بساعة من ثنتين حسب الجهاز، فناخذ المعقولة منهم. */
+fun lagOf(stamp: Long, real: Long, up: Long): Float = listOf(real - stamp, up - stamp).filter { it in 0..500_000_000L }.minOrNull()?.let { it / 1e9f } ?: 0f
 
 /** ترتيب الشاشة: يسار أنت، يمين الشخصية (بأي لغة)، وجوه الأزرار. */
 @Composable
@@ -331,7 +345,7 @@ fun CameraStage(shot: CamShot?, fit: Boolean = false) {
         val c = shot ?: return@Canvas
         val iw = c.bmp.width.toFloat(); val ih = c.bmp.height.toFloat()
         val k = if (fit) min(size.width / iw, size.height / ih) else max(size.width / iw, size.height / ih)
-        if (!fit) c.face?.let { f ->
+        if (!fit && c.face2 == null) c.face?.let { f ->
             var x0 = 1f; var x1 = 0f; var y0 = 1f; var y1 = 0f
             for (i in 0 until f.size / 2) { x0 = min(x0, f[i * 2]); x1 = max(x1, f[i * 2]); y0 = min(y0, f[i * 2 + 1]); y1 = max(y1, f[i * 2 + 1]) }
             val x = 1 - (x0 + x1) / 2; val y = (y0 + y1) / 2; val e = if (mid[0] < 0) 1f else 0.08f
@@ -343,14 +357,15 @@ fun CameraStage(shot: CamShot?, fit: Boolean = false) {
             drawImage(c.bmp.asImageBitmap(), dstOffset = IntOffset(ox.toInt(), oy.toInt()), dstSize = IntSize((iw * k).toInt(), (ih * k).toInt()))
             // النقاط من الصورة الأصلية، والعرض مراية
             fun at(x: Float, y: Float) = Offset(ox + (1 - x) * iw * k, oy + y * ih * k)
-            c.face?.let { f -> LINES.forEachIndexed { n, l -> line(l, if (n == 6) 0x55 else 0xDD, 2.dp.toPx()) { i -> if (i * 2 + 1 < f.size) at(f[i * 2], f[i * 2 + 1]) else null } } }
+            for ((face, tint) in listOf(c.face to TINT, c.face2 to TINT2)) face?.let { f -> LINES.forEachIndexed { n, l -> line(l, if (n == 6) 0x55 else 0xDD, 2.dp.toPx(), tint) { i -> if (i * 2 + 1 < f.size) at(f[i * 2], f[i * 2 + 1]) else null } } }
             c.hands.forEach { h -> FINGERS.forEach { l -> line(l, 0xDD, 2.dp.toPx()) { i -> if (i * 3 + 1 < h.size) at(h[i * 3], h[i * 3 + 1]) else null } } }
-            c.body?.let { b -> ARMS.forEach { l -> line(l, 0xDD, 3.dp.toPx()) { i -> if (i * 3 + 2 < b.size && b[i * 3 + 2] > 0.5f) at(b[i * 3], b[i * 3 + 1]) else null } } }
+            for ((body, tint) in listOf(c.body to TINT, c.body2 to TINT2)) body?.let { b -> ARMS.forEach { l -> line(l, 0xDD, 3.dp.toPx(), tint) { i -> if (i * 3 + 2 < b.size && b[i * 3 + 2] > 0.5f) at(b[i * 3], b[i * 3 + 1]) else null } } }
         }
     }
 }
-private fun DrawScope.line(l: IntArray, alpha: Int, w: Float, at: (Int) -> Offset?) {
-    for (i in 1 until l.size) { val a = at(l[i - 1]) ?: continue; val b = at(l[i]) ?: continue; drawLine(Color(0xFF35E0C8).copy(alpha = alpha / 255f), a, b, w, androidx.compose.ui.graphics.StrokeCap.Round) }
+private val TINT = Color(0xFF35E0C8); private val TINT2 = Color(0xFFFFB03A)
+private fun DrawScope.line(l: IntArray, alpha: Int, w: Float, tint: Color = TINT, at: (Int) -> Offset?) {
+    for (i in 1 until l.size) { val a = at(l[i - 1]) ?: continue; val b = at(l[i]) ?: continue; drawLine(tint.copy(alpha = alpha / 255f), a, b, w, androidx.compose.ui.graphics.StrokeCap.Round) }
 }
 
 /** بدل الكاميرا: موجة صوتك وشكل الفم. */

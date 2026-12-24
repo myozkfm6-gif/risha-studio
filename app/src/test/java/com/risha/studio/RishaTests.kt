@@ -290,6 +290,45 @@ class RishaTests {
         s.close()
     }
 
+    /** شخصين قدام الكاميرا: كل واحد يبقى ويا شخصيته، والتسجيل يحرك الاثنين بخطوة تراجع وحدة. */
+    @Test fun twoActors() {
+        val T = com.risha.studio.perform.Tracker.Companion
+        val at = floatArrayOf(Float.NaN, Float.NaN)
+        assertArrayEquals(intArrayOf(1, 0), T.assign(listOf(.3f, .7f), at)) // المراية: x الأكبر يسار الشاشة
+        assertArrayEquals(intArrayOf(0, 1), T.assign(listOf(.65f, .35f), at)) // ترتيب القارئ تبدل
+        assertArrayEquals(intArrayOf(-1, 0), T.assign(listOf(.38f), at)) // الأول غاب
+        assertArrayEquals(intArrayOf(1, 0), T.assign(listOf(.4f, .6f), at))
+        assertEquals(.08f, com.risha.studio.perform.lagOf(1_000_000_000L, 1_080_000_000L, 900_000_000_000L), 1e-4f)
+        assertEquals(0f, com.risha.studio.perform.lagOf(5_000_000_000L, 1_080_000_000L, 9_000_000_000L), 1e-4f)
+
+        val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null)
+        p.addCharacter(rig("set_moho_milo.risha"))
+        val cast = com.risha.studio.workspace.sceneCharacters(p); assertEquals(2, cast.size)
+        val before = p.summary.tracks.sumOf { it.keys.size }
+        val s = com.risha.studio.perform.PerformSession(p, 0, cast[0].first, false, null, cast[1].first); s.start(); s.size(900, 700)
+        fun raw(t: Double, r: Double) = JSONObject().put("t", t).put("shapes", JSONObject().put("jawOpen", 0.1)).put("head", JSONArray(listOf(Math.cos(r), Math.sin(r), 0.0, 0.0, -Math.sin(r), Math.cos(r), 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -60.0, 1.0)))
+        fun both(a: Double, b: Double) { val t = s.now().toDouble(); s.feed(listOf(raw(t, a), raw(t, b))); Thread.sleep(15) }
+        repeat(15) { both(0.0, 0.0) }
+        fun moved(a: FloatArray, b: FloatArray) = (0 until b[0].toInt()).filter { i -> (3..4).any { k -> Math.abs(a[1 + i * 8 + k] - b[1 + i * 8 + k]) > 2f } }.toSet()
+        val rest = p.bones(0f); repeat(25) { both(0.4, 0.0) }; val one = moved(rest, p.bones(0f))
+        repeat(25) { both(0.0, 0.4) }; val two = moved(rest, p.bones(0f))
+        assertTrue("$one $two", one.isNotEmpty() && two.isNotEmpty() && one.intersect(two).isEmpty())
+        val loop = Shadows.shadowOf(android.os.Looper.getMainLooper()); for (i in 0 until 60) { loop.idle(); if (s.stage != null && s.calibrated) break; Thread.sleep(50) }
+        assertTrue(s.calibrated)
+        val pic = s.stage!!.copy(Bitmap.Config.ARGB_8888, false)
+        val cam = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF55606A.toInt()) }
+        val face = File(shots?.parentFile ?: File("/nope"), "mp/points.json").takeIf { it.isFile }?.let { f -> JSONArray(f.readText()).let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } } }
+        fun put(dx: Float) = face?.let { f -> FloatArray(f.size) { if (it % 2 == 0) f[it] * .4f + dx else f[it] * .5f + .2f } }
+        RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+        shot("49_duo.png") { com.risha.studio.perform.PerformLayout(false, "تمام، حرك وجهك. من تجهز دوس تسجيل", false, false, 0, false, true,
+            camera = { com.risha.studio.perform.CameraStage(com.risha.studio.perform.CamShot(cam, put(.5f), null, emptyList(), put(.05f))) },
+            stage = { androidx.compose.foundation.Image(pic.asImageBitmap(), null, androidx.compose.ui.Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit) },
+            chips = { listOf("1. توني", "2. ميلو", "إحنا اثنين", "الوجه", "النص", "كلها", "جسمي كله", "هادئ", "مثلك", "كرتوني").forEach { androidx.compose.material3.FilterChip(it in listOf("1. توني", "إحنا اثنين", "كلها", "مثلك"), {}, { androidx.compose.material3.Text(it, fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp)) }) } }, {}, {}, {}) }
+        s.record(); repeat(25) { both(if (it > 8) 0.4 else 0.0, if (it > 8) -0.4 else 0.0); Thread.sleep(15) }
+        val r = s.finish(null)!!; s.close(); assertTrue("$r", r.getInt("keys") > 6)
+        assertTrue(p.summary.tracks.sumOf { it.keys.size } > before); p.undo(); assertEquals(before, p.summary.tracks.sumOf { it.keys.size })
+    }
+
     /** صورة رسمة بالورقة: تنقص، مفاصلها تنلگي، وتمشي ويا شخصية ثانية بالمشهد. */
     @Test fun drawingWalks() {
         val b = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); c.drawColor(0xFFD8D2C6.toInt())

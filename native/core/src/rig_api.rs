@@ -695,41 +695,50 @@ impl Engine {
                 self.edit(|d| { let b = crate::cast::bones_of(d, who.as_deref())?; crate::gaze::look(d, &args, b.as_ref()) }).map(|(t, n)| json!({"target": t, "eyes": n}))
             })(),
             // الأداء الحي: start يجهز الشخصية، frame يحركها هاللحظة، stop يرجعها، write يكتب المفاتيح
+            // `slot`: ممثل ثاني قدام نفس الكاميرا يحرك شخصية ثانية (0 يبدي من جديد)
             "perform_start" => (|| {
                 let on = |k: &str| a.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
+                let slot = f(a, "slot").unwrap_or(0.0) as usize;
+                if slot > self.performers.len() || slot > 3 { return Err("ابدي الممثل الأول قبل".into()); }
                 let p = crate::perform::puppet_of(&self.doc, who(a).as_deref(), f(a, "frame").unwrap_or(0.0), on("body"), a.get("only").and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok()).as_deref())?;
                 let parts = p.parts();
                 let (all, head) = crate::perform::focus(&self.doc, who(a).as_deref(), f(a, "frame").unwrap_or(0.0));
-                self.performer = Some(crate::perform::Performer::new(p));
+                self.performers.truncate(slot);
+                self.performers.push(crate::perform::Performer::new(p));
                 Ok(json!({"parts": parts, "bounds": all, "head": head}))
             })(),
             "perform_frame" => (|| {
                 let raw: crate::perform::Raw = serde_json::from_value(a.clone()).map_err(|e| format!("قراءة غير صالحة: {e}"))?;
                 // الأداء ينحسب فوق الخط الزمني، مو فوق أداء اللحظة الي قبلها وإلا يتراكم
                 self.doc.live = None;
-                let p = self.performer.as_mut().ok_or("ابدي الأداء أول")?;
+                let slot = f(a, "slot").unwrap_or(0.0) as usize;
+                let p = self.performers.get_mut(slot).ok_or("ابدي الأداء أول")?;
                 if a.get("neutral").and_then(|v| v.as_bool()).unwrap_or(false) { p.neutral(&raw); }
                 if let Ok(g) = f(a, "gain") { p.gain = g.clamp(0.3, 2.5); }
                 let live = p.step(&self.doc, f(a, "frame").unwrap_or(0.0), &raw);
                 // `glide`: العرض يمشي من الي مبيّن هسه للجديد (الكاميرا البطيئة ما تبين تقطيع)
                 let glide = a.get("glide").and_then(|v| v.as_bool()).unwrap_or(false);
-                let from = p.goal.take().filter(|_| glide).map(|(_, now, _)| now);
-                p.goal = Some((from.clone().unwrap_or_else(|| live.clone()), from.clone().unwrap_or_else(|| live.clone()), live.clone()));
-                self.doc.live = Some(Box::new(from.unwrap_or(live)));
-                self.revision += 1;
-                Ok(serde_json::to_value(p.act).unwrap())
+                let from = p.goal.take().filter(|_| glide).map(|(_, now, _)| now).unwrap_or_else(|| live.clone());
+                p.goal = Some((from.clone(), from, live));
+                let act = serde_json::to_value(p.act).unwrap();
+                self.show_live(raw.t);
+                Ok(act)
             })(),
             "perform_glide" => (|| {
-                let p = self.performer.as_mut().ok_or("ابدي الأداء أول")?;
-                let jump = p.puppet.mouth_dials();
-                let Some((a0, now, b)) = p.goal.as_mut() else { return Ok(Value::Null) };
-                *now = crate::perform::blend(a0, b, f(a, "u")?, &jump); self.doc.live = Some(Box::new(now.clone())); self.revision += 1;
+                if self.performers.is_empty() { return Err("ابدي الأداء أول".into()); }
+                let u = f(a, "u")?;
+                for p in &mut self.performers {
+                    let jump = p.puppet.mouth_dials();
+                    if let Some((a0, now, b)) = p.goal.as_mut() { *now = crate::perform::blend(a0, b, u, &jump); }
+                }
+                let t = f(a, "t").unwrap_or_else(|_| self.doc.live.as_ref().map_or(0.0, |l| l.t));
+                self.show_live(t);
                 Ok(Value::Null)
             })(),
-            "perform_stop" => { self.performer = None; if self.doc.live.take().is_some() { self.revision += 1; } Ok(Value::Null) }
+            "perform_stop" => { self.performers.clear(); if self.doc.live.take().is_some() { self.revision += 1; } Ok(Value::Null) }
             "perform_write" => (|| {
                 let args: crate::perform::WriteArgs = serde_json::from_value(a.clone()).map_err(|e| format!("تسجيل غير صالح: {e}"))?;
-                self.performer = None;
+                self.performers.clear();
                 self.doc.live = None;
                 let who = who(a);
                 self.edit(|d| crate::perform::write(d, &args, who.as_deref())).map(|r| serde_json::to_value(r).unwrap())

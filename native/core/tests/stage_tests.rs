@@ -261,3 +261,48 @@ fn reframe_follows() {
     let half = e.doc.height as f32 * 9.0 / 16.0 * 0.5;
     assert!(p.iter().all(|c| c[0] >= half - 0.5 && c[0] <= e.doc.width as f32 - half + 0.5));
 }
+
+/// شخصين قدام الكاميرا: كل واحد يحرك شخصيته بس، والشعر يتهز بالمعاينة نفسها، والكتابة للاثنين.
+#[test]
+fn two_people_drive_two_characters_and_hair_swings_live() {
+    let mut d = Document::new("ثنائي", 900, 500, 24, 48);
+    d.layers.clear();
+    man(&mut d, 200.0); man(&mut d, 650.0);
+    let heads = [id(&d, "head", 0), id(&d, "head", 1)];
+    let hair = bone(&mut d, "hair", Some(heads[0]), 60.0, 0.0, PI * 0.9, 50.0);
+    draw(&mut d, hair, &[(200.0, 120.0), (190.0, 170.0)]);
+    d.fx.push(Fx::Spring { id: 0, bone: hair, stiffness: 0.12, damping: 0.12, gravity: 0.0, wind: 0.0, influence: 1.0, collide: false });
+    let mut e = engine(d);
+    let roll = |r: f32| vec![r.cos(), r.sin(), 0.0, 0.0, -r.sin(), r.cos(), 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -60.0, 1.0];
+    let raw = |t: f32, r: f32| json!({"t": t, "shapes": {"jawOpen": 0.0}, "head": roll(r)});
+    assert!(e.call("perform_start", &json!({"who": "2", "slot": 1})).is_err());
+    e.call("perform_start", &json!({"who": "1", "slot": 0})).unwrap();
+    e.call("perform_start", &json!({"who": "2", "slot": 1})).unwrap();
+    let rot = |e: &Engine, b: Id| anim::evaluate(&e.doc, 0.0).locals[e.doc.bone_index(b).unwrap()].rot;
+    let rest = [rot(&e, heads[0]), rot(&e, heads[1])];
+    let mut feed = |e: &mut Engine, t: f32, a: f32, b: f32, n: bool| for (s, r) in [(0, a), (1, b)] { let mut x = raw(t, r); x["slot"] = json!(s); x["neutral"] = json!(n); e.call("perform_frame", &x).unwrap(); };
+    feed(&mut e, 0.0, 0.0, 0.0, true);
+    for i in 1..20 { feed(&mut e, i as f32 / 30.0, 0.0, 0.0, false); rot(&e, hair); }
+    let calm = rot(&e, hair);
+    let mut swing: f32 = 0.0;
+    for i in 20..50 { feed(&mut e, i as f32 / 30.0, 0.4, 0.0, false); swing = swing.max((rot(&e, hair) - calm).abs()); }
+    assert!((rot(&e, heads[0]) - rest[0]).abs() > 0.2 && (rot(&e, heads[1]) - rest[1]).abs() < 0.02, "كل واحد شخصيته");
+    // نفس الأداء مكتوب على الخط الزمني: المعاينة لازم تهز الشعر بنفس القوة تقريباً
+    let same: Vec<_> = (0..50).map(|i| raw(i as f32 / 30.0, if i >= 20 { 0.4 } else { 0.0 })).collect();
+    let mut w = engine(e.doc.clone());
+    w.call("perform_write", &json!({"who": "1", "samples": same, "from": 0, "neutral": raw(0.0, 0.0)})).unwrap();
+    let hi = w.doc.bone_index(hair).unwrap();
+    let wrote = (12..40).map(|f| (anim::evaluate(&w.doc, f as f32).locals[hi].rot - w.doc.bones[hi].rot).abs()).fold(0.0, f32::max);
+    assert!(wrote > 0.02 && (swing / wrote - 1.0).abs() < 0.35, "المعاينة {swing} والمكتوب {wrote}");
+    for i in 50..260 { feed(&mut e, i as f32 / 30.0, 0.4, 0.4, false); rot(&e, hair); }
+    assert!((rot(&e, hair) - calm).abs() < 0.03, "الشعر يهدأ");
+    assert!((rot(&e, heads[1]) - rest[1]).abs() > 0.2);
+    e.call("perform_glide", &json!({"u": 1.0, "t": 9.0})).unwrap();
+    assert!((rot(&e, heads[0]) - rest[0]).abs() > 0.2, "النقلة تحفظ الاثنين");
+    let keys = e.doc.tracks.len();
+    let s = |r: f32| (0..40).map(|i| raw(i as f32 / 20.0, if i > 12 { r } else { 0.0 })).collect::<Vec<_>>();
+    for (w, r) in [("1", 0.4), ("2", -0.4)] { e.call("perform_write", &json!({"who": w, "samples": s(r), "from": 0, "neutral": raw(0.0, 0.0)})).unwrap(); }
+    assert!(e.doc.live.is_none() && e.doc.tracks.len() > keys);
+    let at = |b: Id| anim::evaluate_keys(&e.doc, 35.0).locals[e.doc.bone_index(b).unwrap()].rot;
+    assert!((at(heads[0]) - rest[0]) * (at(heads[1]) - rest[1]) < -0.02, "عكس بعض");
+}

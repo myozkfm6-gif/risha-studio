@@ -605,6 +605,7 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
     let target = frame.max(0.0).floor() as u32;
     let hit = walls(doc, &sp);
     let windy = doc.fx.iter().any(|f| matches!(f, Fx::Wind { .. }));
+    if let Some(l) = &doc.live { return swing_live(doc, l.t, &sp, &hit, windy, target, pose); }
     let key = sim_key(doc);
     let states = CACHE.with(|c| {
         let mut c = c.borrow_mut();
@@ -633,6 +634,29 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
     let (_, prev_st) = states;
     let mut st = prev_st.clone().unwrap_or_else(|| vec![SpringState::default(); sp.len()]);
     step_springs(doc, &sp, &hit, windy, target, pose, &mut st, prev_st.is_none());
+}
+
+/// الأداء الحي: ماكو خط زمني نحاكيه من أوله، فالنوابض تمشي ويا الوقت الحقيقي بنفس خطوة المشروع (المعاينة نفس المكتوب).
+struct Swing { t: f32, n: usize, bones: usize, prev: Vec<SpringState>, now: Vec<SpringState> }
+thread_local! { static LIVE: RefCell<Option<Swing>> = const { RefCell::new(None) }; }
+fn swing_live(doc: &Document, t: f32, sp: &[Sp], hit: &[Wall], windy: bool, frame: u32, pose: &mut Pose) {
+    let dt = 1.0 / doc.fps.max(1) as f32;
+    LIVE.with(|c| {
+        let mut c = c.borrow_mut();
+        let ok = c.as_ref().is_some_and(|s| s.n == sp.len() && s.bones == doc.bones.len() && t >= s.t - 0.001 && t - s.t < 1.0);
+        if !ok {
+            let mut st = vec![SpringState::default(); sp.len()];
+            step_springs(doc, sp, hit, windy, frame, &mut pose.clone(), &mut st, true);
+            *c = Some(Swing { t, n: sp.len(), bones: doc.bones.len(), prev: st.clone(), now: st });
+        }
+        let s = c.as_mut().unwrap();
+        while t - s.t >= dt - 1e-4 {
+            s.t += dt; s.prev = s.now.clone();
+            step_springs(doc, sp, hit, windy, frame, &mut pose.clone(), &mut s.now, false);
+        }
+        let mut st = s.prev.clone();
+        step_springs(doc, sp, hit, windy, frame, pose, &mut st, false);
+    });
 }
 
 // ---------------------------------------------------------------- الكاميرا والعمق
