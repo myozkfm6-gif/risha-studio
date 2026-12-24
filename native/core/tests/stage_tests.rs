@@ -306,3 +306,14 @@ fn two_people_drive_two_characters_and_hair_swings_live() {
     let at = |b: Id| anim::evaluate_keys(&e.doc, 35.0).locals[e.doc.bone_index(b).unwrap()].rot;
     assert!((at(heads[0]) - rest[0]) * (at(heads[1]) - rest[1]) < -0.02, "عكس بعض");
 }
+
+/// الفم بقرص يلمس الأسنان واللحية هم: لازم ينقاس من الشفايف، وإلا يبقى مسكّر وأنت تحچي.
+#[test]
+fn moho_mouth_dials_measure_the_lips() {
+    for n in ["set_moho_tony", "moho_officer"] {
+        let Ok(b) = std::fs::read(format!("{}/../../app/src/main/assets/examples/{n}.risha", env!("CARGO_MANIFEST_DIR"))) else { continue };
+        let f = risha_core::face::read(&Engine::from_bytes(&b).unwrap().0.doc, 0.0);
+        let l = &f.mouths[0];
+        assert!(l.iter().any(|x| x.1.open > 0.9) && l.iter().any(|x| x.1.open < 0.1) && l.iter().any(|x| x.1.wide > 0.9), "{n}");
+    }
+}

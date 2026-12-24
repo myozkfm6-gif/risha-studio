@@ -110,7 +110,11 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
         if (gap in 0.001f..1f) { val v = 1f / gap; val q = r; ui.post { if (q != null) act = q; fps += (v - fps) * 0.1f } }
         kick()
     }
+    /** آخر قياس من المايك [الفتحة، الحدة]: بعيد عن الكاميرا ووجهك ما ينقري؟ الفم يتبع صوتك. */
+    @Volatile var voice: FloatArray? = null
     private fun one(slot: Int, raw: JSONObject, t: Float, glide: Boolean): JSONObject? {
+        val v = voice
+        if (v != null && people == 1 && !raw.has("shapes") && !raw.has("voice")) raw.put("voice", JSONArray().put(v[0].toDouble()).put(v[1].toDouble()))
         // بعيد ومبيّن كلك: الوجه صغير وما ينقري، فالوقفة تكفي للمعايرة
         val face = raw.has("shapes") || body && legsSeen(raw)
         if (face && !set[slot]) {

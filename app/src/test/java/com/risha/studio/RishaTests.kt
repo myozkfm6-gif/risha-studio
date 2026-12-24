@@ -192,6 +192,12 @@ class RishaTests {
             } }
         }
         shotDialog("25_video_motion.png") { com.risha.studio.perform.VideoMotionPanel(true, "الفيديو 8.0 ثانية. اختار الجزء واضغط «انقل الحركة».", null, "", com.risha.studio.perform.CamShot(cam, pts, null), 8f, 0f..6f, {}, com.risha.studio.perform.Take.All, {}, false, {}, listOf("1" to "توني", "2" to "ميلو"), "1", {}, {}, {}, {}, {}) }
+        // بعيد والوجه ما ينقري: الفم يتبع الصوت
+        s.voice = floatArrayOf(0.9f, 0.4f); 
+        repeat(12) { s.feed(JSONObject().put("t", s.now().toDouble()).put("aspect", 1.0)); Thread.sleep(15) }; val open = p.drawList(0f).copyOf()
+        s.voice = floatArrayOf(0f, 0.4f); repeat(20) { s.feed(JSONObject().put("t", s.now().toDouble()).put("aspect", 1.0)); Thread.sleep(15) }
+        val shut = p.drawList(0f)
+        assertFalse("الفم انفتح ويا الصوت", open.contentEquals(shut)); s.voice = null
         s.record()
         repeat(25) { s.feed(raw(if (it > 8) 0.4 else 0.0)); Thread.sleep(30) }
         val rate = 44100; val pcm = ShortArray(rate) { (8000 * Math.sin(it * 0.05)).toInt().toShort() }

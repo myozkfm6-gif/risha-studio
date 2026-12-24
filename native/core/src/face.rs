@@ -103,6 +103,20 @@ fn shapes(doc: &Document, ctx: &FrameCtx, list: &[(usize, Option<Id>)]) -> Vec<P
 
 fn bbox(p: &Pts) -> [f32; 4] { p.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, q| [b[0].min(q.0), b[1].min(q.1), b[2].max(q.0), b[3].max(q.1)]) }
 
+/// قرص الفم يلمس الأسنان واللحية هم، وهذني مقاسهم ثابت: نخلي الي شكلها يتغير بس (الشفايف)، وإلا كل الأشكال تنقاس مسكّرة.
+fn only_lips(seen: &mut [(Way, Vec<Pts>)]) {
+    let n = seen.first().map_or(0, |x| x.1.len());
+    if n < 2 || seen.iter().any(|x| x.1.len() != n) { return; }
+    let score: Vec<f32> = (0..n).map(|i| {
+        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for x in seen.iter() { let b = bbox(&x.1[i]); for (k, v) in [b[2] - b[0], b[3] - b[1]].into_iter().enumerate() { lo[k] = lo[k].min(v); hi[k] = hi[k].max(v); } }
+        (hi[0] - lo[0] + hi[1] - lo[1]) / (hi[0] + hi[1]).max(1.0)
+    }).collect();
+    let top = score.iter().copied().fold(0.0, f32::max);
+    if top < 0.08 { return; }
+    for x in seen.iter_mut() { let mut i = 0; x.1.retain(|_| { i += 1; score[i - 1] >= top * 0.4 }); }
+}
+
 /// (ارتفاع، عرض، انحناء) الفم بالبكسل.
 fn mouth_raw(s: &[Pts]) -> Option<(f32, f32, f32)> {
     let b: Vec<[f32; 4]> = s.iter().map(bbox).collect();
@@ -192,7 +206,7 @@ pub fn read(doc: &Document, frame: f32) -> Face {
         if !blink && drives_switch(sb) { continue; }
         let list = touched(doc, sb);
         if list.is_empty() { continue; }
-        let seen: Vec<(Way, Vec<Pts>)> = times(sb).into_iter().filter_map(|t| {
+        let mut seen: Vec<(Way, Vec<Pts>)> = times(sb).into_iter().filter_map(|t| {
             let angle = smart::angle_of(&sb.curve, t)?;
             Some((Way::Dial { bone: sb.bone, angle }, shapes(doc, &ctx_at(doc, &base, Some((sb.bone, angle)), None), &list)))
         }).collect();
@@ -207,9 +221,13 @@ pub fn read(doc: &Document, frame: f32) -> Face {
             let raw: Vec<_> = seen.iter().filter_map(|(w, s)| brow_raw(s).map(|r| (*w, r))).collect();
             if raw.len() >= 2 { f.brows.push(brow_list(raw)); }
         } else {
+            only_lips(&mut seen);
             let raw: Vec<_> = seen.iter().filter_map(|(w, s)| mouth_raw(s).map(|r| (*w, r))).collect();
             if raw.len() >= 2 {
                 let list = normal(raw);
+                // قرص اسمه فم بس ما يغير شي ينشاف: مو فم يحچي
+                let gap = |g: &dyn Fn(&Shape) -> f32| { let v: Vec<f32> = list.iter().map(|x| g(&x.1)).collect(); v.iter().copied().fold(f32::MIN, f32::max) - v.iter().copied().fold(f32::MAX, f32::min) };
+                if gap(&|s| s.open) < 0.02 && gap(&|s| s.wide) < 0.02 && gap(&|s| s.curve) < 0.02 { continue; }
                 if is_talk(&sb.name) || (!any_talk && !has(&sb.name, &["left", "right", "smile", " l", " r"])) { f.talk.push(list.clone()); }
                 f.mouths.push(list);
             }

@@ -27,6 +27,7 @@ class Mic(private val session: PerformSession, private val alone: Boolean) {
                 while (on) {
                     val k = r.read(b, 0, b.size); if (k <= 0) { if (k < 0) { error = "انقطع المايك"; break }; continue }
                     level = meter.feed(b, k)
+                    if (!alone && meter.works) session.voice = level
                     val rec = session.recording
                     if (rec) {
                         if (!was) n = 0
@@ -40,7 +41,7 @@ class Mic(private val session: PerformSession, private val alone: Boolean) {
         }, "risha-mic").apply { start() }
     }
 
-    fun stop() { on = false; runCatching { thread?.join(800) } }
+    fun stop() { on = false; session.voice = null; runCatching { thread?.join(800) } }
     /** الصوت المسجل. ينادى بعد [stop] أو بعد ما يوقف التسجيل. */
     fun take(): ByteArray? { val k = n; if (k < rate / 5) return null; val c = pcm.copyOf(k); VoiceMeter.loud(c, k); return VoiceMeter.wav(c, k, rate) }
 }

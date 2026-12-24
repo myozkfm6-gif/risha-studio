@@ -255,7 +255,7 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
             if (!voiceOnly) {
                 FilterChip(body, { if (!rec) { body = !body } }, { Text("جسمي كله", fontSize = 11.sp) })
                 if (body && s?.parts?.contains("fingers") == true) FilterChip(fingers, { if (!rec) fingers = !fingers }, { Text("أصابعي", fontSize = 11.sp) })
-                listOf(0.6f to "هادئ", 1f to "مثلك", 1.5f to "كرتوني", 2f to "كرتوني كلش").forEach { (v, t) -> FilterChip(gain == v, { if (!rec) gain = v }, { Text(t, fontSize = 11.sp) }) }
+                GAINS.forEach { (v, t) -> FilterChip(gain == v, { if (!rec) gain = v }, { Text(t, fontSize = 11.sp) }) }
                 FilterChip(alone, { if (!rec) alone = !alone }, { Text("وحدي (عد 10)", fontSize = 11.sp) })
                 Take.entries.forEach { t -> if (t == Take.All || body || t == Take.Face) FilterChip(take == t, { if (!rec) take = t }, { Text(t.label, fontSize = 11.sp) }) }
                 FilterChip(sound, { if (!rec) sound = !sound }, { Text("سجّل صوتي ويا", fontSize = 11.sp) })
@@ -273,6 +273,9 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
         onRetry = { if (rec) stopRecording(false) }, onClose = close,
     )
 }
+
+/** المبالغة الكرتونية. */
+internal val GAINS = listOf(0.6f to "هادئ", 1f to "مثلك", 1.5f to "كرتوني", 2f to "كرتوني كلش")
 
 /** عمر الصورة بالثواني: الكاميرات تختم الصورة بساعة من ثنتين حسب الجهاز، فناخذ المعقولة منهم. */
 fun lagOf(stamp: Long, real: Long, up: Long): Float = listOf(real - stamp, up - stamp).filter { it in 0..500_000_000L }.minOrNull()?.let { it / 1e9f } ?: 0f

@@ -66,6 +66,7 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
     var range by remember { mutableStateOf(0f..0f) }
     var take by remember { mutableStateOf(Take.All) }
     var mirror by remember { mutableStateOf(false) }
+    var gain by remember { mutableFloatStateOf(1f) }
     var who by remember { mutableStateOf<String?>(null) }
     val cast by produceState<List<Pair<String, String>>>(emptyList()) { value = withContext(Dispatchers.Default) { sceneCharacters(st.project) } }
     var shot by remember { mutableStateOf<CamShot?>(null) }
@@ -114,7 +115,7 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
                     if (!isActive) return@runCatching null
                     if (seen < 4) error("ما لگيت إنسان واضح بهالجزء من الفيديو")
                     stage = "أكتب الحركة على الشخصية…"
-                    val args = obj("from" to from, "body" to (take != Take.Face)).put("samples", samples)
+                    val args = obj("from" to from, "body" to (take != Take.Face), "gain" to gain).put("samples", samples)
                     who?.let { args.put("who", it) }; take.only?.let { args.put("only", JSONArray(it)) }
                     st.project.begin()
                     val r = try { (st.project.call("perform_write", args) as JSONObject).also { st.project.commit() } } catch (e: Throwable) { runCatching { st.project.rollback() }; throw e }
@@ -130,7 +131,7 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
         }
     }
     VideoMotionPanel(uri != null, note, progress, stage, shot, length, range, { range = it }, take, { take = it }, mirror, { mirror = it }, cast, who ?: cast.firstOrNull()?.first, { who = it },
-        onPick = { runCatching { pick.launch("video/*") }.onFailure { note = "ماكو تطبيق يختار فيديو" } }, onRun = ::run, onStop = { job?.cancel(); progress = null }, onClose = { job?.cancel(); onClose() })
+        onPick = { runCatching { pick.launch("video/*") }.onFailure { note = "ماكو تطبيق يختار فيديو" } }, onRun = ::run, onStop = { job?.cancel(); progress = null }, onClose = { job?.cancel(); onClose() }, gain = gain, onGain = { gain = it })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -138,7 +139,7 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
 fun VideoMotionPanel(
     ready: Boolean, note: String, progress: Float?, stage: String, shot: CamShot?, length: Float, range: ClosedFloatingPointRange<Float>, onRange: (ClosedFloatingPointRange<Float>) -> Unit,
     take: Take, onTake: (Take) -> Unit, mirror: Boolean, onMirror: (Boolean) -> Unit, cast: List<Pair<String, String>>, who: String?, onWho: (String) -> Unit,
-    onPick: () -> Unit, onRun: () -> Unit, onStop: () -> Unit, onClose: () -> Unit,
+    onPick: () -> Unit, onRun: () -> Unit, onStop: () -> Unit, onClose: () -> Unit, gain: Float = 1f, onGain: (Float) -> Unit = {},
 ) = Dialog({ if (progress == null) onClose() }) {
     Surface(shape = RoundedCornerShape(18.dp)) { Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("حركة من فيديو", fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -156,6 +157,7 @@ fun VideoMotionPanel(
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Take.entries.forEach { t -> FilterChip(take == t, { onTake(t) }, { Text(if (t == Take.All) "الوجه والجسم" else t.label, fontSize = 11.sp) }) }
                 FilterChip(mirror, { onMirror(!mirror) }, { Text("اعكس الجهة", fontSize = 11.sp) })
+                GAINS.forEach { (v, t) -> FilterChip(gain == v, { onGain(v) }, { Text(t, fontSize = 11.sp) }) }
             }
             if (cast.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { cast.forEach { (k, v) -> FilterChip(who == k, { onWho(k) }, { Text(v, fontSize = 11.sp) }) } }
         }
