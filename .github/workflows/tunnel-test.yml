@@ -27,11 +27,11 @@ jobs:
           timeout 100 ssh $O -R 80:127.0.0.1:8099 serveo.net >serveo.txt 2>&1 </dev/null &
           timeout 100 npx -y localtunnel --port 8099 >lt.txt 2>&1 </dev/null &
           sleep 25
-          for n in lhr pinggy serveo lt; do
-            case $n in lhr) re='https://[a-z0-9.-]+\.(lhr\.life|localhost\.run)';; pinggy) re='https://[a-z0-9.-]+\.(pinggy\.link|pinggy\.io|pinggy-free\.link|pinggy\.net)';; serveo) re='https://[a-z0-9.-]+\.(serveo\.net|serveousercontent\.com)';; lt) re='https://[a-z0-9.-]+\.loca\.lt';; esac
+          sub="rs$(openssl rand -hex 5)"; timeout 100 npx -y localtunnel --port 8099 --subdomain $sub >lt2.txt 2>&1 </dev/null & sleep 6
+          grep -q "$sub" lt2.txt && echo "RES lt fixed subdomain: yes" || echo "RES lt fixed subdomain: no"
+          for n in lhr pinggy lt; do
+            case $n in lhr) re='https://[a-z0-9-]+(\.[a-z0-9-]+)*\.lhr\.life';; pinggy) re='https://[a-z0-9.-]+\.(pinggy\.link|pinggy\.io|pinggy-free\.link|pinggy\.net)';; lt) re='https://[a-z0-9.-]+\.loca\.lt';; esac
             u=$(grep -oE "$re" $n.txt | grep -v 'admin\.\|dashboard' | tail -1)
-            [ -z "$u" ] && { echo "RES $n: no url: $(tail -c 250 $n.txt | tr '\n' ' ')"; continue; }
-            for ua in "Claude-User" "python-httpx/0.28.1" "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36"; do
-              echo "RES $n [${ua:0:12}] $(curl -s -m 12 -A "$ua" -H 'Authorization: Bearer x' -H 'Content-Type: application/json' -d '{}' -o o.txt -w '%{http_code}' $u/mcp) $(head -c 60 o.txt | tr '\n' ' ') | GET $(curl -s -m 12 -A "$ua" -o g.txt -w '%{http_code}' $u/authorize) $(head -c 40 g.txt | tr '\n' ' ')"
-            done
-          done
+            [ -z "$u" ] && { echo "RES $n: no url"; continue; }
+            echo "RES $n $(for i in 1 2 3 4 5 6 7 8; do curl -s -m 10 -A Claude-User -H 'Authorization: Bearer x' -d '{}' -o /dev/null -w '%{http_code}/%{time_total} ' $u/mcp; done)" &
+          done; wait %5 %6 %7 2>/dev/null; sleep 30
