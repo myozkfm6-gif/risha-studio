@@ -22,7 +22,7 @@ TOKEN_FILE = os.path.join(ROOT, "mcp_token")
 PUBLIC = os.environ.get("RISHA_MCP_PUBLIC", "")   # https://host — حتى نعطي روابط تنزيل
 MAX_IMPORT = 80 * 1024 * 1024
 VERSIONS_KEEP = 30
-PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]
+PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 METHODS = json.load(open(os.path.join(ROOT, "engine_methods.json"), encoding="utf-8")) if os.path.exists(os.path.join(ROOT, "engine_methods.json")) else {}
 LOCK = threading.Lock()
 
@@ -498,7 +498,7 @@ class H(BaseHTTPRequestHandler):
             now = time.time()
             for k in [k for k, v in OAUTH_CODES.items() if v["exp"] < now]:
                 OAUTH_CODES.pop(k, None)
-            OAUTH_CODES[code] = {"exp": now + 600, "ch": q.get("code_challenge", ""), "ru": ru}
+            OAUTH_CODES[code] = {"exp": now + 600, "ch": q.get("code_challenge", ""), "ru": ru, "scope": q.get("scope", "")}
         sep = "&" if "?" in ru else "?"
         loc = ru + sep + urllib.parse.urlencode({"code": code, **({"state": q["state"]} if "state" in q else {})})
         log("oauth", "authorize ok")
@@ -511,11 +511,14 @@ class H(BaseHTTPRequestHandler):
         except Exception:
             self.send_json(400, {"error": "invalid_request"}); return
         gt = f.get("grant_type")
+        scope = "risha"
+        self._rpc = "token[" + ",".join(sorted(k[:24] for k in f)) + "]"  # أسماء الحقول بس، بدون قيمها
         if gt == "authorization_code":
             with OAUTH_LOCK:
                 c = OAUTH_CODES.pop(f.get("code", ""), None)
             if not c or c["exp"] < time.time():
                 self.send_json(400, {"error": "invalid_grant"}); return
+            scope = c["scope"]
             if c["ch"]:
                 v = f.get("code_verifier", "")
                 calc = base64.urlsafe_b64encode(hashlib.sha256(v.encode()).digest()).decode().rstrip("=")
@@ -527,14 +530,18 @@ class H(BaseHTTPRequestHandler):
         else:
             self.send_json(400, {"error": "unsupported_grant_type"}); return
         log("oauth", "token issued", gt)
-        self.send_json(200, {"access_token": access_token(), "token_type": "Bearer", "expires_in": 30 * 24 * 3600,
-                             "refresh_token": refresh_token(), "scope": "risha"})
+        out = {"access_token": access_token(), "token_type": "Bearer", "expires_in": 30 * 24 * 3600,
+               "refresh_token": refresh_token()}
+        if scope:
+            out["scope"] = scope  # نفس الي طلبه العميل، لا أكثر
+        self.send_json(200, out)
 
     def oauth_register(self, raw):
         try:
             r = json.loads(raw or b"{}")
         except Exception:
             r = {}
+        self._rpc = "register[%s]" % str(r.get("token_endpoint_auth_method", "-"))[:24]
         uris = [u for u in (r.get("redirect_uris") or []) if isinstance(u, str)]
         if not uris or not all(REDIRECT_OK.match(u) for u in uris):
             self.send_json(400, {"error": "invalid_redirect_uri"}); return
