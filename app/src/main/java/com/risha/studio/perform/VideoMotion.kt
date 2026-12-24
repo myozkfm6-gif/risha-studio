@@ -87,11 +87,16 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
         job = scope.launch {
             val out = withContext(Dispatchers.Default) {
                 runCatching {
-                    val need = listOfNotNull(Model.Face.takeIf { take != Take.Body }, Model.Pose.takeIf { take != Take.Face }).filter { !it.ready(ctx) }
+                    // الشخصية بيها رسمات إيد أو عظام أصابع؟ نقرا الأصابع هم
+                    val hands = take != Take.Face && runCatching {
+                        val r = st.project.query("perform_start", obj("frame" to from, "body" to true).apply { who?.let { put("who", it) } }) as JSONObject
+                        r.getJSONArray("parts").toString().contains("fingers")
+                    }.getOrDefault(false).also { runCatching { st.project.query("perform_stop", JSONObject()) } }
+                    val need = listOfNotNull(Model.Hand.takeIf { hands }, Model.Face.takeIf { take != Take.Body }, Model.Pose.takeIf { take != Take.Face }).filter { !it.ready(ctx) }
                     need.forEach { m -> stage = "أنزل ${m.label} (مرة وحدة)…"; m.download(ctx) { progress = it } }
                     stage = "أقرا الحركة من الفيديو…"
                     val samples = JSONArray(); var seen = 0; var n = 0; val step = 1f / 15f
-                    Tracker(ctx, take != Take.Face, take != Take.Body, everyFrame = true).use { tr -> VideoFrames(ctx, u).use { v ->
+                    Tracker(ctx, take != Take.Face, take != Take.Body, everyFrame = true, wantHands = hands).use { tr -> VideoFrames(ctx, u).use { v ->
                         var t = a
                         while (t <= b && isActive) {
                             val img = v.at(t)
@@ -100,7 +105,7 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
                                 val r = tr.read(feed, t - a, ((t - a) * 1000).toLong())
                                 n++; if (r.json.has("shapes") || r.json.has("pose")) { seen++; samples.put(r.json) }
                                 // العرض يقلب النقاط؛ إذا الصورة انقلبت للقراءة فالأصلية هي مرايتها
-                                shot = CamShot(if (mirror) flip(img) else img, r.face, r.body)
+                                shot = CamShot(if (mirror) flip(img) else img, r.face, r.body, r.hands)
                             }
                             t += step; progress = ((t - a) / (b - a).coerceAtLeast(0.1f)).coerceIn(0f, 1f)
                         }

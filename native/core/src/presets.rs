@@ -125,6 +125,11 @@ fn roles(doc: &Document) -> Vec<Role> {
     geometric_roles(doc, &drives, &mut r);
     tidy_roles(doc, &drives, &mut r);
     repair_limbs(doc, &drives, &mut r);
+    // ساعد معروف وأبوه بدون دور (اسمه غريب مثل Hindarm): أبوه العضد
+    for (up, lo) in [(Role::ArmL, Role::ForeL), (Role::ArmR, Role::ForeR)] {
+        if r.contains(&up) { continue; }
+        if let Some(p) = r.iter().position(|x| *x == lo).and_then(|i| doc.bones[i].parent).and_then(|p| doc.bone_index(p)) { if r[p] == Role::Other && drives[p] && doc.bones[p].length > 2.0 { r[p] = up; } }
+    }
     // جذر واحد بس: قاعدة قدم أو ظل بدون أب مو جذر الشخصية
     if r.contains(&Role::Root) {
         let k = root_of(doc, &r);

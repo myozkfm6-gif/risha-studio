@@ -272,6 +272,24 @@ class RishaTests {
         assertTrue(store.rename(store.list().first { it.name == "صاحبي" }, "ميلو")); store.list().forEach { store.delete(it) }; assertEquals(0, store.list().size)
     }
 
+    /** أصابعك: نقاط قارئ اليد الحقيقية تبدّل رسمة إيد الشخصية بالمعاينة وبالتسجيل. */
+    @Test fun fingersFromCamera() {
+        val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null)
+        val s = com.risha.studio.perform.PerformSession(p, 0, null, true, null); s.start(); s.size(900, 700)
+        assertTrue("${s.parts}", "fingers" in s.parts)
+        val lm = JSONObject(File("../native/core/tests/hands.json").readText())
+        val pose = JSONArray((0 until 33).map { JSONArray(listOf(0.5, 0.2, 0.0)) })
+        fun at(i: Int, x: Double, y: Double) { pose.put(i, JSONArray(listOf(x, y, 1.0))) }
+        listOf(Triple(0, .5, .2), Triple(7, .53, .2), Triple(8, .47, .2), Triple(11, .6, .4), Triple(12, .4, .4), Triple(13, .7, .45), Triple(14, .3, .45), Triple(15, .72, .25), Triple(16, .28, .25), Triple(23, .56, .8), Triple(24, .44, .8)).forEach { (i, x, y) -> at(i, x, y) }
+        fun hand(n: String, x: Double, y: Double): JSONArray { val h = lm.getJSONArray(n); val a = lm.getDouble(n + "a"); val o = h.getJSONArray(0)
+            return JSONArray((0 until 21).map { h.getJSONArray(it).let { q -> JSONArray(listOf(x + (q.getDouble(0) - o.getDouble(0)) * .25 * a, y + (q.getDouble(1) - o.getDouble(1)) * .25, q.getDouble(2) * .25 * a)) } }) }
+        var t = 0.0
+        fun show(n: String): FloatArray { repeat(12) { t += 0.05; s.feed(JSONObject().put("t", t).put("aspect", 1.0).put("pose", pose).put("hands", JSONArray(listOf(hand(n, .72, .25), hand(n, .28, .25))))) }; return p.drawList(0f).copyOf() }
+        val open = show("woman_hands0"); val fist = show("fist0"); val again = show("woman_hands0")
+        assertFalse("القبضة رسمة ثانية", open.size == fist.size); assertEquals("وترجع مفتوحة", open.size, again.size)
+        s.close()
+    }
+
     /** لفّة 360: نفس ملف تجربة المحرك (أمام وجنب)، تتسوى وتلف وتتراجع. */
     @Test fun turnaround() {
         val p = Project.create("لفّة", 1200, 900, 24, 24, null); val st = com.risha.studio.workspace.WorkState(p); st.addLayer()

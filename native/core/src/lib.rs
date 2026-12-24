@@ -30,6 +30,7 @@ pub mod rig;
 pub mod smart;
 pub mod sfx;
 pub mod wardrobe;
+pub mod hands;
 pub mod joints;
 pub mod turnaround;
 pub mod stage;

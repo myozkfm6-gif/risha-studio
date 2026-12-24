@@ -26,6 +26,8 @@ pub struct Raw {
     #[serde(default)] pub head: Option<Vec<f32>>,
     /// 33 نقطة [x, y, ظهور] بنسبة الصورة (0..1) والصورة مو معكوسة
     #[serde(default)] pub pose: Option<Vec<[f32; 3]>>,
+    /// الإيدين: 21 نقطة [x, y, z] لكل إيد، بأي ترتيب
+    #[serde(default)] pub hands: Vec<Vec<[f32; 3]>>,
     /// عرض الصورة على ارتفاعها
     #[serde(default)] pub aspect: Option<f32>,
     /// علو الصوت 0..1، وحدّته 0..1 (س/ش/إي أعلى)
@@ -185,6 +187,7 @@ pub struct Puppet {
     turn: [Option<Turn>; 4],
     pub(crate) head: Option<Id>, pub(crate) chest: Option<Id>, pub(crate) dir: f32,
     pub(crate) arms: [Option<Arm>; 2],
+    pub(crate) hands: [crate::hands::Hand; 2],
     pub(crate) legs: Vec<crate::presets::Leg>, pub(crate) root: Option<Id>, free: Vec<(usize, usize)>, names: Vec<Id>,
 }
 
@@ -213,6 +216,7 @@ impl Puppet {
             // إيد وحدة ظاهرة (شخصية جانبية): تتبع الإيد الي بجهتها
             match both.len() { 2 => { arms = [Some(both[0].1), Some(both[1].1)]; } 1 => { arms[if dir > 0.0 { 1 } else { 0 }] = Some(both[0].1); } _ => {} }
         }
+        let hands = arms.map(|a: Option<Arm>| a.map(|a| crate::hands::find(d, a.upper)).unwrap_or_default());
         let legs = if body { crate::presets::two_legs(d) } else { vec![] };
         let root = (body && !d.bones.is_empty()).then(|| d.bones[crate::presets::root_index(d)].id);
         // المستند هنا بيه نفس ترتيب عظام المشروع
@@ -220,7 +224,7 @@ impl Puppet {
         Puppet {
             legs, root, free, names: d.bones.iter().map(|b| b.id).collect(), blink, mouths: f.mouths, brows: f.brows, brow_bones: f.brow_bones.iter().map(|(i, s)| (d.bones[*i].id, *s)).collect(),
             eyes: crate::gaze::find(d, frame, None), turn: turns(d, frame),
-            head: id(head), chest: id(chest), dir, arms,
+            head: id(head), chest: id(chest), dir, arms, hands,
         }
     }
 
@@ -234,6 +238,7 @@ impl Puppet {
         if self.head.is_some() { v.push("head"); }
         if self.turn[0].is_some() || self.turn[1].is_some() { v.push("turn"); }
         if self.arms.iter().any(|a| a.is_some()) { v.push("arms"); }
+        if self.hands.iter().any(|h| h.switch.is_some() || !h.bones.is_empty()) { v.push("fingers"); }
         if !self.legs.is_empty() { v.push("legs"); }
         if self.root.is_some() { v.push("body"); }
         v
@@ -247,6 +252,7 @@ impl Puppet {
         if !has("brows") { self.brows.clear(); self.brow_bones.clear(); }
         if !has("head") { self.head = None; self.turn = [None; 4]; if !has("body") { self.chest = None; } }
         if !has("arms") { self.arms = [None; 2]; }
+        if !has("fingers") { self.hands = Default::default(); }
         if !has("legs") { self.legs.clear(); }
         if !has("body") { self.root = None; }
     }
@@ -270,7 +276,7 @@ fn turns(d: &Document, frame: f32) -> [Option<Turn>; 4] {
 
 /// ذاكرة بين قراءة وقراءة: المرشحات، واختيار الفم والحاجب الحالي (حتى ما يرفرف بين شكلين متقاربين).
 #[derive(Clone, Debug, Default)]
-pub struct Memory { calm: [Calm; N], arm: [Calm; 4], last: Option<f32>, mouth: Vec<usize>, brow: Vec<usize>, arm_seen: [f32; 2], hand: [Calm; 2],
+pub struct Memory { calm: [Calm; N], arm: [Calm; 4], last: Option<f32>, mouth: Vec<usize>, brow: Vec<usize>, arm_seen: [f32; 2], hand: [Calm; 2], curl: [[Calm; 5]; 2], grip: [Option<(u32, u32, u8)>; 2], grip_seen: [f32; 2],
     /// الورك x وy، القدمين x وy، ميلان الظهر
     body: [Calm; 7], stand: Option<Stand>, wait: Vec<Stand>, held: [(f32, f32); 2], ground: Calm, body_seen: f32, air: f32, near: Calm }
 
@@ -634,9 +640,49 @@ impl Performer {
                 }
             }
         }
+        if p.hands.iter().any(|h| h.switch.is_some() || !h.bones.is_empty()) {
+            let got = hands_by_side(r);
+            for side in 0..2 {
+                let (hand, m) = (&p.hands[side], &mut self.mem);
+                let seen = &mut m.grip_seen[side];
+                *seen = (*seen + if got[side].is_some() { dt * 6.0 } else { -dt * 2.0 }).clamp(0.0, 1.0);
+                // اختفت إيدك من الصورة: ترجع لرسمتها الأصلية بعد نص ثانية
+                if *seen <= 0.0 { m.curl[side] = Default::default(); m.grip[side] = None; continue; }
+                let mut f = [0.0; 5];
+                for i in 0..5 { f[i] = match got[side] { Some(g) => m.curl[side][i].step(g[i], dt, 3.0, 1.0), None => m.curl[side][i].v }; }
+                if let Some((id, list)) = &hand.switch {
+                    let (now, mut next, mut n) = m.grip[side].unwrap_or((u32::MAX, u32::MAX, 0));
+                    let best = crate::hands::choose(list, &f, (now != u32::MAX).then_some(now));
+                    // ثلاث قراءات نفس الشي حتى تتبدل الرسمة: وانت تفتح إيدك ما ترفرف بالنص
+                    if best == next { n = n.saturating_add(1); } else { next = best; n = 1; }
+                    let now = if now == u32::MAX || n >= 3 { best } else { now };
+                    m.grip[side] = Some((now, next, n)); put(Way::Switch { id: *id, option: now }, &mut out);
+                }
+                for &(id, k, s) in &hand.bones {
+                    let Some(i) = doc.bone_index(id) else { continue };
+                    // مرسومة مفتوحة شوية: ننطويها بس، وما نعدلها أكثر من رسمتها
+                    let bend = (1.0 - f[k]) * if k == 0 { 0.7 } else { 1.15 } * *seen;
+                    put(Way::Dial { bone: id, angle: base.locals[i].rot + s * bend * crate::rig::turn_sign(doc, &rest, i) }, &mut out);
+                }
+            }
+        }
         p.attach(doc, &l, &rest, &moved, &mut out);
         out
     }
+}
+
+/// كل إيد لجهتها حسب رسغ الجسم الأقرب (0 = يسارك = يسار الشاشة).
+fn hands_by_side(r: &Raw) -> [Option<crate::hands::Fingers>; 2] {
+    let mut o = [None; 2];
+    let Some(p) = r.pose.as_ref().filter(|p| p.len() >= 17) else { return o };
+    let asp = r.aspect.unwrap_or(1.0).max(0.1);
+    let size = ((p[11][0] - p[12][0]) * asp).hypot(p[11][1] - p[12][1]).max(0.05);
+    let mut all: Vec<(f32, usize, usize, crate::hands::Fingers)> = r.hands.iter().enumerate().filter_map(|(n, h)| crate::hands::fingers(h, asp).map(|f| (n, h[0], f)))
+        .flat_map(|(n, w, f)| [0usize, 1].map(|s| (((w[0] - p[15 + s][0]) * asp).hypot(w[1] - p[15 + s][1]) / size, s, n, f))).filter(|x| x.0 < 1.0).collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut used = vec![];
+    for (_, s, n, f) in all { if o[s].is_none() && !used.contains(&n) { o[s] = Some(f); used.push(n); } }
+    o
 }
 
 /// أقل كلفة، والاختيار الحالي يبقى إلا إذا الثاني أحسن بوضوح.

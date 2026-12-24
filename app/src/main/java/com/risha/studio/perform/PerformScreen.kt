@@ -59,11 +59,11 @@ import kotlin.math.min
 
 /** شنو ينسجل بهالمرة؛ الباقي يبقى مثل ما هو على الخط الزمني. */
 enum class Take(val label: String, val only: List<String>?) {
-    All("سجّل كلشي", null), Face("الوجه بس", listOf("eyes", "gaze", "mouth", "brows", "head")), Body("الجسم بس", listOf("arms", "legs", "body"))
+    All("سجّل كلشي", null), Face("الوجه بس", listOf("eyes", "gaze", "mouth", "brows", "head")), Body("الجسم بس", listOf("arms", "fingers", "legs", "body"))
 }
 
 /** لقطة من الكاميرا جاهزة للعرض: معكوسة مثل المراية، ونقاط وجهك وجسمك فوگها. */
-class CamShot(val bmp: Bitmap, val face: FloatArray?, val body: FloatArray?)
+class CamShot(val bmp: Bitmap, val face: FloatArray?, val body: FloatArray?, val hands: List<FloatArray> = emptyList())
 
 /**
  * الأداء الحي: الكاميرا يسار والشخصية يمين. وجهك (وإيديك) يحركوها مباشرة، أو صوتك بس.
@@ -77,6 +77,7 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
     var body by remember { mutableStateOf(false) }
     // نسجل طبقة طبقة: الجسم مرة، وبعده الوجه فوگه بدون ما ينمسح
     var take by remember { mutableStateOf(Take.All) }
+    var fingers by remember { mutableStateOf(true) }
     var sound by remember { mutableStateOf(true) }
     var front by remember { mutableStateOf(true) }
     var session by remember { mutableStateOf<PerformSession?>(null) }
@@ -128,9 +129,11 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
     LaunchedEffect(session) { while (isActive) { secs = session?.recorded ?: 0f; delay(100) } }
 
     // الكاميرا
-    val models = if (body) listOf(Model.Face, Model.Pose) else listOf(Model.Face)
-    val missing = remember(body, modelsRev) { models.filter { !it.ready(ctx) } }
-    if (!voiceOnly && able) DisposableEffect(session, camOk, front, missing.isEmpty()) {
+    // الشخصية بيها رسمات إيد أو عظام أصابع: نقرا أصابعك
+    val hands = body && fingers && session?.parts?.contains("fingers") == true
+    val models = listOfNotNull(Model.Face, Model.Pose.takeIf { body }, Model.Hand.takeIf { hands })
+    val missing = remember(body, hands, modelsRev) { models.filter { !it.ready(ctx) } }
+    if (!voiceOnly && able) DisposableEffect(session, camOk, front, hands, missing.isEmpty()) {
         val s = session
         val exec = Executors.newSingleThreadExecutor(); var tracker: Tracker? = null; var gone = false; var provider: ProcessCameraProvider? = null
         if (s != null && camOk && missing.isEmpty()) {
@@ -146,13 +149,13 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
                     an.setAnalyzer(exec) { img ->
                         // خطأ بصورة وحدة ما يوگف التطبيق
                         try {
-                            val tr = tracker ?: Tracker(ctx, body).also { tracker = it }
+                            val tr = tracker ?: Tracker(ctx, body, wantHands = hands).also { tracker = it }
                             val t = s.now()
                             val up = pool.upright(img.toBitmap(), img.imageInfo.rotationDegrees)
                             val r = tr.read(up, t, (t * 1000).toLong())
                             s.feed(r.json)
                             val view = pool.mirror(up, front)
-                            shot = CamShot(view, r.face, r.body)
+                            shot = CamShot(view, r.face, r.body, r.hands)
                         } catch (e: Throwable) {
                             android.util.Log.w("Risha", "track", e)
                             if (tracker == null) { problem = if (e is LinkageError) "قارئ الوجه ما يدعم معالج هالجهاز. تكدر تستعمل المايك." else "ما اشتغل قارئ الوجه: ${e.message}"; an.clearAnalyzer() }
@@ -234,6 +237,7 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
             PerformSession.Zoom.entries.forEach { z -> FilterChip(s?.zoom == z, { s?.zoom = z; s?.kick() }, { Text(z.label, fontSize = 11.sp) }) }
             if (!voiceOnly) {
                 FilterChip(body, { if (!rec) { body = !body } }, { Text("جسمي كله", fontSize = 11.sp) })
+                if (body && s?.parts?.contains("fingers") == true) FilterChip(fingers, { if (!rec) fingers = !fingers }, { Text("أصابعي", fontSize = 11.sp) })
                 Take.entries.forEach { t -> if (t == Take.All || body || t == Take.Face) FilterChip(take == t, { if (!rec) take = t }, { Text(t.label, fontSize = 11.sp) }) }
                 FilterChip(sound, { if (!rec) sound = !sound }, { Text("سجّل صوتي ويا", fontSize = 11.sp) })
                 AssistChip(onVideo, { Text("من فيديو", fontSize = 11.sp) }, enabled = !rec)
@@ -305,6 +309,8 @@ private val LINES = listOf(
 )
 private val ARMS = listOf(intArrayOf(15, 13, 11, 12, 14, 16), intArrayOf(11, 23, 24, 12), intArrayOf(23, 25, 27, 31), intArrayOf(24, 26, 28, 32))
 
+private val FINGERS = listOf(intArrayOf(0, 1, 2, 3, 4), intArrayOf(0, 5, 6, 7, 8), intArrayOf(9, 10, 11, 12), intArrayOf(13, 14, 15, 16), intArrayOf(0, 17, 18, 19, 20), intArrayOf(5, 9, 13, 17))
+
 /** الصورة كاملة بدون تقريب (للفيديو). */
 @Composable
 fun FitStage(shot: CamShot) = CameraStage(shot, fit = true)
@@ -330,6 +336,7 @@ fun CameraStage(shot: CamShot?, fit: Boolean = false) {
             // النقاط من الصورة الأصلية، والعرض مراية
             fun at(x: Float, y: Float) = Offset(ox + (1 - x) * iw * k, oy + y * ih * k)
             c.face?.let { f -> LINES.forEachIndexed { n, l -> line(l, if (n == 6) 0x55 else 0xDD, 2.dp.toPx()) { i -> if (i * 2 + 1 < f.size) at(f[i * 2], f[i * 2 + 1]) else null } } }
+            c.hands.forEach { h -> FINGERS.forEach { l -> line(l, 0xDD, 2.dp.toPx()) { i -> if (i * 3 + 1 < h.size) at(h[i * 3], h[i * 3 + 1]) else null } } }
             c.body?.let { b -> ARMS.forEach { l -> line(l, 0xDD, 3.dp.toPx()) { i -> if (i * 3 + 2 < b.size && b[i * 3 + 2] > 0.5f) at(b[i * 3], b[i * 3 + 1]) else null } } }
         }
     }

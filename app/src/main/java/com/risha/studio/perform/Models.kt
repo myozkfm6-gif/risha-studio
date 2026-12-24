@@ -13,7 +13,10 @@ enum class Model(val file: String, val label: String, val bytes: Long, private v
         "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"),
     Pose("pose_landmarker_lite.task", "قارئ الجسم", 5_777_746,
         "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-        "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a");
+        "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a"),
+    Hand("hand_landmarker.task", "قارئ الأصابع", 7_819_105,
+        "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+        "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1");
 
     private fun at(ctx: Context) = File(File(ctx.filesDir, "models").apply { mkdirs() }, file)
     fun ready(ctx: Context) = at(ctx).length() == bytes
