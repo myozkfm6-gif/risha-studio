@@ -186,9 +186,10 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nSave(mut env: JNIEnv
     let p = jstr(&mut env, &path);
     let out = guard("خطأ داخلي".to_string(), || {
         let Some(e) = engine(h) else { return "لا يوجد مشروع".into() };
-        let Ok(mut e) = e.lock() else { return "المحرك مشغول".into() };
-        match e.save_to(std::path::Path::new(&p)) {
-            Ok(()) => String::new(),
+        let (doc, assets, rev) = { let Ok(mut e) = e.lock() else { return "المحرك مشغول".into() }; e.save_job() };
+        let done = risha_core::io::encode(&doc, &assets, risha_core::APP_VERSION).and_then(|b| risha_core::io::save_atomic(std::path::Path::new(&p), &b));
+        match done {
+            Ok(()) => { if let Ok(mut e) = e.lock() { e.saved_revision = rev; } String::new() }
             Err(err) => err,
         }
     });

@@ -292,6 +292,24 @@ pub struct ViewSet {
 
 fn default_blend() -> f32 { 20.0 }
 
+const HINTS: usize = 4096;
+thread_local! {
+    /// آخر مكان معروف لكل رقم. مجرد تلميح: يتأكد منه قبل ما ينستعمل، فما يصير غلط لو تغيّر المشروع.
+    static BONE_AT: Vec<std::cell::Cell<u32>> = vec![std::cell::Cell::new(0); HINTS];
+    static LAYER_AT: Vec<std::cell::Cell<u32>> = vec![std::cell::Cell::new(0); HINTS];
+}
+/// مكان عنصر برقمه بدون المرور على كل القائمة (الملفات الثقيلة بيها مئات العظام والطبقات).
+fn hinted<T>(at: &'static std::thread::LocalKey<Vec<std::cell::Cell<u32>>>, list: &[T], id: Id, idof: impl Fn(&T) -> Id) -> Option<usize> {
+    at.with(|h| {
+        let c = &h[id as usize % HINTS];
+        let i = c.get() as usize;
+        if list.get(i).is_some_and(|x| idof(x) == id) { return Some(i); }
+        let i = list.iter().position(|x| idof(x) == id)?;
+        c.set(i as u32);
+        Some(i)
+    })
+}
+
 impl Document {
     pub fn controller(&self, id: Id) -> Option<&Controller> {
         self.controllers.iter().find(|c| c.id == id)
@@ -1244,16 +1262,16 @@ impl Document {
         self.layers.iter_mut().find(|l| l.id == id)
     }
     pub fn layer_index(&self, id: Id) -> Option<usize> {
-        self.layers.iter().position(|l| l.id == id)
+        hinted(&LAYER_AT, &self.layers, id, |l| l.id)
     }
     pub fn bone(&self, id: Id) -> Option<&Bone> {
-        self.bones.iter().find(|b| b.id == id)
+        self.bone_index(id).map(|i| &self.bones[i])
     }
     pub fn bone_mut(&mut self, id: Id) -> Option<&mut Bone> {
         self.bones.iter_mut().find(|b| b.id == id)
     }
     pub fn bone_index(&self, id: Id) -> Option<usize> {
-        self.bones.iter().position(|b| b.id == id)
+        hinted(&BONE_AT, &self.bones, id, |b| b.id)
     }
 
     /// يتحقق من سلامة المشروع بعد الفتح أو الاستيراد.

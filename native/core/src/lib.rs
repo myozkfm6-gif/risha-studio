@@ -98,6 +98,56 @@ impl Engine {
         id
     }
 
+    /// ملخص الواجهة: القوائم الكبيرة (طبقات، عظام، مفاتيح، بيانات) تنرسل بس إذا تغيرت عن بصمتها السابقة `a.have`.
+    pub fn summary_ui(&self, a: &Value) -> Value {
+        struct Fp(std::collections::hash_map::DefaultHasher);
+        impl std::io::Write for Fp {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> { std::hash::Hasher::write(&mut self.0, b); Ok(b.len()) }
+            fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+        }
+        fn fp(v: &impl serde::Serialize) -> String {
+            let mut w = std::io::BufWriter::with_capacity(4096, Fp(Default::default()));
+            let _ = serde_json::to_writer(&mut w, v);
+            let h = match w.into_inner() { Ok(f) => std::hash::Hasher::finish(&f.0), Err(_) => 0 };
+            format!("{h:x}")
+        }
+        let d = &self.doc;
+        let mut o = json!({
+            "name": d.name, "width": d.width, "height": d.height, "fps": d.fps, "frames": d.frames,
+            "background": d.background, "dirty": self.revision != self.saved_revision,
+            "can_undo": !self.history.undo.is_empty() || self.history.txn.as_ref().map_or(false, |t| !t.is_empty()),
+            "can_redo": !self.history.redo.is_empty(),
+        });
+        let print = [
+            ("layers", fp(&d.layers.iter().map(|l| ((l.id, &l.name, &l.kind, l.visible, l.locked, l.opacity, &l.blend, l.bone), (l.clip, l.clip_invert, &l.symbol_of, &l.parents, l.z3d),
+                l.cells.iter().map(|c| (c.frame, c.strokes.len())).collect::<Vec<_>>(), l.image.as_ref().map(|i| i.asset))).collect::<Vec<_>>())),
+            ("bones", fp(&d.bones.iter().map(|b| (b.id, &b.name, b.parent, b.length, b.color)).collect::<Vec<_>>())),
+            ("tracks", fp(&d.tracks.iter().map(|t| (&t.target, &t.channel, t.keys.iter().map(|k| k.frame).collect::<Vec<_>>())).collect::<Vec<_>>())),
+            ("meta", fp(&d.meta)),
+        ];
+        for (k, h) in print {
+            if a["have"][k].as_str() != Some(h.as_str()) { o[k] = self.summary_part(k); }
+            o["have"][k] = json!(h);
+        }
+        o
+    }
+
+    fn summary_part(&self, part: &str) -> Value {
+        let d = &self.doc;
+        match part {
+            "layers" => json!(d.layers.iter().map(|l| json!({
+                "id": l.id, "name": l.name, "kind": l.kind, "visible": l.visible, "locked": l.locked,
+                "opacity": l.opacity, "blend": l.blend, "bone": l.bone, "clip": l.clip, "clip_invert": l.clip_invert, "symbol_of": l.symbol_of, "parents": l.parents, "z3d": l.z3d,
+                "cells": l.cells.iter().map(|c| json!([c.frame, c.strokes.len()])).collect::<Vec<_>>(),
+                "asset": l.image.as_ref().map(|i| i.asset),
+            })).collect::<Vec<_>>()),
+            "bones" => json!(d.bones.iter().map(|b| json!({"id": b.id, "name": b.name, "parent": b.parent, "length": b.length, "color": b.color})).collect::<Vec<_>>()),
+            "tracks" => json!(d.tracks.iter().map(|t| json!({"target": t.target, "channel": t.channel,
+                "keys": t.keys.iter().map(|k| k.frame).collect::<Vec<_>>()})).collect::<Vec<_>>()),
+            _ => json!(d.meta),
+        }
+    }
+
     pub fn summary(&self) -> Value {
         let d = &self.doc;
         json!({
@@ -105,15 +155,7 @@ impl Engine {
             "background": d.background, "revision": self.revision, "dirty": self.revision != self.saved_revision,
             "can_undo": !self.history.undo.is_empty() || self.history.txn.as_ref().map_or(false, |t| !t.is_empty()),
             "can_redo": !self.history.redo.is_empty(),
-            "layers": d.layers.iter().map(|l| json!({
-                "id": l.id, "name": l.name, "kind": l.kind, "visible": l.visible, "locked": l.locked,
-                "opacity": l.opacity, "blend": l.blend, "bone": l.bone, "clip": l.clip, "clip_invert": l.clip_invert, "symbol_of": l.symbol_of, "parents": l.parents, "z3d": l.z3d,
-                "cells": l.cells.iter().map(|c| json!([c.frame, c.strokes.len()])).collect::<Vec<_>>(),
-                "asset": l.image.as_ref().map(|i| i.asset),
-            })).collect::<Vec<_>>(),
-            "bones": d.bones.iter().map(|b| json!({"id": b.id, "name": b.name, "parent": b.parent, "length": b.length, "color": b.color})).collect::<Vec<_>>(),
-            "tracks": d.tracks.iter().map(|t| json!({"target": t.target, "channel": t.channel,
-                "keys": t.keys.iter().map(|k| k.frame).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+            "layers": self.summary_part("layers"), "bones": self.summary_part("bones"), "tracks": self.summary_part("tracks"),
             "ik": d.ik_chains,
             "smart": d.smart_bones.iter().map(|s| json!({"bone": s.bone, "name": s.name,
                 "t_max": s.curve.iter().map(|c| c[1]).fold(0.0f32, f32::max)})).collect::<Vec<_>>(),
@@ -156,6 +198,7 @@ impl Engine {
                 self.revision += 1;
                 Ok(Value::Null)
             }
+            "summary_ui" => Ok(self.summary_ui(a)),
             "summary" => Ok(self.summary()),
             // يختار خيار طبقة تبديل من هذا الإطار (مثل لوحة «تبديل الإيد» بموهو)
             "switch_set" => {
@@ -1836,6 +1879,12 @@ impl Engine {
     pub fn save_bytes(&mut self) -> Result<Vec<u8>, String> {
         self.history.commit();
         io::encode(&self.doc, &self.assets, APP_VERSION)
+    }
+
+    /// لقطة مستقلة للحفظ: الكتابة على القرص تصير بدون ما تحجز المحرك (الشاشة تبقى تشتغل).
+    pub fn save_job(&mut self) -> (Document, HashMap<Id, Vec<u8>>, u64) {
+        self.history.commit();
+        (self.doc.clone(), self.assets.clone(), self.revision)
     }
 
     pub fn save_to(&mut self, path: &std::path::Path) -> Result<(), String> {

@@ -47,17 +47,16 @@ pub fn turn_sign(doc: &Document, w: &[Affine], i: usize) -> f32 {
 /// التحويلات العالمية لكل عظمة (بنفس ترتيب doc.bones) من تحويلات محلية.
 pub fn world(doc: &Document, locals: &[Local]) -> Vec<Affine> {
     let n = doc.bones.len();
-    let mut out: Vec<Option<Affine>> = vec![None; n];
-    // العظام بزاوية مستقلة تحتاج وضع البداية حتى نلغي دوران الأب بس
-    let rest = if doc.bones.iter().any(|b| b.fixed_angle) { chain(doc, &rest_locals(doc), None) } else { vec![] };
-    if !rest.is_empty() { return chain(doc, locals, Some(&rest)); }
-    chain_into(doc, locals, None, &mut out);
+    let (mut out, mut rest) = (vec![None; n], vec![]);
+    for i in 0..n { calc(doc, &|k| locals[k], Some(&mut rest), i, &mut out, 0); }
     out.into_iter().map(|m| m.unwrap_or_default()).collect()
 }
 
-fn chain(doc: &Document, locals: &[Local], rest: Option<&[Affine]>) -> Vec<Affine> {
-    let mut out: Vec<Option<Affine>> = vec![None; doc.bones.len()];
-    chain_into(doc, locals, rest, &mut out);
+/// مثل [`world`] بس تحسب عظام معينة وآباءها فقط (البقية تبقى بدون تحويل).
+/// القيود وأهداف الأرجل تناديها مئات المرات بالإطار، والشخصية بيها مئات العظام: هذا الي يخلي الملف الثقيل سلس.
+pub fn world_part(doc: &Document, locals: &[Local], want: &[usize]) -> Vec<Affine> {
+    let (mut out, mut rest) = (vec![None; doc.bones.len()], vec![]);
+    for &i in want { calc(doc, &|k| locals[k], Some(&mut rest), i, &mut out, 0); }
     out.into_iter().map(|m| m.unwrap_or_default()).collect()
 }
 
@@ -66,44 +65,42 @@ fn squashed(b: &Bone, l: &Local) -> (f32, f32) {
     if b.squash > 0.0 && l.sx.abs() > 1e-3 { (l.sx, l.sy * l.sx.abs().powf(-b.squash.min(4.0)).clamp(0.2, 5.0)) } else { (l.sx, l.sy) }
 }
 
-fn chain_into(doc: &Document, locals: &[Local], rest: Option<&[Affine]>, out: &mut Vec<Option<Affine>>) {
-    fn calc(doc: &Document, locals: &[Local], rest: Option<&[Affine]>, i: usize, out: &mut Vec<Option<Affine>>, depth: usize) -> Affine {
-        if let Some(m) = out[i] {
-            return m;
+/// تحويل عظمة وحدة (وآبائها). `rest` ذاكرة وضع البداية: العظام بزاوية مستقلة تحتاجه حتى نلغي دوران الأب بس.
+fn calc(doc: &Document, local: &dyn Fn(usize) -> Local, mut rest: Option<&mut Vec<Option<Affine>>>, i: usize, out: &mut Vec<Option<Affine>>, depth: usize) -> Affine {
+    if let Some(m) = out[i] {
+        return m;
+    }
+    let mut l = local(i);
+    l.sy = squashed(&doc.bones[i], &l).1;
+    let m = match doc.bones[i].parent.and_then(|p| doc.bone_index(p)) {
+        Some(pi) if depth < 512 => {
+            let pw = calc(doc, local, rest.as_deref_mut(), pi, out, depth + 1);
+            let undo = match rest {
+                Some(r) if doc.bones[i].fixed_angle => {
+                    if r.is_empty() { r.resize(doc.bones.len(), None); }
+                    let rp = calc(doc, &|k| Local::rest(&doc.bones[k]), None, pi, r, 0);
+                    // شخصية انقلبت كلها (مرآة أفقية): زاوية البداية تنعكس وياها حتى القدم ما تدور
+                    let flipped = pw.det() * rp.det() < 0.0;
+                    let base = if flipped { std::f32::consts::PI - rp.angle() } else { rp.angle() };
+                    crate::geom::wrap_angle(pw.angle() - base) * if pw.det() < 0.0 { -1.0 } else { 1.0 }
+                }
+                _ => 0.0,
+            };
+            if doc.bones[pi].solo_scale {
+                // نشيل تكبير الأب من محاور الابن، ونخلي مكانه ويا طرف الأب
+                let (px, py) = squashed(&doc.bones[pi], &local(pi));
+                let (kx, ky) = (1.0 / px.abs().max(1e-3), 1.0 / py.abs().max(1e-3));
+                let at = pw.apply(l.x, l.y);
+                let mut b = pw.mul(&Affine::scale(kx, ky)).mul(&Affine::trs(0.0, 0.0, l.rot - undo, l.sx, l.sy));
+                let o = b.apply(0.0, 0.0);
+                b = Affine::translate(at.0 - o.0, at.1 - o.1).mul(&b);
+                b
+            } else { pw.mul(&Affine::trs(l.x, l.y, l.rot - undo, l.sx, l.sy)) }
         }
-        let mut l = locals[i];
-        l.sy = squashed(&doc.bones[i], &l).1;
-        let m = match doc.bones[i].parent.and_then(|p| doc.bone_index(p)) {
-            Some(pi) if depth < 512 => {
-                let pw = calc(doc, locals, rest, pi, out, depth + 1);
-                let undo = match rest {
-                    Some(r) if doc.bones[i].fixed_angle => {
-                        // شخصية انقلبت كلها (مرآة أفقية): زاوية البداية تنعكس وياها حتى القدم ما تدور
-                        let flipped = pw.det() * r[pi].det() < 0.0;
-                        let base = if flipped { std::f32::consts::PI - r[pi].angle() } else { r[pi].angle() };
-                        crate::geom::wrap_angle(pw.angle() - base) * if pw.det() < 0.0 { -1.0 } else { 1.0 }
-                    }
-                    _ => 0.0,
-                };
-                if doc.bones[pi].solo_scale {
-                    // نشيل تكبير الأب من محاور الابن، ونخلي مكانه ويا طرف الأب
-                    let (px, py) = squashed(&doc.bones[pi], &locals[pi]);
-                    let (kx, ky) = (1.0 / px.abs().max(1e-3), 1.0 / py.abs().max(1e-3));
-                    let at = pw.apply(l.x, l.y);
-                    let mut b = pw.mul(&Affine::scale(kx, ky)).mul(&Affine::trs(0.0, 0.0, l.rot - undo, l.sx, l.sy));
-                    let o = b.apply(0.0, 0.0);
-                    b = Affine::translate(at.0 - o.0, at.1 - o.1).mul(&b);
-                    b
-                } else { pw.mul(&Affine::trs(l.x, l.y, l.rot - undo, l.sx, l.sy)) }
-            }
-            _ => Affine::trs(l.x, l.y, l.rot, l.sx, l.sy),
-        };
-        out[i] = Some(m);
-        m
-    }
-    for i in 0..doc.bones.len() {
-        calc(doc, locals, rest, i, out, 0);
-    }
+        _ => Affine::trs(l.x, l.y, l.rot, l.sx, l.sy),
+    };
+    out[i] = Some(m);
+    m
 }
 
 pub fn rest_locals(doc: &Document) -> Vec<Local> {
@@ -148,7 +145,7 @@ fn clamp_limit(b: &Bone, rot: f32) -> f32 {
 
 /// IK تحليلي لعظمتين متتاليتين. يعدّل `locals` ويعيد true إذا الهدف ضمن المدى.
 pub fn solve_two_bone(doc: &Document, locals: &mut [Local], b1: usize, b2: usize, tx: f32, ty: f32, bend: f32) -> bool {
-    let w = world(doc, locals);
+    let w = world_part(doc, locals, &[b1, b2]);
     let p0 = w[b1].apply(0.0, 0.0);
     let p1 = w[b2].apply(0.0, 0.0);
     let p2 = w[b2].apply(doc.bones[b2].length, 0.0);
@@ -172,7 +169,7 @@ pub fn solve_two_bone(doc: &Document, locals: &mut [Local], b1: usize, b2: usize
         let side = |a: (f32, f32), b: (f32, f32), c: (f32, f32)| (b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0);
         let mut s = side(p0, p1, p2);
         if s.abs() < l1 * l2 * 0.01 {
-            let r = world(doc, &rest_locals(doc));
+            let r = world_part(doc, &rest_locals(doc), &[b1, b2]);
             s = side(r[b1].apply(0.0, 0.0), r[b2].apply(0.0, 0.0), r[b2].apply(doc.bones[b2].length, 0.0));
         }
         if s >= 0.0 { 1.0 } else { -1.0 }
@@ -181,7 +178,7 @@ pub fn solve_two_bone(doc: &Document, locals: &mut [Local], b1: usize, b2: usize
     let cur1 = (p1.1 - p0.1).atan2(p1.0 - p0.0);
     locals[b1].rot = clamp_limit(&doc.bones[b1], locals[b1].rot + wrap_angle(want1 - cur1) * turn_sign(doc, &w, b1));
     // العظمة الثانية بعد تحديث الأولى
-    let w = world(doc, locals);
+    let w = world_part(doc, locals, &[b1, b2]);
     let q1 = w[b2].apply(0.0, 0.0);
     let q2 = w[b2].apply(doc.bones[b2].length, 0.0);
     let want2 = (ty - q1.1).atan2(tx - q1.0);
@@ -196,14 +193,14 @@ pub fn solve_ccd(doc: &Document, locals: &mut [Local], chain: &[usize], tx: f32,
     let mut err = f32::INFINITY;
     for _ in 0..iterations.max(1) {
         for &j in chain.iter().rev() {
-            let w = world(doc, locals);
+            let w = world_part(doc, locals, &[tip, j]);
             let e = w[tip].apply(doc.bones[tip].length, 0.0);
             let o = w[j].apply(0.0, 0.0);
             let cur = (e.1 - o.1).atan2(e.0 - o.0);
             let want = (ty - o.1).atan2(tx - o.0);
             locals[j].rot = clamp_limit(&doc.bones[j], locals[j].rot + wrap_angle(want - cur) * turn_sign(doc, &w, j));
         }
-        let w = world(doc, locals);
+        let w = world_part(doc, locals, &[tip]);
         let e = w[tip].apply(doc.bones[tip].length, 0.0);
         err = dist2(e.0, e.1, tx, ty).sqrt();
         if err < 0.5 {

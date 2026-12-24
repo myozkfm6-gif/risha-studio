@@ -300,7 +300,7 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
         match fx {
             Fx::LookAt { bone, target, offset, influence, .. } => {
                 let (Some(i), Some(t)) = (doc.bone_index(*bone), doc.bone_index(*target)) else { continue };
-                let w = rig::world(doc, &pose.locals);
+                let w = rig::world_part(doc, &pose.locals, &[i, t]);
                 let (ox, oy) = w[i].apply(0.0, 0.0);
                 let (tx, ty) = w[t].apply(0.0, 0.0);
                 if (tx - ox).hypot(ty - oy) < 1e-3 {
@@ -311,7 +311,7 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
             }
             Fx::CopyLoc { bone, source, dx, dy, influence, .. } => {
                 let (Some(i), Some(t)) = (doc.bone_index(*bone), doc.bone_index(*source)) else { continue };
-                let w = rig::world(doc, &pose.locals);
+                let w = rig::world_part(doc, &pose.locals, &[i, t]);
                 let (tx, ty) = w[t].apply(*dx, *dy);
                 let (px, py) = match doc.bones[i].parent.and_then(|p| doc.bone_index(p)) {
                     Some(pi) => w[pi].invert().map(|m| m.apply(tx, ty)).unwrap_or((tx, ty)),
@@ -323,7 +323,7 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
             }
             Fx::StretchTo { bone, target, influence, .. } => {
                 let (Some(i), Some(t)) = (doc.bone_index(*bone), doc.bone_index(*target)) else { continue };
-                let w = rig::world(doc, &pose.locals);
+                let w = rig::world_part(doc, &pose.locals, &[i, t]);
                 let (ox, oy) = w[i].apply(0.0, 0.0);
                 let (tx, ty) = w[t].apply(0.0, 0.0);
                 let dist = (tx - ox).hypot(ty - oy);
@@ -342,7 +342,7 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
                 if idx.len() < 2 {
                     continue;
                 }
-                let w = rig::world(doc, &pose.locals);
+                let w = rig::world_part(doc, &pose.locals, &[t]);
                 let (tx, ty) = w[t].apply(0.0, 0.0);
                 if idx.len() == 2 {
                     rig::solve_two_bone(doc, &mut pose.locals, idx[0], idx[1], tx, ty, c.bend);
@@ -352,8 +352,8 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
             }
             Fx::Squash { bone, amount, .. } => {
                 let (Some(i), Some(p)) = (doc.bone_index(*bone), prev) else { continue };
-                let w0 = rig::world(doc, &p.locals);
-                let w1 = rig::world(doc, &pose.locals);
+                let w0 = rig::world_part(doc, &p.locals, &[i]);
+                let w1 = rig::world_part(doc, &pose.locals, &[i]);
                 let (ax, ay) = w0[i].apply(0.0, 0.0);
                 let (bx, by) = w1[i].apply(0.0, 0.0);
                 let speed = (bx - ax).hypot(by - ay);
@@ -430,7 +430,7 @@ fn soft_limit(a: f32, max: f32) -> f32 {
 /// خطوة نابض واحدة: تعدّل دوران العظام في `pose` وتحدّث الحالات.
 fn step_springs(doc: &Document, sp: &[(usize, f32, f32, f32, f32, f32)], frame: u32, pose: &mut Pose, st: &mut [SpringState], first: bool) {
     for (k, &(i, stiff, damp, grav, wind, infl)) in sp.iter().enumerate() {
-        let w = rig::world(doc, &pose.locals);
+        let w = rig::world_part(doc, &pose.locals, &[i]);
         let len = doc.bones[i].length.max(1.0);
         let o = w[i].apply(0.0, 0.0);
         let t = w[i].apply(len, 0.0);

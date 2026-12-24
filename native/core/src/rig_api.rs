@@ -683,43 +683,35 @@ impl Engine {
     /// شجرة الهيكل: العظام بتسلسلها + الطبقات المرتبطة بكل عظمة، وتأثير العظام على كل طبقة.
     pub fn skeleton_tree(&self) -> Value {
         let d = &self.doc;
-        let mut influence: std::collections::BTreeMap<Id, std::collections::BTreeSet<Id>> = Default::default();
-        for l in &d.layers {
-            if let Some(b) = l.bone {
-                influence.entry(l.id).or_default().insert(b);
-            }
-            for s in l.cells.iter().flat_map(|c| c.strokes.iter()) {
-                if let Some(k) = &s.skin {
-                    for w in k {
-                        for (b, _) in w.pairs() {
-                            influence.entry(l.id).or_default().insert(b);
-                        }
-                    }
+        use std::collections::{BTreeMap, BTreeSet, HashMap};
+        let influence: HashMap<Id, BTreeSet<Id>> = d.layers.iter().filter_map(|l| {
+            let mut set: BTreeSet<Id> = l.bone.into_iter().collect();
+            let mut last = [0; 2];
+            for k in l.cells.iter().flat_map(|c| c.strokes.iter()).filter_map(|s| s.skin.as_ref()) {
+                for w in k {
+                    // النقاط المتجاورة أغلبها على نفس العظام: ما نعيد إضافتها
+                    for (b, _) in w.pairs() { if !last.contains(&b) { set.insert(b); last = [last[1], b]; } }
                 }
             }
-        }
-        let depth = |id: Id| -> usize {
-            let mut n = 0;
-            let mut cur = d.bone(id).and_then(|b| b.parent);
-            while let Some(p) = cur { n += 1; if n > 64 { break; } cur = d.bone(p).and_then(|b| b.parent); }
-            n
-        };
+            (!set.is_empty()).then_some((l.id, set))
+        }).collect();
+        let mut bone_layers: HashMap<Id, BTreeSet<Id>> = HashMap::new();
+        for (l, bs) in &influence { for b in bs { bone_layers.entry(*b).or_default().insert(*l); } }
+        let mut kids: BTreeMap<Option<Id>, Vec<Id>> = BTreeMap::new();
+        for b in &d.bones { kids.entry(b.parent).or_default().push(b.id); }
         // ترتيب شجري (عمق أولاً)
-        let mut order: Vec<Id> = vec![];
-        fn walk(d: &Document, parent: Option<Id>, out: &mut Vec<Id>) {
-            for b in d.bones.iter().filter(|b| b.parent == parent) {
-                out.push(b.id);
-                walk(d, Some(b.id), out);
-            }
+        let mut order: Vec<(Id, usize)> = vec![];
+        fn walk(kids: &BTreeMap<Option<Id>, Vec<Id>>, parent: Option<Id>, depth: usize, out: &mut Vec<(Id, usize)>) {
+            for &b in kids.get(&parent).into_iter().flatten() { out.push((b, depth.min(65))); walk(kids, Some(b), depth + 1, out); }
         }
-        walk(d, None, &mut order);
+        walk(&kids, None, 0, &mut order);
         json!({
             "character": d.character,
-            "bones": order.iter().filter_map(|id| d.bone(*id)).map(|b| json!({
-                "id": b.id, "name": b.name, "parent": b.parent, "depth": depth(b.id), "color": b.color, "locked": b.locked,
+            "bones": order.iter().filter_map(|(id, n)| d.bone(*id).map(|b| (b, *n))).map(|(b, n)| json!({
+                "id": b.id, "name": b.name, "parent": b.parent, "depth": n, "color": b.color, "locked": b.locked,
                 "hidden": b.hidden, "fixed_angle": b.fixed_angle, "squash": b.squash, "group": b.group, "part": b.part, "length": b.length, "limit": b.limit,
-                "children": d.bones.iter().filter(|c| c.parent == Some(b.id)).count(),
-                "layers": influence.iter().filter(|(_, bs)| bs.contains(&b.id)).map(|(l, _)| *l).collect::<Vec<_>>(),
+                "children": kids.get(&Some(b.id)).map_or(0, |v| v.len()),
+                "layers": bone_layers.get(&b.id).map(|v| v.iter().copied().collect::<Vec<_>>()).unwrap_or_default(),
             })).collect::<Vec<_>>(),
             "layers": d.layers.iter().map(|l| json!({"id": l.id, "name": l.name, "part": l.part, "view": l.view,
                 "bones": influence.get(&l.id).map(|s| s.iter().copied().collect::<Vec<_>>()).unwrap_or_default(),
