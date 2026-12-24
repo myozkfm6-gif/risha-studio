@@ -1,0 +1,8 @@
+[package]
+name="worlds"
+version="0.1.0"
+edition="2021"
+[dependencies]
+risha-core={path="../../../native/core"}
+serde_json="1"
+[workspace]

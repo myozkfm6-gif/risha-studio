@@ -114,7 +114,14 @@ impl Engine {
             "bind_layer_to" => (|| {
                 let layer = u(a, "layer")?;
                 let bones = ids(a, "bones").ok_or("حقل ناقص: bones")?;
-                self.edit(|d| autorig::bind_layer(d, layer, &bones)).map(|_| Value::Null)
+                self.edit(|d| {
+                    autorig::bind_layer(d, layer, &bones)?;
+                    // مفاصل الاستيراد تشير للعظام القديمة؛ إذا بقت تسحب النقاط لمكانها القديم
+                    if let Some(l) = d.layer_mut(layer) {
+                        for c in l.cells.iter_mut() { for s in c.strokes.iter_mut() { s.joints = None; } }
+                    }
+                    Ok(Value::Null)
+                })
             })(),
             "unbind_layer" => (|| {
                 let layer = u(a, "layer")?;
