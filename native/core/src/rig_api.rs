@@ -493,6 +493,7 @@ impl Engine {
                     across: a.get("across").and_then(|v| v.as_bool()).unwrap_or(false),
                     strength: f(a, "strength").unwrap_or(1.0),
                     turn: a.get("turn").and_then(|v| v.as_bool()).unwrap_or(false),
+                    ease: s(a, "ease").unwrap_or_else(|| "linear".into()),
                 };
                 self.edit(|d| crate::presets::apply(d, &args)).map(|r| serde_json::to_value(r).unwrap())
             })(),
@@ -505,6 +506,21 @@ impl Engine {
                 Ok(json!(fr.iter().map(|&f| crate::presets::char_bounds(&self.doc, f)).collect::<Vec<_>>()))
             }
             "facing" => Ok(json!(crate::presets::rest_facing(&self.doc))),
+            // ذكاء الشخصية للوكلاء: تحليل كامل للهيكل، وفحص الحركة بالأرقام
+            "character_profile" => Ok(crate::intel::profile(&self.doc)),
+            "motion_check" => (|| {
+                let e = crate::intel::Expect {
+                    from: f(a, "from").unwrap_or(0.0),
+                    to: f(a, "to").unwrap_or(self.doc.frames as f32 - 1.0),
+                    travel: f(a, "travel").unwrap_or(0.0),
+                    reach_edge: a.get("reach_edge").and_then(|v| v.as_bool()).unwrap_or(false),
+                    bones: a.get("bones").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+                    seconds: f(a, "seconds").unwrap_or(0.0),
+                    gait: a.get("gait").and_then(|v| v.as_bool()).unwrap_or(false),
+                    samples: f(a, "samples").unwrap_or(5.0) as usize,
+                };
+                Ok(crate::intel::motion_check(&self.doc, &e))
+            })(),
             "bone_roles" => Ok(json!(crate::presets::bone_roles(&self.doc).into_iter().map(|(n, r)| json!({"name": n, "role": r})).collect::<Vec<_>>())),
             "draw_order" => (|| {
                 let frame = f(a, "frame").unwrap_or(0.0);

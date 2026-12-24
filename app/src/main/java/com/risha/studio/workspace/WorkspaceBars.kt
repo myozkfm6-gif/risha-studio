@@ -165,7 +165,7 @@ fun WideBars(
             }
         }
         if (clearAsk) com.risha.studio.ui.ConfirmDialog("حذف كل الإطارات؟",
-            "تنحذف كل مفاتيح الحركة، وكل خلايا الرسم بعد الأولى بكل طبقة. الرسم الأول يبقى. تكدر ترجع كلشي بزر التراجع مرة وحدة.",
+            "كل الإطارات تنحذف (حتى لو أكثر من 1000) والمشهد يصير إطار واحد: كل مفاتيح الحركة تنمسح، وكل طبقة تبقى برسمتها الأولى بس. تكدر ترجع كلشي بزر التراجع مرة وحدة.",
             "حذف الكل", onDismiss = { clearAsk = false }) { clearAsk = false; st.clearAllFrames() }
         Sep()
         WBtn(Ic.Grid, "الشبكة", st.showGrid, text = true) { st.showGrid = !st.showGrid }

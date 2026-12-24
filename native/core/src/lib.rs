@@ -11,6 +11,7 @@ pub mod geom;
 pub mod expr;
 pub mod io;
 pub mod import;
+pub mod intel;
 pub mod fx;
 pub mod model;
 pub mod raster;
@@ -1197,20 +1198,65 @@ impl Engine {
                 self.exec(Command::AddCell { layer, frame, copy })?;
                 Ok(json!({"added": true}))
             }
-            // «حذف كل الإطارات»: كل مفاتيح الحركة + كل خلايا الرسم بعد الأولى بكل طبقة، بخطوة وحدة (تتراجع مرة وحدة)
+            // «حذف كل الإطارات»: الخط الزمني يرجع إطار واحد بس؛ كل مفاتيح الحركة والتبديل والشرائح تنحذف،
+            // وكل طبقة تبقى برسمتها الأولى. خطوة وحدة، والتراجع يرجع كلشي (حتى لو 1000 إطار وأكثر).
             "clear_all_frames" => {
-                let mut cmds = vec![];
-                let keys: usize = self.doc.tracks.iter().map(|t| t.keys.len()).sum();
-                if !self.doc.tracks.is_empty() { cmds.push(Command::ReplaceTracks { tracks: vec![] }); }
+                let mut d = self.doc.clone();
+                let keys: usize = d.tracks.iter().map(|t| t.keys.len()).sum::<usize>() + d.switches.iter().map(|s| s.keys.len()).sum::<usize>();
+                let frames = d.frames;
+                d.tracks.clear();
+                for s in d.switches.iter_mut() { s.keys.clear(); }
+                d.strips.clear();
                 let mut cells = 0;
-                for l in &self.doc.layers {
-                    let first = l.cells.iter().map(|c| c.frame).min();
-                    for c in &l.cells {
-                        if Some(c.frame) != first { cmds.push(Command::RemoveCell { layer: l.id, frame: c.frame }); cells += 1; }
-                    }
+                for l in d.layers.iter_mut() {
+                    l.cells.sort_by_key(|c| c.frame);
+                    if l.cells.len() > 1 { cells += l.cells.len() - 1; l.cells.truncate(1); }
+                    if let Some(c) = l.cells.first_mut() { c.frame = 0; }
                 }
-                if !cmds.is_empty() { self.exec(Command::Batch { cmds })?; }
-                Ok(json!({"keys": keys, "cells": cells}))
+                d.frames = 1;
+                self.exec(Command::Snapshot { doc: Box::new(d) })?;
+                Ok(json!({"keys": keys, "cells": cells, "frames": frames}))
+            }
+            // زر +: إطار جديد بعد الإطار الحالي؛ كل شي بعده يتأخر إطار (الحركة ما تنقص)
+            "insert_frame" => {
+                let at = f(a, "frame")?.max(0.0).round();
+                let n = a.get("count").and_then(|v| v.as_u64()).unwrap_or(1).clamp(1, 10000) as u32;
+                let mut d = self.doc.clone();
+                let nf = n as f32;
+                for t in d.tracks.iter_mut() { for k in t.keys.iter_mut() { if k.frame > at + 1e-3 { k.frame += nf; } } }
+                for l in d.layers.iter_mut() { for c in l.cells.iter_mut() { if c.frame as f32 > at { c.frame += n; } } }
+                for s in d.switches.iter_mut() { for k in s.keys.iter_mut() { if k[0] as f32 > at { k[0] += n; } } }
+                for st in d.strips.iter_mut() { if st.start > at { st.start += nf; } }
+                d.frames += n;
+                self.exec(Command::Snapshot { doc: Box::new(d) })?;
+                Ok(json!({"frames": self.doc.frames}))
+            }
+            // زر −: يحذف الإطار الي واقف عليه؛ مفاتيحه تنحذف والي بعده يتقدم إطار
+            "delete_frame" => {
+                let at = f(a, "frame")?.max(0.0).round();
+                if self.doc.frames <= 1 { return Err("هذا آخر إطار؛ المشهد لازم بيه إطار واحد على الأقل".into()); }
+                let mut d = self.doc.clone();
+                for t in d.tracks.iter_mut() {
+                    t.keys.retain(|k| (k.frame - at).abs() > 1e-3);
+                    for k in t.keys.iter_mut() { if k.frame > at { k.frame -= 1.0; } }
+                }
+                d.tracks.retain(|t| !t.keys.is_empty());
+                let ai = at as u32;
+                for l in d.layers.iter_mut() {
+                    l.cells.sort_by_key(|c| c.frame);
+                    // رسمة تبدي بهالإطار تنحذف، إلا إذا هي الوحيدة بالطبقة
+                    if l.cells.len() > 1 { l.cells.retain(|c| c.frame != ai); }
+                    for c in l.cells.iter_mut() { if c.frame > ai { c.frame -= 1; } }
+                    l.cells.dedup_by_key(|c| c.frame);
+                }
+                for s in d.switches.iter_mut() {
+                    s.keys.retain(|k| k[0] != ai);
+                    for k in s.keys.iter_mut() { if k[0] > ai { k[0] -= 1; } }
+                }
+                for st in d.strips.iter_mut() { if st.start > at { st.start -= 1.0; } }
+                d.frames -= 1;
+                self.exec(Command::Snapshot { doc: Box::new(d) })?;
+                Ok(json!({"frames": self.doc.frames}))
             }
             "clear_keys_at" => {
                 let fr = f(a, "frame")?.round();

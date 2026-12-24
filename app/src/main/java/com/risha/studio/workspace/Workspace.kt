@@ -1,5 +1,7 @@
 package com.risha.studio.workspace
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.*
 import androidx.compose.ui.platform.LocalConfiguration
@@ -390,6 +392,20 @@ private fun RigHint(st: WorkState, modifier: Modifier) {
     Text(t, fontSize = 12.sp, color = Color.White, modifier = modifier.clip(RoundedCornerShape(3.dp)).background(if (LocalPanelDark.current) Pro.Bg else Color(0xCC5B124F)).padding(horizontal = 10.dp, vertical = 6.dp))
 }
 
+/** زرّين صغار يمين الخط الزمني: + يضيف إطار بعد الحالي، − يحذف الإطار الي واقف عليه. */
+@Composable
+private fun FrameStepButtons(st: WorkState) {
+    Row(Modifier.padding(end = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf("+" to "إضافة إطار", "−" to "حذف هالإطار").forEach { (t, d) ->
+            Box(Modifier.size(26.dp).clip(RoundedCornerShape(7.dp)).background(if (t == "+") Brand.SunnyOrange else Brand.RoosterRed)
+                .semantics { contentDescription = d }
+                .clickable { if (t == "+") st.insertFrame() else st.deleteFrame() }, contentAlignment = Alignment.Center) {
+                Text(t, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
 @Composable
 private fun Timeline(st: WorkState, compact: Boolean = false) {
     val s = st.project.summary
@@ -411,6 +427,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
     }
     Column(Modifier.fillMaxWidth().background(if (compact) Ws.Bar else Color.White).padding(bottom = 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).then(if (compact) Modifier.height(34.dp) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+            FrameStepButtons(st)
             ToolButton(if (st.playing) Ic.Pause else Ic.Play, if (st.playing) "إيقاف" else "تشغيل") { st.playing = !st.playing }
             ToolButton(Ic.Onion, "قشر البصل", st.onion) { st.onion = !st.onion }
             var quick by remember { mutableStateOf(false) }

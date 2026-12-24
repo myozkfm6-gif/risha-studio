@@ -34,6 +34,25 @@ pub struct Args {
     pub strength: f32,
     /// يستدير عكس اتجاهه الحالي قبل الحركة.
     pub turn: bool,
+    /// منحنى السرعة للانتقال: linear، in (يبدي ببطء ويسرّع)، out (يبطّئ بالنهاية)، in_out.
+    pub ease: String,
+}
+
+impl Default for Args {
+    fn default() -> Self {
+        Args { name: String::new(), from: 0.0, to: 0.0, cycle: 0.0, distance: -1.0, direction: 0.0, across: false, strength: 1.0, turn: false, ease: "linear".into() }
+    }
+}
+
+/// منحنى السرعة: نسبة المسافة المقطوعة عند نسبة الوقت u.
+pub fn ease_curve(kind: &str, u: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    match kind {
+        "in" => u * u,
+        "out" => 1.0 - (1.0 - u) * (1.0 - u),
+        "in_out" => u * u * (3.0 - 2.0 * u),
+        _ => u,
+    }
 }
 
 #[derive(Serialize, Debug, Default)]
@@ -45,6 +64,8 @@ pub struct Report {
     pub to: f32,
     pub direction: f32,
     pub distance: f32,
+    /// طول دورة الخطوتين بالإطارات (بعد مطابقة الخطوة).
+    pub cycle: f32,
     pub warnings: Vec<String>,
 }
 
@@ -79,8 +100,20 @@ fn role_of(part: &str, idx_in_part: usize) -> Role {
     }
 }
 
-/// أدوار العظام: من وسم الجزء (البناء التلقائي) وإلا من اسم العظمة.
+/// أدوار العظام: من وسم الجزء (البناء التلقائي) وإلا من اسم العظمة، وإذا الأسماء ما تفيد (B1، Bone12 مثل موهو) من شكل الهيكل.
+/// العظام الذكية (عظام تحكم بموهو) والعظام المساعدة الي ما تحرك أي رسم ما تاخذ دور جسم.
 fn roles(doc: &Document) -> Vec<Role> {
+    let drives = crate::intel::drives(doc);
+    let smart: std::collections::HashSet<Id> = doc.smart_bones.iter().map(|s| s.bone).collect();
+    let mut r = named_roles(doc);
+    for (i, b) in doc.bones.iter().enumerate() {
+        if smart.contains(&b.id) || !drives[i] { r[i] = Role::Other; }
+    }
+    geometric_roles(doc, &drives, &mut r);
+    r
+}
+
+fn named_roles(doc: &Document) -> Vec<Role> {
     let mut count: std::collections::HashMap<String, usize> = Default::default();
     doc.bones.iter().map(|b| {
         let part = b.part.clone().or_else(|| crate::character::part_from_name(&b.name).map(|x| x.0)).or_else(|| {
@@ -96,6 +129,113 @@ fn roles(doc: &Document) -> Vec<Role> {
             None => Role::Other,
         }
     }).collect()
+}
+
+/// الأدوار من شكل الهيكل للعظام الي ما عرفناها بالاسم: الرجلين نازلة من الحوض، العمود صاعد، الرأس آخر العمود،
+/// والإيدين متفرعة من الصدر. يشتغل بس على الشجرة الرئيسية وإذا بعدها ناقصة أجزاء أساسية.
+fn members_contains(root: usize, i: usize, kids: &[Vec<usize>]) -> bool {
+    if root == i { return true; }
+    kids[root].iter().any(|&c| members_contains(c, i, kids))
+}
+
+fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
+    if doc.bones.len() < 3 { return; }
+    let n = doc.bones.len();
+    let idx: std::collections::HashMap<Id, usize> = doc.bones.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
+    let kids: Vec<Vec<usize>> = (0..n).map(|i| (0..n).filter(|&c| doc.bones[c].parent == Some(doc.bones[i].id) && drives[c]).collect()).collect();
+    // الشجرة الرئيسية: الجذر الي تحته أكثر عظام تحرك رسم
+    fn size(i: usize, kids: &[Vec<usize>]) -> usize { 1 + kids[i].iter().map(|&c| size(c, kids)).sum::<usize>() }
+    let root = match (0..n).filter(|&i| doc.bones[i].parent.map_or(true, |p| !idx.contains_key(&p)) && drives[i]).max_by_key(|&i| size(i, &kids)) {
+        Some(x) if size(x, &kids) >= 3 => x,
+        _ => return,
+    };
+    let mut members = vec![]; let mut st = vec![root];
+    while let Some(i) = st.pop() { members.push(i); st.extend(kids[i].iter().copied()); }
+    // عظام مفردة برا الشجرة الرئيسية (أهداف IK ومساعدات موهو) ما تاخذ دور جسم
+    for i in 0..n {
+        if !members_contains(root, i, &kids) && kids[i].is_empty() && doc.bones[i].parent.map_or(true, |p| !idx.contains_key(&p)) { r[i] = Role::Other; }
+    }
+    let known = |r: &[Role], f: &dyn Fn(Role) -> bool| members.iter().any(|&i| f(r[i]));
+    let has_legs = known(r, &|x| matches!(x, Role::ThighL | Role::ThighR | Role::FThighL | Role::FThighR | Role::BThighL | Role::BThighR));
+    let has_head = known(r, &|x| x == Role::Head);
+    if has_legs && has_head { return; }
+    let w = crate::rig::world(doc, &crate::rig::rest_locals(doc));
+    let head_pt = |i: usize| w[i].apply(0.0, 0.0);
+    let tip = |i: usize| w[i].apply(doc.bones[i].length, 0.0);
+    let ys: Vec<f32> = members.iter().flat_map(|&i| [head_pt(i).1, tip(i).1]).collect();
+    let hgt = (ys.iter().cloned().fold(f32::MIN, f32::max) - ys.iter().cloned().fold(f32::MAX, f32::min)).max(1.0);
+    // أطول نزول (بطول العظام) من عظمة: نتبع الفرع الأطول
+    fn reach(i: usize, kids: &[Vec<usize>], doc: &Document) -> f32 { doc.bones[i].length + kids[i].iter().map(|&c| reach(c, kids, doc)).fold(0.0, f32::max) }
+    let path = |start: usize| -> Vec<usize> {
+        let mut p = vec![start]; let mut i = start;
+        while let Some(&c) = kids[i].iter().max_by(|&&a, &&b| reach(a, &kids, doc).partial_cmp(&reach(b, &kids, doc)).unwrap()) { p.push(c); i = c; }
+        p
+    };
+    let end_y = |p: &[usize]| tip(*p.last().unwrap()).1;
+    // أعلى نقطة يوصلها فرع (للعمود الفقري: نتبع الفرع الصاعد مو الأطول)
+    fn top(i: usize, kids: &[Vec<usize>], w: &[crate::geom::Affine], doc: &Document) -> f32 {
+        let y = w[i].apply(doc.bones[i].length, 0.0).1.min(w[i].ty);
+        kids[i].iter().map(|&c| top(c, kids, w, doc)).fold(y, f32::min)
+    }
+    let path_up = |start: usize| -> Vec<usize> {
+        let mut p = vec![start]; let mut i = start;
+        while let Some(&c) = kids[i].iter().min_by(|&&a, &&b| top(a, &kids, &w, doc).partial_cmp(&top(b, &kids, &w, doc)).unwrap()) { p.push(c); i = c; }
+        p
+    };
+    let sig = |p: &[usize]| -> Vec<usize> { p.iter().copied().filter(|&i| doc.bones[i].length > hgt * 0.04).collect() };
+    let free = |r: &[Role], i: usize| r[i] == Role::Other;
+    let ry = head_pt(root).1;
+    if free(r, root) { r[root] = Role::Root; }
+    // الرجلين: فروع الجذر (أو أول عظمة تحته إذا وحدة) النازلة
+    let mut base = vec![root];
+    if kids[root].len() == 1 { base.push(kids[root][0]); }
+    let mut legs: Vec<Vec<usize>> = vec![];
+    let mut spine: Option<Vec<usize>> = None;
+    for &bnode in &base {
+        for &c in &kids[bnode] {
+            let p = path(c);
+            let up = path_up(c);
+            if end_y(&up) < ry - hgt * 0.2 { if spine.as_ref().map_or(true, |s| end_y(&up) < end_y(s)) { spine = Some(up); } }
+            else if end_y(&p) > ry + hgt * 0.25 { legs.push(p); }
+        }
+    }
+    if !has_legs && (2..=4).contains(&legs.len()) {
+        legs.sort_by(|a, b| tip(*a.last().unwrap()).0.partial_cmp(&tip(*b.last().unwrap()).0).unwrap());
+        let quad = legs.len() == 4;
+        for (k, p) in legs.iter().enumerate() {
+            let s = sig(p);
+            let (th, sh) = if quad {
+                // رباعي: حسب الاتجاه، الأماميتين بجهة الوجه
+                match k { 0 => (Role::BThighL, Role::BShinL), 1 => (Role::BThighR, Role::BShinR), 2 => (Role::FThighL, Role::FShinL), _ => (Role::FThighR, Role::FShinR) }
+            } else if k == 0 { (Role::ThighL, Role::ShinL) } else { (Role::ThighR, Role::ShinR) };
+            if let Some(&a) = s.first() { if free(r, a) { r[a] = th; } }
+            if let Some(&b) = s.get(1) { if free(r, b) { r[b] = sh; } }
+        }
+    }
+    if let (Some(sp), false) = (spine, has_head) {
+        let s = sig(&sp);
+        if s.is_empty() { return; }
+        // الرأس: آخر عظمة كبيرة بالعمود؛ الرقبة الي قبلها إذا قصيرة؛ الصدر وين تتفرع الإيدين
+        let head = *s.last().unwrap();
+        if free(r, head) { r[head] = Role::Head; }
+        let arms_at = sp.iter().copied().rev().skip(1).find(|&i| kids[i].iter().filter(|&&c| !sp.contains(&c) && reach(c, &kids, doc) > hgt * 0.15).count() >= 1);
+        if s.len() >= 3 {
+            let nk = s[s.len() - 2];
+            if free(r, nk) && Some(nk) != arms_at && doc.bones[nk].length < doc.bones[head].length { r[nk] = Role::Neck; }
+        }
+        if let Some(ch) = arms_at {
+            if free(r, ch) { r[ch] = Role::Chest; }
+            let mut arms: Vec<Vec<usize>> = kids[ch].iter().filter(|&&c| !sp.contains(&c) && reach(c, &kids, doc) > hgt * 0.15).map(|&c| path(c)).collect();
+            arms.sort_by(|a, b| tip(*a.last().unwrap()).0.partial_cmp(&tip(*b.last().unwrap()).0).unwrap());
+            for (k, p) in arms.iter().take(2).enumerate() {
+                let s2 = sig(p);
+                let (ua, fa) = if k == 0 { (Role::ArmL, Role::ForeL) } else { (Role::ArmR, Role::ForeR) };
+                if let Some(&a) = s2.first() { if free(r, a) { r[a] = ua; } }
+                if let Some(&b) = s2.get(1) { if free(r, b) { r[b] = fa; } }
+            }
+        }
+        for &i in &s { if free(r, i) && Some(i) != arms_at { r[i] = Role::Body; break; } }
+    }
 }
 
 pub fn list() -> Vec<(&'static str, &'static str)> { PRESETS.to_vec() }
@@ -195,6 +335,27 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         if (ex - sx) * want < 0.0 { distance = 0.0; }
     }
     rep.distance = if matches!(a.name.as_str(), "walk" | "run") { distance } else { 0.0 };
+    // طول الخطوة الطبيعي للرجل: الدورة تنحسب من المسافة المقطوعة (مو من الوقت) حتى القدم ما تنزلق
+    let stride = leg_len * if run { 2.2 } else { 1.1 };
+    let travel = matches!(a.name.as_str(), "walk" | "run") && distance > 1.0 && has_legs;
+    let mut cycle = cycle;
+    if travel && a.cycle <= 0.0 {
+        let n = (distance / stride).max(0.5);
+        let c = (to - from) / n;
+        let (lo, hi) = if run { (fps * 0.35, fps * 0.9) } else { (fps * 0.6, fps * 1.6) };
+        if c < lo || c > hi {
+            rep.warnings.push(format!("المسافة على المدة تحتاج سرعة {} من الطبيعي: الخطوة راح تطول أو تقصر شوية", if c < lo { "أكثر" } else { "أقل" }));
+        }
+        cycle = c.clamp(lo, hi);
+    }
+    rep.cycle = cycle;
+    let ease = a.ease.as_str();
+    let total_cycles = (to - from) / cycle;
+    // مرحلة الدورة من المسافة المقطوعة فعلاً (ويا منحنى السرعة) حتى خطوات الرجل تطابق تقدم الجسم
+    let phase_at = |fr: f32| -> f32 {
+        let u = if to > from { (fr - from) / (to - from) } else { 0.0 };
+        if travel { ease_curve(ease, u) * total_cycles } else { (fr - from) / cycle }
+    };
 
     // نحذف مفاتيح العظام المتأثرة داخل المدى حتى ما تتعارض
     let affected: Vec<usize> = (0..doc.bones.len()).filter(|&i| rs[i] != Role::Other || i == root_i).collect();
@@ -256,7 +417,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     let root_rot_rest = doc.bones[root_i].rot;
     let name = a.name.as_str();
     for &fr in &frames {
-        let t = (fr - from) / cycle;
+        let t = phase_at(fr);
         let p = 2.0 * PI * t;
         let u = if to > from { (fr - from) / (to - from) } else { 0.0 };
         for (i, r) in rs.iter().enumerate() {
@@ -270,7 +431,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                     let knee = |ph: f32| dir * kk * ((p + ph + PI * 0.5).sin().max(0.0));
                     match r {
                         Role::Root if i == root_i => {
-                            let x = if name == "walk_in_place" { x0 } else { x0 + want * distance * u };
+                            let x = if name == "walk_in_place" { x0 } else { x0 + want * distance * ease_curve(ease, u) };
                             put(doc, i, Channel::X, fr, x);
                             put(doc, i, Channel::Y, fr, y0 - bob * (2.0 * p).cos().mul_add(-0.5, 0.5));
                         }

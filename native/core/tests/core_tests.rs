@@ -1811,10 +1811,40 @@ fn add_frame_if_missing_and_clear_all_frames_undo() {
     e.call("set_key", &json!({"target": {"bone": b}, "channel": "rot", "frame": 3, "value": 0.5})).ok();
     let cells_before = e.doc.layers[0].cells.len();
     assert_eq!(cells_before, 3);
+    // مشهد طويل (1200 إطار): الحذف يرجّعه إطار واحد
+    e.call("insert_frame", &json!({"frame": 47, "count": 1152})).unwrap();
+    assert_eq!(e.doc.frames, 1200);
     let r = e.call("clear_all_frames", &json!({})).unwrap();
     assert_eq!(r["cells"], 2);
+    assert_eq!(e.doc.frames, 1);
     assert_eq!(e.doc.layers[0].cells.len(), 1);
-    assert!(e.doc.tracks.iter().all(|t| t.keys.is_empty()));
+    assert!(e.doc.tracks.is_empty());
     e.call("undo", &json!({})).unwrap();
     assert_eq!(e.doc.layers[0].cells.len(), 3, "التراجع يرجع كل الإطارات");
+    assert_eq!(e.doc.frames, 1200);
+}
+
+/// زر + وزر −: + يضيف إطار بعد الحالي ويأخر الي بعده، − يحذف الإطار الحالي ويقدّم الي بعده.
+#[test]
+fn plus_minus_frame_buttons() {
+    let mut e = engine();
+    let l = first_layer(&e);
+    let frames = e.doc.frames;
+    let b = e.doc.alloc();
+    e.doc.bones.push(bone(b, None, 10.0, 10.0, 0.0, 30.0));
+    e.doc.tracks.push(Track { target: Target::Bone(b), channel: Channel::Rot, keys: vec![
+        Key { frame: 0.0, value: 0.0, interp: Interp::Linear }, Key { frame: 5.0, value: 1.0, interp: Interp::Linear }, Key { frame: 10.0, value: 2.0, interp: Interp::Linear }] });
+    e.call("add_frame_if_missing", &json!({"layer": l, "frame": 10})).unwrap();
+    e.call("insert_frame", &json!({"frame": 3})).unwrap();
+    assert_eq!(e.doc.frames, frames + 1);
+    let ks: Vec<f32> = e.doc.tracks[0].keys.iter().map(|k| k.frame).collect();
+    assert_eq!(ks, vec![0.0, 6.0, 11.0]);
+    assert!(e.doc.layers[0].cells.iter().any(|c| c.frame == 11));
+    e.call("delete_frame", &json!({"frame": 6})).unwrap();
+    let ks: Vec<f32> = e.doc.tracks[0].keys.iter().map(|k| k.frame).collect();
+    assert_eq!(ks, vec![0.0, 10.0], "مفتاح الإطار المحذوف راح والي بعده تقدم");
+    assert_eq!(e.doc.frames, frames);
+    assert!(e.doc.layers[0].cells.iter().any(|c| c.frame == 10));
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!(e.doc.frames, frames + 1);
 }

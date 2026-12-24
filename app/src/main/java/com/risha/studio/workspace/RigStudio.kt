@@ -547,7 +547,19 @@ fun WorkState.addFrameIfMissing() = rigOp("add_frame_if_missing", obj("layer" to
 }
 fun WorkState.clearAllFrames() = rigOp("clear_all_frames", JSONObject()) {
     val o = it as JSONObject
-    "انحذفت ${o.getInt("keys")} مفتاح حركة و${o.getInt("cells")} إطار رسم (التراجع يرجعها)"
+    playing = false; frame = 0
+    "انحذفت كل الإطارات (${o.getInt("frames")}): المشهد صار إطار واحد. التراجع يرجعها"
+}
+/** زر +: إطار جديد بعد الإطار الحالي (والي بعده يتأخر). */
+fun WorkState.insertFrame() = rigOp("insert_frame", obj("frame" to frame)) {
+    playing = false; frame += 1
+    "انضاف إطار؛ صارت ${(it as JSONObject).getInt("frames")}"
+}
+/** زر −: يحذف الإطار الي واقف عليه. */
+fun WorkState.deleteFrame() = rigOp("delete_frame", obj("frame" to frame)) {
+    val n = (it as JSONObject).getInt("frames")
+    playing = false; frame = frame.coerceAtMost(n - 1)
+    "انحذف الإطار؛ بقت $n"
 }
 
 fun WorkState.dragController(id: Long, k: Offset) {

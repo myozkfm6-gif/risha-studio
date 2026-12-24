@@ -299,9 +299,20 @@ class RishaTests {
         st.frame = 7
         st.addFrameIfMissing()
         assertTrue(p.summary.layers.first { it.id == st.layerId }.cells.any { it.frame == 7 })
+        // زر + وزر −
+        val n0 = p.summary.frames
+        st.frame = 3; st.insertFrame()
+        assertEquals(n0 + 1, p.summary.frames)
+        assertTrue("الرسمة الي بعد تأخرت", p.summary.layers.first { it.id == st.layerId }.cells.any { it.frame == 8 })
+        st.frame = 4; st.deleteFrame()
+        assertEquals(n0, p.summary.frames)
+        assertTrue(p.summary.layers.first { it.id == st.layerId }.cells.any { it.frame == 7 })
         st.clearAllFrames()
         assertTrue(p.summary.layers.all { it.cells.size <= 1 })
+        assertEquals("حذف الكل يرجع المشهد إطار واحد", 1, p.summary.frames)
+        assertEquals(0, st.frame)
         p.undo()
+        assertEquals(n0, p.summary.frames)
         assertTrue("التراجع يرجع الإطارات", p.summary.layers.first { it.id == st.layerId }.cells.any { it.frame == 7 })
         p.close()
     }
