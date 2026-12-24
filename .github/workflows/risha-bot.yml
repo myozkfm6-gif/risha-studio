@@ -171,6 +171,13 @@ jobs:
             done
             H1='Content-Type: application/json'; H2='Accept: application/json, text/event-stream'
             echo "POST init without sign-in (want 401) -> $(curl -s -o /dev/null -D /tmp/h.txt -w '%{http_code}' -m 30 -X POST "$PUB/$T/mcp" -H "$H1" -H "$H2" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}') $(grep -ci 'www-authenticate: Bearer resource_metadata' /tmp/h.txt) header"
+            python3 - "$PUB" "$T" <<'PY' || true
+          import json,sys,time,urllib.request as r
+          P,T=sys.argv[1:]; root=f"{P}/{T}"
+          g=lambda u:json.load(r.urlopen(r.Request(u,headers={"User-Agent":"check"}),timeout=20))
+          m=g(f"{P}/.well-known/oauth-protected-resource/{T}/mcp"); a=g(f"{P}/.well-known/oauth-authorization-server/{T}")
+          print("exact match: resource",m["resource"]==root+"/mcp","| auth server",m["authorization_servers"]==[root],"| issuer",a["issuer"]==root,"| endpoints",all(a[k].startswith(root+"/") for k in ("authorization_endpoint","token_endpoint","registration_endpoint")),"| lowercase",root==root.lower())
+          PY
             BT=$(python3 -c "import hmac,hashlib,sys;print(hmac.new(sys.argv[1].encode(),b'risha-mcp-access',hashlib.sha256).hexdigest())" "$T"); echo "::add-mask::$BT"
             H3="Authorization: Bearer $BT"
             echo "POST init -> $(curl -s -o /tmp/i.json -w '%{http_code}' -m 30 -X POST "$PUB/$T/mcp" -H "$H1" -H "$H2" -H "$H3" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-ai","version":"0.1.0"}}}') $(head -c 60 /tmp/i.json)"
