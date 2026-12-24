@@ -1356,3 +1356,30 @@ fn short_legs_and_long_arms_are_still_a_person() {
         assert_eq!(r.get(b).map(|s| s.as_str()), Some(w), "{b}: {r:?}");
     }
 }
+
+/// رجلين بلا أسماء مثبتة على أهداف برا الجسم (مثل موهو): تنعرف رجلين، وبالمشي ما تبقى لازگة بمكانها والجسم يروح.
+#[test]
+fn foot_targets_reveal_the_legs_and_nothing_is_left_behind() {
+    let mut e = quick_bones(&[("M", None, [400.0, 480.0, 400.0, 470.0]), ("Q1", Some(0), [400.0, 470.0, 400.0, 330.0]), ("Q2", Some(1), [400.0, 330.0, 400.0, 180.0]),
+        ("Q3", Some(1), [380.0, 460.0, 370.0, 620.0]), ("Q4", Some(3), [370.0, 620.0, 380.0, 780.0]),
+        ("Q5", Some(1), [420.0, 460.0, 415.0, 620.0]), ("Q6", Some(5), [415.0, 620.0, 425.0, 780.0])]);
+    let id = |e: &Engine, n: &str| e.doc.bones.iter().find(|b| b.name == n).unwrap().id;
+    for (n, a, b, x) in [("T1", "Q3", "Q4", 380.0), ("T2", "Q5", "Q6", 425.0)] {
+        let t = e.call("add_bone_world", &json!({"x0": x, "y0": 780.0, "x1": x + 30.0, "y1": 780.0, "name": n})).unwrap()["id"].as_u64().unwrap();
+        let c = e.doc.alloc(); let bones = vec![id(&e, a), id(&e, b)];
+        e.doc.ik_chains.push(IkChain { id: c, name: n.into(), bones, bend: 0.0 });
+        let f = e.doc.alloc();
+        e.doc.fx.push(serde_json::from_value(json!({"type": "ik_pin", "id": f, "chain": c, "target": t})).unwrap());
+    }
+    let r: HashMap<String, String> = risha_core::presets::bone_roles(&e.doc).into_iter().collect();
+    for (b, w) in [("Q3", "leg_l"), ("Q4", "shin_l"), ("Q5", "leg_r"), ("Q6", "shin_r")] { assert_eq!(r[b], w, "{b}: {r:?}"); }
+    e.call("apply_preset", &json!({"name": "walk", "from": 0, "to": 24})).unwrap();
+    for f in 0..=24 {
+        let w = render::frame_ctx(&e.doc, f as f32).world;
+        let i = |n: &str| e.doc.bones.iter().position(|b| b.name == n).unwrap();
+        for n in ["Q4", "Q6"] {
+            let (hip, foot) = (w[i("Q1")].apply(0.0, 0.0), w[i(n)].apply(160.0, 0.0));
+            assert!((hip.0 - foot.0).abs() < 260.0, "{f} {n}: {hip:?} {foot:?}");
+        }
+    }
+}

@@ -61,6 +61,27 @@
 "doc": "",
 "file": "lib.rs"
 },
+"add_sound": {
+"args": [
+"sound",
+"seed",
+"start",
+"volume"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"add_steps": {
+"args": [
+"surface",
+"from",
+"to",
+"volume",
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
 "add_strip": {
 "args": [
 "repeat",
@@ -162,6 +183,13 @@
 "doc": "",
 "file": "rig_api.rs"
 },
+"auto_depth": {
+"args": [
+"frame"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
 "auto_name_bones": {
 "args": [],
 "doc": "",
@@ -210,10 +238,23 @@
 "doc": "",
 "file": "autorig.rs"
 },
+"beats": {
+"args": [
+"pcm",
+"rate"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
 "begin": {
 "args": [],
 "doc": "",
 "file": "lib.rs"
+},
+"bell": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "bind_layer": {
 "args": [
@@ -236,10 +277,25 @@
 "doc": "",
 "file": "character.rs"
 },
+"birds": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"blink": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
 "body": {
 "args": [],
 "doc": "",
 "file": "presets.rs"
+},
+"boing": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "bone_flip": {
 "args": [
@@ -307,6 +363,16 @@
 "doc": "",
 "file": "presets.rs"
 },
+"camera_moves": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"camera_shot": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
 "cat": {
 "args": [],
 "doc": "",
@@ -335,13 +401,18 @@
 "from",
 "to"
 ],
-"doc": "فاحص التشوه قبل التصدير: أماكن الخطوط المشگوگة وإطاراتها",
+"doc": "",
 "file": "rig_api.rs"
 },
 "chest": {
 "args": [],
 "doc": "",
 "file": "presets.rs"
+},
+"clap": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "cleanup_scan": {
 "args": [
@@ -376,6 +447,26 @@
 ],
 "doc": "",
 "file": "lib.rs"
+},
+"click": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"clock": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"close": {
+"args": [],
+"doc": "",
+"file": "stage.rs"
+},
+"coin": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "commit": {
 "args": [],
@@ -456,6 +547,21 @@
 "doc": "وزّع حركة العظام على كل العظام بنفس الاسم (شخصية بعدة زوايا، كل زاوية بهيكلها): تتحرك الزوايا كلها سوا",
 "file": "rig_api.rs"
 },
+"crane": {
+"args": [],
+"doc": "",
+"file": "stage.rs"
+},
+"crash": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"crowd": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
 "cut_stroke": {
 "args": [],
 "doc": "",
@@ -466,10 +572,20 @@
 "doc": "",
 "file": "lib.rs"
 },
+"dabke": {
+"args": [],
+"doc": "",
+"file": "acting.rs"
+},
 "dance": {
 "args": [],
 "doc": "",
 "file": "presets.rs"
+},
+"dances": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
 },
 "delete_frame": {
 "args": [
@@ -486,6 +602,11 @@
 "doc": "",
 "file": "lib.rs"
 },
+"disco": {
+"args": [],
+"doc": "",
+"file": "acting.rs"
+},
 "doc": {
 "args": [],
 "doc": "",
@@ -495,6 +616,11 @@
 "args": [],
 "doc": "",
 "file": "character.rs"
+},
+"door": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "draw_order": {
 "args": [
@@ -549,6 +675,34 @@
 "doc": "",
 "file": "rig_api.rs"
 },
+"drawing_build": {
+"args": [
+"joints",
+"x",
+"y",
+"asset",
+"name"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"drawing_scan": {
+"args": [
+"asset"
+],
+"doc": "رسمة ورق ← قص ومفاصل ← شخصية بعظام",
+"file": "rig_api.rs"
+},
+"drop": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"drumroll": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
 "duplicate_bone": {
 "args": [
 "bone"
@@ -587,6 +741,11 @@
 "doc": "",
 "file": "presets.rs"
 },
+"engine": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
 "ensure_pivot": {
 "args": [
 "layer",
@@ -610,6 +769,11 @@
 "args": [],
 "doc": "",
 "file": "lib.rs"
+},
+"explosion": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "express": {
 "args": [
@@ -650,10 +814,25 @@
 "doc": "",
 "file": "rig_api.rs"
 },
+"fail": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"fire": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
 "flap": {
 "args": [],
 "doc": "",
 "file": "presets.rs"
+},
+"follow": {
+"args": [],
+"doc": "",
+"file": "stage.rs"
 },
 "follow_path": {
 "args": [
@@ -694,6 +873,20 @@
 "doc": "",
 "file": "lib.rs"
 },
+"gait": {
+"args": [
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"gait_legs": {
+"args": [
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
 "generate_bone_sticks": {
 "args": [],
 "doc": "",
@@ -714,10 +907,25 @@
 "doc": "",
 "file": "presets.rs"
 },
+"handshake": {
+"args": [],
+"doc": "",
+"file": "acting.rs"
+},
 "head": {
 "args": [],
 "doc": "",
 "file": "autorig.rs"
+},
+"heartbeat": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"highfive": {
+"args": [],
+"doc": "",
+"file": "acting.rs"
 },
 "hip": {
 "args": [],
@@ -728,6 +936,16 @@
 "args": [],
 "doc": "",
 "file": "presets.rs"
+},
+"hold": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"hoof": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "hook_add": {
 "args": [
@@ -760,6 +978,11 @@
 "doc": "",
 "file": "lib.rs"
 },
+"hop": {
+"args": [],
+"doc": "",
+"file": "gait.rs"
+},
 "horn": {
 "args": [],
 "doc": "",
@@ -770,10 +993,20 @@
 "doc": "",
 "file": "character.rs"
 },
+"hug": {
+"args": [],
+"doc": "",
+"file": "acting.rs"
+},
 "human": {
 "args": [],
 "doc": "",
 "file": "character.rs"
+},
+"hype": {
+"args": [],
+"doc": "",
+"file": "acting.rs"
 },
 "idle": {
 "args": [],
@@ -835,6 +1068,13 @@
 "doc": "",
 "file": "lib.rs"
 },
+"isolate": {
+"args": [
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
 "jaw": {
 "args": [],
 "doc": "",
@@ -847,15 +1087,48 @@
 "doc": "",
 "file": "rig_api.rs"
 },
+"joints_fix": {
+"args": [
+"bone",
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"joints_scan": {
+"args": [
+"who"
+],
+"doc": "فاحص التشوه قبل التصدير: أماكن الخطوط المشگوگة وإطاراتها",
+"file": "rig_api.rs"
+},
 "jump": {
 "args": [],
 "doc": "",
 "file": "presets.rs"
 },
+"keep_character": {
+"args": [
+"name",
+"who"
+],
+"doc": "للمخزن: يبقي شخصية وحدة بعظامها وحركتها، وكل شي غيرها ينمسح من الملف",
+"file": "rig_api.rs"
+},
 "knee": {
 "args": [],
 "doc": "",
 "file": "presets.rs"
+},
+"knock": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"land": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "lasso": {
 "args": [
@@ -1011,6 +1284,11 @@
 "doc": "",
 "file": "presets.rs"
 },
+"magic": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
 "magnet": {
 "args": [],
 "doc": "",
@@ -1020,6 +1298,11 @@
 "args": [],
 "doc": "",
 "file": "lib.rs"
+},
+"meet": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
 },
 "merge_down": {
 "args": [
@@ -1070,6 +1353,24 @@
 "doc": "",
 "file": "rig_api.rs"
 },
+"motion_copy": {
+"args": [
+"from",
+"to",
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"motion_paste": {
+"args": [
+"motion",
+"from",
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
 "mouth": {
 "args": [],
 "doc": "",
@@ -1095,6 +1396,11 @@
 "doc": "",
 "file": "autorig.rs"
 },
+"night": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
 "nod": {
 "args": [],
 "doc": "",
@@ -1105,15 +1411,64 @@
 "doc": "",
 "file": "autorig.rs"
 },
+"orbit": {
+"args": [],
+"doc": "",
+"file": "stage.rs"
+},
 "out": {
 "args": [],
 "doc": "",
 "file": "presets.rs"
 },
+"outfit_delete": {
+"args": [
+"index"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"outfit_save": {
+"args": [
+"name",
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"outfit_wear": {
+"args": [
+"index"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"outfits": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
 "outline_stroke": {
 "args": [],
 "doc": "",
 "file": "lib.rs"
+},
+"palette": {
+"args": [
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"pan_left": {
+"args": [],
+"doc": "",
+"file": "stage.rs"
+},
+"pan_right": {
+"args": [],
+"doc": "",
+"file": "stage.rs"
 },
 "paw_back": {
 "args": [],
@@ -1129,6 +1484,52 @@
 "args": [],
 "doc": "",
 "file": "presets.rs"
+},
+"perform_frame": {
+"args": [
+"neutral",
+"glide",
+"slot",
+"gain",
+"frame"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"perform_glide": {
+"args": [
+"u",
+"t"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"perform_start": {
+"args": [
+"only",
+"slot",
+"frame",
+"who"
+],
+"doc": "`slot`: ممثل ثاني قدام نفس الكاميرا يحرك شخصية ثانية (0 يبدي من جديد)",
+"file": "rig_api.rs"
+},
+"perform_stop": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"perform_write": {
+"args": [
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"phone": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "pick": {
 "args": [
@@ -1162,6 +1563,11 @@
 "doc": "",
 "file": "lib.rs"
 },
+"pop": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
 "pose": {
 "args": [],
 "doc": "",
@@ -1178,6 +1584,21 @@
 "args": [],
 "doc": "",
 "file": "rig_api.rs"
+},
+"pull": {
+"args": [],
+"doc": "",
+"file": "stage.rs"
+},
+"punch": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"push": {
+"args": [],
+"doc": "",
+"file": "acting.rs"
 },
 "quadruped": {
 "args": [],
@@ -1209,6 +1630,15 @@
 "args": [],
 "doc": "",
 "file": "lib.rs"
+},
+"reframe": {
+"args": [
+"width",
+"height",
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
 },
 "remove_action": {
 "args": [
@@ -1256,7 +1686,7 @@
 "robot": {
 "args": [],
 "doc": "",
-"file": "character.rs"
+"file": "acting.rs"
 },
 "rollback": {
 "args": [],
@@ -1271,7 +1701,7 @@
 "run": {
 "args": [],
 "doc": "",
-"file": "presets.rs"
+"file": "gait.rs"
 },
 "save_action": {
 "args": [
@@ -1294,6 +1724,11 @@
 "args": [],
 "doc": "",
 "file": "lib.rs"
+},
+"sea": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "set_audio": {
 "args": [
@@ -1406,6 +1841,11 @@
 "doc": "",
 "file": "presets.rs"
 },
+"side": {
+"args": [],
+"doc": "",
+"file": "acting.rs"
+},
 "sit": {
 "args": [],
 "doc": "",
@@ -1415,6 +1855,21 @@
 "args": [],
 "doc": "",
 "file": "rig_api.rs"
+},
+"slap": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"slide_down": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"slide_up": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "smart_list": {
 "args": [],
@@ -1451,6 +1906,11 @@
 "args": [],
 "doc": "",
 "file": "fx.rs"
+},
+"sounds": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
 },
 "spacing_chart": {
 "args": [
@@ -1502,6 +1962,11 @@
 "doc": "",
 "file": "presets.rs"
 },
+"splash": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
 "stairs": {
 "args": [],
 "doc": "",
@@ -1511,6 +1976,35 @@
 "args": [],
 "doc": "",
 "file": "fx.rs"
+},
+"step_grass": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"step_metal": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"step_snow": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"step_stone": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"steps": {
+"args": [
+"from",
+"to",
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
 },
 "strips": {
 "args": [],
@@ -1525,6 +2019,16 @@
 "doc": "",
 "file": "lib.rs"
 },
+"subtitles": {
+"args": [
+"lines",
+"color",
+"size",
+"y"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
 "summary": {
 "args": [],
 "doc": "",
@@ -1534,6 +2038,13 @@
 "args": [],
 "doc": "",
 "file": "lib.rs"
+},
+"swap_color": {
+"args": [
+"who"
+],
+"doc": "",
+"file": "rig_api.rs"
 },
 "switch_set": {
 "args": [
@@ -1578,6 +2089,11 @@
 "doc": "",
 "file": "presets.rs"
 },
+"talk": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
 "thicken": {
 "args": [],
 "doc": "",
@@ -1598,6 +2114,11 @@
 ],
 "doc": "",
 "file": "lib.rs"
+},
+"thunder": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "timelapse_steps": {
 "args": [
@@ -1626,6 +2147,37 @@
 ],
 "doc": "",
 "file": "lib.rs"
+},
+"trot": {
+"args": [],
+"doc": "",
+"file": "gait.rs"
+},
+"turn_make": {
+"args": [
+"side_left",
+"front",
+"side",
+"back"
+],
+"doc": "لفّة 360 من رسمة أمام وجنب (وخلف)",
+"file": "rig_api.rs"
+},
+"turn_spin": {
+"args": [
+"id",
+"frame",
+"secs",
+"from",
+"to"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"typing": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
 },
 "unbind_layer": {
 "args": [
@@ -1679,8 +2231,6 @@
 },
 "validate": {
 "args": [
-"cols",
-"rows",
 "layer"
 ],
 "doc": "",
@@ -1776,6 +2326,36 @@
 "args": [
 "iterations",
 "layer"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"whip": {
+"args": [],
+"doc": "",
+"file": "stage.rs"
+},
+"whoosh": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"win": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"wind": {
+"args": [],
+"doc": "",
+"file": "sfx.rs"
+},
+"wind_sway": {
+"args": [
+"hold",
+"parts",
+"layer",
+"frame"
 ],
 "doc": "",
 "file": "rig_api.rs"

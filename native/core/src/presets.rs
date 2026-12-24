@@ -123,6 +123,7 @@ fn roles(doc: &Document) -> Vec<Role> {
         if dial || !drives[i] { r[i] = Role::Other; }
     }
     geometric_roles(doc, &drives, &mut r);
+    target_legs(doc, &drives, &mut r);
     tidy_roles(doc, &drives, &mut r);
     repair_limbs(doc, &drives, &mut r);
     // ساعد معروف وأبوه بدون دور (اسمه غريب مثل Hindarm): أبوه العضد
@@ -139,6 +140,40 @@ fn roles(doc: &Document) -> Vec<Role> {
 }
 
 pub(crate) fn root_index(doc: &Document) -> usize { root_of(doc, &roles(doc)) }
+
+/// أهداف القدم بملفات موهو تدلنا على الرجلين حتى لو الأسماء والشكل ما يبيّنون: سلسلة مثبتة على هدف وطرفها على الأرض = رجل.
+fn target_legs(doc: &Document, drives: &[bool], r: &mut [Role]) {
+    if r.iter().any(|x| LIMBS[..6].iter().any(|l| l.0 == *x || l.1 == *x)) { return; }
+    let w = crate::rig::world(doc, &crate::rig::rest_locals(doc));
+    let tip = |i: usize| w[i].apply(doc.bones[i].length, 0.0);
+    let on: Vec<usize> = (0..doc.bones.len()).filter(|&i| drives[i]).collect();
+    let (top, low) = on.iter().flat_map(|&i| [w[i].ty, tip(i).1]).fold((f32::MAX, f32::MIN), |a, y| (a.0.min(y), a.1.max(y)));
+    let h = (low - top).max(1.0);
+    let mut legs: Vec<Vec<usize>> = doc.fx.iter().filter_map(|f| {
+        let crate::fx::Fx::IkPin { chain, .. } = f else { return None };
+        let c = doc.ik_chains.iter().find(|c| c.id == *chain)?;
+        let mut b: Vec<usize> = c.bones.iter().filter_map(|&b| doc.bone_index(b)).collect();
+        if b.is_empty() || !b.iter().all(|&i| drives[i]) { return None; }
+        // سلسلة من عظمة وحدة: فخذها أبوها إذا نازل
+        if b.len() == 1 { let p = doc.bones[b[0]].parent.and_then(|p| doc.bone_index(p))?; if tip(p).1 - w[p].ty < 0.5 * doc.bones[p].length { return None; } b.insert(0, p); }
+        let e = tip(*b.last()?);
+        (e.1 > low - 0.15 * h && e.1 - w[b[0]].ty > 0.12 * h && b.iter().all(|&i| r[i] == Role::Other)).then_some(b)
+    }).collect();
+    legs.sort_by(|a, b| tip(*a.last().unwrap()).0.total_cmp(&tip(*b.last().unwrap()).0));
+    legs.dedup_by(|a, b| a[0] == b[0]);
+    let foot = |k: usize| tip(*legs[k].last().unwrap()).0;
+    let names: Vec<usize> = match legs.len() {
+        2 => vec![0, 1],
+        4 => {
+            // الأماميات بجهة الراس
+            let hx = r.iter().position(|x| matches!(x, Role::Head | Role::Neck)).map(|i| w[i].tx);
+            let left = hx.map_or(false, |x| (x - (foot(0) + foot(1)) / 2.0).abs() < (x - (foot(2) + foot(3)) / 2.0).abs());
+            if left { vec![2, 3, 4, 5] } else { vec![4, 5, 2, 3] }
+        }
+        _ => return,
+    };
+    for (p, k) in legs.iter().zip(names) { r[p[0]] = LIMBS[k].0; if let Some(&s) = p.get(1) { r[s] = LIMBS[k].1; } }
+}
 
 /// جذر الشخصية: العظمة الي تحمل أكثر أعضاء (مو أول عظمة بدون أب، لأن أهداف القدم والظل همّ بدون أب).
 fn root_of(doc: &Document, rs: &[Role]) -> usize {
@@ -1492,8 +1527,11 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         crate::fx::Fx::IkPin { chain, target, .. } => {
             let c = doc.ik_chains.iter().find(|c| c.id == *chain)?;
             let idx: Vec<usize> = c.bones.iter().filter_map(|b| doc.bone_index(*b)).collect();
-            if !idx.iter().any(|&i| rs[i] != Role::Other) { return None; }
-            Some((doc.bone_index(*target)?, *idx.last()?, *chain))
+            let t = doc.bone_index(*target)?;
+            // طرف ما انعرف بس مثبت على هدف برا الجسم: يلحق الجسم، وإلا يبقى لازگ بمكانه والرسمة تتمطط
+            let left_behind = || ancestors(doc, *idx.first().unwrap_or(&t)).contains(&root_i) && t != root_i && !ancestors(doc, t).contains(&root_i);
+            if !idx.iter().any(|&i| rs[i] != Role::Other) && !left_behind() { return None; }
+            Some((t, *idx.last()?, *chain))
         }
         _ => None,
     }).collect();
