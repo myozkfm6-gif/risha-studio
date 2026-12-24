@@ -51,7 +51,7 @@ jobs:
           rustup target add x86_64-unknown-linux-musl
           cd native && cargo build --release -p risha-cli --target x86_64-unknown-linux-musl
           mkdir -p target/release && cp target/x86_64-unknown-linux-musl/release/risha target/release/risha
-          mkdir -p ../dist/examples && cp target/release/risha ../dist/ && cp ../bot/risha_bot.py ../bot/risha_agents.py ../bot/agents_room.py ../bot/risha_mcp.py ../bot/engine_methods.json ../bot/mcp_tunnel.sh ../dist/
+          mkdir -p ../dist/examples && cp target/release/risha ../dist/ && cp ../bot/risha_bot.py ../bot/risha_agents.py ../bot/agents_room.py ../bot/risha_mcp.py ../bot/engine_methods.json ../bot/mcp_tunnel.py ../dist/
           cp ../app/src/main/assets/examples/*.risha ../app/src/main/assets/examples/index.json ../dist/examples/
           ../dist/risha png ../dist/examples/fox.risha /tmp/smoke.png --frame 5 --scale 0.25
           cd ..; pip install -q pillow >/dev/null 2>&1 || true
@@ -142,9 +142,9 @@ jobs:
             chmod 755 /usr/local/bin/cloudflared
           fi
           /usr/local/bin/cloudflared --version | head -1
-          chmod 755 $D/mcp_tunnel.sh; rm -f $D/outbox/risha-mcp-link.txt $D/mcp_public
+          rm -f $D/outbox/risha-mcp-link.txt $D/mcp_public $D/mcp_announced
           printf '[Unit]\nDescription=Risha MCP server\nAfter=network-online.target\n[Service]\nUser=risha\nWorkingDirectory=%s\nExecStart=/usr/bin/python3 -I %s/risha_mcp.py\nRestart=always\nRestartSec=3\nMemoryMax=2G\nCPUQuota=180%%\nNoNewPrivileges=true\nPrivateTmp=true\n[Install]\nWantedBy=multi-user.target\n' "$D" "$D" > /etc/systemd/system/risha-mcp.service
-          printf '[Unit]\nDescription=Risha MCP tunnel\nAfter=network-online.target risha-mcp.service\n[Service]\nUser=risha\nExecStart=/bin/bash %s/mcp_tunnel.sh\nRestart=always\nRestartSec=10\nNoNewPrivileges=true\n[Install]\nWantedBy=multi-user.target\n' "$D" > /etc/systemd/system/risha-mcp-tunnel.service
+          printf '[Unit]\nDescription=Risha MCP tunnel\nAfter=network-online.target risha-mcp.service\n[Service]\nUser=risha\nExecStart=/usr/bin/python3 -I %s/mcp_tunnel.py\nRestart=always\nRestartSec=10\nNoNewPrivileges=true\n[Install]\nWantedBy=multi-user.target\n' "$D" > /etc/systemd/system/risha-mcp-tunnel.service
           systemctl daemon-reload; systemctl enable -q risha-mcp risha-mcp-tunnel; systemctl restart risha-mcp risha-mcp-tunnel risha-bot
           for i in $(seq 1 30); do [ -s $D/mcp_public ] && break; sleep 3; done
           systemctl is-active risha-mcp risha-mcp-tunnel risha-bot || true
@@ -178,14 +178,14 @@ jobs:
             ;;
           mcptunnel)
             # يحدّث كود الخادم وسكربت النفق ويعيد تشغيلهم (الرابط يتغير ويوصل لصاحب البوت)
-            sshpass -e scp -P "$P" bot/risha_mcp.py bot/mcp_tunnel.sh "$U@$H:/tmp/"
+            sshpass -e scp -P "$P" bot/risha_mcp.py bot/mcp_tunnel.py "$U@$H:/tmp/"
             $S 'bash -s' <<'REMOTE'
           D=/opt/risha-bot; set -e
           command -v ssh-keygen >/dev/null || apt-get install -y -qq openssh-client >/dev/null
-          cp -a $D/mcp_tunnel.sh $D/mcp_tunnel.sh.bak
           install -o risha -g risha -m 644 /tmp/risha_mcp.py $D/risha_mcp.py
-          install -o risha -g risha -m 755 /tmp/mcp_tunnel.sh $D/mcp_tunnel.sh
-          rm -f /tmp/risha_mcp.py /tmp/mcp_tunnel.sh $D/mcp_public $D/outbox/risha-mcp-link.txt
+          install -o risha -g risha -m 644 /tmp/mcp_tunnel.py $D/mcp_tunnel.py
+          sed -i "s#^ExecStart=.*#ExecStart=/usr/bin/python3 -I $D/mcp_tunnel.py#" /etc/systemd/system/risha-mcp-tunnel.service; systemctl daemon-reload
+          rm -f /tmp/risha_mcp.py /tmp/mcp_tunnel.py $D/mcp_public $D/mcp_announced $D/outbox/risha-mcp-link.txt
           B=$(date '+%Y-%m-%d %H:%M:%S'); systemctl restart risha-mcp risha-mcp-tunnel
           for i in $(seq 1 20); do journalctl -u risha-mcp-tunnel --since "$B" -o cat --no-pager | grep -q '^tunnel ' && break; sleep 2; done
           systemctl is-active risha-mcp risha-mcp-tunnel risha-bot

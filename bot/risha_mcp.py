@@ -433,6 +433,8 @@ def handle_rpc(msg):
 # ---- تسجيل دخول تلقائي (OAuth 2.1 + PKCE + تسجيل عميل) ----
 # تطبيق Claude يصر يسوي «تسجيل دخول» للموصلات. الحماية الحقيقية هي الرمز السري بالرابط،
 # فالتسجيل يوافق تلقائياً بس لعناوين رجوع Claude الرسمية، وكل نقاطه تحت المسار السري.
+# مطفي افتراضياً: الرمز السري بالرابط هو الحماية، وتسجيل الدخول يحتاج متصفح والنفق المجاني يحط صفحة تحذير للمتصفحات.
+SIGN_IN = os.environ.get("RISHA_MCP_SIGNIN", "") == "1"
 OAUTH_CODES = {}
 OAUTH_LOCK = threading.Lock()
 REDIRECT_OK = re.compile(r"^https://([a-z0-9-]+\.)*(claude\.ai|claude\.com|anthropic\.com)(/|$)")
@@ -473,7 +475,7 @@ class H(BaseHTTPRequestHandler):
         """وثائق الاكتشاف؛ تنطلب بس بمسار فيه الرمز السري (RFC 8414 / RFC 9728)"""
         path = self.path.split("?")[0]
         tk = token()
-        if len(tk) < 20 or not path.startswith("/.well-known/"):
+        if not SIGN_IN or len(tk) < 20 or not path.startswith("/.well-known/"):
             return False
         b = self.base(); root = f"{b}/{tk}"
         if path in (f"/.well-known/oauth-protected-resource/{tk}/mcp", f"/.well-known/oauth-protected-resource/{tk}"):
@@ -627,7 +629,7 @@ class H(BaseHTTPRequestHandler):
         local = (self.headers.get("Host") or "").split(":")[0] in ("127.0.0.1", "localhost")
         from_outside = not local or bool(self.headers.get("Cf-Connecting-IP") or self.headers.get("X-Forwarded-For"))
         bad = auth.startswith("Bearer ") and not hmac.compare_digest(auth[7:].strip(), access_token())
-        if bad or (from_outside and not auth.startswith("Bearer ")):
+        if SIGN_IN and (bad or (from_outside and not auth.startswith("Bearer "))):
             meta = f"{self.base()}/.well-known/oauth-protected-resource/{token()}/mcp"
             self.send_json(401, {"error": "invalid_token"}, {"WWW-Authenticate": f'Bearer resource_metadata="{meta}"'}); return
         n = int(self.headers.get("Content-Length") or 0)
