@@ -638,7 +638,8 @@ fn skeleton(c: &mut Ctx, layer: &Value, on_bone: Option<Id>) -> usize {
         if b.get("scaling_mode").and_then(|v| v.as_i64()) == Some(2) { bone.squash = (f0(b.get("squash_stretch_scaling"), 1.0) as f32).clamp(0.0, 4.0); }
         if b.get("constraints").and_then(|v| v.as_bool()).unwrap_or(false) {
             let (lo, hi) = (f0(b.get("min_constraint"), -3.14) as f32, f0(b.get("max_constraint"), 3.14) as f32);
-            bone.limit = Some([-hi, -lo]);
+            // موهو يقيس الحدود من زاوية العظمة بالرسم، وريشة من الصفر: بدون هالجمع الـIK يرفع رجل مرسومة نازلة
+            bone.limit = Some([rot - hi, rot - lo]);
         }
         c.im.doc.bones.push(bone);
         let (wx, wy, wa) = wpos(i, bs, &mut world, 0);
@@ -2516,6 +2517,29 @@ mod smart_tests {
             let (solved, tip, pin) = side(&crate::anim::evaluate(&im.doc, 0.0).locals);
             assert!(keyed.signum() == solved.signum(), "{sgn} {flip}: {keyed} {solved}");
             assert!((tip.0 - pin.0).hypot(tip.1 - pin.1) < 1.0, "الطرف يوصل للهدف {sgn} {flip} {tip:?} {pin:?}");
+        }
+    }
+
+    /// حدود الدوران بموهو نسبة لزاوية الرسم (حتى لو مخزونة دورة كاملة): الـIK لازم يوصل للهدف بدون ما يرفع الرجل
+    #[test]
+    fn angle_limits_count_from_the_drawn_angle() {
+        let val = |v: f64| json!({"when":[0],"val":[v]});
+        let xy = |x: f64, y: f64| json!({"when":[0],"val":[{"x":x,"y":y}]});
+        for turn in [0.0, std::f64::consts::TAU] {
+            let bones = json!({"bones":[
+                {"name":"hip","parent":-1,"length":0.2,"strength":0.0,"anim_pos":xy(0.0, 0.7),"anim_angle":val(0.0),"anim_scale":val(1.0)},
+                {"name":"thigh","parent":0,"length":0.5,"strength":0.0,"anim_pos":xy(0.0, 0.0),"anim_angle":val(-1.6 + turn),"anim_scale":val(1.0),"constraints":true,"min_constraint":-0.5,"max_constraint":0.8},
+                {"name":"shin","parent":1,"length":0.5,"strength":0.0,"anim_pos":xy(0.5, 0.0),"anim_angle":val(0.05),"anim_scale":val(1.0),"target_bone":{"when":[0],"val":[3.0]}},
+                {"name":"pin","parent":-1,"length":0.1,"strength":0.0,"anim_pos":xy(0.1, -0.2),"anim_angle":val(0.0),"anim_scale":val(1.0)}]});
+            let d = json!({"version":1040,"project_data":{"width":200,"height":200,"start_frame":1,"end_frame":4,"fps":24},
+                "layers":[{"type":"BoneLayer","name":"r","visible":true,"parent_bone":-1,"skeleton":bones,"layers":[]}]});
+            let im = import("t", &d).unwrap();
+            let [lo, hi] = im.doc.bones[1].limit.unwrap();
+            assert!((im.doc.bones[1].rot - lo - 0.8).abs() < 1e-3 && (hi - im.doc.bones[1].rot - 0.5).abs() < 1e-3);
+            let w = crate::rig::world(&im.doc, &crate::anim::evaluate(&im.doc, 0.0).locals);
+            let (_, tip) = crate::rig::bone_segment(&im.doc, &w, 2);
+            let pin = w[3].apply(0.0, 0.0);
+            assert!((tip.0 - pin.0).hypot(tip.1 - pin.1) < 1.0, "{turn}: {tip:?} {pin:?}");
         }
     }
 

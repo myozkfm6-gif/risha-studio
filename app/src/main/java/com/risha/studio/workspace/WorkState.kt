@@ -77,6 +77,7 @@ class WorkState(val project: Project) {
     var smartStroke by mutableStateOf(false)
     var spacingOpen by mutableStateOf(false)
     var macroOpen by mutableStateOf(false)
+    var speakOpen by mutableStateOf(false)
     var ref3dOpen by mutableStateOf(false)
     var searchOpen by mutableStateOf(false)
     /** زر القائمة الدائرية فوق اللوحة. */

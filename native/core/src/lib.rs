@@ -22,6 +22,7 @@ pub mod exchange;
 pub mod render;
 pub mod rig;
 pub mod smart;
+pub mod speech;
 pub mod drawers;
 mod rig_api;
 pub mod weights;
@@ -681,6 +682,91 @@ impl Engine {
                 tracks.push(Track { target, channel, keys });
                 self.exec(Command::ReplaceTracks { tracks })?;
                 Ok(json!(n))
+            }
+            // أفواه المشروع الي تكدر تحچي: اسمها وأي رسمة لكل صوت
+            "speech_mouths" => {
+                let show = [("open", speech::Mouth::Open), ("e", speech::Mouth::E), ("o", speech::Mouth::O), ("u", speech::Mouth::U), ("closed", speech::Mouth::Closed), ("f", speech::Mouth::F), ("l", speech::Mouth::L), ("etc", speech::Mouth::Etc)];
+                Ok(json!(speech::mouth_sets(&self.doc).iter().map(|(id, m, named)| {
+                    let s = self.doc.switches.iter().find(|s| s.id == *id).unwrap();
+                    let shapes: serde_json::Map<String, Value> = show.iter().filter_map(|(k, v)| m.iter().find(|x| x.0 == *v).map(|x| (k.to_string(), json!(s.options[x.1 as usize].name)))).collect();
+                    json!({"id": id, "name": s.name, "named": named, "shapes": shapes})
+                }).collect::<Vec<_>>()))
+            }
+            // كلام مكتوب ← حركة فم. start إطار البداية، end اختياري (بدونه طول طبيعي)، amps علو تسجيل الصوت لكل إطار (اختياري)،
+            // switch طبقة تبديل وحدة (بدونها كل أفواه الشخصية)، bone عظمة فك بدل التبديل.
+            "speak" => {
+                let text = a.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                let m = speech::mouths(text);
+                if m.is_empty() { return Err("اكتب الكلام أولاً".into()); }
+                let start = a.get("start").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0) as u32;
+                let amps: Option<Vec<f32>> = a.get("amps").and_then(|v| serde_json::from_value(v.clone()).ok()).filter(|v: &Vec<f32>| !v.is_empty());
+                let fps = self.doc.fps;
+                let len = match (&amps, a.get("end").and_then(|v| v.as_f64())) {
+                    (_, Some(e)) if e as u32 > start => e as u32 - start,
+                    (Some(v), _) => v.len() as u32,
+                    _ => (speech::seconds(&m) * fps as f32).round().max(2.0) as u32,
+                }.min(100_000);
+                let line = speech::timeline(&m, start, len, fps, amps.as_deref());
+                let end = line.last().map_or(start, |l| l.0).max(start + len);
+                let mut cmds: Vec<Command> = Vec::new();
+                let mut names = Vec::new();
+                if let Some(b) = a.get("bone").and_then(|v| v.as_u64()) {
+                    let bone = self.doc.bone(b).ok_or("العظمة غير موجودة")?;
+                    let (rest, amount) = (bone.sy, a.get("amount").and_then(|v| v.as_f64()).unwrap_or(1.2) as f32);
+                    names.push(bone.name.clone());
+                    let (target, channel) = (Target::Bone(b), Channel::Sy);
+                    let old = self.doc.tracks.iter().find(|t| t.target == target && t.channel == channel);
+                    let mut keys: Vec<Key> = old.map(|t| t.keys.iter().filter(|k| k.frame < start as f32 || k.frame > end as f32).cloned().collect()).unwrap_or_default();
+                    keys.extend(line.iter().map(|(f, v)| Key { frame: *f as f32, value: rest * (1.0 + amount * v.open()), interp: Interp::Ease }));
+                    keys.sort_by(|a, b| a.frame.total_cmp(&b.frame));
+                    let mut tracks: Vec<Track> = self.doc.tracks.iter().filter(|t| !(t.target == target && t.channel == channel)).cloned().collect();
+                    tracks.push(Track { target, channel, keys });
+                    cmds.push(Command::ReplaceTracks { tracks });
+                } else {
+                    let sets = match a.get("switch").and_then(|v| v.as_u64()) {
+                        Some(id) => {
+                            let s = self.doc.switches.iter().find(|s| s.id as u64 == id).ok_or("طبقة التبديل مو موجودة")?;
+                            vec![(s.id, speech::plan(&self.doc, s, true).ok_or("هالطبقة ما بيها أشكال فم مختلفة")?.0)]
+                        }
+                        None => speech::mouth_sets(&self.doc).into_iter().map(|s| (s.0, s.1)).collect(),
+                    };
+                    if sets.is_empty() { return Err("ماكو فم بأشكال بهالشخصية. اختار طبقة التبديل مال الفم، أو عظمة الفك".into()); }
+                    let mut dials: Vec<Track> = Vec::new();
+                    for (id, map) in sets {
+                        let s = self.doc.switches.iter().find(|s| s.id == id).unwrap();
+                        names.push(s.name.clone());
+                        let mut keys: Vec<[u32; 2]> = s.keys.iter().filter(|k| k[0] < start || k[0] > end).cloned().collect();
+                        for (f, v) in &line {
+                            let o = map.iter().find(|x| x.0 == *v).map_or(s.default, |x| x.1);
+                            if keys.iter().rev().find(|k| k[0] >= start && k[0] < *f).map_or(true, |k| k[1] != o) { keys.push([*f, o]); }
+                        }
+                        // قرص تحكم يختار الفم (مثل موهو): أثره يغلب مفاتيح التبديل، فندوّر القرص نفسه لنفس الرسمة
+                        for sb in &self.doc.smart_bones {
+                            let at = |o: u32| sb.samples.iter().find(|q| q.switch.iter().any(|x| x.0 == id && x.1 == o)).map(|q| q.t);
+                            if (0..s.options.len() as u32).filter(|o| at(*o).is_some()).count() < 3 { continue; }
+                            let target = Target::Bone(sb.bone);
+                            let mut k: Vec<Key> = self.doc.tracks.iter().find(|t| t.target == target && t.channel == Channel::Rot)
+                                .map(|t| t.keys.iter().filter(|k| k.frame < start as f32 || k.frame > end as f32).cloned().collect()).unwrap_or_default();
+                            for [f, o] in keys.iter().filter(|k| k[0] >= start && k[0] <= end) {
+                                if let Some(value) = smart::angle_of(&sb.curve, at(*o).unwrap_or(0.0)) { k.push(Key { frame: *f as f32, value, interp: Interp::Step }); }
+                            }
+                            k.sort_by(|a, b| a.frame.total_cmp(&b.frame));
+                            dials.retain(|t| t.target != target);
+                            dials.push(Track { target, channel: Channel::Rot, keys: k });
+                        }
+                        cmds.push(Command::SetSwitchKeys { id, keys });
+                    }
+                    if !dials.is_empty() {
+                        let mut tracks: Vec<Track> = self.doc.tracks.iter().filter(|t| !dials.iter().any(|d| d.target == t.target && d.channel == t.channel)).cloned().collect();
+                        tracks.extend(dials);
+                        cmds.push(Command::ReplaceTracks { tracks });
+                    }
+                }
+                if end + 1 > self.doc.frames { cmds.insert(0, serde_json::from_value(json!({"op": "set_doc", "frames": end + 1})).map_err(|e| format!("{e}"))?); }
+                self.history.begin();
+                for c in cmds { if let Err(e) = self.exec(c) { self.history.rollback(&mut self.doc); self.revision += 1; return Err(e); } }
+                self.history.commit();
+                Ok(json!({"mouths": names, "keys": line.len(), "start": start, "end": end}))
             }
             "save_pose" => {
                 // مكتبة الوضعيات: نخزن قيم كل العظام بهالإطار باسم

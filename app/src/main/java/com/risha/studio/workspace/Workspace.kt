@@ -242,6 +242,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     }
 
     if (st.spacingOpen) SpacingDialog(st) { st.spacingOpen = false }
+    if (st.speakOpen) SpeakDialog(st) { st.speakOpen = false }
     if (st.macroOpen) MacroDialog(st) { st.macroOpen = false }
     if (st.ref3dOpen) Ref3DDialog(st) { st.ref3dOpen = false }
     st.textAt?.let { (tx, ty) -> TextDialog(onDismiss = { st.textAt = null }) { t, size, bold, anim, hold -> st.textAt = null

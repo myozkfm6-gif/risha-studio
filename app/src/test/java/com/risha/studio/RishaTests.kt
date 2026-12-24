@@ -145,6 +145,21 @@ class RishaTests {
         p.close()
     }
 
+    /** كلام مكتوب من الواجهة: الفم يتبدل والمشروع يطول والتراجع خطوة وحدة، ونافذته تنفتح. */
+    @Test fun typedSpeechMovesTheMouth() {
+        val (p, _) = Project.openBytes(rig("moho_officer.risha"), null)
+        val st = com.risha.studio.workspace.WorkState(p)
+        val bone = p.summary.bones.first()
+        st.selBone = bone.id; st.frame = 3
+        val frames = p.summary.frames
+        st.speak("مرحبا، شلونكم اليوم؟ اني ريشة", null, bone.id, 8f, null, 3)
+        assertTrue(st.message.orEmpty(), st.message.orEmpty().contains("صارت تحچي"))
+        assertTrue(p.summary.frames >= maxOf(frames, 3 + 8 * p.summary.fps))
+        p.undo(); assertEquals("تراجع بخطوة", frames, p.summary.frames)
+        shotDialog("19_speak.png") { com.risha.studio.workspace.SpeakDialog(st) {} }
+        p.close()
+    }
+
     @Test fun examplesOpenRenderAndExport() {
         val ex = Examples.ensureIndex(ctx)
         // بطلب صاحب ريشة: الأمثلة شخصيات بالعظام بس (موهو، دمى، حيوانات، روبوتات) بدون أماكن وتعابير

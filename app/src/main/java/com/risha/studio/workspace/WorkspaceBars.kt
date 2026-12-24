@@ -191,11 +191,11 @@ fun WideBars(
 /** شخصيات المشهد إذا أكثر من وحدة: (رقمها للمحرك، اسمها ونوعها). مشهد بشخصية وحدة = فاضي. */
 fun sceneCharacters(p: com.risha.studio.engine.Project): List<Pair<String, String>> = runCatching {
     val a = p.query("characters", JSONObject()) as JSONArray
-    (0 until a.length()).map { i ->
-        val o = a.getJSONObject(i)
+    // الظاهرة أولاً: كلب بثمان زوايا، الي تشوفها على اللوحة هي المختارة تلقائياً
+    (0 until a.length()).map(a::getJSONObject).sortedByDescending { it.optBoolean("visible", true) }.map { o ->
         val roles = o.getJSONArray("roles").let { r -> (0 until r.length()).map(r::getString) }
         val kind = if (roles.any { it.startsWith("back_leg") || it.startsWith("front_leg") }) "حيوان" else "شخص"
-        o.getInt("index").toString() to "${o.getInt("index")}. ${o.getString("name")} ($kind)"
+        o.getInt("index").toString() to "${o.getInt("index")}. ${o.getString("name")} ($kind${if (o.optBoolean("visible", true)) "" else "، مخفية"})"
     }
 }.getOrDefault(emptyList())
 
@@ -398,6 +398,7 @@ fun AudioPanelContent(st: WorkState) {
                     if (bone == null && layer == null) st.message = "اختار عظمة الفم (أو طبقة صورة بيها أشكال فم) أولاً"
                     else st.run { val n = com.risha.studio.export.AudioMix.lipsync(ctx, st.project, c, bone, layer); st.message = "انعملت مزامنة الفم: $n مفتاح" }
                 }, { Text("مزامنة الفم ويا هالصوت") })
+                AssistChip({ st.speakOpen = true }, { Text("مزامنة أدق: اكتب الكلام المسجل") })
                 Text("مستوى الصوت ${(c.volume * 100).roundToInt()}٪", fontSize = 12.sp, color = Color(0xFF6B6470))
                 var v by remember(c.id, c.volume) { mutableStateOf(c.volume) }
                 Slider(v, { v = it }, valueRange = 0f..2f, onValueChangeFinished = { update(c.copy(volume = v)) })

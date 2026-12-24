@@ -109,7 +109,9 @@ fn roles(doc: &Document) -> Vec<Role> {
     let smart: std::collections::HashSet<Id> = doc.smart_bones.iter().map(|s| s.bone).collect();
     let mut r = named_roles(doc);
     for (i, b) in doc.bones.iter().enumerate() {
-        if smart.contains(&b.id) || !drives[i] { r[i] = Role::Other; }
+        // عظمة ذكية بيها طرف مرسوم وراها (فخذ يصحح شكل الركبة) هي عظمة جسم حقيقية، مو قرص تحكم
+        let dial = smart.contains(&b.id) && !(drives[i] && doc.bones.iter().enumerate().any(|(k, c)| c.parent == Some(b.id) && drives[k]));
+        if dial || !drives[i] { r[i] = Role::Other; }
     }
     geometric_roles(doc, &drives, &mut r);
     tidy_roles(doc, &drives, &mut r);
@@ -1029,6 +1031,41 @@ fn ground_shadow(l: &Layer) -> bool {
     !strokes.is_empty() && strokes.iter().all(|s| { let b = raw_box(std::iter::once(*s)); b[2] - b[0] > 2.0 * (b[3] - b[1]) })
 }
 
+/// ظل مرسوم ويا الخلفية بنفس الطبقة: شكل غامق نص شفاف ومسطح (مثل ديف). يرجع أرقام أشكاله.
+fn loose_shadow(l: &Layer) -> Option<Vec<usize>> {
+    if l.cells.len() != 1 || l.bone.is_some() || l.ground || l.clip.is_some() || l.cells[0].strokes.len() < 2 { return None; }
+    let v: Vec<usize> = l.cells[0].strokes.iter().enumerate().filter(|(_, s)| {
+        let Some(c) = s.fill else { return false };
+        let (a, lum) = ((c >> 24) as f32 * s.opacity, ((c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255)) / 10);
+        let b = raw_box(std::iter::once(*s));
+        a > 8.0 && a < 215.0 && lum < 90 && s.closed && s.skin.is_none() && s.points.len() >= 4 && b[2] - b[0] > 4.0 * (b[3] - b[1])
+    }).map(|x| x.0).collect();
+    (!v.is_empty() && v.len() < l.cells[0].strokes.len()).then_some(v)
+}
+
+/// يفصل هالظل بطبقة لحاله فوگ الخلفية حتى يمشي ويا الشخصية (بس إذا جوّه قدمها).
+fn split_loose_shadows(doc: &mut Document, bx: [f32; 4]) {
+    let mut li = 0;
+    while li < doc.layers.len() {
+        let under = |s: &Stroke| { let b = raw_box(std::iter::once(s)); let m = (b[0] + b[2]) * 0.5; m > bx[0] && m < bx[2] && ((b[1] + b[3]) * 0.5 - bx[3]).abs() < (bx[3] - bx[1]) * 0.08 };
+        if let Some(v) = loose_shadow(&doc.layers[li]) {
+            let strokes = &doc.layers[li].cells[0].strokes;
+            // لازم ماكو رسم فوگ الظل بنفس الطبقة، وإلا الترتيب يتغير
+            let first = strokes.len() - v.len();
+            if v.iter().all(|&i| under(&strokes[i]) && i >= first) {
+                let id = doc.alloc();
+                let mut l = doc.layers[li].clone();
+                l.id = id; l.name = "ظل".into(); l.effects.clear();
+                l.cells[0].strokes.drain(..first);
+                doc.layers[li].cells[0].strokes.truncate(first);
+                doc.layers.insert(li + 1, l);
+                li += 1;
+            }
+        }
+        li += 1;
+    }
+}
+
 fn raw_box<'a>(it: impl Iterator<Item = &'a Stroke>) -> [f32; 4] {
     it.flat_map(|s| &s.points).fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p.x), b[1].min(p.y), b[2].max(p.x), b[3].max(p.y)])
 }
@@ -1036,13 +1073,17 @@ fn raw_box<'a>(it: impl Iterator<Item = &'a Stroke>) -> [f32; 4] {
 /// بعد الحركة الجاهزة: ظل الأرض المربوط بالقدم ينعوج ويطير وياها، والظل غير المربوط يبقى ورا الشخصية.
 /// نخلي ظل الشخصية الي تحركت مسطح على الأرض ويمشي وياها (الشخصيات الثانية ظلها ما يتغير).
 pub fn settle_ground_shadows(doc: &mut Document, before: &Document, from: f32) {
-    if !doc.layers.iter().any(|l| !l.ground && ground_shadow(l)) { return; }
+    if !doc.layers.iter().any(|l| !l.ground && (ground_shadow(l) || loose_shadow(l).is_some())) { return; }
+    let snap = &doc.clone();
     let of = |d: &Document, id: Id| d.tracks.iter().filter(|t| t.target == Target::Bone(id)).cloned().collect::<Vec<_>>();
-    let moved: Vec<usize> = (0..doc.bones.len()).filter(|&i| { let id = doc.bones[i].id; of(doc, id) != of(before, id) }).collect();
-    let kids = |r: usize| -> Vec<usize> { (0..doc.bones.len()).filter(|&i| i == r || ancestors(doc, i).contains(&r)).collect() };
-    let Some(root) = moved.iter().copied().filter(|&i| !ancestors(doc, i).iter().any(|a| moved.contains(a))).max_by_key(|&i| kids(i).len()) else { return };
-    let body: std::collections::HashSet<Id> = kids(root).into_iter().map(|i| doc.bones[i].id).collect();
-    let follows = |b: Id| body.contains(&b) || doc.bone_index(b).map_or(false, |i| moved.contains(&i) || ancestors(doc, i).iter().any(|a| moved.contains(a)));
+    let moved: Vec<usize> = (0..snap.bones.len()).filter(|&i| { let id = snap.bones[i].id; of(snap, id) != of(before, id) }).collect();
+    let kids = |r: usize| -> Vec<usize> { (0..snap.bones.len()).filter(|&i| i == r || ancestors(snap, i).contains(&r)).collect() };
+    let Some(root) = moved.iter().copied().filter(|&i| !ancestors(snap, i).iter().any(|a| moved.contains(a))).max_by_key(|&i| kids(i).len()) else { return };
+    let body: std::collections::HashSet<Id> = kids(root).into_iter().map(|i| snap.bones[i].id).collect();
+    let follows = |b: Id| body.contains(&b) || snap.bone_index(b).map_or(false, |i| moved.contains(&i) || ancestors(snap, i).iter().any(|a| moved.contains(a)));
+    // عظمة ما تتحرك أبداً (مقبض ظل لحاله) مثل عدمها: الظل عليها يبقى ورا الشخصية
+    let still: std::collections::HashSet<Id> = (0..snap.bones.len()).filter(|&i| std::iter::once(i).chain(ancestors(snap, i)).all(|k| of(snap, snap.bones[k].id).iter().all(|t| t.keys.windows(2).all(|w| w[0].value == w[1].value)))).map(|i| snap.bones[i].id).collect();
+    let idle = |b: Id| !follows(b) && still.contains(&b);
     let infl = |l: &Layer| crate::intel::layer_influence(l).0;
     // حدود الشخصيات بمكانها الفعلي ببداية الحركة (مو مكان الرسم الأصلي)
     let box_of = |has: &dyn Fn(Id) -> bool| -> [f32; 4] {
@@ -1052,13 +1093,14 @@ pub fn settle_ground_shadows(doc: &mut Document, before: &Document, from: f32) {
             .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)])
     };
     let bx = box_of(&|b| body.contains(&b));
+    split_loose_shadows(doc, bx);
     // أكثر من شخصية: كل ظل لأقرب وحدة إله (راس الحمار فوگ ظل صاحبه ما يعني إن الظل للحمار)
     let others: Vec<f32> = crate::cast::actors(before).iter().filter(|a| !a.bones.iter().any(|b| body.contains(b))).map(|a| box_of(&|b| a.bones.contains(&b))).map(|b| (b[0] + b[2]) * 0.5).collect();
     // حركة الجذر عن مكانه الأصلي ببداية الحركة: حتى الظل ما يقفز لما نربطه
     let at = |d: &Document, l: &[crate::anim::Local]| crate::rig::world(d, l)[root].tx;
     let dx0 = at(before, &crate::anim::evaluate_keys(before, from).locals) - at(before, &before.bones.iter().map(crate::anim::Local::rest).collect::<Vec<_>>());
     let root_id = doc.bones[root].id;
-    let ids: Vec<(Id, bool)> = doc.layers.iter().filter(|l| !l.ground && ground_shadow(l)).map(|l| { let i = infl(l); (l.id, i.is_empty(), i.into_iter().any(&follows)) }).filter(|x| x.1 || x.2).map(|x| (x.0, x.1)).collect();
+    let ids: Vec<(Id, bool)> = doc.layers.iter().filter(|l| !l.ground && ground_shadow(l)).map(|l| { let i = infl(l); (l.id, i.iter().all(|b| idle(*b)), i.into_iter().any(&follows)) }).filter(|x| x.1 || x.2).map(|x| (x.0, x.1)).collect();
     for (id, free) in ids {
         let Some(l) = doc.layer_mut(id) else { continue };
         if !free { l.ground = true; continue; }

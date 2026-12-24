@@ -10,6 +10,7 @@ use crate::rig;
 use crate::weights;
 use crate::Engine;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 
 fn f(v: &Value, k: &str) -> Result<f32, String> {
     v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32).ok_or(format!("حقل ناقص: {k}"))
@@ -301,6 +302,54 @@ impl Engine {
                     Ok(json!({"id": id}))
                 })
             })(),
+            // وزّع حركة العظام على كل العظام بنفس الاسم (شخصية بعدة زوايا، كل زاوية بهيكلها): تتحرك الزوايا كلها سوا
+            "copy_to_twins" => (|| {
+                let d = &self.doc;
+                let sel = a.get("bone").and_then(|v| v.as_u64());
+                let up = |mut i: usize| { let mut n = 0; while let Some(p) = d.bones[i].parent.and_then(|p| d.bone_index(p)) { i = p; n += 1; if n > 999 { break; } } i };
+                let sel_root = sel.and_then(|b| d.bone_index(b)).map(up);
+                let moving = |b: Id| d.tracks.iter().any(|t| t.target == Target::Bone(b) && t.keys.windows(2).any(|w| (w[0].value - w[1].value).abs() > 1e-4));
+                let w = rig::world(d, &rig::rest_locals(d));
+                let dir = |i: usize| w[i].b.atan2(w[i].a);
+                let wrap = |x: f32| x.sin().atan2(x.cos()).abs();
+                let mut names: HashMap<&str, Vec<usize>> = HashMap::new();
+                for (i, b) in d.bones.iter().enumerate() { names.entry(b.name.trim()).or_default().push(i); }
+                let mut pairs: Vec<(usize, usize)> = Vec::new();
+                for (_, l) in names.iter().filter(|(n, l)| !n.is_empty() && l.len() > 1) {
+                    let live: Vec<usize> = l.iter().cloned().filter(|i| moving(d.bones[*i].id)).collect();
+                    // الأصل: الي بشجرة العظمة المختارة، أو الوحيد الي يتحرك
+                    let src = live.iter().find(|i| Some(up(**i)) == sel_root).or(if live.len() == 1 { live.first() } else { None });
+                    if let Some(&s) = src { pairs.extend(l.iter().filter(|i| **i != s && up(**i) != up(s)).map(|i| (s, *i))); }
+                }
+                // الزاوية المعكوسة (تباوع لليسار) تاخذ الحركة معكوسة: نقارن اتجاهات العظام بوضع الراحة لكل هيكل
+                let mut vote: HashMap<(usize, usize), f32> = HashMap::new();
+                for (s, t) in &pairs { *vote.entry((up(*s), up(*t))).or_default() += wrap(dir(*t) - dir(*s)) - wrap(dir(*t) - (std::f32::consts::PI - dir(*s))); }
+                let mut tracks: Vec<Track> = d.tracks.iter().filter(|t| !pairs.iter().any(|(_, k)| t.target == Target::Bone(d.bones[*k].id))).cloned().collect();
+                let mut n = 0;
+                for (s, t) in &pairs {
+                    let (b, q) = (&d.bones[*s], &d.bones[*t]);
+                    let flip = vote[&(up(*s), up(*t))] > 0.05;
+                    let k = if b.length > 1.0 && q.length > 1.0 { (q.length / b.length).clamp(0.2, 5.0) } else { 1.0 };
+                    // داخل الشجرة إحداثيات الأب المعكوس تنعكس بـy، والجذر على الورقة ينعكس بـx
+                    let (fx, fy) = match (flip, q.parent.is_some()) { (false, _) => (1.0, 1.0), (true, true) => (1.0, -1.0), (true, false) => (-1.0, 1.0) };
+                    for tr in d.tracks.iter().filter(|t| t.target == Target::Bone(b.id)) {
+                        let (rs, rt, m) = match tr.channel {
+                            Channel::X => (b.x, q.x, k * fx), Channel::Y => (b.y, q.y, k * fy),
+                            Channel::Rot => (b.rot, q.rot, if flip { -1.0 } else { 1.0 }),
+                            Channel::Sx => (b.sx, q.sx, if b.sx.abs() > 1e-4 { q.sx / b.sx } else { 1.0 }), Channel::Sy => (b.sy, q.sy, if b.sy.abs() > 1e-4 { q.sy / b.sy } else { 1.0 }),
+                            _ => continue,
+                        };
+                        let mut c = tr.clone();
+                        c.target = Target::Bone(q.id);
+                        for key in &mut c.keys { key.value = rt + (key.value - rs) * m; }
+                        tracks.push(c); n += 1;
+                    }
+                }
+                if n == 0 { return Err("ماكو عظام متحركة إلها توأم بنفس الاسم بهيكل ثاني. حرّك زاوية وحدة أولاً".into()); }
+                let bones = pairs.len();
+                self.exec(Command::ReplaceTracks { tracks })?;
+                Ok(json!({"bones": bones, "tracks": n}))
+            })(),
             "mirror_bone" => (|| {
                 let bone = u(a, "bone")?;
                 let cx = f(a, "cx").unwrap_or(self.doc.width as f32 / 2.0);
@@ -578,7 +627,7 @@ impl Engine {
                     ease: s(a, "ease").unwrap_or_else(|| "linear".into()),
                     from_edge: a.get("from_edge").and_then(|v| v.as_bool()).unwrap_or(false),
                 };
-                let who = who(a);
+                let who = who(a).or_else(|| crate::cast::visible_angle(&self.doc, args.from));
                 self.edit(|d| {
                     let before = d.clone();
                     let r = crate::cast::on(d, who.as_deref(), |d| crate::presets::apply(d, &args))?;

@@ -861,3 +861,118 @@ fn ground_shadow_stays_flat() {
         if name == "walk" { assert!(((bx(&e, last)[0]) - a[0]).abs() > 50.0, "الظل يمشي وياها"); }
     }
 }
+
+/// كلام مكتوب: مفاتيح الفم، تمديد المشروع، تراجع بخطوة وحدة، وقرص التحكم الي يغلب التبديل يندار هو.
+#[test]
+fn speak_drives_mouth_switch_and_its_dial() {
+    use risha_core::model::*;
+    let mut e = Engine::new(Document::new("s", 200, 200, 24, 10));
+    let bone = e.exec(serde_json::from_value(json!({"op":"add_bone","bone":{"id":0,"name":"mouth dial","parent":null,"x":10.0,"y":10.0,"rot":0.0,"sx":1.0,"sy":1.0,"length":20.0}})).unwrap()).unwrap()["id"].as_u64().unwrap();
+    let names = ["rest", "MBP", "AI", "E", "O", "U", "FV", "etc"];
+    let id = e.doc.alloc();
+    e.doc.switches.push(SwitchSet { id, name: "mouth".into(), options: names.iter().map(|n| SwitchOption { name: n.to_string(), layers: vec![] }).collect(), keys: vec![[0, 7], [90, 3]], default: 0 });
+    let r = e.call("speak", &json!({"text": "بابا", "start": 5, "end": 25})).unwrap();
+    assert_eq!(r["mouths"], json!(["mouth"]));
+    assert!(e.doc.frames >= 26, "المشروع يطول ويا الكلام");
+    let sel = |e: &Engine, f: f32| risha_core::anim::evaluate(&e.doc, f).switch_sel[0];
+    let shown: Vec<&str> = (5..26).map(|f| names[sel(&e, f as f32) as usize]).collect();
+    let mut d = shown.clone(); d.dedup();
+    assert_eq!(d, ["MBP", "AI", "MBP", "AI", "rest"]);
+    assert_eq!((sel(&e, 2.0), sel(&e, 95.0)), (7, 3), "المفاتيح برا الكلام تبقى");
+    e.call("undo", &json!({})).unwrap();
+    assert_eq!((e.doc.frames, e.doc.switches[0].keys.len()), (10, 2), "تراجع بخطوة وحدة");
+    // نفس الفم بس بيده قرص
+    let samples = (0..8u32).map(|o| serde_json::from_value(json!({"t": o as f32, "bones": [], "points": [], "switch": [[id, o]], "vis": [], "z": []})).unwrap()).collect::<Vec<SmartSample>>();
+    e.doc.smart_bones.push(SmartBone { bone, name: "mouth dial".into(), curve: vec![[0.0, 0.0], [80.0, 7.0]], samples, paint: vec![], alpha: vec![], grad: vec![] });
+    e.call("speak", &json!({"text": "بابا", "start": 5, "end": 25})).unwrap();
+    let again: Vec<&str> = (5..26).map(|f| names[sel(&e, f as f32) as usize]).collect();
+    assert_eq!(again, shown, "القرص يعطي نفس الأفواه");
+    assert!(e.call("speak", &json!({"text": " "})).is_err());
+}
+
+/// شخصية بزاويتين وحدة معكوسة: حركة الأولى تنتقل للثانية بالمراية، وعظمة باسم فريد ما تتأثر.
+#[test]
+fn copy_to_twins_mirrors_the_other_angle() {
+    use risha_core::model::*;
+    let mut e = Engine::new(Document::new("s", 400, 200, 24, 20));
+    let mut add = |n: &str, p: Option<u64>, x: f32, y: f32, rot: f32, len: f32| e.exec(serde_json::from_value(json!({"op":"add_bone","bone":{"id":0,"name":n,"parent":p,"x":x,"y":y,"rot":rot,"sx":1.0,"sy":1.0,"length":len}})).unwrap()).unwrap()["id"].as_u64().unwrap();
+    use std::f32::consts::PI;
+    let a = add("arm", None, 100.0, 100.0, 0.3, 50.0); let a2 = add("hand", Some(a), 50.0, 0.0, 0.4, 20.0);
+    let b = add("arm", None, 300.0, 100.0, PI - 0.3, 100.0); let b2 = add("hand", Some(b), 100.0, 0.0, -0.4, 40.0);
+    let lone = add("tail", None, 10.0, 10.0, 0.0, 10.0);
+    for (id, ch, r0, r1) in [(a, "rot", 0.3, 0.8), (a, "x", 100.0, 110.0), (a2, "rot", 0.4, 1.0)] {
+        for (f, v) in [(0.0, r0), (10.0, r1)] { e.exec(serde_json::from_value(json!({"op":"set_key","target":{"type":"bone","id":id},"channel":ch,"frame":f,"value":v,"interp":{"kind":"linear"}})).unwrap()).unwrap(); }
+    }
+    let r = e.call("copy_to_twins", &json!({"bone": a})).unwrap();
+    assert_eq!(r["bones"], 2);
+    let p = risha_core::anim::evaluate_keys(&e.doc, 10.0);
+    let w = risha_core::rig::world(&e.doc, &p.locals);
+    let tip = |b: u64, l: f32| { let i = e.doc.bone_index(b).unwrap(); w[i].apply(l, 0.0) };
+    let (ta, tb) = (tip(a2, 20.0), tip(b2, 40.0));
+    // نفس الوقفة معكوسة وبضعف الحجم حول الجذر (100 ← 300)
+    assert!((-(tb.0 - 300.0) / 2.0 - (ta.0 - 100.0)).abs() < 0.05 && ((tb.1 - 100.0) / 2.0 - (ta.1 - 100.0)).abs() < 0.05, "{ta:?} {tb:?}");
+    assert!(!e.doc.tracks.iter().any(|t| t.target == Target::Bone(lone)));
+}
+
+/// شخصية بزاويتين (هيكلين) وطبقة تبديل تظهر وحدة: الحركة الجاهزة تروح للزاوية الظاهرة مو للأولى المخفية.
+#[test]
+fn preset_moves_the_visible_angle() {
+    use risha_core::model::*;
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/main/assets/examples/fox.risha");
+    let Ok(b) = std::fs::read(file) else { return };
+    let mut d = risha_core::io::decode(&b).unwrap().doc;
+    d.tracks.clear(); d.fx.clear(); d.ik_chains.clear(); d.smart_bones.clear(); d.controllers.clear(); d.view_sets.clear(); d.switches.clear();
+    // نسخة ثانية من الهيكل ورسمه بأرقام جديدة
+    let mut map = std::collections::HashMap::new();
+    let bones: Vec<Bone> = d.bones.clone();
+    for b in &bones { let id = d.alloc(); map.insert(b.id, id); }
+    let first: Vec<u64> = d.layers.iter().map(|l| l.id).collect();
+    let mut second = vec![];
+    for b in &bones { let mut c = b.clone(); c.id = map[&b.id]; c.parent = b.parent.map(|p| map[&p]); d.bones.push(c); }
+    for l in d.layers.clone() {
+        let mut c = l.clone(); c.id = d.alloc(); second.push(c.id);
+        c.bone = l.bone.map(|b| map[&b]);
+        let mut v = serde_json::to_value(&c).unwrap();
+        fn remap(v: &mut serde_json::Value, m: &std::collections::HashMap<u64, u64>) {
+            match v { serde_json::Value::Object(o) => for (k, x) in o.iter_mut() { if matches!(k.as_str(), "a" | "b" | "bone") { if let Some(n) = x.as_u64().and_then(|n| m.get(&n)) { *x = json!(n); } } else { remap(x, m) } }, serde_json::Value::Array(a) => for x in a { remap(x, m) }, _ => {} }
+        }
+        remap(&mut v, &map);
+        d.layers.push(serde_json::from_value(v).unwrap());
+    }
+    let id = d.alloc();
+    d.switches.push(SwitchSet { id, name: "angle".into(), options: vec![SwitchOption { name: "1".into(), layers: first }, SwitchOption { name: "2".into(), layers: second }], keys: vec![], default: 1 });
+    let mut e = Engine::new(d);
+    let list = e.call("characters", &json!({})).unwrap();
+    if list.as_array().unwrap().len() < 2 { panic!("لازم هيكلين: {list}"); }
+    assert_eq!(list.as_array().unwrap().iter().filter(|c| c["visible"] == json!(true)).count(), 1);
+    e.call("apply_preset", &json!({"name": "walk", "from": 0, "to": 23})).unwrap();
+    let new: std::collections::HashSet<u64> = map.values().cloned().collect();
+    assert!(!e.doc.tracks.is_empty() && e.doc.tracks.iter().all(|t| matches!(t.target, Target::Bone(b) if new.contains(&b))), "بس الزاوية الظاهرة تتحرك");
+}
+
+/// ظل مرسوم ويا الخلفية بنفس الطبقة ينفصل ويمشي ويا الشخصية، والخلفية تبقى.
+#[test]
+fn shadow_drawn_with_the_background_follows() {
+    use risha_core::model::*;
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/main/assets/examples/moho_officer.risha");
+    let Ok(b) = std::fs::read(file) else { return };
+    let mut d = risha_core::io::decode(&b).unwrap().doc;
+    d.tracks.clear(); d.frames = 24;
+    let bx = risha_core::presets::char_bounds(&d, 0.0).unwrap();
+    let sq = |x0: f32, y0: f32, x1: f32, y1: f32, c: u32| -> Stroke { serde_json::from_value(json!({"id":0,"color":c,"width":0.0,"brush":"ink","opacity":1.0,"fill":c,"closed":true,
+        "points":[{"x":x0,"y":y0,"p":1.0},{"x":x1,"y":y0,"p":1.0},{"x":x1,"y":y1,"p":1.0},{"x":x0,"y":y1,"p":1.0}]})).unwrap() };
+    let id = d.alloc();
+    let mut l = Layer::new_draw(id, "Layer 1");
+    let (w, h) = (d.width as f32, d.height as f32);
+    l.cells[0].strokes = vec![sq(0.0, 0.0, w, h, 0xFFCEB69B), sq(bx[0], bx[3] - 6.0, bx[2], bx[3] + 6.0, 0x3D201010)];
+    d.layers.insert(0, l);
+    let mut e = Engine::new(d);
+    e.call("apply_preset", &json!({"name": "walk", "from": 0, "to": 23, "distance": 200.0, "direction": 1.0})).unwrap();
+    let at = |f: f32| {
+        let i = e.doc.layers.iter().position(|l| l.ground).expect("ظل مفصول");
+        let ctx = risha_core::render::frame_ctx(&e.doc, f);
+        risha_core::render::layer_shapes(&e.doc, &ctx, i, 0, None).into_iter().flatten().fold([f32::MAX, f32::MIN], |a, p| [a[0].min(p.0), a[1].max(p.0)])
+    };
+    assert!(at(23.0)[0] - at(0.0)[0] > 100.0, "{:?} {:?}", at(0.0), at(23.0));
+    assert_eq!(e.doc.layers[0].cells[0].strokes.len(), 1, "الخلفية تبقى لحالها");
+}

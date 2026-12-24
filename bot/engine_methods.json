@@ -424,6 +424,13 @@
 "doc": "",
 "file": "rig_api.rs"
 },
+"copy_to_twins": {
+"args": [
+"bone"
+],
+"doc": "وزّع حركة العظام على كل العظام بنفس الاسم (شخصية بعدة زوايا، كل زاوية بهيكلها): تتحرك الزوايا كلها سوا",
+"file": "rig_api.rs"
+},
 "cut_stroke": {
 "args": [],
 "doc": "",
@@ -1385,6 +1392,24 @@
 "args": [],
 "doc": "",
 "file": "fx.rs"
+},
+"speak": {
+"args": [
+"text",
+"start",
+"amps",
+"end",
+"bone",
+"amount",
+"switch"
+],
+"doc": "switch طبقة تبديل وحدة (بدونها كل أفواه الشخصية)، bone عظمة فك بدل التبديل.",
+"file": "lib.rs"
+},
+"speech_mouths": {
+"args": [],
+"doc": "أفواه المشروع الي تكدر تحچي: اسمها وأي رسمة لكل صوت",
+"file": "lib.rs"
 },
 "speed_lines": {
 "args": [

@@ -66,6 +66,24 @@ pub fn actors(doc: &Document) -> Vec<Actor> {
     out
 }
 
+/// كل شخصية: ظاهرة بهالإطار؟ (كلب بثمان زوايا، كل زاوية هيكل وطبقة التبديل تظهر وحدة منهن بس)
+fn shown(doc: &Document, all: &[Actor], frame: f32) -> Vec<bool> {
+    let pose = crate::anim::evaluate(doc, frame);
+    let infl: Vec<Vec<Id>> = doc.layers.iter().map(|l| crate::intel::layer_influence(l).0.into_iter().collect()).collect();
+    all.iter().map(|a| {
+        let mine: Vec<usize> = (0..doc.layers.len()).filter(|&i| doc.layers[i].visible && infl[i].iter().any(|b| a.bones.contains(b))).collect();
+        mine.iter().filter(|&&i| pose.layer_opacity[i] > 0.01).count() * 4 >= mine.len().max(1)
+    }).collect()
+}
+
+/// رقم الشخصية الظاهرة إذا الباقي زوايا مخفية إلها؛ مشهد كل شخصياته ظاهرة يرجع None.
+pub fn visible_angle(doc: &Document, frame: f32) -> Option<String> {
+    let all = actors(doc);
+    let v = shown(doc, &all, frame);
+    let on: Vec<usize> = (0..v.len()).filter(|&i| v[i]).collect();
+    (all.len() > 1 && on.len() == 1).then(|| (on[0] + 1).to_string())
+}
+
 /// اسم طبقة العظام بملف موهو الأصلي (donkey، ababa...) أوضح من اسم العظمة.
 fn rig_name(doc: &Document, root: Id) -> Option<String> {
     let v: Value = serde_json::from_str(doc.meta.get(crate::import::moho_back::META)?).ok()?;
@@ -74,10 +92,12 @@ fn rig_name(doc: &Document, root: Id) -> Option<String> {
 
 /// قائمة الشخصيات للواجهة والوكلاء: الرقم والاسم وأدوار العظام والحدود على اللوحة.
 pub fn list(doc: &Document) -> Value {
-    json!(actors(doc).iter().enumerate().map(|(i, a)| {
+    let all = actors(doc);
+    let vis = shown(doc, &all, 0.0);
+    json!(all.iter().enumerate().map(|(i, a)| {
         let d = solo(doc, &a.bones);
         let roles: BTreeSet<String> = presets::bone_roles(&d).into_iter().map(|x| x.1).filter(|r| !r.is_empty()).collect();
-        json!({"index": i + 1, "name": a.name, "root": a.root, "bones": a.bones.len(), "roles": roles, "bounds": presets::char_bounds(&d, 0.0)})
+        json!({"index": i + 1, "visible": vis[i], "name": a.name, "root": a.root, "bones": a.bones.len(), "roles": roles, "bounds": presets::char_bounds(&d, 0.0)})
     }).collect::<Vec<_>>())
 }
 
