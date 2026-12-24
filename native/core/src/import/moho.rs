@@ -682,9 +682,16 @@ fn curve_geo(cv: &Value, pos: &[(f32, f32)], mirror: bool) -> Option<CurveGeo> {
         let prev = if i > 0 { Some(pos[pts[i - 1]]) } else if closed { Some(pos[pts[n - 1]]) } else { None };
         let next = if i + 1 < n { Some(pos[pts[i + 1]]) } else if closed { Some(pos[pts[0]]) } else { None };
         let (a, b) = (prev.unwrap_or(p), next.unwrap_or(p));
-        let d = (b.0 - a.0, b.1 - a.1);
-        let dl = (d.0 * d.0 + d.1 * d.1).sqrt();
-        let t = if dl > 1e-6 { (d.0 / dl, d.1 / dl) } else { (0.0, 0.0) };
+        // موهو يقيس مقابض النقطة من منصّف الزاوية بين القطعتين (مو من الوتر بين الجارتين):
+        // الفرق يبين بالقطع المختلفة الطول، والوتر يخنق السيقان والأذرع عند الركبة والكوع.
+        let unit = |v: (f32, f32)| { let l = v.0.hypot(v.1); if l > 1e-6 { Some((v.0 / l, v.1 / l)) } else { None } };
+        let t = match (unit((p.0 - a.0, p.1 - a.1)), unit((b.0 - p.0, b.1 - p.1))) {
+            (Some(i), Some(o)) => unit((i.0 + o.0, i.1 + o.1)).filter(|_| i.0 * o.0 + i.1 * o.1 > -0.99999)
+                // رجعة 180 درجة (شكل ورقة بنقطتين): عمودي على القطعة
+                .unwrap_or(if mirror { (-i.1, i.0) } else { (i.1, -i.0) }),
+            (Some(v), None) | (None, Some(v)) => v,
+            _ => (0.0, 0.0),
+        };
         let lo = next.map(|q| ((q.0 - p.0).powi(2) + (q.1 - p.1).powi(2)).sqrt()).unwrap_or(0.0);
         let li = prev.map(|q| ((q.0 - p.0).powi(2) + (q.1 - p.1).powi(2)).sqrt()).unwrap_or(0.0);
         let to = rot(t, oo); let ti = rot(t, oi);
@@ -1891,5 +1898,23 @@ mod smart_tests {
         assert!((dy - 10.0).abs() < 1.0, "نزول نص المسافة (20 بكسل كاملة): {dy}");
         assert_eq!(p.switch_sel[0], 1);
         assert!(p.layer_opacity[1] < 0.5 && p.layer_opacity[2] > 0.5);
+    }
+
+    /// ساق جاك الحقيقية: ضلعها الطويل لازم يطلع مستقيم، والقديم جان يخنقها
+    #[test]
+    fn handles_are_measured_from_the_angle_bisector() {
+        let y = |x: f64| -x as f32 * 1000.0;
+        let pos: Vec<(f32, f32)> = [(0.263, -0.238), (0.276, -0.489), (0.324, -0.481), (0.344, -0.246)].iter().map(|p: &(f64, f64)| (p.0 as f32 * 1000.0, y(p.1))).collect();
+        let val = |v: f64| json!({"when":[0],"val":[v]});
+        let k = [(0.93, 1.44, -83.0f64, 47.0f64), (0.56, 0.66, -62.0, 10.0), (1.63, 0.5, -19.0, 58.0), (1.16, 0.88, -44.0, 40.0)];
+        let cps: Vec<Value> = k.iter().enumerate().map(|(i, v)| json!({"point":i,"segments_on":true,"smoothness":val(0.3),"weight_in":val(v.0),"weight_out":val(v.1),"offset_in":val(v.2.to_radians()),"offset_out":val(v.3.to_radians())})).collect();
+        let g = curve_geo(&json!({"closed":true,"points":cps}), &pos, false).unwrap();
+        // المقبض الخارج من الركبة يمشي ويا الضلع (الانحراف أقل من 5 درجات)
+        let (h, a, b) = (g.h_out[0], pos[0], pos[1]);
+        let ang = ((h.1 - a.1).atan2(h.0 - a.0) - (b.1 - a.1).atan2(b.0 - a.0)).to_degrees();
+        assert!(ang.abs() < 5.0, "{ang}");
+        // عرض الساق بالنص قريب من معدل العرضين فوق وجوه
+        let l = segment(&g, 0, &pos, Some(8)).unwrap().2[4].0; let r = segment(&g, 2, &pos, Some(8)).unwrap().2[4].0;
+        assert!(r.0 - l.0 > 50.0, "مخنوقة: {}", r.0 - l.0);
     }
 }
