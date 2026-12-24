@@ -74,6 +74,8 @@ pub fn compose(bg_bytes: &[u8], ch_bytes: &[u8], r: &Recipe) -> Result<Vec<u8>, 
     let used: std::collections::HashSet<Id> = out.layers.iter().filter_map(|l| l.image.as_ref().map(|i| i.asset)).collect();
     out.assets.retain(|a| used.contains(&a.id));
     assets.retain(|k, _| used.contains(k));
+    // المشهد المدموج ما إله ملف موهو أصلي واحد يرجعله
+    out.meta.remove(crate::import::moho_back::META);
     // حركة الخلفية (تمرير، غيوم...) تتكرر على طول المشهد
     let bg_len = bg.doc.frames.max(1) as f32;
     for t in out.tracks.iter_mut() {

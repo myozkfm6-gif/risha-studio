@@ -319,6 +319,32 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
     if let (Some(sp), false) = (spine, has_head) {
         let s = sig(&sp);
         if s.is_empty() { return; }
+        // رباعي (حمار، حصان): فروع من العمود نفسه توصل للأرض مثل الرجلين الخلفيات = رجلين أماميات. الراس بعدهن،
+        // وكل شي طالع من الراس (أذن، غرة) مو ذراع
+        if legs.len() == 2 {
+            let ground = legs.iter().map(|p| end_y(p)).fold(f32::MIN, f32::max);
+            let mut front: Vec<(usize, Vec<usize>)> = sp.iter().enumerate().flat_map(|(at, &i)| kids[i].iter().filter(|&&c| !sp.contains(&c)).map(move |&c| (at, c)).collect::<Vec<_>>())
+                .map(|(at, c)| (at, path(c))).filter(|(_, p)| end_y(p) > ground - hgt * 0.15).collect();
+            if front.len() == 2 {
+                let own = |x: Role| matches!(x, Role::ThighL | Role::ThighR | Role::ShinL | Role::ShinR);
+                for p in &legs { for &i in p { if own(r[i]) { r[i] = match r[i] { Role::ThighL => Role::BThighL, Role::ThighR => Role::BThighR, Role::ShinL => Role::BShinL, _ => Role::BShinR }; } } }
+                front.sort_by(|a, b| tip(*a.1.last().unwrap()).0.partial_cmp(&tip(*b.1.last().unwrap()).0).unwrap());
+                for (k, (_, p)) in front.iter().enumerate() {
+                    let q = sig(p);
+                    let (th, sh) = if k == 0 { (Role::FThighL, Role::FShinL) } else { (Role::FThighR, Role::FShinR) };
+                    if let Some(&a) = q.first() { if free(r, a) { r[a] = th; } }
+                    if let Some(&b) = q.get(1) { if free(r, b) { r[b] = sh; } }
+                }
+                let after = front.iter().map(|f| f.0).max().unwrap() + 1;
+                let up: Vec<usize> = sp[after.min(sp.len())..].iter().copied().filter(|i| s.contains(i)).collect();
+                if let Some(k) = (0..up.len()).max_by(|&a, &b| doc.bones[up[a]].length.partial_cmp(&doc.bones[up[b]].length).unwrap()) {
+                    if free(r, up[k]) { r[up[k]] = Role::Head; }
+                    if k > 0 && free(r, up[k - 1]) { r[up[k - 1]] = Role::Neck; }
+                }
+                if free(r, s[0]) { r[s[0]] = Role::Body; }
+                return;
+            }
+        }
         // الرأس: آخر عظمة كبيرة بالعمود؛ الرقبة الي قبلها إذا قصيرة؛ الصدر وين تتفرع الإيدين
         let head = *s.last().unwrap();
         if free(r, head) { r[head] = Role::Head; }
@@ -505,6 +531,17 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         x0 = sx;
         distance = (ex - sx).abs();
         if (ex - sx) * want < 0.0 { distance = 0.0; }
+    }
+    // مسافة تلقائية (ما طلبها المستخدم): الشخصية توقف قبل حافة اللوحة وما تختفي
+    if a.distance < 0.0 && !a.across && matches!(a.name.as_str(), "walk" | "run") && root.parent.is_none() {
+        if let Some(b) = char_bounds(doc, (from - 1.0).max(0.0)) {
+            let w = doc.width as f32;
+            let m = 8.0 + (b[2] - b[0]) * 0.12;
+            if b[0] > -1.0 && b[2] < w + 1.0 && b[2] - b[0] < w * 0.9 {
+                let room = if want > 0.0 { w - m - b[2] } else { b[0] - m }.max(0.0);
+                if room < distance { distance = room; rep.warnings.push("المسافة تقصّرت حتى الشخصية تبقى داخل اللوحة".into()); }
+            }
+        }
     }
     rep.distance = if matches!(a.name.as_str(), "walk" | "run") { distance } else { 0.0 };
     // طول الخطوة الطبيعي للرجل: الدورة تنحسب من المسافة المقطوعة (مو من الوقت) حتى القدم ما تنزلق

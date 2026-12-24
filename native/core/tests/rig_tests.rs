@@ -655,3 +655,28 @@ fn detached_foot_bone_follows_its_leg() {
     let c = walk.doc.bones.iter().find(|b| b.name == "calf_l").unwrap().id;
     assert!(walk.doc.tracks.iter().any(|t| t.target == Target::Bone(c)), "الركبة تنثني");
 }
+
+/// حمار عظامه بلا أسماء: الرجلين الأماميات طالعات من العمود مو من الورك، والأذنين طالعات من الراس مو أذرع.
+#[test]
+fn unnamed_donkey_is_a_quadruped_and_ears_are_not_arms() {
+    let e = quick_bones(&[("B1", None, [200.0, 400.0, 260.0, 395.0]), ("B2", Some(0), [220.0, 420.0, 215.0, 560.0]), ("B3", Some(1), [215.0, 560.0, 220.0, 700.0]),
+        ("B4", Some(0), [250.0, 420.0, 255.0, 560.0]), ("B5", Some(3), [255.0, 560.0, 260.0, 700.0]),
+        ("B6", Some(0), [260.0, 395.0, 420.0, 380.0]), ("B7", Some(5), [400.0, 420.0, 400.0, 560.0]), ("B8", Some(6), [400.0, 560.0, 405.0, 700.0]),
+        ("B9", Some(5), [430.0, 420.0, 435.0, 560.0]), ("B10", Some(8), [435.0, 560.0, 440.0, 700.0]),
+        ("B11", Some(5), [420.0, 380.0, 480.0, 250.0]), ("B12", Some(10), [480.0, 250.0, 640.0, 230.0]),
+        ("B13", Some(11), [490.0, 240.0, 440.0, 150.0]), ("B14", Some(12), [440.0, 150.0, 420.0, 90.0]), ("B15", Some(11), [510.0, 235.0, 520.0, 130.0]), ("B16", Some(14), [520.0, 130.0, 525.0, 100.0])]);
+    let r: HashMap<String, String> = risha_core::presets::bone_roles(&e.doc).into_iter().collect();
+    for (b, want) in [("B2", "back_leg_l"), ("B4", "back_leg_r"), ("B7", "front_leg_l"), ("B8", "front_shin_l"), ("B9", "front_leg_r"), ("B12", "head")] { assert_eq!(r[b], want, "{b}: {r:?}"); }
+    assert!(!r.values().any(|v| v.contains("arm")), "{r:?}");
+}
+
+/// ركض بدون مسافة محددة: الشخصية تبقى داخل اللوحة وما تختفي.
+#[test]
+fn automatic_run_stays_on_the_canvas() {
+    let mut e = quick_bones(&[("root", None, [500.0, 480.0, 500.0, 460.0]), ("torso", Some(0), [500.0, 460.0, 500.0, 320.0]), ("head", Some(1), [500.0, 320.0, 500.0, 200.0]),
+        ("thigh_l", Some(0), [480.0, 500.0, 480.0, 640.0]), ("shin_l", Some(3), [480.0, 640.0, 480.0, 780.0]), ("thigh_r", Some(0), [520.0, 500.0, 520.0, 640.0]), ("shin_r", Some(5), [520.0, 640.0, 520.0, 780.0])]);
+    e.call("apply_preset", &json!({"name": "run", "from": 0, "to": 47, "direction": 1})).unwrap();
+    let root = e.doc.bones.iter().position(|b| b.name == "root").unwrap();
+    let x = |f: f32| render::frame_ctx(&e.doc, f).world[root].tx;
+    assert!(x(47.0) > x(0.0) + 40.0 && x(47.0) < 780.0, "{} ← {}", x(0.0), x(47.0));
+}

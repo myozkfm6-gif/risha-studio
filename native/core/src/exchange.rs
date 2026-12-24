@@ -334,19 +334,20 @@ fn notes_of(frames: &[Vec<VLayer>], target: Target) -> Notes {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Target { Adobe, Blender, Moho }
+pub enum Target { Adobe, Blender, Moho, MohoRig }
 
 impl Target {
     pub fn parse(s: &str) -> Option<Target> {
-        match s { "adobe" => Some(Target::Adobe), "blender" => Some(Target::Blender), "moho" => Some(Target::Moho), _ => None }
+        match s { "adobe" => Some(Target::Adobe), "blender" => Some(Target::Blender), "moho" => Some(Target::Moho), "moho_rig" => Some(Target::MohoRig), _ => None }
     }
-    pub fn name(&self) -> &'static str { match self { Target::Adobe => "أدوبي", Target::Blender => "بلندر", Target::Moho => "موهو" } }
+    pub fn name(&self) -> &'static str { match self { Target::Adobe => "أدوبي", Target::Blender => "بلندر", Target::Moho | Target::MohoRig => "موهو" } }
 }
 
 /// النتيجة: الملف (بايتات) + اسم امتداده + ملاحظات صريحة بالي ما انتقل.
 pub struct Exported { pub bytes: Vec<u8>, pub ext: &'static str, pub notes: Vec<String>, pub frames: u32 }
 
 pub fn export(doc: &Document, raw_assets: &HashMap<u64, Vec<u8>>, target: Target, mut progress: impl FnMut(f32)) -> Result<Exported, String> {
+    if target == Target::MohoRig { let r = crate::import::moho_back::export(doc, raw_assets); progress(1.0); return r; }
     let n = doc.frames.max(1);
     let mut frames = Vec::with_capacity(n as usize);
     for f in 0..n {
@@ -371,6 +372,7 @@ pub fn export(doc: &Document, raw_assets: &HashMap<u64, Vec<u8>>, target: Target
             z.add("اقرأني.txt", readme.as_bytes())?;
             Exported { bytes: z.finish()?, ext: "zip", notes: notes.clone(), frames: n }
         }
+        Target::MohoRig => unreachable!("رجعنا فوگ"),
         Target::Blender => Exported { bytes: blender_py(doc, &frames)?.into_bytes(), ext: "py", notes: notes.clone(), frames: n },
         Target::Moho => {
             let p = moho_project(doc, &frames);

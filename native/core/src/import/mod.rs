@@ -13,6 +13,7 @@ pub mod skeletal;
 pub mod psd;
 pub mod bvh;
 pub mod moho;
+pub mod moho_back;
 pub mod xfl;
 pub mod fbx;
 
@@ -163,7 +164,9 @@ pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<Stri
             return skeletal::import(title, &v, &HashMap::new())?.finish();
         }
         if moho::is_moho_json(&v) {
-            return moho::import(title, &v)?.finish();
+            let mut im = moho::import(title, &v)?;
+            moho_back::keep_source(&mut im, bytes, &HashMap::new());
+            return im.finish();
         }
         return Err("ملف JSON ما تعرفنا على صيغته (المدعوم: Lottie، Spine، DragonBones)".into());
     }
@@ -200,7 +203,9 @@ fn import_zip(name: &str, title: &str, bytes: &[u8]) -> Result<(Vec<u8>, String,
     }
     if let Some((_, v)) = files.iter().find(|(k, _)| k.ends_with(".mohoproj") || k.ends_with(".animeproj")) {
         let j: serde_json::Value = serde_json::from_slice(v).map_err(|e| format!("مشروع موهو تالف: {e}"))?;
-        return moho::import_with(title, &j, &files)?.finish();
+        let mut im = moho::import_with(title, &j, &files)?;
+        moho_back::keep_source(&mut im, v, &files);
+        return im.finish();
     }
     // حزمة بيها ملفات موهو (‎.moho‎ مضغوطة بداخلها): ناخذ أول وحدة هنا، و import_many تفتحها كلها
     if let Some(k) = moho_entries(&files).first() {
@@ -284,7 +289,9 @@ fn import_moho_entry(k: &str, files: &HashMap<String, Vec<u8>>) -> Result<(Vec<u
         v
     } else { data.clone() };
     let j: serde_json::Value = serde_json::from_slice(&proj).map_err(|e| format!("{k}: مشروع موهو تالف (ملفات موهو القديمة قبل نسخة 14 ما مدعومة): {e}"))?;
-    let (b, t, mut notes) = moho::import_with(title, &j, files)?.finish()?;
+    let mut im = moho::import_with(title, &j, files)?;
+    moho_back::keep_source(&mut im, &proj, files);
+    let (b, t, mut notes) = im.finish()?;
     notes.insert(0, format!("من الحزمة: {k}"));
     Ok((b, t, notes))
 }

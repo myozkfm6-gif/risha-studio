@@ -131,7 +131,7 @@ fn comp(v: &Value) -> Vec<f64> {
     vec![]
 }
 /// قيمة القناة بإطار معيّن (خطي بين المفاتيح، وثابت للنصوص والصح/خطأ).
-fn sample(ch: &Value, f: f64) -> Vec<f64> {
+pub(super) fn sample(ch: &Value, f: f64) -> Vec<f64> {
     let (Some(w), Some(v)) = (ch.get("when").and_then(|a| a.as_array()), ch.get("val").and_then(|a| a.as_array())) else { return comp(ch) };
     if v.is_empty() { return vec![]; }
     let step = matches!(ch.get("type").and_then(|t| t.as_str()), Some("Bool") | Some("String") | Some("Int"));
@@ -247,6 +247,8 @@ struct Ctx<'a> {
     bone_seg: Vec<((f32, f32), (f32, f32))>,
     /// قوة كل عظمة بموهو: العظمة بقوة 0 ما تسحب النقاط القريبة منها (بس النقاط المربوطة بيها صراحة)
     bone_str: Vec<f32>,
+    /// خريطة كل هيكل لملف موهو الأصلي (للتصدير الراجع بالعظام).
+    rigs: Vec<Value>,
     frame_of: i64,
     frames: u32,
     /// العظام الذكية: اسم الحركة ورقمها بـ doc.smart_bones.
@@ -530,7 +532,7 @@ impl Ctx<'_> {
 }
 
 /// حالة قناة نعم/لا (قلب العظمة) عند إطار: قيمة آخر مفتاح.
-fn flip_at(ch: Option<&Value>, t: f64) -> bool {
+pub(super) fn flip_at(ch: Option<&Value>, t: f64) -> bool {
     let (Some(w), Some(v)) = (ch.and_then(|c| c.get("when")).and_then(|a| a.as_array()), ch.and_then(|c| c.get("val")).and_then(|a| a.as_array())) else { return ch.and_then(|c| c.as_bool()).unwrap_or(false) };
     let i = w.iter().take_while(|x| x.as_f64().unwrap_or(0.0) <= t + 1e-6).count().max(1) - 1;
     v.get(i).and_then(|x| x.as_bool()).unwrap_or(false)
@@ -558,6 +560,11 @@ fn skeleton(c: &mut Ctx, layer: &Value, on_bone: Option<Id>) -> usize {
     let is_root = |b: &Value| b.get("parent").and_then(|p| p.as_i64()).unwrap_or(-1) < 0;
     let adopt = on_bone.and_then(|b| Adopt::new(&c.im.doc, b));
     for _ in bs { let id = c.im.doc.alloc(); c.bones.push(id); }
+    c.rigs.push(serde_json::json!({
+        "uuid": layer.get("uuid").and_then(|u| u.as_str()).unwrap_or(""), "name": layer.get("name").and_then(|u| u.as_str()).unwrap_or(""),
+        "ids": c.bones[base..].to_vec(), "root": c.root.0.to_vec(),
+        "up": adopt.as_ref().and_then(|u| u.inv.invert()).map(|w| vec![w.a, w.b, w.c, w.d, w.tx, w.ty]),
+    }));
     // الموضع بالعالم (وحدات موهو، y لفوگ) لكل عظمة حتى نحسب أقرب عظمة
     let mut world: Vec<Option<(f64, f64, f64)>> = vec![None; bs.len()];
     fn wpos(i: usize, bs: &[Value], world: &mut Vec<Option<(f64, f64, f64)>>, depth: usize) -> (f64, f64, f64) {
@@ -1827,12 +1834,14 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
             }
         }
         if let Some(ls) = v.get("layers").and_then(|l| l.as_array()) { walk_flexi(ls, &mut flexi); }
-        let mut c = Ctx { root: cam, in_bones: 0, bbase: 0, bcount: 0, flexi, inter: Default::default(), k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], bone_str: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: vec![], mask_sub: vec![], mask_mode: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0, lmove: HashMap::new(),
+        let mut c = Ctx { root: cam, in_bones: 0, bbase: 0, bcount: 0, flexi, inter: Default::default(), k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], bone_str: vec![], rigs: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: vec![], mask_sub: vec![], mask_mode: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0, lmove: HashMap::new(),
             dynamics: 0, controls: 0, targets: vec![], by_uuid: HashMap::new(), patches: vec![], files, media: (0, 0, vec![]) };
         let ls = v.get("layers").and_then(|l| l.as_array()).ok_or("مشروع موهو بدون طبقات")?;
         layers(&mut c, ls, None, None, &styles, None, &[]);
         fill_patches(&mut c);
         motion_tracks(&mut c);
+        let map = serde_json::json!({"start": c.frame_of, "k": c.k, "cx": c.cx, "cy": c.cy, "rigs": std::mem::take(&mut c.rigs)}).to_string();
+        c.im.doc.meta.insert(super::moho_back::META.into(), map);
         (c.bones.len(), c.curves, c.shapes, c.switches, c.frames, c.smart.len(), c.cells, c.masks, c.dynamics, c.controls, c.targets.clone(), c.media.clone())
     };
     // حركة الكاميرا بعد أول إطار (نسبةً لمكانها بأول إطار المطبّق على الرسم):

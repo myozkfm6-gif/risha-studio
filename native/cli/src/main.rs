@@ -75,7 +75,7 @@ fn main() {
         }
         "export" => {
             // risha export FILE moho|adobe|blender OUT
-            let t = args.get(3).and_then(|t| risha_core::exchange::Target::parse(t)).unwrap_or_else(|| die("target: moho | adobe | blender"));
+            let t = args.get(3).and_then(|t| risha_core::exchange::Target::parse(t)).unwrap_or_else(|| die("target: moho | moho_rig | adobe | blender"));
             let out = args.get(4).unwrap_or_else(|| die("missing OUT"));
             let ex = risha_core::exchange::export(doc, &loaded.assets, t, |_| {}).unwrap_or_else(|e| die(&e));
             std::fs::write(out, &ex.bytes).unwrap_or_else(|e| die(&e.to_string()));
