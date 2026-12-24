@@ -137,6 +137,10 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
     LaunchedEffect(mic) { while (isActive) { level = mic?.level ?: floatArrayOf(0f, 0f); mic?.error?.let { problem = it }; delay(60) } }
     LaunchedEffect(session) { while (isActive) { secs = session?.recorded ?: 0f; delay(100) } }
 
+    // الشاشة ما تنطفي وأنت واگف بعيد تسجل
+    val here = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(here) { val was = here.keepScreenOn; here.keepScreenOn = true; onDispose { here.keepScreenOn = was } }
+
     // الكاميرا
     // الشخصية بيها رسمات إيد أو عظام أصابع: نقرا أصابعك
     val hands = body && fingers && session?.parts?.contains("fingers") == true
@@ -145,13 +149,23 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
     if (!voiceOnly && able) DisposableEffect(session, camOk, front, hands, missing.isEmpty()) {
         val s = session
         val exec = Executors.newSingleThreadExecutor(); var tracker: Tracker? = null; var gone = false; var provider: ProcessCameraProvider? = null
+        var eye: ImageAnalysis? = null
+        // لفّيت الموبايل 180 درجة: النظام ما يخبر الشاشة، فنسمع من الشاشة نفسها حتى الصورة ما تنقلب
+        val turns = object : android.hardware.display.DisplayManager.DisplayListener {
+            override fun onDisplayChanged(id: Int) { here.display?.let { d -> if (d.displayId == id) eye?.targetRotation = d.rotation } }
+            override fun onDisplayAdded(id: Int) {}
+            override fun onDisplayRemoved(id: Int) {}
+        }
+        val screens = ctx.getSystemService(android.hardware.display.DisplayManager::class.java)
+        screens?.registerDisplayListener(turns, android.os.Handler(android.os.Looper.getMainLooper()))
         if (s != null && camOk && missing.isEmpty()) {
             val future = ProcessCameraProvider.getInstance(ctx)
             future.addListener({
                 if (gone) return@addListener
                 runCatching {
                     val p = future.get(); provider = p
-                    val an = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    val sel = if (front && p.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                    val an = ImageAnalysis.Builder().also { b -> here.display?.let { b.setTargetRotation(it.rotation) }; steadyRate(p, sel, b) }.setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                         .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(ResolutionStrategy(android.util.Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()).build()
                     val pool = ShotPool(); var lastT = -1f
@@ -171,12 +185,12 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
                             if (tracker == null) { problem = if (e is LinkageError) "قارئ الوجه ما يدعم معالج هالجهاز. تكدر تستعمل المايك." else "ما اشتغل قارئ الوجه: ${e.message}"; an.clearAnalyzer() }
                         } finally { img.close() }
                     }
-                    val sel = if (front && p.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                    eye = an
                     p.unbindAll(); p.bindToLifecycle(owner, sel, an)
                 }.onFailure { problem = "ما اشتغلت الكاميرا: ${it.message}" }
             }, ContextCompat.getMainExecutor(ctx))
         }
-        onDispose { gone = true; runCatching { provider?.unbindAll() }; exec.execute { tracker?.close() }; exec.shutdown(); shot = null }
+        onDispose { gone = true; screens?.unregisterDisplayListener(turns); runCatching { provider?.unbindAll() }; exec.execute { tracker?.close() }; exec.shutdown(); shot = null }
     }
 
     fun stopRecording(keep: Boolean) {
@@ -196,6 +210,12 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
                 onClose()
             }.onFailure { problem = "ما انحفظ الأداء: ${it.message}"; s.calibrate() }
         }
+    }
+    // إجاك اتصال أو طلعت من ريشة وأنت تسجل: الي سجلته ينحفظ وما يضيع
+    val stopNow by rememberUpdatedState { stopRecording(true) }
+    DisposableEffect(owner) {
+        val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP && session?.recording == true) stopNow() }
+        owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) }
     }
     val close = { session?.cancelRecording(); onClose() }
     BackHandler { if (session?.recording == true) stopRecording(true) else close() }
@@ -273,6 +293,16 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
         onRetry = { if (rec) stopRecording(false) }, onClose = close,
     )
 }
+
+/** بالضوة الضعيفة الكاميرات تنزل لـ10 صور بالثانية والحركة تتقطع: نطلب 30 وما تنزل عن 15-24 إذا الجهاز يدعم. */
+@androidx.annotation.OptIn(androidx.camera.camera2.interop.ExperimentalCamera2Interop::class)
+private fun steadyRate(p: ProcessCameraProvider, sel: CameraSelector, b: ImageAnalysis.Builder) = runCatching {
+    val r = pickRate(p.getCameraInfo(sel).supportedFrameRateRanges.map { it.lower to it.upper }) ?: return@runCatching
+    androidx.camera.camera2.interop.Camera2Interop.Extender(b).setCaptureRequestOption(android.hardware.camera2.CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, android.util.Range(r.first, r.second))
+}
+
+/** أحسن مدى سرعة: أعلى حد 30، وأعلى حد أدنى ما يتجاوز 24 (30 ثابتة تغمّق الصورة كلش). */
+fun pickRate(all: List<Pair<Int, Int>>): Pair<Int, Int>? = all.filter { it.second == 30 && it.first in 12..24 }.maxByOrNull { it.first }
 
 /** المبالغة الكرتونية. */
 internal val GAINS = listOf(0.6f to "هادئ", 1f to "مثلك", 1.5f to "كرتوني", 2f to "كرتوني كلش")

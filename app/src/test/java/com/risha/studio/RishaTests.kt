@@ -42,7 +42,12 @@ class RishaTests {
     private val ctx get() = RuntimeEnvironment.getApplication()
     private val shots = System.getProperty("shot.dir")?.let { File(it).apply { mkdirs() } }
 
-    @Before fun load() { Native.load() }
+    @Before fun load() {
+        Native.load()
+        // كل اختبار معزول: إعداد غيّره اختبار سابق يرجع، وذاكرة FileProvider (ثابتة) تنسى مجلد الاختبار السابق
+        com.risha.studio.engine.Versions.minGapMs = 3 * 60_000L
+        runCatching { val c = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>; synchronized(c) { c.clear() } }
+    }
     /** شخصيات اختبار هندسية: مخزونة للاختبار فقط، مو ضمن المشاريع الجاهزة بالتطبيق. */
     /** شخصيات الاختبار من الأمثلة الحقيقية بالتطبيق (بدون رسومات هندسية). */
     private fun rig(name: String) = ctx.assets.open("examples/$name").readBytes()
@@ -356,6 +361,39 @@ class RishaTests {
     }
 
     /** الشغل ما يضيع: مسودة وسط الشغل، انطفاء، استرجاع. والذاكرة: الصور ما تتعدى الحد ويبقى الرسم نفسه. */
+    @Test
+    fun cameraRateAvoidsDarkSlowRanges() {
+        val pick = { l: List<Pair<Int, Int>> -> com.risha.studio.perform.pickRate(l) }
+        assertEquals(24 to 30, pick(listOf(7 to 30, 15 to 30, 24 to 30, 30 to 30, 30 to 60)))
+        assertEquals(15 to 30, pick(listOf(15 to 15, 15 to 30, 30 to 30)))
+        assertNull(pick(listOf(7 to 30, 30 to 30)))
+    }
+
+    /** الشاشة الحقيقية تنفتح وتنسد بدون خطأ، والشاشة ما تنطفي وهي مفتوحة. */
+    @Test
+    fun performScreenOpensAndKeepsTheScreenOn() {
+        val p = Project.openBytes(rig("fox.risha"), null).first; val st = com.risha.studio.workspace.WorkState(p)
+        val c = Robolectric.buildActivity(ComponentActivity::class.java).setup(); val act = c.get()
+        val open = androidx.compose.runtime.mutableStateOf(true); var v: android.view.View? = null
+        act.setContent { RishaTheme { v = androidx.compose.ui.platform.LocalView.current; if (open.value) com.risha.studio.perform.PerformScreen(st, false) {} } }
+        val main = Shadows.shadowOf(android.os.Looper.getMainLooper())
+        repeat(6) { main.idle(); Thread.sleep(60) }
+        assertTrue(v!!.keepScreenOn)
+        c.pause().stop(); main.idle(); c.start().resume(); main.idle()
+        open.value = false; repeat(4) { main.idle(); Thread.sleep(60) }
+        assertFalse(v!!.keepScreenOn); p.close()
+    }
+
+    @Test
+    fun videoSoundPartStaysInSync() {
+        val R = com.risha.studio.export.AudioMix.RATE
+        val pcm = ShortArray(R * 3) { (it / 100).toShort() } // يبدي من الثانية 1
+        val c = com.risha.studio.export.AudioMix.cut(pcm, 1f, 1.5f, 2.5f)
+        assertEquals(R, c.size); assertEquals(pcm[R / 2], c[0])
+        val early = com.risha.studio.export.AudioMix.cut(pcm, 1f, 0.5f, 2f)
+        assertEquals(0, early[10].toInt()); assertEquals(pcm[R / 4], early[R / 2 + R / 4])
+    }
+
     @Test
     fun crashReportIsWritten() {
         val c = org.robolectric.RuntimeEnvironment.getApplication() as android.content.Context

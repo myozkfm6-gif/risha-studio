@@ -50,9 +50,14 @@ object AudioMix {
     }
 
     /** يفك ملف صوت إلى PCM أحادي 16-بت بمعدل RATE. */
-    fun decode(file: File): ShortArray {
+    fun decode(file: File): ShortArray = decode({ it.setDataSource(file.absolutePath) })
+
+    /** جزء من صوت ملف أو فيديو (بالثواني)، مضبوط من أول لحظة مطلوبة. */
+    fun decodePart(ctx: Context, uri: android.net.Uri, from: Float, to: Float): ShortArray = decode({ it.setDataSource(ctx, uri, null) }, from, to)
+
+    private fun decode(open: (MediaExtractor) -> Unit, from: Float = 0f, to: Float = Float.MAX_VALUE): ShortArray {
         val ex = MediaExtractor()
-        ex.setDataSource(file.absolutePath)
+        try { open(ex) } catch (e: Exception) { ex.release(); throw e }
         val ti = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
             ?: run { ex.release(); throw IllegalArgumentException("الملف ما بيه صوت") }
         ex.selectTrack(ti)
@@ -62,6 +67,8 @@ object AudioMix {
         var rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         var ch = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
         val out = java.io.ByteArrayOutputStream()
+        if (from > 0f) ex.seekTo((from * 1e6).toLong(), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        val endUs = if (to < 1e6f) (to * 1e6).toLong() else Long.MAX_VALUE; var first = -1L
         val info = MediaCodec.BufferInfo()
         var inEos = false
         try {
@@ -70,7 +77,7 @@ object AudioMix {
                     val i = codec.dequeueInputBuffer(10_000)
                     if (i >= 0) {
                         val n = ex.readSampleData(codec.getInputBuffer(i)!!, 0)
-                        if (n < 0) { codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inEos = true }
+                        if (n < 0 || ex.sampleTime > endUs) { codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inEos = true }
                         else { codec.queueInputBuffer(i, 0, n, ex.sampleTime, 0); ex.advance() }
                     }
                 }
@@ -79,6 +86,7 @@ object AudioMix {
                     codec.outputFormat.let { rate = it.getInteger(MediaFormat.KEY_SAMPLE_RATE); ch = it.getInteger(MediaFormat.KEY_CHANNEL_COUNT) }
                 } else if (o >= 0) {
                     val b = codec.getOutputBuffer(o)!!
+                    if (first < 0 && info.size > 0) first = info.presentationTimeUs
                     val bytes = ByteArray(info.size); b.position(info.offset); b.get(bytes)
                     out.write(bytes)
                     codec.releaseOutputBuffer(o, false)
@@ -90,7 +98,15 @@ object AudioMix {
         val raw = out.toByteArray()
         val n = raw.size / 2 / ch.coerceAtLeast(1)
         val mono = FloatArray(n) { i -> var s = 0f; for (c in 0 until ch) { val k = (i * ch + c) * 2; s += ((raw[k].toInt() and 0xFF) or (raw[k + 1].toInt() shl 8)).toShort().toFloat() }; s / ch }
-        return resample(mono, rate, RATE)
+        val pcm = resample(mono, rate, RATE)
+        return if (to < 1e6f) cut(pcm, first.coerceAtLeast(0) / 1e6f, from, to) else pcm
+    }
+
+    /** الصوت المفكوك يبدي من [first] ثانية: ناخذ [from]..[to]، والناقص بالبداية سكوت حتى تبقى المزامنة. */
+    fun cut(pcm: ShortArray, first: Float, from: Float, to: Float): ShortArray {
+        val n = ((to - from) * RATE).toInt().coerceAtLeast(0); val skip = ((from - first) * RATE).toInt()
+        val end = (pcm.size - skip).coerceIn(0, n)
+        return ShortArray(end) { i -> pcm.getOrElse(i + skip) { 0 } }
     }
 
     fun resample(x: FloatArray, from: Int, to: Int): ShortArray {
