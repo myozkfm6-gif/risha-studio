@@ -33,3 +33,52 @@ fn dragging_every_bone_anywhere_never_breaks() {
     }
     assert!(n > 100);
 }
+
+/// كاميرا خربانة: قفزات، نقاط تختفي، أرقام فاسدة وضخمة، وقت يرجع. ما يكرش، وكل عظمة تبقى رقم صحيح وقريبة من اللوحة، وبعد التسجيل ترجع مكانها.
+#[test]
+fn a_broken_camera_never_breaks_a_character() {
+    use risha_core::{perform::{self, Raw, WriteArgs}, render};
+    let mut files = vec![];
+    for dir in [concat!(env!("CARGO_MANIFEST_DIR"), "/../../app/src/main/assets/examples").to_string(), std::env::var("RISHA_MORE").unwrap_or_default()] {
+        if let Ok(r) = std::fs::read_dir(dir) { files.extend(r.flatten().map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "risha"))); }
+    }
+    let mut seed = 7u32;
+    let mut rnd = move || { seed = seed.wrapping_mul(1664525).wrapping_add(1013904223); (seed >> 8) as f32 / 16777216.0 };
+    let mut done = 0;
+    for f in files {
+        let name = f.file_name().unwrap().to_string_lossy().to_string();
+        let Ok(l) = risha_core::io::decode(&std::fs::read(&f).unwrap()) else { continue };
+        let mut d = l.doc;
+        if d.bones.is_empty() || d.bones.len() > 400 { continue }
+        d.frames = d.frames.max(d.fps * 2 + 30);
+        let stop = d.frames as f32 - 1.0;
+        let bad = |x: f32, v: f32| if x < 0.02 { f32::NAN } else if x < 0.03 { f32::INFINITY } else if x < 0.04 { 1e20 } else { v };
+        let mut samples: Vec<Raw> = vec![];
+        for i in 0..40 {
+            let mut r = Raw { t: i as f32 / 30.0 - if i == 20 { 0.5 } else { 0.0 }, aspect: Some(bad(rnd(), 0.75)), ..Default::default() };
+            for k in ["jawOpen", "eyeBlinkLeft", "eyeBlinkRight", "eyeLookInLeft", "mouthPucker", "browInnerUp"] { r.shapes.insert(k.into(), bad(rnd(), rnd() * 2.0 - 0.5)); }
+            if rnd() > 0.2 { r.head = Some((0..if rnd() < 0.05 { 3 } else { 16 }).map(|_| bad(rnd(), rnd() * 4.0 - 2.0)).collect()); }
+            if rnd() > 0.2 { r.pose = Some((0..if rnd() < 0.05 { 5 } else { 33 }).map(|_| [bad(rnd(), rnd() * 3.0 - 1.0), bad(rnd(), rnd() * 3.0 - 1.0), rnd()]).collect()); }
+            for _ in 0..(rnd() * 4.0) as usize { r.hands.push((0..if rnd() < 0.1 { 2 } else { 21 }).map(|_| [bad(rnd(), rnd()), bad(rnd(), rnd()), 0.0]).collect()); }
+            if rnd() < 0.05 { r.t = f32::NAN; }
+            samples.push(r);
+        }
+        let start = render::frame_ctx(&d, 0.0).world;
+        let end = render::frame_ctx(&d, stop).world;
+        let a = WriteArgs { samples, from: 0.0, neutral: None, body: true, only: None, gain: Some(2.0), start: None };
+        if perform::write(&mut d, &a, None).is_err() { continue }
+        done += 1;
+        let far = (d.width + d.height) as f32 * 2.0;
+        for t in (0..d.frames).step_by(3) {
+            let w = render::frame_ctx(&d, t as f32).world;
+            for (i, m) in w.iter().enumerate().take(start.len()) {
+                assert!([m.a, m.b, m.c, m.d, m.tx, m.ty].iter().all(|v| v.is_finite()), "{name} {t}: {} {m:?}", d.bones[i].name);
+                assert!((m.tx - start[i].tx).hypot(m.ty - start[i].ty) < far + (end[i].tx - start[i].tx).hypot(end[i].ty - start[i].ty), "{name} {t}: {} طارت {m:?}", d.bones[i].name);
+            }
+        }
+        let back = render::frame_ctx(&d, stop).world;
+        for (i, (m, o)) in back.iter().zip(&end).enumerate() { assert!((m.tx - o.tx).hypot(m.ty - o.ty) < 3.0, "{name}: {} ما رجعت {m:?} {o:?}", d.bones[i].name); }
+    }
+    assert!(done > 5, "{done}");
+    println!("{done} شخصية");
+}

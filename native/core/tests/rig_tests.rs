@@ -1410,3 +1410,35 @@ fn a_limb_flipped_by_the_file_does_not_break_a_new_move() {
     let i = b.doc.bones.iter().position(|x| x.id == id).unwrap();
     assert!(risha_core::anim::evaluate_keys(&b.doc, 50.0).locals[i].sx < 0.0, "بعد الحركة ترجع مثل الملف");
 }
+
+/// شخصية حركتها متكررة: حركة جديدة بنص المشهد ما تنعاد ويا التكرار، والي قبلها وبعدها يبقى نفسه.
+#[test]
+fn new_move_on_a_looping_character_stays_in_its_place() {
+    let key = |frame: f32, value: f32| Key { frame, value, interp: Interp::Linear };
+    let mk = |end: f32| {
+        let mut e = quick_bones(&[("الجذر", None, [400.0, 460.0, 400.0, 440.0]), ("الصدر", Some(0), [400.0, 440.0, 400.0, 250.0]), ("الراس", Some(1), [400.0, 250.0, 400.0, 120.0]),
+            ("عضد يمين", Some(1), [420.0, 260.0, 480.0, 340.0]), ("ساعد يمين", Some(3), [480.0, 340.0, 520.0, 420.0])]);
+        e.doc.frames = 120;
+        let b = e.doc.bones[1].clone();
+        // دورة 20 إطار: الصدر يميل ويرجع (أو يقفز إذا النهاية غير البداية)
+        e.doc.tracks.push(Track { target: Target::Bone(b.id), channel: Channel::Rot, keys: vec![key(0.0, b.rot), key(8.0, b.rot + 0.3), key(20.0, b.rot + end)] });
+        e.doc.cycles.push(Target::Bone(b.id));
+        e
+    };
+    for end in [0.0, 0.15] {
+        let was = mk(end);
+        let chest = |e: &Engine, f: f32| risha_core::anim::evaluate_keys(&e.doc, f).locals[1].rot;
+        let samples: Vec<_> = (0..30).map(|i| json!({"t": i as f32 / 24.0, "pose": stand_pose(0.0, 0.0), "aspect": 1.0})).collect();
+        for way in 0..2 {
+            let mut e = mk(end);
+            let r = if way == 0 { e.call("apply_preset", &json!({"name": "wave", "from": 50, "to": 80})) } else { e.call("perform_write", &json!({"samples": samples, "from": 50, "body": true})) };
+            r.unwrap();
+            for f in (0..=48).chain(90..119) {
+                let (a, b) = (chest(&was, f as f32), chest(&e, f as f32));
+                assert!((a - b).abs() < 0.02, "{end} {way} {f}: {a} {b}");
+            }
+            e.call("undo", &json!({})).unwrap();
+            assert_eq!(e.doc.cycles.len(), 1);
+        }
+    }
+}

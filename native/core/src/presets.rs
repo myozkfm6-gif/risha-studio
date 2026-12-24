@@ -935,6 +935,45 @@ fn stopped_moving(doc: &Document, from: f32) -> std::collections::HashSet<Id> {
     }).collect()
 }
 
+/// الحركة المتكررة (cycle) تعيد كل مفاتيح العظمة، فأي حركة جديدة فوقها راح تنعاد وياها وتخرب الي قبلها.
+/// نفرد التكرار لمفاتيح عادية بطول المشهد: نفس الشكل بالضبط، وبعدها تنكتب الحركة الجديدة بمكانها بس.
+pub(crate) fn unroll(doc: &mut Document, only: impl Fn(Id) -> bool) {
+    let turn: Vec<Target> = doc.cycles.iter().filter(|t| matches!(t, Target::Bone(b) if only(*b))).copied().collect();
+    let last = doc.frames as f32 - 1.0;
+    for tg in turn {
+        let (mut a, mut b) = (f32::MAX, f32::MIN);
+        for t in doc.tracks.iter().filter(|t| t.target == tg) { if let (Some(f), Some(l)) = (t.keys.first(), t.keys.last()) { a = a.min(f.frame); b = b.max(l.frame); } }
+        doc.cycles.retain(|t| *t != tg);
+        let len = b - a;
+        if len < 1.0 { continue; }
+        for t in doc.tracks.iter_mut().filter(|t| t.target == tg && !t.keys.is_empty()) {
+            let angular = t.channel == Channel::Rot;
+            let (first, end) = (t.keys[0], *t.keys.last().unwrap());
+            if first.frame > a { t.keys.insert(0, Key { frame: a, value: first.value, interp: Interp::Linear }); }
+            if end.frame < b { t.keys.push(Key { frame: b, value: end.value, interp: Interp::Linear }); }
+            let one = t.keys.clone();
+            // البداية غير النهاية = قفزة بين إطارين، مو انتقال ناعم
+            let jump = (one[0].value - one[one.len() - 1].value).abs() > 1e-3 && len > 2.5;
+            let on = |f: f32| Key { frame: f, value: crate::anim::sample(&one, f, angular).unwrap_or(one[0].value), interp: Interp::Linear };
+            let mut at = b;
+            while at < last && t.keys.len() < 200_000 {
+                let put = |k: Key| Key { frame: k.frame - a + at, ..k };
+                if jump {
+                    // آخر إطار بالدورة الأولى قيمة النهاية، وبالباقيات قيمة البداية (مثل ما ينعرض بالتكرار)
+                    if at > b { t.keys.push(put(one[0])); }
+                    if !one.iter().any(|k| (k.frame - a - 1.0).abs() < 1e-3) { t.keys.push(put(on(a + 1.0))); }
+                    t.keys.extend(one.iter().filter(|k| k.frame > a + 0.999 && k.frame < b - 1.001).map(|k| put(*k)));
+                    t.keys.push(put(on(b - 1.0)));
+                } else {
+                    if let Some(k) = t.keys.last_mut() { k.interp = one[0].interp; }
+                    t.keys.extend(one.iter().filter(|k| k.frame > a).map(|k| put(*k)));
+                }
+                at += len;
+            }
+        }
+    }
+}
+
 fn hold_before(doc: &mut Document, from: f32) {
     if from < 1.0 { return; }
     let at = from - 1.0;
@@ -1134,6 +1173,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     let face = rest_facing(doc);
     let moving = if from > 0.5 { stopped_moving(doc, from) } else { Default::default() };
     steady_sides(doc, &limb_bones(doc, &rs), from, to);
+    unroll(doc, |_| true);
     hold_before(doc, from);
     let cur = crate::anim::evaluate_keys(doc, (from - 1.0).max(0.0));
     // الحجم الحالي للشخصية (مفتاح المقياس إذا موجود)، مو قيمة العظمة الخام: بعض الملفات تخزن حجم الرسم كمفتاح
@@ -1872,6 +1912,7 @@ pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
     if to <= from { return Err("مدى الإطارات غير صالح".into()); }
     let rs = roles(doc);
     let keys_of: Vec<String> = rs.iter().map(|r| role_key(*r)).collect();
+    unroll(doc, |_| true);
     hold_before(doc, from);
     let cur = crate::anim::evaluate_keys(doc, (from - 1.0).max(0.0));
     let root_i = root_of(doc, &rs);

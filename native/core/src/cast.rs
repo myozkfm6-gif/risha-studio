@@ -154,6 +154,8 @@ pub fn on<R>(doc: &mut Document, who: Option<&str>, f: impl FnOnce(&mut Document
     let mine = |t: &Track| matches!(t.target, Target::Bone(b) if a.bones.contains(&b));
     doc.tracks.retain(|t| !mine(t));
     for s in d.switches { if let Some(x) = doc.switches.iter_mut().find(|x| x.id == s.id) { x.keys = s.keys; } }
+    // تكرار انفرد لمفاتيح عادية بالنسخة لازم ينفرد هنا هم
+    doc.cycles.retain(|t| !matches!(t, Target::Bone(b) if a.bones.contains(b)) || d.cycles.contains(t));
     doc.tracks.extend(d.tracks.into_iter().filter(|t| mine(t)));
     Ok(r)
 }

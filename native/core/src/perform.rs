@@ -41,6 +41,23 @@ pub struct Raw {
     #[serde(default)] pub voice: Option<[f32; 2]>,
 }
 
+impl Raw {
+    /// قراءة فاسدة (NaN، لانهاية، رقم خيالي، عدد نقاط ناقص) = «ما شفته» مو حركة: رقم واحد خربان يخرب عظمة طول المشهد.
+    pub(crate) fn clean(mut self) -> Raw {
+        let ok = |v: f32, m: f32| v.is_finite() && v.abs() < m;
+        self.shapes.retain(|_, v| ok(*v, 10.0));
+        for v in self.shapes.values_mut() { *v = v.clamp(0.0, 1.0); }
+        self.head = self.head.filter(|h| h.len() >= 16 && h.iter().all(|v| ok(*v, 1e5)));
+        self.pose = self.pose.filter(|p| p.len() >= 33);
+        // النقطة برا الصورة شوية طبيعية (إيد طالعة من الكادر)، بعيد هواي = غلط
+        for q in self.pose.iter_mut().flatten() { if !(ok(q[0], 6.0) && ok(q[1], 6.0) && q[2].is_finite()) { *q = [0.5, 0.5, 0.0]; } }
+        self.hands.retain(|h| h.len() >= 21 && h.iter().flatten().all(|v| ok(*v, 6.0)));
+        self.aspect = self.aspect.filter(|a| ok(*a, 10.0) && *a > 0.1);
+        self.voice = self.voice.filter(|v| v.iter().all(|x| x.is_finite())).map(|v| v.map(|x| x.clamp(0.0, 1.0)));
+        self
+    }
+}
+
 /// الأداء بعد الفهم. كله كأنه مراية: يسارك = يسار الشاشة. الزوايا بالراديان والموجب ويا عقرب الساعة.
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Act {
@@ -772,7 +789,8 @@ pub fn puppet_of(doc: &Document, who: Option<&str>, frame: f32, body: bool, only
 
 /// يكتب التسجيل كمفاتيح عادية على الخط الزمني.
 pub fn write(doc: &mut Document, a: &WriteArgs, who: Option<&str>) -> Result<Written, String> {
-    let mut s: Vec<Raw> = a.samples.iter().filter(|r| r.t.is_finite()).cloned().collect();
+    let mut s: Vec<Raw> = a.samples.iter().filter(|r| r.t.is_finite()).cloned().map(Raw::clean).collect();
+    let neutral = a.neutral.clone().map(Raw::clean);
     s.sort_by(|x, y| x.t.total_cmp(&y.t));
     if s.len() < 2 { return Err("التسجيل فاضي، ماكو قراءات".into()); }
     let fps = doc.fps.max(1) as f32;
@@ -783,8 +801,8 @@ pub fn write(doc: &mut Document, a: &WriteArgs, who: Option<&str>) -> Result<Wri
     let parts = p.parts();
     let mut pf = Performer::new(p);
     pf.gain = a.gain.unwrap_or(1.0).clamp(0.3, 2.5);
-    pf.zero = match &a.neutral { Some(r) if !r.shapes.is_empty() => Some(understand(r)), _ => { let k = s.partition_point(|r| r.t < t0 + 0.5).max(1); rest_of(&s[..k]) } };
-    pf.stand(a.neutral.as_ref().and_then(|r| body(r)).as_ref().and_then(stand_of).or_else(|| { let k = s.partition_point(|r| r.t < t0 + 0.5).max(1); let mut v: Vec<Stand> = s[..k].iter().filter_map(|r| body(r).as_ref().and_then(stand_of)).collect(); v.sort_by(|a, b| a.leg.total_cmp(&b.leg)); (!v.is_empty()).then(|| v[v.len() / 2]) }));
+    pf.zero = match &neutral { Some(r) if !r.shapes.is_empty() => Some(understand(r)), _ => { let k = s.partition_point(|r| r.t < t0 + 0.5).max(1); rest_of(&s[..k]) } };
+    pf.stand(neutral.as_ref().and_then(|r| body(r)).as_ref().and_then(stand_of).or_else(|| { let k = s.partition_point(|r| r.t < t0 + 0.5).max(1); let mut v: Vec<Stand> = s[..k].iter().filter_map(|r| body(r).as_ref().and_then(stand_of)).collect(); v.sort_by(|a, b| a.leg.total_cmp(&b.leg)); (!v.is_empty()).then(|| v[v.len() / 2]) }));
     if doc.frames < from as u32 + n as u32 { doc.frames = from as u32 + n as u32; }
     // عظمة مقلوبة بنص المشهد (ملف موهو): الوضعية محسوبة على وضع الأساس، والي ما تتحرك من الكاميرا (مثل الرجلين بالنص فوق) تبقى على حركتها الأصلية
     let mut limbs: Vec<usize> = pf.puppet.arms.iter().flatten().flat_map(|a| [Some(a.upper), a.fore]).flatten().filter_map(|b| doc.bone_index(b)).collect();
@@ -812,6 +830,8 @@ pub(crate) fn lay(doc: &mut Document, lives: Vec<Live>, from: f32, snap: &std::c
     let fps = doc.fps.max(1) as f32;
     let mut dials: BTreeMap<(Id, Channel), Vec<f32>> = BTreeMap::new();
     let mut sw: BTreeMap<Id, Vec<u32>> = BTreeMap::new();
+    let used: std::collections::BTreeSet<Id> = lives.iter().flat_map(|l| l.bones.iter().map(|b| b.0)).collect();
+    crate::presets::unroll(doc, |b| used.contains(&b));
     let mut look: Vec<(f32, f32)> = vec![];
     for (i, l) in lives.into_iter().enumerate() {
         for (b, c, v) in l.bones { let e = dials.entry((b, c)).or_default(); while e.len() < i { let f = e.last().copied().unwrap_or(v); e.push(f); } e.push(v); }

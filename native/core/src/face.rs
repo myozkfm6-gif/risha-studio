@@ -328,6 +328,7 @@ fn track<'a>(doc: &'a mut Document, bone: Id, ch: Channel) -> &'a mut Vec<Key> {
 /// يحط القيم داخل المدى: يشيل المفاتيح القديمة بالمدى، والي قبل المدى يبقى مثل ما هو.
 pub(crate) fn write(doc: &mut Document, bone: Id, ch: Channel, from: f32, to: f32, keys: &[(f32, f32, Interp)]) {
     let Some(i) = doc.bone_index(bone) else { return };
+    crate::presets::unroll(doc, |b| b == bone);
     let before = crate::anim::evaluate_keys(doc, from).locals[i].clone();
     let old = match ch { Channel::X => before.x, Channel::Y => before.y, Channel::Rot => before.rot, Channel::Sx => before.sx, _ => before.sy };
     // قفزة مباشرة على أول إطار: الإطار الي قبله يحفظ الوضع القديم، وإلا التغيير يرجع لبداية المشهد

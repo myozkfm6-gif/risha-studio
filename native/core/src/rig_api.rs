@@ -709,6 +709,8 @@ impl Engine {
             })(),
             "perform_frame" => (|| {
                 let raw: crate::perform::Raw = serde_json::from_value(a.clone()).map_err(|e| format!("قراءة غير صالحة: {e}"))?;
+                if !raw.t.is_finite() { return Err("قراءة بلا وقت".into()); }
+                let raw = raw.clean();
                 // الأداء ينحسب فوق الخط الزمني، مو فوق أداء اللحظة الي قبلها وإلا يتراكم
                 self.doc.live = None;
                 let slot = f(a, "slot").unwrap_or(0.0) as usize;
