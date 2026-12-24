@@ -1,6 +1,6 @@
 """غرفة الوكلاء الذكية: فهم الطلب العراقي بدون نموذج، تحليل الشخصية، الذاكرة، الفحص والتصحيح، الإيقاف والإلغاء.
 كل شي بمحرك ريشة الحقيقي؛ النموذج ممنوع هنا (أي استدعاء له = فشل)."""
-import json, os, shutil, sys, tempfile, threading, time, unittest
+import zipfile, json, os, shutil, sys, tempfile, threading, time, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 os.environ.setdefault("RISHA_ENGINE", os.path.join(HERE, "../../native/target/release/risha"))
@@ -85,16 +85,28 @@ class RoomTest(unittest.TestCase):
         self.assertEqual(mem["profile"]["kind"], "biped")
 
     def test_correction_loop_fixes_a_failed_check(self):
-        # نبدي بخطة ناقصة (بدون «من الحافة»): الناقد يكشف «الوصول للحافة» والمصحّح يصلحها
+        # المحرك صار يوقف الشخصية داخل اللوحة وحده، فنخرّب أول تنفيذ عمداً (الجذر ينزل تحت اللوحة بنص المشي):
+        # الناقد لازم يكشفها بالقياس، والمصحّح يعيد التنفيذ والنتيجة تنقبل
         intent = R.parse_intent(CORE)
         intent["tasks"][0]["from_edge"] = False
         intent["tasks"][0]["across"] = False
-        lines, rep = [], {}
+        lines, rep, runs = [], {}, []
         out = os.path.join(self.tmp, "fix.risha")
         src = os.path.join(EX, "goat.risha")
+        with zipfile.ZipFile(src) as z:
+            root = next(b["id"] for b in json.loads(z.read("document/document.json"))["bones"] if b.get("parent") is None)
+        real = A.run_steps
+        def broken_once(path, steps, o):
+            runs.append(1)
+            if len(runs) == 1:
+                steps = steps + [{"m": "exec", "a": {"op": "set_key", "target": {"type": "bone", "id": root}, "channel": "y", "frame": f, "value": 5000.0, "interp": {"kind": "linear"}}} for f in range(40, 60)]
+            return real(path, steps, o)
+        A.run_steps = broken_once
+        self.addCleanup(setattr, A, "run_steps", real)
         prof = A.analyze(src, lambda a, t: None, lambda k, v: None)
         A._ctx.deadline = time.time() + 55
         s = A._run_planned(src, CORE, out, lambda a, t: lines.append((a, t)), time.time(), A.Control(), lambda k, v: rep.__setitem__(k, v), prof, intent)
+        self.assertGreaterEqual(len(runs), 2, "نفذ من جديد")
         self.assertTrue(any(a == "corrector" for a, _ in lines), lines)
         self.assertTrue(s["approved"], rep["checks"])
 

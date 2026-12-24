@@ -39,6 +39,16 @@ class TeamTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def test_who_reaches_engine_only_for_real_characters(self):
+        chars = [{"index": 1, "name": "donkey"}, {"index": 2, "name": "ababa"}]
+        raw = [{"do": "preset", "preset": "wave", "seconds": 2, "who": 2}, {"do": "preset", "preset": "walk", "seconds": 2, "who": 7},
+               {"do": "pose", "desc": "ينحني", "seconds": 1, "who": "1"}, {"do": "hold", "seconds": 1, "who": 1}]
+        tasks = A.plan_tasks(raw, {"wave", "walk"}, chars)
+        self.assertEqual([t.get("who") for t in tasks], ["2", None, "1", None])
+        steps, _ = A.build_task_steps(24, tasks, {"t3": [{"bone": "head", "rot": 10}]}, {})
+        self.assertEqual([x["a"].get("who") for x in steps[2:]], ["2", None, "1"])
+        self.assertTrue(all("who" not in t for t in A.plan_tasks(raw, {"wave", "walk"})), "مشهد بشخصية وحدة: بدون تغيير")
+
     def test_imagined_sequence_is_executed_by_engine(self):
         A.chat = scripted(IMAGINE)
         src = os.path.join(EX, "fox.risha")

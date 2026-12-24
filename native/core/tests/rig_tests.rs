@@ -732,3 +732,56 @@ fn lying_down_turns_the_whole_body() {
         assert!((turn - std::f32::consts::FRAC_PI_2).abs() < 0.05, "عظمة {id}: دارت {turn}");
     }
 }
+
+/// شخصيتين بمشهد واحد: الحركة والوضعية على المختارة بس، والثانية ما تتغير ولا مفتاح بيها.
+#[test]
+fn preset_moves_only_the_chosen_character() {
+    let mut d = Document::new("two", 1200, 600, 24, 48);
+    let up = -std::f32::consts::FRAC_PI_2;
+    let mut person = |d: &mut Document, name: &str, x: f32| -> Vec<Id> {
+        let mut mk = |d: &mut Document, n: &str, p: Option<Id>, x: f32, y: f32, rot: f32, len: f32| { let id = d.alloc();
+            d.bones.push(Bone { id, name: n.into(), parent: p, x, y, rot, sx: 1.0, sy: 1.0, length: len, color: 0, limit: None, locked: false, hidden: false, fixed_angle: false, squash: 0.0, solo_scale: false, group: None, part: None, owner: None }); id };
+        let pi = std::f32::consts::PI;
+        let r = mk(d, name, None, x, 300.0, up, 40.0);
+        let c = mk(d, "chest", Some(r), 40.0, 0.0, 0.0, 60.0);
+        let mut v = vec![r, c, mk(d, "head", Some(c), 70.0, 0.0, 0.0, 60.0)];
+        for (s, o) in [("l", -1.0), ("r", 1.0)] {
+            let a = mk(d, &format!("arm_{s}"), Some(c), 55.0, 25.0 * o, pi, 50.0);
+            v.push(a); v.push(mk(d, &format!("forearm_{s}"), Some(a), 50.0, 0.0, 0.0, 50.0));
+            let t = mk(d, &format!("thigh_{s}"), Some(r), 0.0, 12.0 * o, pi, 60.0);
+            v.push(t); v.push(mk(d, &format!("shin_{s}"), Some(t), 60.0, 0.0, 0.0, 60.0));
+        }
+        let w = risha_core::rig::world(d, &risha_core::rig::rest_locals(d));
+        for &b in &v {
+            let (id, sid) = (d.alloc(), d.alloc());
+            let k = d.bone_index(b).unwrap();
+            let n = d.bones[k].length;
+            let points = [(0.0, -8.0), (n, -8.0), (n, 8.0), (0.0, 8.0)].iter().map(|&(x, y)| { let (x, y) = w[k].apply(x, y); Pt { x, y, p: 1.0 } }).collect();
+            let mut l = Layer::new_draw(id, "p"); l.bone = Some(b);
+            l.cells[0].strokes.push(Stroke { id: sid, color: 0xFF000000, width: 2.0, brush: Brush::Pen, opacity: 1.0, points, fill: Some(0xFF112233), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None });
+            d.layers.push(l);
+        }
+        v
+    };
+    let one = person(&mut d, "ali", 300.0);
+    let two = person(&mut d, "sara", 800.0);
+    let mut e = Engine::new(d);
+    let list = e.call("characters", &serde_json::json!({})).unwrap();
+    assert_eq!(list.as_array().unwrap().len(), 2, "{list}");
+    let keys = |e: &Engine, v: &[Id]| e.doc.tracks.iter().filter(|t| matches!(t.target, Target::Bone(b) if v.contains(&b))).map(|t| t.keys.len()).sum::<usize>();
+    for (m, a) in [("apply_preset", serde_json::json!({"name": "wave", "from": 0, "to": 47, "who": "sara"})), ("pose_to", serde_json::json!({"from": 0, "to": 12, "who": "sara", "bones": [{"bone": "head", "rot": 20}]}))] {
+        e.call(m, &a).unwrap();
+        assert_eq!(keys(&e, &one), 0, "{m}");
+        assert!(keys(&e, &two) > 0, "{m}");
+        e.call("undo", &serde_json::json!({})).unwrap();
+    }
+    assert_eq!(keys(&e, &two), 0, "التراجع يرجع كلشي");
+    assert!(e.call("apply_preset", &serde_json::json!({"name": "wave", "from": 0, "to": 47, "who": "ghost"})).unwrap_err().contains("ali"));
+    // التلويح: الكف مرفوع وبرا الراس، والحركة ترجع وتروح
+    e.call("apply_preset", &serde_json::json!({"name": "wave", "from": 0, "to": 47, "who": "ali"})).unwrap();
+    let tip = |b: usize, f: f32| { let w = risha_core::rig::world(&e.doc, &risha_core::anim::evaluate(&e.doc, f).locals); let i = e.doc.bone_index(one[b]).unwrap(); w[i].apply(e.doc.bones[i].length, 0.0) };
+    let hand = [4usize, 8].into_iter().min_by(|&a, &b| tip(a, 20.0).1.partial_cmp(&tip(b, 20.0).1).unwrap()).unwrap();
+    let xs: Vec<f32> = (0..47).map(|f| tip(hand, f as f32).0).collect();
+    for f in 0..47 { let (x, y) = tip(hand, f as f32); assert!(y < 215.0 && (x - 300.0).abs() > 12.0, "إطار {f}: {x},{y}"); }
+    assert!(xs.iter().cloned().fold(f32::MIN, f32::max) - xs.iter().cloned().fold(f32::MAX, f32::min) > 8.0);
+}

@@ -121,6 +121,8 @@ fn roles(doc: &Document) -> Vec<Role> {
     r
 }
 
+pub(crate) fn root_index(doc: &Document) -> usize { root_of(doc, &roles(doc)) }
+
 /// جذر الشخصية: العظمة الي تحمل أكثر أعضاء (مو أول عظمة بدون أب، لأن أهداف القدم والظل همّ بدون أب).
 fn root_of(doc: &Document, rs: &[Role]) -> usize {
     // الأعضاء المعروفة أولاً، وإذا تساوت (شخصية بدون رسم مربوط) فعدد العظام الي جوّاها
@@ -411,7 +413,9 @@ impl Leg {
 }
 
 /// وضع الأساس: وضع الرسم الأصلي بس بحجم الشخصية الظاهر (مفاتيح المقياس إذا الملف يخزن الحجم كمفتاح).
-pub(crate) fn base_world(doc: &Document) -> Vec<crate::geom::Affine> {
+pub(crate) fn base_world(doc: &Document) -> Vec<crate::geom::Affine> { crate::rig::world(doc, &base_locals(doc)) }
+
+fn base_locals(doc: &Document) -> Vec<crate::anim::Local> {
     let mut l = crate::rig::rest_locals(doc);
     let ev = crate::anim::evaluate_keys(doc, 0.0);
     for (i, b) in doc.bones.iter().enumerate() {
@@ -419,7 +423,84 @@ pub(crate) fn base_world(doc: &Document) -> Vec<crate::geom::Affine> {
         if has(Channel::Sx) { l[i].sx = ev.locals[i].sx; }
         if has(Channel::Sy) { l[i].sy = ev.locals[i].sy; }
     }
-    crate::rig::world(doc, &l)
+    l
+}
+
+/// حدود رسم الراس (وكلشي راكب عليه: شعر، قبعة) بوضع الأساس.
+fn head_box(doc: &Document, head: usize, rest: &[crate::geom::Affine]) -> [f32; 4] {
+    let mine: std::collections::BTreeSet<Id> = (0..doc.bones.len()).filter(|&i| i == head || ancestors(doc, i).contains(&head)).map(|i| doc.bones[i].id).collect();
+    let mut d = doc.clone();
+    d.tracks.retain(|t| matches!(t.target, Target::Bone(_)) && matches!(t.channel, Channel::Sx | Channel::Sy));
+    d.fx.clear();
+    let mut o = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    let ctx = crate::render::frame_ctx(&d, 0.0);
+    for (li, l) in d.layers.iter().enumerate() {
+        let inf = crate::intel::layer_influence(l).0;
+        if !l.visible || inf.is_empty() || !inf.iter().all(|b| mine.contains(b)) { continue; }
+        for p in crate::render::layer_shapes(&d, &ctx, li, 0, None).into_iter().flatten() { o = [o[0].min(p.0), o[1].min(p.1), o[2].max(p.0), o[3].max(p.1)]; }
+    }
+    if o[0] > o[2] {
+        let (a, b) = (rest[head].apply(0.0, 0.0), rest[head].apply(doc.bones[head].length, 0.0));
+        let w = (a.0 - b.0).hypot(a.1 - b.1) * 0.5;
+        o = [a.0.min(b.0) - w, a.1.min(b.1), a.0.max(b.0) + w, a.1.max(b.1)];
+    }
+    o
+}
+
+/// إيد التلويح: (العضد، الساعد، دوران العضد، دوران الساعد). نجرب الإيدين والزوايا على الهيكل نفسه ونختار وضعية
+/// كفها مرفوع جنب الراس ومبيّن (مو ورا الراس أو القبعة)، والساعد لفوق، وداخل اللوحة. زاوية ثابتة ما تصلح: وضع الإيد
+/// بالرسم الأصلي يختلف من شخصية لشخصية.
+fn wave_arm(doc: &Document, rs: &[Role]) -> Option<(usize, usize, f32, f32)> {
+    let find = |r: Role| rs.iter().position(|x| *x == r);
+    let head = find(Role::Head)?;
+    let base = base_locals(doc);
+    let rest = crate::rig::world(doc, &base);
+    let hb = head_box(doc, head, &rest);
+    let cy = (hb[1] + hb[3]) * 0.5;
+    let neck_x = rest[head].tx;
+    let mut best: Option<(f32, (usize, usize, f32, f32))> = None;
+    for (up, lo, cost0) in [(Role::ArmR, Role::ForeR, 0.0), (Role::ArmL, Role::ForeL, 0.2)] {
+        let (Some(u), Some(f)) = (find(up), find(lo)) else { continue };
+        if !ancestors(doc, f).contains(&u) { continue; }
+        // الكف: أبعد طرف عظمة بعد الساعد
+        let (ex, ey) = (rest[f].tx, rest[f].ty);
+        let hand = (0..doc.bones.len()).filter(|&i| i == f || ancestors(doc, i).contains(&f)).max_by(|&a, &b| {
+            let d = |i: usize| { let (x, y) = rest[i].apply(doc.bones[i].length, 0.0); (x - ex).hypot(y - ey) };
+            d(a).partial_cmp(&d(b)).unwrap()
+        })?;
+        let tip = |w: &[crate::geom::Affine]| w[hand].apply(doc.bones[hand].length, 0.0);
+        let h0 = tip(&rest);
+        let (l1, l2) = ((rest[u].tx - ex).hypot(rest[u].ty - ey), (h0.0 - ex).hypot(h0.1 - ey));
+        let len = (l1 + l2).max(1.0);
+        let side = if (rest[u].tx - neck_x).abs() > len * 0.08 { (rest[u].tx - neck_x).signum() } else { 0.0 };
+        for i in -16..=16 {
+            for j in -13..=13 {
+                let (du, df) = (i as f32 * 0.18, j as f32 * 0.18);
+                let mut l = base.clone();
+                l[u].rot += du; l[f].rot += df;
+                let w = crate::rig::world(doc, &l);
+                let (hx, hy) = tip(&w);
+                let (kx, ky) = (w[f].tx, w[f].ty);
+                let out = (hb[0] - hx).max(hx - hb[2]);
+                let elbow_in = kx > hb[0] && kx < hb[2] && ky > hb[1] && ky < hb[3];
+                let a1 = (ky - w[u].ty).atan2(kx - w[u].tx);
+                let a2 = (hy - ky).atan2(hx - kx);
+                let bend = crate::geom::wrap_angle(a2 - a1).abs();
+                let off = (-hx).max(hx - doc.width as f32).max(-hy).max(0.0);
+                let c = cost0
+                    + 3.0 * ((0.12 * len - out) / len).max(0.0)
+                    + 0.8 * (hy - cy).abs() / len
+                    + 0.5 * crate::geom::wrap_angle(a2 + PI * 0.5).abs()
+                    + if elbow_in { 0.6 } else { 0.0 }
+                    + 2.0 * (bend - 2.1).max(0.0)
+                    + if side != 0.0 && (hx - neck_x) * side < 0.0 { 0.7 } else { 0.0 }
+                    + 3.0 * off / len
+                    + 0.08 * (du.abs() + df.abs());
+                if best.map_or(true, |b| c < b.0) { best = Some((c, (u, f, du, df))); }
+            }
+        }
+    }
+    best.map(|b| b.1)
 }
 
 fn legs(doc: &Document, rs: &[Role]) -> Vec<Leg> {
@@ -663,6 +744,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         let top = char_bounds(doc, from).map_or(head, |b| b[1]);
         ((top - 6.0) / jump_h).max(0.25)
     } else { 1.0 };
+    let waver = if name == "wave" && !quad { wave_arm(doc, &rs) } else { None };
     for &fr in &frames {
         let t = phase_at(fr);
         let p = 2.0 * PI * t;
@@ -736,6 +818,9 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                 }
                 "wave" => {
                     match r {
+                        _ if waver.map_or(false, |w| w.0 == i) => put(doc, i, Channel::Rot, fr, rot(waver.unwrap().2)),
+                        _ if waver.map_or(false, |w| w.1 == i) => put(doc, i, Channel::Rot, fr, rot(waver.unwrap().3 + 0.32 * st * p.sin())),
+                        Role::ArmR | Role::ForeR if waver.is_some() => {}
                         Role::ArmR => put(doc, i, Channel::Rot, fr, rot(-dir * 2.2 * st.min(1.2))),
                         Role::ForeR => put(doc, i, Channel::Rot, fr, rot(-dir * (0.6 + 0.45 * st * p.sin()))),
                         Role::Head => put(doc, i, Channel::Rot, fr, rot(0.06 * p.sin())),

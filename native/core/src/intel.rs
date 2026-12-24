@@ -27,7 +27,7 @@ pub fn signature(doc: &Document) -> String {
 }
 
 /// العظام الي تأثر بكل طبقة (ربط صلب + أوزان الضربات + شبكة الصورة).
-fn layer_influence(l: &Layer) -> (BTreeSet<Id>, usize, usize) {
+pub(crate) fn layer_influence(l: &Layer) -> (BTreeSet<Id>, usize, usize) {
     let mut set = BTreeSet::new();
     let (mut skinned_pts, mut mesh_pts) = (0usize, 0usize);
     if let Some(b) = l.bone { set.insert(b); }

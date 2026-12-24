@@ -3,6 +3,7 @@
 pub mod anim;
 pub mod autorig;
 pub mod cleanup;
+pub mod cast;
 pub mod character;
 pub mod command;
 pub mod control;

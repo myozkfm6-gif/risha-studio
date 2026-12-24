@@ -185,6 +185,17 @@ fun WideBars(
     }
 }
 
+/** شخصيات المشهد إذا أكثر من وحدة: (رقمها للمحرك، اسمها ونوعها). مشهد بشخصية وحدة = فاضي. */
+fun sceneCharacters(p: com.risha.studio.engine.Project): List<Pair<String, String>> = runCatching {
+    val a = p.query("characters", JSONObject()) as JSONArray
+    (0 until a.length()).map { i ->
+        val o = a.getJSONObject(i)
+        val roles = o.getJSONArray("roles").let { r -> (0 until r.length()).map(r::getString) }
+        val kind = if (roles.any { it.startsWith("back_leg") || it.startsWith("front_leg") }) "حيوان" else "شخص"
+        o.getInt("index").toString() to "${o.getInt("index")}. ${o.getString("name")} ($kind)"
+    }
+}.getOrDefault(emptyList())
+
 /** نافذة الحركات الجاهزة: تختار الحركة والمدة والاتجاه، وتنكتب مفاتيح حقيقية على العظام. */
 @Composable
 fun PresetDialog(st: WorkState, onDismiss: () -> Unit) {
@@ -195,8 +206,17 @@ fun PresetDialog(st: WorkState, onDismiss: () -> Unit) {
     var across by remember { mutableStateOf(true) }
     var dir by remember { mutableIntStateOf(0) }
     var strength by remember { mutableFloatStateOf(1f) }
+    // مشهد بيه أكثر من شخصية (علي بابا والحمار): تختار منو يتحرك
+    val cast = remember { sceneCharacters(st.project) }
+    var who by remember { mutableStateOf(cast.firstOrNull()?.first) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("حركات جاهزة بالعظام") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (cast.isNotEmpty()) {
+                Text("منو يتحرك؟", fontSize = 13.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    cast.forEach { (k, v) -> FilterChip(who == k, { who = k }, { Text(v, fontSize = 12.sp) }) }
+                }
+            }
             list.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { (k, v) -> FilterChip(sel == k, { sel = k }, { Text(v, fontSize = 12.sp) }) } }
             }
@@ -218,7 +238,7 @@ fun PresetDialog(st: WorkState, onDismiss: () -> Unit) {
                 st.project.begin()
                 try {
                     if (frames != s.frames) st.project.exec(cmd("set_doc", "frames" to frames))
-                    val r = st.project.call("apply_preset", obj("name" to sel, "from" to 0, "to" to frames - 1, "across" to across, "direction" to dir, "strength" to strength.toDouble())) as JSONObject
+                    val r = st.project.call("apply_preset", obj("name" to sel, "from" to 0, "to" to frames - 1, "across" to across, "direction" to dir, "strength" to strength.toDouble(), "who" to (who ?: ""))) as JSONObject
                     st.project.commit()
                     val w = r.getJSONArray("warnings")
                     st.message = "تمت الحركة: ${r.getInt("keys")} مفتاح على ${r.getInt("bones")} عظمة خلال $secs ثانية." + (0 until w.length()).joinToString("") { "\n⚠ " + w.getString(it) }

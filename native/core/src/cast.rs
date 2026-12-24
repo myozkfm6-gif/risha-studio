@@ -1,0 +1,123 @@
+//! شخصيات المشهد: ملف واحد ممكن بيه أكثر من شخصية (علي بابا والحمار). كل شخصية هيكل منفصل، والحركة الجاهزة والوضعية
+//! تنطبق على الشخصية المختارة بس: نشتغل على نسخة بيها عظامها ورسمها لحالها، ونرجع مفاتيحها للمشهد.
+use crate::model::*;
+use crate::presets;
+use serde_json::{json, Value};
+use std::collections::{BTreeSet, HashMap};
+
+pub struct Actor { pub name: String, pub root: Id, pub bones: BTreeSet<Id> }
+
+/// هياكل منفصلة: الأب والابن، سلسلة IK وهدفها، والعظمة الذكية والي تحركها = نفس الشخصية.
+fn groups(doc: &Document) -> Vec<BTreeSet<Id>> {
+    let idx: HashMap<Id, usize> = doc.bones.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
+    let mut up: Vec<usize> = (0..doc.bones.len()).collect();
+    fn top(up: &mut Vec<usize>, mut i: usize) -> usize { while up[i] != i { up[i] = up[up[i]]; i = up[i]; } i }
+    let mut join = |a: Id, b: Id| if let (Some(&a), Some(&b)) = (idx.get(&a), idx.get(&b)) { let (a, b) = (top(&mut up, a), top(&mut up, b)); if a != b { up[b.max(a)] = b.min(a); } };
+    for b in &doc.bones { if let Some(p) = b.parent { join(p, b.id); } }
+    for c in &doc.ik_chains { for w in c.bones.windows(2) { join(w[0], w[1]); } }
+    for f in &doc.fx {
+        let bs = f.bones();
+        for w in bs.windows(2) { join(w[0], w[1]); }
+        if let crate::fx::Fx::IkPin { chain, target, .. } = f { if let Some(b) = doc.ik_chains.iter().find(|c| c.id == *chain).and_then(|c| c.bones.first()) { join(*b, *target); } }
+    }
+    for s in &doc.smart_bones { for (b, _) in s.samples.iter().flat_map(|x| x.bones.iter()) { join(s.bone, *b); } }
+    let mut out: std::collections::BTreeMap<usize, BTreeSet<Id>> = Default::default();
+    for i in 0..doc.bones.len() { let t = top(&mut up, i); out.entry(t).or_default().insert(doc.bones[i].id); }
+    out.into_values().collect()
+}
+
+/// نسخة من المشهد بيها شخصية وحدة: عظامها، الطبقات المربوطة بيها، ومؤثراتها.
+fn solo(doc: &Document, bones: &BTreeSet<Id>) -> Document {
+    let layers: Vec<Layer> = doc.layers.iter().filter(|l| crate::intel::layer_influence(l).0.iter().any(|b| bones.contains(b))).cloned().collect();
+    let mut d = Document::new(&doc.name, doc.width, doc.height, doc.fps, doc.frames);
+    d.next_id = doc.next_id;
+    d.character = doc.character.clone();
+    d.camera = doc.camera.clone();
+    d.layers = layers;
+    d.bones = doc.bones.iter().filter(|b| bones.contains(&b.id)).cloned().collect();
+    let lids: BTreeSet<Id> = d.layers.iter().map(|l| l.id).collect();
+    d.tracks = doc.tracks.iter().filter(|t| match t.target { Target::Bone(b) => bones.contains(&b), Target::Layer(l) => lids.contains(&l), _ => false }).cloned().collect();
+    d.ik_chains = doc.ik_chains.iter().filter(|c| c.bones.iter().all(|b| bones.contains(b))).cloned().collect();
+    d.fx = doc.fx.iter().filter(|f| { let b = f.bones(); !b.is_empty() && b.iter().all(|b| bones.contains(b)) }).cloned().collect();
+    d.smart_bones = doc.smart_bones.iter().filter(|s| bones.contains(&s.bone)).cloned().collect();
+    d
+}
+
+/// شخصيات المشهد (إذا أكثر من وحدة)، الأكثر عظام أولاً. مشهد بشخصية وحدة يرجع فاضي: كلشي مثل قبل.
+pub fn actors(doc: &Document) -> Vec<Actor> {
+    let drives = crate::intel::drives(doc);
+    let mut found: Vec<(usize, Actor)> = vec![];
+    for g in groups(doc) {
+        let n = doc.bones.iter().zip(&drives).filter(|(b, d)| **d && g.contains(&b.id)).count();
+        if n < 5 { continue; }
+        let d = solo(doc, &g);
+        // شخصية = بيها رجلين أو راس وجسم (مو باب ولا كيس بعظام)
+        let roles: BTreeSet<String> = presets::bone_roles(&d).into_iter().map(|x| x.1).collect();
+        let legs = roles.iter().filter(|r| r.contains("leg_")).count();
+        if !(legs >= 2 || (roles.contains("head") && (roles.contains("body") || roles.contains("chest")) && roles.iter().any(|r| r.contains("arm_") || r.contains("wing_")))) { continue; }
+        let root = d.bones[presets::root_index(&d)].id;
+        found.push((n, Actor { name: rig_name(doc, root).unwrap_or_else(|| doc.bone(root).map(|b| b.name.clone()).unwrap_or_default()), root, bones: g }));
+    }
+    if found.len() < 2 { return vec![]; }
+    found.sort_by_key(|x| std::cmp::Reverse(x.0));
+    let mut out: Vec<Actor> = found.into_iter().map(|x| x.1).collect();
+    // أسماء ما تتكرر حتى الاختيار بالاسم يبقى واضح
+    for i in 1..out.len() { let same = out[..i].iter().filter(|a| a.name == out[i].name).count(); if same > 0 { out[i].name = format!("{} {}", out[i].name, same + 1); } }
+    out
+}
+
+/// اسم طبقة العظام بملف موهو الأصلي (donkey، ababa...) أوضح من اسم العظمة.
+fn rig_name(doc: &Document, root: Id) -> Option<String> {
+    let v: Value = serde_json::from_str(doc.meta.get(crate::import::moho_back::META)?).ok()?;
+    v["rigs"].as_array()?.iter().find(|r| r["ids"].as_array().map_or(false, |a| a.iter().any(|x| x.as_u64() == Some(root))))?["name"].as_str().filter(|s| !s.is_empty()).map(|s| s.to_string())
+}
+
+/// قائمة الشخصيات للواجهة والوكلاء: الرقم والاسم وأدوار العظام والحدود على اللوحة.
+pub fn list(doc: &Document) -> Value {
+    json!(actors(doc).iter().enumerate().map(|(i, a)| {
+        let d = solo(doc, &a.bones);
+        let roles: BTreeSet<String> = presets::bone_roles(&d).into_iter().map(|x| x.1).filter(|r| !r.is_empty()).collect();
+        json!({"index": i + 1, "name": a.name, "root": a.root, "bones": a.bones.len(), "roles": roles, "bounds": presets::char_bounds(&d, 0.0)})
+    }).collect::<Vec<_>>())
+}
+
+fn pick(doc: &Document, who: &str) -> Result<Actor, String> {
+    let q = who.trim().to_lowercase();
+    let mut all = actors(doc);
+    if all.is_empty() { return Err("المشهد بيه شخصية وحدة بس".into()); }
+    let at = q.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).filter(|n| *n < all.len())
+        .or_else(|| all.iter().position(|a| a.name.to_lowercase() == q))
+        .or_else(|| all.iter().position(|a| !q.is_empty() && a.name.to_lowercase().contains(&q)));
+    match at {
+        Some(i) => Ok(all.swap_remove(i)),
+        None => Err(format!("ما لقيت شخصية «{who}». الموجود: {}", all.iter().enumerate().map(|(i, a)| format!("{} ({})", i + 1, a.name)).collect::<Vec<_>>().join("، "))),
+    }
+}
+
+/// يشغّل التعديل على شخصية وحدة ويرجع مفاتيح عظامها للمشهد؛ الباقي ما ينلمس.
+pub fn on<R>(doc: &mut Document, who: Option<&str>, f: impl FnOnce(&mut Document) -> Result<R, String>) -> Result<R, String> {
+    let Some(who) = who.filter(|w| !w.trim().is_empty()) else { return f(doc) };
+    let a = match pick(doc, who) { Ok(a) => a, Err(_) if actors(doc).is_empty() => return f(doc), Err(e) => return Err(e) };
+    let mut d = solo(doc, &a.bones);
+    let r = f(&mut d)?;
+    let mine = |t: &Track| matches!(t.target, Target::Bone(b) if a.bones.contains(&b));
+    doc.tracks.retain(|t| !mine(t));
+    doc.tracks.extend(d.tracks.into_iter().filter(|t| mine(t)));
+    Ok(r)
+}
+
+/// أدوار العظام لشخصية مختارة.
+pub fn roles(doc: &Document, who: Option<&str>) -> Result<Vec<(String, String)>, String> {
+    match who.filter(|w| !w.trim().is_empty()) {
+        Some(w) if !actors(doc).is_empty() => Ok(presets::bone_roles(&solo(doc, &pick(doc, w)?.bones))),
+        _ => Ok(presets::bone_roles(doc)),
+    }
+}
+
+/// اتجاه وجه الشخصية المختارة بالرسم الأصلي (1 يمين، -1 يسار).
+pub fn facing(doc: &Document, who: Option<&str>) -> Result<f32, String> {
+    match who.filter(|w| !w.trim().is_empty()) {
+        Some(w) if !actors(doc).is_empty() => Ok(presets::rest_facing(&solo(doc, &pick(doc, w)?.bones))),
+        _ => Ok(presets::rest_facing(doc)),
+    }
+}

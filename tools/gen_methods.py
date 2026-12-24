@@ -16,6 +16,10 @@ for fn in sorted(os.listdir(src)):
         args = []
         for a in re.findall(r'(?:a|args|v|p)\s*(?:\.get\(\s*|\[\s*)"([a-zA-Z_0-9]+)"', body[:3000]):
             if a not in args: args.append(a)
+        # القراءة بالدوال المساعدة: f(a, "from")، s(a, "name")، u(a, "layer") ... واختيار الشخصية who(a)
+        for a in re.findall(r'\b[a-z_]+\(\s*a,\s*"([a-zA-Z_0-9]+)"', body[:3000]):
+            if a not in args: args.append(a)
+        if re.search(r'\bwho\(a\)', body[:3000]): args.append("who")
         names = re.findall(r'"([a-z_]+)"', s[m.start():m.end()])
         for n in names:
             if n not in out: out[n] = {"args": args, "doc": doc, "file": fn}

@@ -206,6 +206,7 @@ COORD_SYS = """إنت «المنسّق» (طريقة سرب JCode) بفريق ر
 2) pose: أي وضعية أو إيماءة ما موجودة جاهزة (ينام، يكعد، يباوع فوك، يرفع إيده، يتمطّى، يوقع، ينحني...). حقول: seconds، desc (وصف دقيق للوضعية)،
    back (true إذا يرجع لوضعه بنفس المدة، مثل إيماءة سريعة؛ false إذا يبقى بالوضعية). اكتب desc بالعربي.
 3) hold: يبقى على حاله. حقل: seconds.
+إذا انذكرت «شخصيات المشهد» بالرسالة، ضيف لكل preset وpose حقل who برقم الشخصية المقصودة (حسب اسمها أو أدوارها: back_leg = حيوان، arm = إنسان).
 رتّب المهام مثل المقاطع بالضبط. إذا وضعية لازم تبقى مدة (مثلاً ينام وبعده يبقى نايم) سوّها pose ثم hold.
 رجّع JSON فقط: {"tasks": [{"do":"preset","preset":"walk","seconds":3,"turn":false,"across":false,"strength":1}, {"do":"pose","seconds":1,"desc":"...","back":false}, {"do":"hold","seconds":2}]}"""
 
@@ -229,7 +230,16 @@ def _num(v, lo, hi, d):
         return d
 
 
-def plan_tasks(raw, presets_ok):
+def pick_who(v, chars):
+    """رقم شخصية موجودة بالمشهد فعلاً، وإلا بدون تحديد."""
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return None
+    return str(n) if any(c["index"] == n for c in chars) else None
+
+
+def plan_tasks(raw, presets_ok, chars=()):
     """يتحقق من مهام المنسّق: يرفض الحركات الغير موجودة، يحد الأوقات، ويحسب البداية والنهاية بالتسلسل."""
     tasks, t = [], 0.0
     for r in raw or []:
@@ -254,6 +264,9 @@ def plan_tasks(raw, presets_ok):
             sec = MAX_SECONDS - t
         if sec < 0.3:
             break
+        who = pick_who(r.get("who"), chars)
+        if who and kind != "hold":
+            task["who"] = who
         task.update(id=f"t{len(tasks) + 1}", seconds=round(sec, 2), start=round(t, 2), end=round(t + sec, 2))
         tasks.append(task)
         t += sec
@@ -303,10 +316,12 @@ def build_task_steps(fps, tasks, poses, factors):
             for k in ("direction", "from_edge", "ease"):
                 if t.get(k) not in (None, "", 0, False):
                     pa[k] = t[k]
+            if t.get("who"):
+                pa["who"] = t["who"]
             steps.append({"m": "apply_preset", "a": pa})
         elif t["do"] == "pose" and poses.get(t["id"]):
             bones = [dict(x, **({"rot": round(x["rot"] * f, 2)} if "rot" in x else {})) for x in poses[t["id"]]]
-            steps.append({"m": "pose_to", "a": {"from": a, "to": b, "bones": bones, "back": t["back"]}})
+            steps.append({"m": "pose_to", "a": dict({"from": a, "to": b, "bones": bones, "back": t["back"]}, **({"who": t["who"]} if t.get("who") else {}))})
     return steps, total
 
 
@@ -599,8 +614,10 @@ def _run_team(src, request, out, say, t0):
 
     # المنسّق والخبير بنفس الوقت
     work = out + ".work.risha"
+    chars = query(src, "characters") if info["bones"] else []
+    cast = ("\nشخصيات المشهد:\n" + "\n".join(f"{c['index']}. {c['name']} ({', '.join(c['roles'][:14])})" for c in chars)) if chars else ""
     with ThreadPoolExecutor(2) as ex:
-        fc = ex.submit(ask_json, COORD_SYS, "المقاطع بالترتيب:\n" + "\n".join(f"{i + 1}. {b}" for i, b in enumerate(beats)), 900)
+        fc = ex.submit(ask_json, COORD_SYS, "المقاطع بالترتيب:\n" + "\n".join(f"{i + 1}. {b}" for i, b in enumerate(beats)) + cast, 900)
         if info["bones"] == 0:
             ch = query(src, "analyze_character")
             say("rigger", f"ماكو عظام. حللت الرسمة: {ch.get('kind') or ch.get('type') or 'شخصية'}. دا أبني الهيكل تلقائياً.")
@@ -611,7 +628,10 @@ def _run_team(src, request, out, say, t0):
             shutil.copyfile(src, work)
         roles = query(work, "bone_roles")
         say("rigger", f"الهيكل جاهز: {len(roles)} عظمة ({', '.join(sorted({r['role'] or r['name'] for r in roles})[:12])}).")
-        tasks = plan_tasks(fc.result().get("tasks"), presets_ok)
+        tasks = plan_tasks(fc.result().get("tasks"), presets_ok, chars)
+    # كل شخصية وعظامها واتجاهها
+    who_roles = {str(c["index"]): query(work, "bone_roles", {"who": str(c["index"])}) for c in chars}
+    who_face = {str(c["index"]): query(work, "facing", {"who": str(c["index"])}) for c in chars}
     if not tasks:
         raise TeamError("المنسّق ما طلع مهام صالحة من الطلب")
     say("coordinator", f"قسمت الشغل لـ{len(tasks)} مهام بالترتيب: " +
@@ -624,7 +644,7 @@ def _run_team(src, request, out, say, t0):
     if pose_tasks:
         say("coordinator", f"وزعت {len(pose_tasks)} وضعية على العمّال يشتغلون سوا.")
         with ThreadPoolExecutor(min(6, len(pose_tasks))) as ex:
-            futs = {t["id"]: ex.submit(pose_worker, t, roles, face0) for t in pose_tasks}
+            futs = {t["id"]: ex.submit(pose_worker, t, who_roles.get(t.get("who"), roles), who_face.get(t.get("who"), face0)) for t in pose_tasks}
             for tid, f in futs.items():
                 try:
                     poses[tid] = f.result()
@@ -696,7 +716,7 @@ def _run_team(src, request, out, say, t0):
             factors.setdefault(tid, 1.4)
         if redo:
             with ThreadPoolExecutor(min(6, len(redo))) as ex:
-                futs = {tid: ex.submit(pose_worker, next(t for t in tasks if t["id"] == tid), roles, face0, h) for tid, h in redo.items()}
+                futs = {tid: ex.submit(pose_worker, t, who_roles.get(t.get("who"), roles), who_face.get(t.get("who"), face0), h) for tid, h in redo.items() for t in tasks if t["id"] == tid}
                 for tid, f in futs.items():
                     try:
                         poses[tid] = f.result() or poses.get(tid, [])

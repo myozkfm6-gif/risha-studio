@@ -24,6 +24,9 @@ fn s(v: &Value, k: &str) -> Option<String> {
     v.get(k).and_then(|x| x.as_str()).map(String::from)
 }
 
+/// الشخصية المطلوبة بالمشهد (who): رقم أو اسم.
+fn who(a: &Value) -> Option<String> { a.get("who").and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_u64().map(|n| n.to_string()))) }
+
 impl Engine {
     /// يطبّق نسخة معدّلة من المشروع كأمر واحد قابل للتراجع.
     fn commit_doc(&mut self, d: Document) -> Result<(), String> {
@@ -575,11 +578,13 @@ impl Engine {
                     ease: s(a, "ease").unwrap_or_else(|| "linear".into()),
                     from_edge: a.get("from_edge").and_then(|v| v.as_bool()).unwrap_or(false),
                 };
-                self.edit(|d| crate::presets::apply(d, &args)).map(|r| serde_json::to_value(r).unwrap())
+                let who = who(a);
+                self.edit(|d| crate::cast::on(d, who.as_deref(), |d| crate::presets::apply(d, &args))).map(|r| serde_json::to_value(r).unwrap())
             })(),
             "pose_to" => (|| {
                 let args: crate::presets::PoseArgs = serde_json::from_value(a.clone()).map_err(|e| format!("وضعية غير صالحة: {e}"))?;
-                self.edit(|d| crate::presets::pose(d, &args)).map(|r| serde_json::to_value(r).unwrap())
+                let who = who(a);
+                self.edit(|d| crate::cast::on(d, who.as_deref(), |d| crate::presets::pose(d, &args))).map(|r| serde_json::to_value(r).unwrap())
             })(),
             "foot_points" => {
                 // نقاط القدمين المرسومة وموقع الجذر بكل إطار مطلوب (لفحص الانزلاق)
@@ -594,7 +599,7 @@ impl Engine {
                 let fr: Vec<f32> = a.get("frames").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
                 Ok(json!(fr.iter().map(|&f| crate::presets::char_bounds(&self.doc, f)).collect::<Vec<_>>()))
             }
-            "facing" => Ok(json!(crate::presets::rest_facing(&self.doc))),
+            "facing" => crate::cast::facing(&self.doc, who(a).as_deref()).map(|f| json!(f)),
             // ذكاء الشخصية للوكلاء: تحليل كامل للهيكل، وفحص الحركة بالأرقام
             "character_profile" => Ok(crate::intel::profile(&self.doc)),
             "motion_check" => (|| {
@@ -610,7 +615,8 @@ impl Engine {
                 };
                 Ok(crate::intel::motion_check(&self.doc, &e))
             })(),
-            "bone_roles" => Ok(json!(crate::presets::bone_roles(&self.doc).into_iter().map(|(n, r)| json!({"name": n, "role": r})).collect::<Vec<_>>())),
+            "characters" => Ok(crate::cast::list(&self.doc)),
+            "bone_roles" => crate::cast::roles(&self.doc, who(a).as_deref()).map(|r| json!(r.into_iter().map(|(n, r)| json!({"name": n, "role": r})).collect::<Vec<_>>())),
             "draw_order" => (|| {
                 let frame = f(a, "frame").unwrap_or(0.0);
                 let pose = anim::evaluate(&self.doc, frame);

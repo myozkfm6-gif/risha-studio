@@ -2,7 +2,8 @@
 "add_audio": {
 "args": [
 "name",
-"start"
+"start",
+"asset"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -10,7 +11,11 @@
 "add_bone_world": {
 "args": [
 "parent",
-"name"
+"name",
+"x0",
+"y0",
+"x1",
+"y1"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -19,19 +24,26 @@
 "args": [
 "parent",
 "points",
-"names"
+"names",
+"bind"
 ],
 "doc": "",
 "file": "rig_api.rs"
 },
 "add_controller": {
-"args": [],
+"args": [
+"name",
+"kind",
+"bones"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "add_frame_if_missing": {
 "args": [
-"copy"
+"copy",
+"layer",
+"frame"
 ],
 "doc": "«إضافة إطار إذا مو موجود»: خلية رسم بهالإطار للطبقة؛ إذا موجودة ما يصير شي",
 "file": "lib.rs"
@@ -43,7 +55,8 @@
 "name",
 "x",
 "y",
-"index"
+"index",
+"asset"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -51,26 +64,34 @@
 "add_strip": {
 "args": [
 "repeat",
-"additive"
+"additive",
+"index",
+"start"
 ],
 "doc": "",
 "file": "lib.rs"
 },
 "analyze_character": {
-"args": [],
+"args": [
+"layers"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "apply_action": {
 "args": [
-"repeat"
+"repeat",
+"index",
+"frame"
 ],
 "doc": "",
 "file": "lib.rs"
 },
 "apply_pose": {
 "args": [
-"blend"
+"blend",
+"index",
+"frame"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -79,7 +100,16 @@
 "args": [
 "across",
 "turn",
-"from_edge"
+"from_edge",
+"name",
+"from",
+"to",
+"cycle",
+"distance",
+"direction",
+"strength",
+"ease",
+"who"
 ],
 "doc": "",
 "file": "rig_api.rs"
@@ -106,14 +136,17 @@
 },
 "auto_bind_layers": {
 "args": [
-"force"
+"force",
+"layers"
 ],
 "doc": "",
 "file": "rig_api.rs"
 },
 "auto_build_skeleton": {
 "args": [
-"replace"
+"replace",
+"kind",
+"layers"
 ],
 "doc": "",
 "file": "rig_api.rs"
@@ -134,7 +167,10 @@
 "file": "lib.rs"
 },
 "auto_weight": {
-"args": [],
+"args": [
+"layer",
+"bones"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -151,7 +187,9 @@
 },
 "bbox": {
 "args": [
-"ids"
+"ids",
+"frame",
+"layer"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -168,13 +206,17 @@
 },
 "bind_layer": {
 "args": [
-"auto"
+"auto",
+"layer"
 ],
 "doc": "",
 "file": "lib.rs"
 },
 "bind_layer_to": {
-"args": [],
+"args": [
+"layer",
+"bones"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -188,8 +230,18 @@
 "doc": "",
 "file": "presets.rs"
 },
+"bone_flip": {
+"args": [
+"frame",
+"bone"
+],
+"doc": "قلب العظمة من إطار وطالع (القندرة تدور لليمين لما الشخصية تلتفت)، والي وراها ينقلب وياها",
+"file": "rig_api.rs"
+},
 "bone_roles": {
-"args": [],
+"args": [
+"who"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -198,18 +250,24 @@
 "parent",
 "locked",
 "hidden",
+"squash",
+"fixed_angle",
 "group",
 "color",
 "name",
 "length",
 "part",
-"limit"
+"limit",
+"bone"
 ],
 "doc": "",
 "file": "rig_api.rs"
 },
 "bone_world": {
-"args": [],
+"args": [
+"frame",
+"bone"
+],
 "doc": "",
 "file": "lib.rs"
 },
@@ -250,6 +308,11 @@
 "doc": "ذكاء الشخصية للوكلاء: تحليل كامل للهيكل، وفحص الحركة بالأرقام",
 "file": "rig_api.rs"
 },
+"characters": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
 "chest": {
 "args": [],
 "doc": "",
@@ -274,14 +337,17 @@
 },
 "clear_keys_at": {
 "args": [
-"bone"
+"bone",
+"frame"
 ],
 "doc": "",
 "file": "lib.rs"
 },
 "clear_layer": {
 "args": [
-"all"
+"all",
+"layer",
+"frame"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -297,29 +363,43 @@
 "file": "fx.rs"
 },
 "controller_detail": {
-"args": [],
+"args": [
+"id"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "controller_dial": {
-"args": [],
+"args": [
+"id"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "controller_drag": {
-"args": [],
+"args": [
+"id",
+"x",
+"y"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "controller_release": {
 "args": [
-"key"
+"key",
+"id",
+"x",
+"y",
+"frame"
 ],
 "doc": "",
 "file": "rig_api.rs"
 },
 "controller_remove": {
-"args": [],
+"args": [
+"id"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -329,13 +409,18 @@
 "locked",
 "ui",
 "rest",
-"bindings"
+"bindings",
+"id",
+"name",
+"kind"
 ],
 "doc": "",
 "file": "rig_api.rs"
 },
 "controllers": {
-"args": [],
+"args": [
+"frame"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -350,13 +435,16 @@
 "file": "lib.rs"
 },
 "delete_frame": {
-"args": [],
+"args": [
+"frame"
+],
 "doc": "زر −: يحذف الإطار الي واقف عليه؛ مفاتيحه تنحذف والي بعده يتقدم إطار",
 "file": "lib.rs"
 },
 "delete_library_item": {
 "args": [
-"kind"
+"kind",
+"index"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -372,27 +460,33 @@
 "file": "character.rs"
 },
 "draw_order": {
-"args": [],
+"args": [
+"frame"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "drawer_hide": {
 "args": [
-"hide"
+"hide",
+"bones"
 ],
 "doc": "إخفاء/إظهار عظام درج على اللوحة",
 "file": "rig_api.rs"
 },
 "drawer_key": {
 "args": [
-"frame"
+"frame",
+"bone",
+"deg"
 ],
 "doc": "زاوية عظمة بالدرجات ← مفتاح دوران بهالإطار",
 "file": "rig_api.rs"
 },
 "drawer_zero": {
 "args": [
-"frame"
+"frame",
+"bones"
 ],
 "doc": "تصفير عظام الدرج: كل عظمة ترجع لزاوية راحتها بهالإطار (أمر واحد بالتراجع)",
 "file": "rig_api.rs"
@@ -419,7 +513,9 @@
 "file": "rig_api.rs"
 },
 "duplicate_bone": {
-"args": [],
+"args": [
+"bone"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -428,7 +524,8 @@
 "kind",
 "count",
 "spacing",
-"frame"
+"frame",
+"layer"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -448,13 +545,27 @@
 "doc": "",
 "file": "presets.rs"
 },
-"ensure_pivot": {
+"elbow": {
 "args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"ensure_pivot": {
+"args": [
+"layer",
+"frame"
+],
 "doc": "",
 "file": "lib.rs"
 },
 "erase": {
-"args": [],
+"args": [
+"layer",
+"frame",
+"x",
+"y",
+"r"
+],
 "doc": "",
 "file": "lib.rs"
 },
@@ -474,7 +585,9 @@
 "file": "autorig.rs"
 },
 "facing": {
-"args": [],
+"args": [
+"who"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -486,7 +599,11 @@
 "follow_path": {
 "args": [
 "orient",
-"stroke"
+"stroke",
+"layer",
+"path_layer",
+"from",
+"to"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -502,6 +619,11 @@
 ],
 "doc": "",
 "file": "rig_api.rs"
+},
+"fore": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
 },
 "forearm": {
 "args": [],
@@ -610,7 +732,8 @@
 "ik_chain": {
 "args": [
 "length",
-"bend"
+"bend",
+"bone"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -628,21 +751,27 @@
 "inbetween": {
 "args": [
 "step",
-"ease"
+"ease",
+"layer",
+"from",
+"to"
 ],
 "doc": "",
 "file": "lib.rs"
 },
 "insert_frame": {
 "args": [
-"count"
+"count",
+"frame"
 ],
 "doc": "زر +: إطار جديد بعد الإطار الحالي؛ كل شي بعده يتأخر إطار (الحركة ما تنقص)",
 "file": "lib.rs"
 },
 "intersect": {
 "args": [
-"ids"
+"ids",
+"layer",
+"frame"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -653,7 +782,9 @@
 "file": "autorig.rs"
 },
 "joint_test": {
-"args": [],
+"args": [
+"angle"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -662,9 +793,16 @@
 "doc": "",
 "file": "presets.rs"
 },
+"knee": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
 "lasso": {
 "args": [
-"poly"
+"poly",
+"frame",
+"layer"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -698,17 +836,26 @@
 "file": "lib.rs"
 },
 "layer": {
-"args": [],
+"args": [
+"id"
+],
 "doc": "",
 "file": "lib.rs"
 },
 "layer_motion": {
-"args": [],
+"args": [
+"layer",
+"frame"
+],
 "doc": "",
 "file": "lib.rs"
 },
 "layer_order_key": {
-"args": [],
+"args": [
+"layer",
+"frame",
+"z"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -767,10 +914,31 @@
 "start",
 "gate",
 "bone",
-"amount"
+"amount",
+"layer"
 ],
 "doc": "",
 "file": "lib.rs"
+},
+"lower_arm": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"lower_leg": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"lowerarm": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"lowerleg": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
 },
 "magnet": {
 "args": [],
@@ -783,7 +951,9 @@
 "file": "lib.rs"
 },
 "merge_down": {
-"args": [],
+"args": [
+"layer"
+],
 "doc": "",
 "file": "lib.rs"
 },
@@ -803,7 +973,10 @@
 "file": "lib.rs"
 },
 "mirror_bone": {
-"args": [],
+"args": [
+"bone",
+"cx"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -816,7 +989,12 @@
 "args": [
 "reach_edge",
 "bones",
-"gait"
+"gait",
+"from",
+"to",
+"travel",
+"seconds",
+"samples"
 ],
 "doc": "",
 "file": "rig_api.rs"
@@ -833,7 +1011,10 @@
 },
 "move_strokes_to_layer": {
 "args": [
-"ids"
+"ids",
+"layer",
+"to",
+"frame"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -879,17 +1060,29 @@
 "file": "presets.rs"
 },
 "pick": {
-"args": [],
+"args": [
+"frame",
+"x",
+"y",
+"tol"
+],
 "doc": "",
 "file": "lib.rs"
 },
 "pick_bone": {
-"args": [],
+"args": [
+"frame",
+"x",
+"y",
+"tol"
+],
 "doc": "",
 "file": "lib.rs"
 },
 "ping_pong": {
-"args": [],
+"args": [
+"layer"
+],
 "doc": "",
 "file": "lib.rs"
 },
@@ -899,7 +1092,9 @@
 "file": "lib.rs"
 },
 "pose_to": {
-"args": [],
+"args": [
+"who"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -927,7 +1122,9 @@
 },
 "record_action": {
 "args": [
-"at"
+"at",
+"id",
+"frame"
 ],
 "doc": "",
 "file": "rig_api.rs"
@@ -938,7 +1135,10 @@
 "file": "lib.rs"
 },
 "remove_action": {
-"args": [],
+"args": [
+"id",
+"index"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -948,13 +1148,16 @@
 "file": "rig_api.rs"
 },
 "remove_strip": {
-"args": [],
+"args": [
+"id"
+],
 "doc": "",
 "file": "lib.rs"
 },
 "rename_bone": {
 "args": [
-"name"
+"name",
+"bone"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -967,7 +1170,10 @@
 "file": "rig_api.rs"
 },
 "retime": {
-"args": [],
+"args": [
+"layer",
+"hold"
+],
 "doc": "",
 "file": "lib.rs"
 },
@@ -993,14 +1199,17 @@
 },
 "save_action": {
 "args": [
-"name"
+"name",
+"from",
+"to"
 ],
 "doc": "",
 "file": "lib.rs"
 },
 "save_pose": {
 "args": [
-"name"
+"name",
+"frame"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -1018,14 +1227,17 @@
 "file": "lib.rs"
 },
 "set_character": {
-"args": [],
+"args": [
+"kind"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "set_effects": {
 "args": [
 "effects",
-"off"
+"off",
+"layer"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -1038,7 +1250,8 @@
 "set_interp_at": {
 "args": [
 "bone",
-"interp"
+"interp",
+"frame"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -1048,7 +1261,8 @@
 "part",
 "view",
 "group",
-"pivot"
+"pivot",
+"layer"
 ],
 "doc": "",
 "file": "rig_api.rs"
@@ -1062,7 +1276,8 @@
 },
 "set_marker": {
 "args": [
-"text"
+"text",
+"frame"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -1077,7 +1292,9 @@
 },
 "set_parents": {
 "args": [
-"parents"
+"parents",
+"layer",
+"z"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -1096,12 +1313,19 @@
 },
 "shift_cells": {
 "args": [
-"by"
+"by",
+"layer",
+"from"
 ],
 "doc": "",
 "file": "lib.rs"
 },
 "shin": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"shoulder": {
 "args": [],
 "doc": "",
 "file": "presets.rs"
@@ -1150,7 +1374,9 @@
 "spacing_chart": {
 "args": [
 "step",
-"ease"
+"ease",
+"from",
+"to"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -1167,7 +1393,11 @@
 "width",
 "color",
 "inner",
-"angle"
+"angle",
+"layer",
+"frame",
+"x",
+"y"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -1189,7 +1419,8 @@
 },
 "strokes": {
 "args": [
-"ids"
+"ids",
+"layer"
 ],
 "doc": "",
 "file": "lib.rs"
@@ -1219,13 +1450,16 @@
 "args": [
 "dx",
 "dy",
-"frame"
+"frame",
+"layer"
 ],
 "doc": "",
 "file": "lib.rs"
 },
 "symbol_unlink": {
-"args": [],
+"args": [
+"layer"
+],
 "doc": "",
 "file": "lib.rs"
 },
@@ -1250,12 +1484,20 @@
 "file": "presets.rs"
 },
 "thin": {
-"args": [],
+"args": [
+"layer",
+"frame",
+"x",
+"y",
+"tol"
+],
 "doc": "",
 "file": "lib.rs"
 },
 "timelapse_steps": {
-"args": [],
+"args": [
+"frame"
+],
 "doc": "",
 "file": "lib.rs"
 },
@@ -1265,12 +1507,20 @@
 "file": "presets.rs"
 },
 "trim_stroke": {
-"args": [],
+"args": [
+"layer",
+"frame",
+"x",
+"y",
+"tol"
+],
 "doc": "",
 "file": "lib.rs"
 },
 "unbind_layer": {
-"args": [],
+"args": [
+"layer"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
@@ -1291,12 +1541,28 @@
 "speed",
 "influence",
 "additive",
-"muted"
+"muted",
+"id"
 ],
 "doc": "",
 "file": "lib.rs"
 },
+"upper_arm": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"upper_leg": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
 "upperarm": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"upperleg": {
 "args": [],
 "doc": "",
 "file": "presets.rs"
@@ -1304,29 +1570,42 @@
 "validate": {
 "args": [
 "cols",
-"rows"
+"rows",
+"layer"
 ],
 "doc": "",
 "file": "lib.rs"
 },
 "view_sets": {
-"args": [],
+"args": [
+"frame"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "viewset_auto": {
-"args": [],
+"args": [
+"name",
+"blend"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "viewset_remove_view": {
-"args": [],
+"args": [
+"set",
+"name"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "viewset_set_view": {
 "args": [
-"z"
+"z",
+"set",
+"name",
+"yaw",
+"layers"
 ],
 "doc": "",
 "file": "rig_api.rs"
@@ -1348,29 +1627,45 @@
 },
 "weight_copy": {
 "args": [
-"mirror"
+"mirror",
+"from",
+"to",
+"cx"
 ],
 "doc": "",
 "file": "rig_api.rs"
 },
 "weight_influence": {
-"args": [],
+"args": [
+"layer",
+"bone"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "weight_normalize": {
-"args": [],
+"args": [
+"layer"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "weight_paint": {
-"args": [],
+"args": [
+"layer",
+"bone",
+"x",
+"y",
+"radius",
+"strength"
+],
 "doc": "",
 "file": "rig_api.rs"
 },
 "weight_smooth": {
 "args": [
-"iterations"
+"iterations",
+"layer"
 ],
 "doc": "",
 "file": "rig_api.rs"
