@@ -48,23 +48,47 @@ pub fn turn_sign(doc: &Document, w: &[Affine], i: usize) -> f32 {
 pub fn world(doc: &Document, locals: &[Local]) -> Vec<Affine> {
     let n = doc.bones.len();
     let mut out: Vec<Option<Affine>> = vec![None; n];
-    fn calc(doc: &Document, locals: &[Local], i: usize, out: &mut Vec<Option<Affine>>, depth: usize) -> Affine {
+    // العظام بزاوية مستقلة تحتاج وضع البداية حتى نلغي دوران الأب بس
+    let rest = if doc.bones.iter().any(|b| b.fixed_angle) { chain(doc, &rest_locals(doc), None) } else { vec![] };
+    if !rest.is_empty() { return chain(doc, locals, Some(&rest)); }
+    chain_into(doc, locals, None, &mut out);
+    out.into_iter().map(|m| m.unwrap_or_default()).collect()
+}
+
+fn chain(doc: &Document, locals: &[Local], rest: Option<&[Affine]>) -> Vec<Affine> {
+    let mut out: Vec<Option<Affine>> = vec![None; doc.bones.len()];
+    chain_into(doc, locals, rest, &mut out);
+    out.into_iter().map(|m| m.unwrap_or_default()).collect()
+}
+
+fn chain_into(doc: &Document, locals: &[Local], rest: Option<&[Affine]>, out: &mut Vec<Option<Affine>>) {
+    fn calc(doc: &Document, locals: &[Local], rest: Option<&[Affine]>, i: usize, out: &mut Vec<Option<Affine>>, depth: usize) -> Affine {
         if let Some(m) = out[i] {
             return m;
         }
         let l = locals[i];
-        let local = Affine::trs(l.x, l.y, l.rot, l.sx, l.sy);
         let m = match doc.bones[i].parent.and_then(|p| doc.bone_index(p)) {
-            Some(pi) if depth < 512 => calc(doc, locals, pi, out, depth + 1).mul(&local),
-            _ => local,
+            Some(pi) if depth < 512 => {
+                let pw = calc(doc, locals, rest, pi, out, depth + 1);
+                let undo = match rest {
+                    Some(r) if doc.bones[i].fixed_angle => {
+                        // شخصية انقلبت كلها (مرآة أفقية): زاوية البداية تنعكس وياها حتى القدم ما تدور
+                        let flipped = pw.det() * r[pi].det() < 0.0;
+                        let base = if flipped { std::f32::consts::PI - r[pi].angle() } else { r[pi].angle() };
+                        crate::geom::wrap_angle(pw.angle() - base) * if pw.det() < 0.0 { -1.0 } else { 1.0 }
+                    }
+                    _ => 0.0,
+                };
+                pw.mul(&Affine::trs(l.x, l.y, l.rot - undo, l.sx, l.sy))
+            }
+            _ => Affine::trs(l.x, l.y, l.rot, l.sx, l.sy),
         };
         out[i] = Some(m);
         m
     }
-    for i in 0..n {
-        calc(doc, locals, i, &mut out, 0);
+    for i in 0..doc.bones.len() {
+        calc(doc, locals, rest, i, out, 0);
     }
-    out.into_iter().map(|m| m.unwrap_or_default()).collect()
 }
 
 pub fn rest_locals(doc: &Document) -> Vec<Local> {
@@ -279,7 +303,7 @@ pub fn suggest_humanoid(doc: &mut Document, min_x: f32, min_y: f32, max_x: f32, 
             sy: 1.0,
             length: len,
             color,
-            limit: None, locked: false, hidden: false, group: None, part: None,
+            limit: None, locked: false, hidden: false, fixed_angle: false, group: None, part: None,
             owner: None,
         });
     }

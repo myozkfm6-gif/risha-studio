@@ -8,7 +8,7 @@ use serde_json::json;
 
 fn bone(doc: &mut Document, name: &str, parent: Option<Id>, x: f32, y: f32, rot: f32, len: f32) -> Id {
     let id = doc.alloc();
-    doc.bones.push(Bone { id, name: name.into(), parent, x, y, rot, sx: 1.0, sy: 1.0, length: len, color: 0, limit: None, locked: false, hidden: false, group: None, part: None, owner: None });
+    doc.bones.push(Bone { id, name: name.into(), parent, x, y, rot, sx: 1.0, sy: 1.0, length: len, color: 0, limit: None, locked: false, hidden: false, fixed_angle: false, group: None, part: None, owner: None });
     id
 }
 

@@ -252,6 +252,7 @@ impl Engine {
                     let b = d.bone_mut(bone).ok_or("العظمة غير موجودة")?;
                     if let Some(v) = a.get("locked").and_then(|v| v.as_bool()) { b.locked = v; }
                     if let Some(v) = a.get("hidden").and_then(|v| v.as_bool()) { b.hidden = v; }
+                    if let Some(v) = a.get("fixed_angle").and_then(|v| v.as_bool()) { b.fixed_angle = v; }
                     if let Some(v) = a.get("group") { b.group = v.as_str().map(String::from); }
                     if let Some(v) = a.get("color").and_then(|v| v.as_u64()) { b.color = v as u32; }
                     if let Some(v) = a.get("name").and_then(|v| v.as_str()) { if !v.trim().is_empty() { b.name = v.trim().into(); } }
@@ -261,6 +262,26 @@ impl Engine {
                         b.limit = v.as_array().and_then(|x| Some([x.first()?.as_f64()? as f32, x.get(1)?.as_f64()? as f32]));
                     }
                     Ok(Value::Null)
+                })
+            })(),
+            // قلب العظمة من إطار وطالع (القندرة تدور لليمين لما الشخصية تلتفت)، والي وراها ينقلب وياها
+            "bone_flip" => (|| {
+                let bone = u(a, "bone")?;
+                let frame = a.get("frame").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0) as f32;
+                self.edit(|d| {
+                    let rest = d.bone(bone).ok_or("العظمة غير موجودة")?.sy;
+                    let target = Target::Bone(bone);
+                    let ti = match d.tracks.iter().position(|t| t.target == target && t.channel == Channel::Sy) {
+                        Some(i) => i,
+                        None => { d.tracks.push(Track { target, channel: Channel::Sy, keys: vec![] }); d.tracks.len() - 1 }
+                    };
+                    let keys = &mut d.tracks[ti].keys;
+                    let now = crate::anim::sample(keys, frame, false).unwrap_or(rest);
+                    if keys.is_empty() && frame > 0.0 { keys.push(Key { frame: 0.0, value: rest, interp: Interp::Step }); }
+                    crate::anim::upsert_key(keys, Key { frame, value: -now, interp: Interp::Step });
+                    // المفتاح الي قبله يقفز بدون ما تنضغط العظمة
+                    if let Some(k) = keys.iter_mut().filter(|k| k.frame < frame).last() { k.interp = Interp::Step; }
+                    Ok(json!({"flipped": -now < 0.0}))
                 })
             })(),
             "duplicate_bone" => (|| {
@@ -635,7 +656,7 @@ impl Engine {
             "character": d.character,
             "bones": order.iter().filter_map(|id| d.bone(*id)).map(|b| json!({
                 "id": b.id, "name": b.name, "parent": b.parent, "depth": depth(b.id), "color": b.color, "locked": b.locked,
-                "hidden": b.hidden, "group": b.group, "part": b.part, "length": b.length, "limit": b.limit,
+                "hidden": b.hidden, "fixed_angle": b.fixed_angle, "group": b.group, "part": b.part, "length": b.length, "limit": b.limit,
                 "children": d.bones.iter().filter(|c| c.parent == Some(b.id)).count(),
                 "layers": influence.iter().filter(|(_, bs)| bs.contains(&b.id)).map(|(l, _)| *l).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),

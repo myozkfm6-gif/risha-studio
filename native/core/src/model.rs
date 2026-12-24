@@ -1022,6 +1022,9 @@ pub struct Bone {
     pub locked: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// زاوية مستقلة: العظمة تلحق مكان أبوها بس ما تدور وياه (القدم تبقى عدلة على الأرض والساق تدور).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed_angle: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
     /// جزء الجسم الذي تمثله العظمة (لنفس مفردات الطبقات).
@@ -1235,7 +1238,7 @@ impl Document {
 impl Bone {
     pub fn new(id: Id, name: &str, parent: Option<Id>, x: f32, y: f32, rot: f32, length: f32) -> Bone {
         Bone { id, name: name.into(), parent, x, y, rot, sx: 1.0, sy: 1.0, length, color: 0, limit: None,
-            locked: false, hidden: false, group: None, part: None, owner: None }
+            locked: false, hidden: false, fixed_angle: false, group: None, part: None, owner: None }
     }
 }
 

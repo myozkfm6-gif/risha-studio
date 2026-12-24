@@ -1,6 +1,6 @@
 //! اختبارات القبول لنظام العظام المتقدم (TEST 01..15 من المواصفات) على شخصيات تجريبية مختلفة.
 use risha_core::model::*;
-use risha_core::{anim, raster, render, Engine};
+use risha_core::{anim, raster, render, rig, Engine};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -469,4 +469,21 @@ fn single_bone_stick_turns_full_circle() {
         assert!(d.abs() < 1e-3, "زاوية {deg}: دارت {}", rot.to_degrees());
     }
     e.call("controller_release", &json!({"id": c, "x": -1.0, "y": 0.0})).unwrap();
+}
+
+/// زر «اقلبها من هذا الإطار»: قبل الإطار عادية ومنه وطالع مرآة، بدون ما تنضغط بالنص، وضغطة ثانية ترجعها
+#[test]
+fn bone_flip_from_frame_mirrors_children_and_undoes() {
+    let mut e = Engine::new(Document::new("قلب", 400, 400, 24, 48));
+    let (leg, foot) = (e.doc.alloc(), e.doc.alloc());
+    e.doc.bones.push(Bone::new(leg, "ساق", None, 200.0, 100.0, std::f32::consts::FRAC_PI_2, 100.0));
+    e.doc.bones.push(Bone::new(foot, "قدم", Some(leg), 100.0, 0.0, std::f32::consts::FRAC_PI_2, 40.0));
+    let dx = |e: &Engine, f: f32| { let w = rig::world(&e.doc, &anim::evaluate(&e.doc, f).locals); let (a, b) = rig::bone_segment(&e.doc, &w, 1); b.0 - a.0 };
+    assert!(dx(&e, 0.0) < -39.0);
+    e.call("bone_flip", &json!({"bone": leg, "frame": 10})).unwrap();
+    for (f, want) in [(0.0, -40.0), (5.0, -40.0), (9.5, -40.0), (10.0, 40.0), (30.0, 40.0)] { assert!((dx(&e, f) - want).abs() < 0.1, "{f}: {}", dx(&e, f)); }
+    e.call("bone_flip", &json!({"bone": leg, "frame": 20})).unwrap();
+    assert!((dx(&e, 15.0) - 40.0).abs() < 0.1 && (dx(&e, 25.0) + 40.0).abs() < 0.1);
+    e.call("undo", &json!({})).unwrap();
+    assert!((dx(&e, 25.0) - 40.0).abs() < 0.1);
 }

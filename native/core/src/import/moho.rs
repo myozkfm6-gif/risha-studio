@@ -564,6 +564,7 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         bone.sx = f0(b.get("anim_scale"), 1.0) as f32 * if flip("flip_h") { -1.0 } else { 1.0 };
         bone.sy = if flip("flip_v") { -1.0 } else { 1.0 };
         bone.hidden = b.get("hidden").and_then(|h| h.as_bool()).unwrap_or(false) || b.get("shy").and_then(|h| h.as_bool()).unwrap_or(false);
+        bone.fixed_angle = parent.is_some() && b.get("fixed_angle").and_then(|v| v.as_bool()).unwrap_or(false);
         if b.get("constraints").and_then(|v| v.as_bool()).unwrap_or(false) {
             let (lo, hi) = (f0(b.get("min_constraint"), -3.14) as f32, f0(b.get("max_constraint"), 3.14) as f32);
             bone.limit = Some([-hi, -lo]);
@@ -2089,6 +2090,27 @@ mod smart_tests {
             let (solved, tip, pin) = side(&crate::anim::evaluate(&im.doc, 0.0).locals);
             assert!(keyed.signum() == solved.signum(), "{sgn} {flip}: {keyed} {solved}");
             assert!((tip.0 - pin.0).hypot(tip.1 - pin.1) < 1.0, "الطرف يوصل للهدف {sgn} {flip} {tip:?} {pin:?}");
+        }
+    }
+
+    /// «الزاوية المستقلة»: الساق تدور والقدم تلحق مكانها بس تبقى عدلة، ودورانها هي بنفسها يشتغل عادي
+    #[test]
+    fn independent_angle_keeps_the_foot_flat() {
+        let xy = |x: f64, y: f64| json!({"when":[0],"val":[{"x":x,"y":y}]});
+        let two = |a: f64, b: f64| json!({"when":[0,1],"val":[a,b]});
+        let h = std::f64::consts::FRAC_PI_2;
+        for own in [0.0, 0.3] {
+            let bones = json!({"bones":[
+                {"name":"shin","parent":-1,"length":0.5,"anim_pos":xy(0.0, 0.5),"anim_angle":two(-h, -h + 0.7),"anim_scale":{"when":[0],"val":[1.0]}},
+                {"name":"foot","parent":0,"length":0.3,"anim_pos":xy(0.5, 0.0),"anim_angle":two(h, h + own),"anim_scale":{"when":[0],"val":[1.0]},"fixed_angle":true}]});
+            let d = json!({"version":1040,"project_data":{"width":200,"height":200,"start_frame":1,"end_frame":4,"fps":24},
+                "layers":[{"type":"BoneLayer","name":"r","visible":true,"parent_bone":-1,"skeleton":bones,"layers":[]}]});
+            let im = import("t", &d).unwrap();
+            let w = crate::rig::world(&im.doc, &crate::anim::evaluate(&im.doc, 0.0).locals);
+            let (a, b) = crate::rig::bone_segment(&im.doc, &w, 1);
+            assert!(a.0 > 110.0, "القدم تلحق الساق {a:?}");
+            let ang = -(b.1 - a.1).atan2(b.0 - a.0);
+            assert!((ang - own as f32).abs() < 1e-3, "زاوية القدم {ang} لازم {own}");
         }
     }
 }

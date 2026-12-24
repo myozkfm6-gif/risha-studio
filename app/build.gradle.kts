@@ -12,7 +12,7 @@ android {
     defaultConfig {
         applicationId = "com.risha.studio"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 38
         versionName = "2.9.1"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
