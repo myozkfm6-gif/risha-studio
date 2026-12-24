@@ -161,7 +161,7 @@ pub fn profile(doc: &Document) -> Value {
     // الاتجاهات والحركات الموجودة
     let views: Vec<Value> = doc.view_sets.iter().map(|vs| json!({"name": vs.name, "views": vs.views.iter().map(|v| json!({"name": v.name, "yaw": v.yaw})).collect::<Vec<_>>()})).collect();
     let three_quarter = doc.view_sets.iter().any(|vs| vs.views.iter().any(|v| (v.yaw.abs() - 45.0).abs() < 20.0))
-        || doc.switches.iter().any(|s| s.options.iter().any(|o| { let n = o.name.to_lowercase(); n.contains("3/4") || n.contains("three") || n.contains("quarter") || n.contains("ربع") }));
+        || doc.switches.iter().any(|s| s.options.iter().any(|o| { let n = o.name.to_lowercase(); n.contains("3/4") || n.contains("3-4") || n.contains("three quarter") || n.contains("three-quarter") || n.contains("quarter") || n.contains("ربع") }));
     let keyed: BTreeSet<Id> = doc.tracks.iter().filter_map(|t| if let Target::Bone(b) = t.target { if t.keys.len() > 1 { Some(b) } else { None } } else { None }).collect();
     let issues: Vec<Value> = bones.iter().filter(|b| !b["valid"].as_bool().unwrap_or(true))
         .map(|b| json!({"bone": b["name"], "issues": b["issues"]})).collect();
@@ -176,6 +176,8 @@ pub fn profile(doc: &Document) -> Value {
         "characters": characters,
         "facing": presets::rest_facing(doc),
         "views": views, "three_quarter": three_quarter,
+        // عظام ذكية للالتفاف (مثل HEAD TURN بموهو): تلف الراس، مو الجسم كله
+        "turn_controls": doc.smart_bones.iter().filter(|s| { let n = s.name.to_lowercase(); n.contains("turn") || n.contains("لف") || n.contains("التفاف") }).map(|s| s.name.clone()).collect::<Vec<_>>(),
         "smart_bones": doc.smart_bones.iter().map(|s| s.name.clone()).collect::<Vec<_>>(),
         "switches": doc.switches.iter().map(|s| json!({"name": s.name, "options": s.options.iter().map(|o| o.name.clone()).collect::<Vec<_>>()})).collect::<Vec<_>>(),
         "ik_chains": doc.ik_chains.len(),

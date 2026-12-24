@@ -11,7 +11,9 @@
 خادم HTTP داخلي (127.0.0.1:8097) للتطبيق عبر بوابة السيرفر ‎/risha/‎، والتطبيق يرتبط برمز من البوت (/app).
 لا يحتاج مكتبات خارجية.
 """
-import base64, hashlib, json, os, secrets, shutil, subprocess, sys, tempfile, threading, time, urllib.request, uuid
+import base64, hashlib, json, os, re, secrets, shutil, subprocess, sys, tempfile, threading, time, urllib.request, uuid
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agents_room as room
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -30,6 +32,10 @@ AGENTS = {
     "coordinator": "المنسّق",
     "workers": "عمّال الوضعيات",
     "reviewer": "المراجع",
+    "analyst": "محلل الشخصية",
+    "planner": "مخطط الحركة",
+    "physics": "خبير الفيزياء",
+    "corrector": "المصحّح",
 }
 PRESETS = {
     "walk": "مشي للأمام", "run": "ركض", "walk_in_place": "مشي بمكانه", "jump": "قفز", "wave": "تلويح",
@@ -292,8 +298,12 @@ def build_task_steps(fps, tasks, poses, factors):
             continue
         f = factors.get(t["id"], 1.0)
         if t["do"] == "preset":
-            steps.append({"m": "apply_preset", "a": {"name": t["preset"], "from": a, "to": b, "turn": t["turn"],
-                                                     "across": t["across"], "strength": round(max(0.3, min(2, t["strength"] * f)), 3)}})
+            pa = {"name": t["preset"], "from": a, "to": b, "turn": t["turn"],
+                  "across": t["across"], "strength": round(max(0.3, min(2, t["strength"] * f)), 3)}
+            for k in ("direction", "from_edge", "ease"):
+                if t.get(k) not in (None, "", 0, False):
+                    pa[k] = t[k]
+            steps.append({"m": "apply_preset", "a": pa})
         elif t["do"] == "pose" and poses.get(t["id"]):
             bones = [dict(x, **({"rot": round(x["rot"] * f, 2)} if "rot" in x else {})) for x in poses[t["id"]]]
             steps.append({"m": "pose_to", "a": {"from": a, "to": b, "bones": bones, "back": t["back"]}})
@@ -371,15 +381,193 @@ def review(path, tasks, fps, total):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def run_team(src, request, out, say):
-    """ينفذ الفريق على ملف src ويكتب النتيجة out. say(agent, text) يبث كلام الوكلاء أول بأول. يرجع ملخص."""
-    from concurrent.futures import ThreadPoolExecutor
+class Control:
+    """إيقاف مؤقت / إكمال / إلغاء المهمة من التطبيق. الوكلاء يفحصونه بين كل مرحلة."""
+    def __init__(self):
+        self.pause = threading.Event()
+        self.cancel = threading.Event()
+        self.stage = ""
+        self.on_stage = None
+
+    def checkpoint(self, stage=None):
+        if stage:
+            self.stage = stage
+            if self.on_stage:
+                self.on_stage(stage)
+        waited = 0.0
+        while self.pause.is_set() and not self.cancel.is_set():
+            time.sleep(0.2)
+            waited += 0.2
+        if waited and getattr(_ctx, "deadline", None):
+            _ctx.deadline += waited     # وقت الإيقاف ما ينحسب من الدقيقة
+        if self.cancel.is_set():
+            raise TeamError("انلغت المهمة؛ المشروع الأصلي ما تغير")
+
+
+def run_team(src, request, out, say, ctl=None, report=None):
+    """ينفذ الفريق على ملف src ويكتب النتيجة out. say(agent, text) يبث كلام الوكلاء أول بأول. يرجع ملخص.
+    report(key, value) يحدث حالة المهمة (التحليل، الخطة، الفحوصات) حتى التطبيق يعرضها."""
     t0 = time.time()
     _ctx.deadline = t0 + TIME_BUDGET
+    ctl = ctl or Control()
+    report = report or (lambda k, v: None)
     try:
-        return _run_team(src, request, out, say, t0)
+        ctl.checkpoint("analyze")
+        profile = analyze(src, say, report)
+        intent = room.parse_intent(request)
+        if intent:
+            return _run_planned(src, request, out, say, t0, ctl, report, profile, intent)
+        ctl.checkpoint("plan")
+        res = _run_team(src, request, out, say, t0)
+        if res.get("changed"):
+            ctl.checkpoint("verify")
+            info = json.loads(engine("info", out))
+            res["checks"] = verify(out, [t for t in res.get("tasks", []) if t.get("do") == "preset"], info["fps"], say, report)
+            room.remember(DATA, profile, {"request": request, "plan": [task_label(t) for t in res.get("tasks", [])],
+                                          "ok": all(c["ok"] for c in res["checks"]), "failed": _failed_ids(res["checks"])})
+        return res
     finally:
         _ctx.deadline = None
+
+
+def _failed_ids(checks):
+    return sorted({x["id"] for c in checks for x in c["checks"] if not x["ok"]})
+
+
+def analyze(src, say, report):
+    """«محلل الشخصية»: يقرا الهيكل كله بالمحرك محلياً (بدون نموذج) ويستعمل الذاكرة إذا الهيكل ما تغير."""
+    p = query(src, "character_profile")
+    mem = room.load_memory(DATA, p.get("signature") or "-")
+    cp = room.compact_profile(p)
+    report("profile", cp)
+    ch = (p.get("characters") or [{}])[0]
+    parts = ch.get("parts") or {}
+    kinds = {"biped": "شخصية على رجلين", "quadruped": "حيوان على أربع", "bird": "طير", "creature": "مخلوق", "object": "جسم"}
+    found = [n for k, n in (("head", "راس"), ("neck", "رقبة"), ("spine", "عمود"), ("pelvis", "حوض")) if parts.get(k)]
+    for k, n in (("arms", "ذراع"), ("legs", "رجل"), ("wings", "جناح"), ("tail", "ذيل"), ("ears", "أذن"), ("hair", "شعر")):
+        if parts.get(k):
+            found.append(f"{parts[k]} {n}")
+    say("analyst", f"حللت الشخصية: {kinds.get(ch.get('kind'), 'شخصية')}، {p.get('bone_count', 0)} عظمة ({p.get('usable_bones', 0)} صالحة)، "
+                   f"{p.get('layers', 0)} طبقة ({p.get('bound_layers', 0)} مربوطة). الأجزاء: {'، '.join(found) or 'ما بانت'}. "
+                   f"تباوع {'يمين' if (p.get('facing') or 1) > 0 else 'يسار'}.")
+    if p.get("ik_chains"):
+        say("rigger", f"بيها {p['ik_chains']} سلسلة IK (مثل موهو)؛ أحرك أهدافها ويا الرجل حتى القدم تمشي صح.")
+    if p.get("issues"):
+        say("rigger", "عظام ما تحرك شي (مساعدة أو أهداف): " + "، ".join(str(i["bone"]) for i in p["issues"][:5]))
+    if mem:
+        h = mem.get("history") or []
+        same = mem.get("profile", {}).get("signature") == p.get("signature")
+        say("analyst", f"أتذكر هالشخصية: {len(h)} حركة سابقة" + (f"، وعندي {len(mem.get('fixes') or {})} تصحيح ناجح محفوظ." if mem.get("fixes") else ".")
+            + ("" if same else " الهيكل تغير، فعدت التحليل."))
+    p["_memory"] = mem
+    return p
+
+
+def verify(path, tasks, fps, say, report):
+    """«الناقد البصري»: يفحص كل حركة بالمحرك (حركة، اتجاه، وصول، داخل اللوحة، تشوه، القدم، توقيت، الطبقات)."""
+    out = []
+    for t in tasks:
+        r = query(path, "motion_check", room.expectation(t, fps))
+        out.append({"id": t["id"], "ok": bool(r.get("ok")), "checks": r.get("checks", []), "dx": r.get("dx")})
+        bad = [c for c in r.get("checks", []) if not c["ok"]]
+        if bad:
+            # عينات أكثر للفحص الفاشل حتى نتأكد إنه مو صدفة
+            r2 = query(path, "motion_check", dict(room.expectation(t, fps), samples=21))
+            bad = [c for c in r2.get("checks", []) if not c["ok"]]
+            out[-1].update(ok=not bad, checks=r2.get("checks", []))
+        say("critic", f"{t['id']} {task_label(t)}: " + ("كل الفحوصات نجحت ✅ (" + "، ".join(room.CHECK_AR.get(c["id"], c["id"]) for c in r["checks"]) + ")"
+                       if not bad else "ملاحظات: " + "؛ ".join(c["note"] for c in bad)))
+    report("checks", out)
+    return out
+
+
+def _run_planned(src, request, out, say, t0, ctl, report, profile, intent):
+    """الطلب انفهم كامل بدون نموذج: المخطط يبني الخطة، المحرّك ينفذ، الناقد يفحص، والمصحّح يعيد إذا لزم."""
+    info = json.loads(engine("info", src))
+    fps = info["fps"]
+    tasks = intent["tasks"]
+    say("director", f"فهمت الطلب: «{request}».")
+    ctl.checkpoint("plan")
+    plan = []
+    for t in tasks:
+        d = {1: "يمين", -1: "يسار"}.get(t.get("direction"), "")
+        bits = [PRESETS[t["preset"]], f"{t['seconds']:g} ثانية"]
+        if d:
+            bits.append(d)
+        if t.get("from_edge"):
+            bits.append("من حافة اللوحة للحافة الثانية")
+        if t.get("ease") != "linear":
+            bits.append({"in": "يبدي بطيء ويسرّع", "out": "يبطّي بالنهاية", "in_out": "يبدي ويخلص بهدوء"}[t["ease"]])
+        if t.get("turn"):
+            bits.append("يستدير")
+        plan.append(f"{t['id']}: " + "، ".join(bits) + f" ({t['start']:g}–{t['end']:g} ث)")
+    report("plan", plan)
+    say("planner", "الخطة: " + " ← ".join(plan))
+    if intent.get("three_quarter"):
+        if profile.get("three_quarter"):
+            say("planner", "الشخصية عندها منظر ثلاثة أرباع، راح أستعمله.")
+        elif profile.get("turn_controls"):
+            say("planner", "الشخصية ما عندها منظر ثلاثة أرباع كامل للجسم؛ عندها بس «" + "، ".join(profile["turn_controls"]) + "» تلف الراس. فالمشي راح يكون بمنظر الرسمة الحالي، وما أدّعي ثلاثة أرباع.")
+        else:
+            say("planner", "الشخصية ما بيها منظر ثلاثة أرباع (لا اتجاهات ولا طبقات تبديل له)، فالمشي راح يكون بمنظر الرسمة الحالي. تكدر تضيف منظر ثلاثة أرباع من غرفة الاتجاهات.")
+    ch = (profile.get("characters") or [{}])[0]
+    legs = (ch.get("parts") or {}).get("legs", 0)
+    if any(t["preset"] in ("walk", "run", "walk_in_place") for t in tasks) and not legs:
+        say("rigger", "ما لقيت رجلين بالهيكل؛ الشخصية راح تنتقل بدون خطوات حقيقية.")
+    work = out + ".work.risha"
+    ctl.checkpoint("rig")
+    if profile.get("bone_count", 0) == 0:
+        say("rigger", "ماكو عظام. دا أبني هيكل تلقائي وأربطه بالرسم.")
+        run_steps(src, [{"m": "auto_build_skeleton", "a": {"replace": False}}], work)
+        if json.loads(engine("info", work))["bones"] == 0:
+            raise TeamError("ما كدرت أبني هيكل لهالرسمة")
+        say("rigger", f"انبنى هيكل بـ{json.loads(engine('info', work))['bones']} عظمة.")
+    else:
+        shutil.copyfile(src, work)
+    fixes_mem = ((profile.get("_memory") or {}).get("fixes")) or {}
+    worked = []
+    try:
+        for attempt in range(3):
+            ctl.checkpoint("animate")
+            steps, total = build_task_steps(fps, tasks, {}, {})
+            if intent.get("physics"):
+                steps.append({"m": "auto_physics", "a": {}})
+            log = run_steps(work, steps, out)
+            keys = sum(int(x) for x in re.findall(r'"keys":(\d+)', log))
+            say("animator", (f"نفذت الخطة بالمحرك: {keys} مفتاح، والمدة {total / fps:g} ثانية." if attempt == 0 else f"عدت التنفيذ بعد التصحيح ({keys} مفتاح)."))
+            if intent.get("physics") and attempt == 0:
+                say("physics", "شغلت فيزياء المحرك على الأجزاء الحرة (شعر، ذيل، ملابس) إذا موجودة.")
+            ctl.checkpoint("verify")
+            checks = verify(out, tasks, fps, say, report)
+            failed = {c["id"]: [x for x in c["checks"] if not x["ok"]] for c in checks if not c["ok"]}
+            if not failed:
+                break
+            if attempt == 2 or remaining() < 10:
+                say("critic", "بعد بيها ملاحظات وما ضل وقت للتصحيح؛ النسخة انحفظت والملاحظات مكتوبة.")
+                break
+            ctl.checkpoint("correct")
+            new = []
+            for t in tasks:
+                if t["id"] in failed:
+                    t2, done = room.correction_for(t, failed[t["id"]], fixes_mem)
+                    worked += done
+                    say("corrector", f"{t['id']}: " + "؛ ".join(f"{room.CHECK_AR.get(d['check'], d['check'])} ← {d['fix'].get('why', '')}" for d in done) if done else f"{t['id']}: ما عندي تصحيح آلي لهالملاحظة")
+                    new.append(t2)
+                else:
+                    new.append(t)
+            if new == tasks:
+                break
+            tasks = new
+    finally:
+        os.path.exists(work) and os.remove(work)
+    ok = all(c["ok"] for c in checks)
+    room.remember(DATA, profile, {"request": request, "plan": plan, "ok": ok, "failed": _failed_ids(checks),
+                                  "fixes_worked": worked if ok else []})
+    took = time.time() - t0
+    say("director", (f"خلصنا ✅ بـ{took:.0f} ثانية، وكل الفحوصات نجحت. اضغط «اعتماد» حتى تنحفظ نسخة جديدة." if ok
+                     else f"خلصنا بـ{took:.0f} ثانية، بس بعد بيها ملاحظات: {', '.join(room.CHECK_AR.get(x, x) for x in _failed_ids(checks))}."))
+    return {"changed": True, "seconds": tasks[-1]["end"], "tasks": tasks, "plan": plan, "checks": checks,
+            "approved": ok, "took": round(took, 1), "planned": True}
 
 
 def _run_team(src, request, out, say, t0):
@@ -536,6 +724,21 @@ def authorized(token):
 
 
 JOBS = {}
+CONTROLS = {}
+
+
+def load_jobs():
+    """بعد إعادة تشغيل الخادم: المهام القديمة ترجع (الي جانت شغالة تنعلم «انقطعت»)، والتطبيق يكدر يجيب نتيجتها."""
+    root = os.path.join(DATA, "jobs")
+    for jid in os.listdir(root) if os.path.isdir(root) else []:
+        try:
+            with open(os.path.join(root, jid, "job.json")) as f:
+                j = json.load(f)
+        except Exception:
+            continue
+        if j.get("status") == "running":
+            j["status"] = "failed"; j["error"] = "الخادم انعاد تشغيله أثناء الشغل؛ ارسل الطلب مرة ثانية"
+        JOBS[jid] = j
 
 
 def start_job(project_bytes, request):
@@ -544,20 +747,38 @@ def start_job(project_bytes, request):
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, "in.risha"), "wb") as f:
         f.write(project_bytes)
-    job = {"id": jid, "status": "running", "lines": [], "error": "", "summary": None, "request": request, "at": time.time()}
+    job = {"id": jid, "status": "running", "lines": [], "error": "", "summary": None, "request": request, "at": time.time(),
+           "stage": "", "plan": [], "profile": None, "checks": [], "paused": False}
     JOBS[jid] = job
+    ctl = Control()
+    CONTROLS[jid] = ctl
+
+    def persist():
+        try:
+            with open(os.path.join(d, "job.json"), "w") as f:
+                json.dump(job, f, ensure_ascii=False)
+        except Exception:
+            pass
 
     def say(agent, text):
         job["lines"].append({"agent": agent, "name": AGENTS.get(agent, agent), "text": text})
+        persist()
+
+    def report(k, v):
+        job[k] = v
+        persist()
+    ctl.on_stage = lambda st: report("stage", st)
 
     def work():
         try:
-            job["summary"] = run_team(os.path.join(d, "in.risha"), request, os.path.join(d, "out.risha"), say)
+            job["summary"] = run_team(os.path.join(d, "in.risha"), request, os.path.join(d, "out.risha"), say, ctl, report)
             job["status"] = "done"
         except Exception as e:
             job["error"] = str(e)[:300] if isinstance(e, TeamError) else f"خطأ داخلي: {type(e).__name__}"
             say("director", "ما كملنا: " + job["error"])
-            job["status"] = "failed"
+            job["status"] = "cancelled" if ctl.cancel.is_set() else "failed"
+        persist()
+        CONTROLS.pop(jid, None)
         for k in [k for k, v in JOBS.items() if time.time() - v["at"] > 6 * 3600]:
             JOBS.pop(k, None)
             shutil.rmtree(os.path.join(DATA, "jobs", k), ignore_errors=True)
@@ -602,7 +823,7 @@ class H(BaseHTTPRequestHandler):
             if not job:
                 return self._send(404, {"error": "المهمة مو موجودة"})
             if len(parts) == 3:
-                return self._send(200, {k: job[k] for k in ("id", "status", "lines", "error", "summary")})
+                return self._send(200, {k: job.get(k) for k in ("id", "status", "lines", "error", "summary", "stage", "plan", "profile", "checks", "paused")})
             if parts[3] == "result" and job["status"] == "done":
                 with open(os.path.join(DATA, "jobs", job["id"], "out.risha"), "rb") as f:
                     return self._send(200, raw=f.read(), ctype="application/octet-stream")
@@ -621,6 +842,20 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"token": tok, "agents": AGENTS}) if tok else self._send(403, {"error": "الرمز غلط أو انتهى؛ اطلب رمز جديد بأمر /app"})
         if not self._auth():
             return
+        parts = p.strip("/").split("/")
+        if len(parts) == 4 and parts[:2] == ["v1", "jobs"] and parts[3] in ("pause", "resume", "cancel"):
+            job, ctl = JOBS.get(parts[2]), CONTROLS.get(parts[2])
+            if not job:
+                return self._send(404, {"error": "المهمة مو موجودة"})
+            if not ctl:
+                return self._send(409, {"error": "المهمة خلصت"})
+            if parts[3] == "pause":
+                ctl.pause.set(); job["paused"] = True
+            elif parts[3] == "resume":
+                ctl.pause.clear(); job["paused"] = False
+            else:
+                ctl.cancel.set(); ctl.pause.clear()
+            return self._send(200, {"ok": True, "paused": job["paused"]})
         if p == "/v1/jobs":
             if n > MAX_PROJECT * 4 // 3 + 4096:
                 return self._send(413, {"error": "المشروع كبير"})
@@ -639,6 +874,7 @@ class H(BaseHTTPRequestHandler):
 
 def serve():
     os.makedirs(DATA, exist_ok=True)
+    load_jobs()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     print(f"risha agents on 127.0.0.1:{PORT}", flush=True)
     srv.serve_forever()
