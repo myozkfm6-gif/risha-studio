@@ -711,8 +711,36 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             }
         }
         if segs.is_empty() { continue; }
+        // موهو يملّي بس الحلقات المسكّرة من حواف الشكل: الحواف المتدلية (طرفها ما يرجع لشي) ما تنملي.
+        // نقصها (تقليم متكرر للنقاط الي إلها حافة وحدة) حتى ما تنسد الحلقة بخط مستقيم غلط (مثل الحافر الي صار مثلث كبير).
+        let dangling: Vec<bool> = {
+            let mut alive = vec![true; segs.len()];
+            loop {
+                let mut deg: HashMap<usize, usize> = HashMap::new();
+                for (k, sg) in segs.iter().enumerate() { if alive[k] && sg.0 != sg.1 { *deg.entry(sg.0).or_default() += 1; *deg.entry(sg.1).or_default() += 1; } }
+                let mut changed = false;
+                for (k, sg) in segs.iter().enumerate() {
+                    if alive[k] && sg.0 != sg.1 && (deg[&sg.0] < 2 || deg[&sg.1] < 2) { alive[k] = false; changed = true; }
+                }
+                if !changed { break; }
+            }
+            let any_alive = alive.iter().any(|&a| a);
+            alive.iter().map(|&a| any_alive && !a).collect()
+        };
+        let prune = fill.is_some() && dangling.iter().any(|&d| d);
         // نسلسل القطع بحلقات مسكّرة (نقلب القطعة إذا لزم)
         let mut used = vec![false; segs.len()];
+        // الحواف المتدلية تنرسم كخط بس (إذا إلها خط) وما تدخل بالتعبئة
+        let mut dangle_runs: Vec<Vec<((f32, f32), Option<SkinW>, f32)>> = vec![];
+        if prune {
+            for (k, sg) in segs.iter().enumerate() {
+                if !dangling[k] { continue; }
+                used[k] = true;
+                if !sg.3 { continue; }
+                let run: Vec<_> = sg.2.iter().map(|(p, t)| (*p, skin_for(pbone[sg.0], pbone[sg.1], *t), pwidth[sg.0] + (pwidth[sg.1] - pwidth[sg.0]) * t)).collect();
+                if run.len() > 1 { dangle_runs.push(run); }
+            }
+        }
         let mut loops: Vec<Vec<((f32, f32), Option<SkinW>, f32)>> = vec![];
         // هل الحلقة مسكّرة فعلاً؟ المنحنى المفتوح (خط بس) ما ينرسم إله ضلع راجع من آخره لأوله
         let mut loop_closed: Vec<bool> = vec![];
@@ -748,6 +776,7 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             if run.len() > 1 { outline_runs.push(run); }
             if ring.len() > 2 { loops.push(ring); loop_closed.push(end == first); }
         }
+        outline_runs.extend(dangle_runs);
         let width = lw.max(0.0);
         // سمك كل نقطة (موهو يخلي لكل نقطة سمك) → ضغط النقطة نسبة لأعرض نقطة بالخط
         let press = |r: &[((f32, f32), Option<SkinW>, f32)], s: &mut Stroke| -> f32 {
