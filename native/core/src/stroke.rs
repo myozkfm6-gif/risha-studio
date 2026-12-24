@@ -72,6 +72,11 @@ pub fn outline(brush: Brush, width: f32, pts: &[(f32, f32, f32)]) -> Vec<(f32, f
 
 /// مثل outline بس كل نقطة عرضها يتضرب بـ mul[i] (للأطراف الرفيعة وغيرها). mul فارغ = 1.
 pub fn outline_mul(brush: Brush, width: f32, pts: &[(f32, f32, f32)], mul: &[f32]) -> Vec<(f32, f32)> {
+    outline_caps(brush, width, pts, mul, false)
+}
+
+/// مثل outline_mul ويا اختيار نهايات الخط: `flat` = مقطوعة بالضبط عند آخر نقطة بدل نص دائرة.
+pub fn outline_caps(brush: Brush, width: f32, pts: &[(f32, f32, f32)], mul: &[f32], flat: bool) -> Vec<(f32, f32)> {
     let m = |i: usize| mul.get(i).copied().unwrap_or(1.0);
     let n = pts.len();
     if n == 0 {
@@ -140,12 +145,12 @@ pub fn outline_mul(brush: Brush, width: f32, pts: &[(f32, f32, f32)], mul: &[f32
     let (ex, ey, ep) = pts[n - 1];
     let (bx, by, _) = pts[n - 2];
     let a_end = (ey - by).atan2(ex - bx) + std::f32::consts::FRAC_PI_2;
-    cap(ex, ey, point_width(brush, width, ep) * 0.5 * m(n - 1), a_end, &mut out);
+    if !flat { cap(ex, ey, point_width(brush, width, ep) * 0.5 * m(n - 1), a_end, &mut out); }
     out.extend(right.iter().rev());
     let (sx, sy, sp) = pts[0];
     let (s2x, s2y, _) = pts[1];
     let a_start = (sy - s2y).atan2(sx - s2x) + std::f32::consts::FRAC_PI_2;
-    cap(sx, sy, point_width(brush, width, sp) * 0.5 * m(0), a_start, &mut out);
+    if !flat { cap(sx, sy, point_width(brush, width, sp) * 0.5 * m(0), a_start, &mut out); }
     out
 }
 

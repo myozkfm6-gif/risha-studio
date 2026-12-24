@@ -13,7 +13,7 @@ fn line(x0: f32, y0: f32, x1: f32, y1: f32, n: usize) -> Vec<Pt> {
 }
 
 fn stroke(pts: Vec<Pt>) -> Stroke {
-    Stroke { id: 0, color: 0xFF000000, width: 6.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: None, closed: false, skin: None, joints: None, gradient: None }
+    Stroke { id: 0, color: 0xFF000000, width: 6.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None }
 }
 
 fn bone(id: Id, parent: Option<Id>, x: f32, y: f32, rot: f32, len: f32) -> Bone {
@@ -659,7 +659,7 @@ fn audio_clips_saved_inside_project_and_undoable() {
 }
 
 fn line_stroke(pts: &[(f32, f32)], closed: bool) -> Stroke {
-    Stroke { id: 0, color: 0xFF000000, width: 4.0, brush: Brush::Pen, opacity: 1.0, points: pts.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(), fill: None, closed, skin: None, joints: None, gradient: None }
+    Stroke { id: 0, color: 0xFF000000, width: 4.0, brush: Brush::Pen, opacity: 1.0, points: pts.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(), fill: None, closed, skin: None, joints: None, flat_caps: false, gradient: None }
 }
 
 /// أدوات الخطوط: الكيّ ينعّم، المغناطيس يسحب، التثخين يغيّر الضغط، القص يقسم، وكلها تتراجع.
@@ -1057,7 +1057,7 @@ fn nla_strips_place_repeat_blend() {
 fn line_modifiers_non_destructive() {
     let mut e = Engine::new(Document::new("t", 200, 100, 24, 10));
     let pts: Vec<Pt> = (0..30).map(|i| Pt { x: 20.0 + i as f32 * 5.0, y: 50.0, p: 1.0 }).collect();
-    let s = Stroke { id: 0, color: 0xFF000000, width: 8.0, brush: Brush::Marker, opacity: 1.0, points: pts.clone(), fill: None, closed: false, skin: None, joints: None, gradient: None };
+    let s = Stroke { id: 0, color: 0xFF000000, width: 8.0, brush: Brush::Marker, opacity: 1.0, points: pts.clone(), fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None };
     e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![s] }).unwrap();
     let area = |e: &Engine, f: f32| { let im = raster::rasterize(&e.doc, &render::draw_list(&e.doc, f, None), &Default::default(), 1.0, false); im.px.chunks(4).filter(|p| p[3] > 128).count() };
     let list = |e: &Engine, f: f32| render::draw_list(&e.doc, f, None);
@@ -1118,7 +1118,7 @@ fn keying_sets_filter_channels() {
 fn lattice_deforms_and_animates() {
     let mut e = Engine::new(Document::new("t", 300, 300, 24, 30));
     let pts: Vec<Pt> = (0..=20).map(|i| Pt { x: 50.0 + i as f32 * 10.0, y: 150.0, p: 1.0 }).collect();
-    let s = Stroke { id: 0, color: 0xFF000000, width: 6.0, brush: Brush::Marker, opacity: 1.0, points: pts.clone(), fill: None, closed: false, skin: None, joints: None, gradient: None };
+    let s = Stroke { id: 0, color: 0xFF000000, width: 6.0, brush: Brush::Marker, opacity: 1.0, points: pts.clone(), fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None };
     e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![s] }).unwrap();
     e.call("lattice_add", &json!({"layer": 1, "frame": 0, "cols": 3, "rows": 3})).unwrap();
     let ys = |e: &Engine, f: f32| { let l = e.doc.layer(1).unwrap(); let lt = l.lattice.as_ref().unwrap(); let o = lt.offsets_at(f);
@@ -1201,7 +1201,7 @@ fn cleanup_scan_traces_centerlines() {
 
 fn sline(id: u64, x0: f32, y0: f32, x1: f32, y1: f32, color: u32, w: f32) -> Stroke {
     let pts: Vec<Pt> = (0..=20).map(|i| { let t = i as f32 / 20.0; Pt { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, p: 1.0 } }).collect();
-    Stroke { id, color, width: w, brush: Brush::Marker, opacity: 1.0, points: pts, fill: None, closed: false, skin: None, joints: None, gradient: None }
+    Stroke { id, color, width: w, brush: Brush::Marker, opacity: 1.0, points: pts, fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None }
 }
 
 /// الخطاف: الطبقة المربوطة تتبع حركة الخطاف من إطار الربط، والسلسلة تنجمع، والحلقة ممنوعة.
@@ -1379,7 +1379,7 @@ fn follow_drawn_path() {
     let pl = e.call("exec", &json!({"op": "add_layer", "name": "مسار"})).unwrap()["id"].as_u64().unwrap();
     // مسار على شكل L: من (100,200) يمين لـ(300,200) ثم فوق لـ(300,100)
     let pts: Vec<Pt> = (0..=20).map(|i| Pt { x: 100.0 + i as f32 * 10.0, y: 200.0, p: 1.0 }).chain((1..=10).map(|i| Pt { x: 300.0, y: 200.0 - i as f32 * 10.0, p: 1.0 })).collect();
-    e.exec(Command::AddStrokes { layer: pl, frame: 0, strokes: vec![Stroke { id: 0, color: 0xFF0000FF, width: 2.0, brush: Brush::Marker, opacity: 1.0, points: pts, fill: None, closed: false, skin: None, joints: None, gradient: None }] }).unwrap();
+    e.exec(Command::AddStrokes { layer: pl, frame: 0, strokes: vec![Stroke { id: 0, color: 0xFF0000FF, width: 2.0, brush: Brush::Marker, opacity: 1.0, points: pts, fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None }] }).unwrap();
     let r = e.call("follow_path", &json!({"layer": 1, "path_layer": pl, "from": 0, "to": 24, "orient": true})).unwrap();
     assert_eq!(r["keys"], 25);
     let center = |e: &Engine, f: f32| { let b = render::strokes_bbox(&e.doc, f, 1, &[]).unwrap(); let c = ((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0); render::layer_motion_at(&e.doc, f, 1).map_or(c, |m| m.apply(c.0, c.1)) };
@@ -1423,7 +1423,7 @@ fn shape_tween_square_to_circle_no_twist() {
     let sq: Vec<Pt> = [(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)].iter().map(|&(x, y)| Pt { x: x + 50.0, y: y + 50.0, p: 1.0 }).collect();
     // دائرة تبدأ من نقطة ثانية وبالاتجاه المعاكس (أسوأ حالة)
     let ci: Vec<Pt> = (0..40).map(|i| { let a = -(i as f32) / 40.0 * std::f32::consts::TAU + 2.0; Pt { x: 100.0 + 50.0 * a.cos(), y: 100.0 + 50.0 * a.sin(), p: 1.0 } }).collect();
-    let mk = |pts: Vec<Pt>| Stroke { id: 1, color: 0xFF000000, width: 2.0, brush: Brush::Marker, opacity: 1.0, points: pts, fill: Some(0xFFFF0000), closed: true, skin: None, joints: None, gradient: None };
+    let mk = |pts: Vec<Pt>| Stroke { id: 1, color: 0xFF000000, width: 2.0, brush: Brush::Marker, opacity: 1.0, points: pts, fill: Some(0xFFFF0000), closed: true, skin: None, joints: None, flat_caps: false, gradient: None };
     let mid = &inbetween(&[mk(sq)], &[mk(ci)], 0.5, |t| t)[0];
     // كل نقطة بالنص بعيدة عن المركز بين 40 و72 (ما تنطوي على المركز)
     for p in &mid.points { let r = ((p.x - 100.0).powi(2) + (p.y - 100.0).powi(2)).sqrt(); assert!(r > 40.0 && r < 72.0, "نقطة ملتوية r={r}"); }
@@ -1433,7 +1433,7 @@ fn shape_tween_square_to_circle_no_twist() {
 #[test]
 fn shape_boolean_ops_render_correctly() {
     let sq = |x0: f32, y0: f32, s: f32| -> Stroke { let pts = vec![Pt { x: x0, y: y0, p: 1.0 }, Pt { x: x0 + s, y: y0, p: 1.0 }, Pt { x: x0 + s, y: y0 + s, p: 1.0 }, Pt { x: x0, y: y0 + s, p: 1.0 }];
-        Stroke { id: 0, color: 0xFF000000, width: 0.0, brush: Brush::Marker, opacity: 1.0, points: pts, fill: Some(0xFFFF0000), closed: true, skin: None, joints: None, gradient: None } };
+        Stroke { id: 0, color: 0xFF000000, width: 0.0, brush: Brush::Marker, opacity: 1.0, points: pts, fill: Some(0xFFFF0000), closed: true, skin: None, joints: None, flat_caps: false, gradient: None } };
     let alpha = |e: &Engine, x: usize, y: usize| { let im = raster::rasterize(&e.doc, &render::draw_list(&e.doc, 0.0, None), &Default::default(), 1.0, false); im.px[(y * 200 + x) * 4 + 3] };
     let setup = || { let mut e = Engine::new(Document::new("t", 200, 200, 24, 1));
         let r = e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![sq(20.0, 20.0, 120.0), sq(60.0, 60.0, 40.0)] }).unwrap();
@@ -1518,7 +1518,7 @@ fn speed_lines_leave_focus_empty() {
 fn bucket_fill_from_reference_layers() {
     let mut e = Engine::new(Document::new("t", 200, 200, 24, 1));
     let sq: Vec<Pt> = [(50.0, 50.0), (150.0, 50.0), (150.0, 150.0), (50.0, 150.0)].iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect();
-    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![Stroke { id: 0, color: 0xFF000000, width: 4.0, brush: Brush::Marker, opacity: 1.0, points: sq, fill: None, closed: true, skin: None, joints: None, gradient: None }] }).unwrap();
+    e.exec(Command::AddStrokes { layer: 1, frame: 0, strokes: vec![Stroke { id: 0, color: 0xFF000000, width: 4.0, brush: Brush::Marker, opacity: 1.0, points: sq, fill: None, closed: true, skin: None, joints: None, flat_caps: false, gradient: None }] }).unwrap();
     let col = e.call("exec", &json!({"op": "add_layer", "name": "تلوين", "index": 0})).unwrap()["id"].as_u64().unwrap();
     assert!(e.call("bucket_fill", &json!({"layer": col, "frame": 0, "x": 100, "y": 100, "color": 0xFFFF0000u32})).is_err());
     e.call("bucket_fill", &json!({"layer": col, "frame": 0, "x": 100, "y": 100, "color": 0xFFFF0000u32, "ref_all": true})).unwrap();

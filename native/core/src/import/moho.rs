@@ -257,7 +257,11 @@ struct Ctx<'a> {
     cells: usize,
     /// قناع المجموعة الحالية: شغّال؟ وأي طبقة هي القناع الحالي.
     mask_on: bool,
-    mask: Option<Id>,
+    /// أقنعة المجموعة الحالية: مجموعة (الأول معبّى) ومطروحة
+    mask: Vec<Id>,
+    mask_sub: Vec<Id>,
+    /// داخل مجموعة عادية: وضع القناع مال المجموعة هو الي يمشي على أولادها
+    mask_mode: Option<i64>,
     masks: usize,
     /// قرار كل ثقب (ضربة الأساس، نقطة الجسر، نقطة الفتحة، عكس) يتثبّت من وضع الراحة حتى تبقى ترتيب النقاط نفسها بكل حالات العظام الذكية
     holes: HashMap<(usize, i64, usize), (usize, usize, usize, bool)>,
@@ -441,6 +445,35 @@ fn file_ref(l: &Value, exts: &[&str]) -> Option<String> {
 }
 
 impl Ctx<'_> {
+    /// يقص الطبقات (الي ما إلها قناع) بأقنعة المجموعة الحالية: داخل المجموعة منها وبرّا المطروحة.
+    fn clip_to_masks(&mut self, ids: &[Id]) {
+        let (add, sub) = (self.mask.clone(), self.mask_sub.clone());
+        let first = match add.first().or_else(|| sub.first()) { Some(f) => *f, None => return };
+        for x in self.im.doc.layers.iter_mut().filter(|x| ids.contains(&x.id) && x.clip.is_none() && !add.contains(&x.id) && !sub.contains(&x.id)) {
+            x.clip = Some(first);
+            x.clip_invert = add.is_empty();
+            x.clip_add = add.iter().skip(1).copied().collect();
+            x.clip_sub = if add.is_empty() { sub.iter().skip(1).copied().collect() } else { sub.clone() };
+            self.masks += 1;
+        }
+    }
+
+    /// أوضاع القناع بموهو (مأخوذة من ملفات حقيقية): 0 مقنّعة، 1 بدون، 2 تنضاف للقناع وتنرسم، 3 تنطرح وتنرسم،
+    /// 4 تنضاف وما تنرسم، 5 تنطرح وما تنرسم، 6 امسح وأضف، 7 امسح وأضف مخفي.
+    fn masking(&mut self, mode: i64, ids: &[Id]) {
+        if mode == 0 { self.clip_to_masks(ids); return; }
+        if mode == 1 { return; }
+        if mode >= 6 { self.mask.clear(); self.mask_sub.clear(); }
+        for id in ids {
+            let Some(l) = self.im.doc.layer_mut(*id) else { continue };
+            let filled = l.cells.iter().any(|cl| cl.strokes.iter().any(|s| s.fill.is_some())) || l.image.is_some();
+            if matches!(mode, 4 | 5 | 7) { l.visible = false; }
+            if matches!(mode, 3 | 5) { self.mask.retain(|x| x != id); self.mask_sub.push(*id); }
+            else if filled { let n = self.mask.len(); self.mask.push(*id); if n > 0 && !self.im.doc.layer(self.mask[0]).is_some_and(|f| f.cells.iter().any(|cl| cl.strokes.iter().any(|s| s.fill.is_some()))) { self.mask.swap(0, n); } }
+            else { self.mask.push(*id); }
+        }
+    }
+
     fn px(&self, x: f64, y: f64) -> (f32, f32) {
         // تحويل طبقة العظام (حجم وإزاحة ودوران) ينطبق على كل شي تحتها: العظام والأشكال والحركة
         let (x, y) = self.root.apply(x, y);
@@ -782,6 +815,7 @@ type Steps = HashMap<(usize, usize), usize>;
 
 fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<String, Value>, rest: bool, chain: &[&Value], steps: &mut Steps) -> Vec<Stroke> {
     let mut out = vec![];
+    let mut seams: Vec<Id> = vec![];
     let xf = chain.iter().fold(Aff::ID, |m, x| m.mul(&Aff::of_layer(x)));
     let Some(m) = l.get("mesh") else { return out };
     let Some(points) = m.get("points").and_then(|p| p.as_array()) else { return out };
@@ -1033,6 +1067,8 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             let (col, w) = match (line, all_on && closed && !merged_any[li]) { (Some(lc), true) => (argb(lc), width), _ => (fill.unwrap_or(0xFF000000), 0.0) };
             let mut s = stroke(id, &pts, col, w, fill, true, 1.0);
             if w > 0.0 { let mx = press(ring, &mut s); s.width = (w * mx).max(0.3); }
+            // حافة مخفية = غالباً ملاصقة لجزء ثاني من نفس الجسم: بدون شعرة تسدها يبين خط فاتح بين الجزئين
+            if w <= 0.0 && !all_on && closed && fill.is_some_and(|f| f >> 24 == 0xFF) { seams.push(id); }
             s.skin = if ring.iter().all(|r| r.1.is_some()) { Some(ring.iter().map(|r| r.1.clone().unwrap()).collect()) } else { None };
             out.push(s);
             if rest { c.shapes += 1; }
@@ -1048,8 +1084,10 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
                 out.push(s);
             }
         }
+        if st.and_then(|s| s.get("line_caps")).and_then(|v| v.as_i64()) == Some(0) { for s in &mut out[first_new..] { s.flat_caps = true; } }
         if combo == 3 && rest { for s in &out[first_new..] { c.inter.insert(s.id); } }
     }
+    for s in out.iter_mut().filter(|s| s.width <= 0.0 && seams.contains(&s.id)) { s.width = 1.4; if let Some(f) = s.fill { s.color = f; } }
     if rest { attach_joints(&mut out, &curves, &pos, &pbone, &steps); }
     out
 }
@@ -1355,21 +1393,8 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 record_motion(c, l, par, &made);
                 // أقنعة موهو داخل المجموعة: 0 مقنّعة، 1 بدون، 2/4/6 تضيف للقناع وتنرسم، 5/7 قناع مخفي
                 if c.mask_on {
-                    match l.get("masking").and_then(|m| m.as_i64()).unwrap_or(0) {
-                        0 => if let Some(m) = c.mask { c.im.doc.layers[main_li].clip = Some(m); c.masks += 1; },
-                        // رموز موهو: 2 أضف، 3 اطرح، 4 أضف مخفي، 5 اطرح مخفي، 6 امسح وأضف، 7 امسح وأضف مخفي.
-                        // «أضف»: موهو يجمع الأقنعة؛ ريشة تقص بطبقة وحدة، فنخلي الطبقة المعبّاة (الوجه)
-                        // وما نبدلها بطبقة خطوط بس (خط الوجه) لأن القص على خط يخفي العيون
-                        m @ (2 | 4 | 6 | 7) => {
-                            let filled = c.im.doc.layers[main_li].cells.iter().any(|cl| cl.strokes.iter().any(|s| s.fill.is_some()));
-                            if c.mask.is_none() || filled || m >= 6 { c.mask = Some(id); }
-                            if m == 4 || m == 7 { c.im.doc.layers[main_li].visible = false; }
-                        }
-                        // «اطرح» (مثل الحلگ من الوجه): ما يصير هو القناع؛ المخفي ما ينرسم
-                        3 => {}
-                        5 => { c.im.doc.layers[main_li].visible = false; }
-                        _ => {}
-                    }
+                    let mode = c.mask_mode.or_else(|| l.get("masking").and_then(|m| m.as_i64())).unwrap_or(0);
+                    c.masking(mode, &[id]);
                 }
             }
             "BoneLayer" | "GroupLayer" | "SwitchLayer" => {
@@ -1397,11 +1422,14 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                     let kn: Vec<String> = kids.iter().map(|k| k.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string()).collect();
                     let sch: Vec<&Value> = chain.iter().copied().chain(std::iter::once(l)).collect();
                     let mut options = vec![];
+                    let saved_mode = c.mask_mode;
+                    if c.mask_on { c.mask_mode = Some(saved_mode.or_else(|| l.get("masking").and_then(|m| m.as_i64())).unwrap_or(0)); }
                     for (ki, kid) in kids.iter().enumerate() {
                         let before = c.im.doc.layers.len();
                         layers(c, std::slice::from_ref(kid), Some(path.clone()), lbone, styles, Some(vis.clone()), &sch);
                         options.push(SwitchOption { name: kn[ki].clone(), layers: c.im.doc.layers[before..].iter().map(|x| x.id).collect() });
                     }
+                    c.mask_mode = saved_mode;
                     // بدون اختيار مطابق: موهو يعرض الطبقة الفوگانية
                     let top = kn.len().saturating_sub(1) as u32;
                     let idx = |n: &str| kn.iter().position(|x| x == n).map_or(top, |i| i as u32);
@@ -1427,9 +1455,11 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                     }
                 } else {
                     let gm = l.get("group_mask").and_then(|m| m.as_i64()).unwrap_or(0);
-                    let saved = (c.mask_on, c.mask);
+                    let own_mode = c.mask_mode.or_else(|| l.get("masking").and_then(|m| m.as_i64())).unwrap_or(0);
+                    let saved = (c.mask_on, c.mask.clone(), c.mask_sub.clone(), c.mask_mode);
                     let b_group = c.im.doc.layers.len();
-                    if gm != 0 { c.mask_on = true; c.mask = None; }
+                    if gm != 0 { c.mask_on = true; c.mask.clear(); c.mask_sub.clear(); c.mask_mode = None; }
+                    else if c.mask_on { c.mask_mode = Some(own_mode); }
                     let gch: Vec<&Value> = if ty == "BoneLayer" { vec![] } else { chain.iter().copied().chain(std::iter::once(l)).collect() };
                     let mut ranges: Vec<(String, usize, usize)> = vec![];
                     for kid in kids {
@@ -1438,16 +1468,15 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                         ranges.push((kid.get("uuid").and_then(|u| u.as_str()).unwrap_or("").to_string(), b0, c.im.doc.layers.len()));
                     }
                     smart_order(c, l, &ranges);
-                    (c.mask_on, c.mask) = saved;
-                    // مجموعة إلها قناعها الداخلي وهي نفسها «مقنّعة» بقناع أبوها (مثل العين جوّا الراس):
-                    // الطبقات الي ما إلها قناع داخلي تنقص بقناع الأب، حتى العين البعيدة ما تطلع برّا الوجه
-                    if gm != 0 && saved.0 && l.get("masking").and_then(|m| m.as_i64()).unwrap_or(0) == 0 {
-                        if let Some(m) = saved.1 {
-                            for x in c.im.doc.layers[b_group..].iter_mut() {
-                                if x.clip.is_none() && x.id != m { x.clip = Some(m); c.masks += 1; }
-                            }
+                    if gm != 0 {
+                        (c.mask_on, c.mask, c.mask_sub, c.mask_mode) = saved;
+                        // مجموعة إلها قناعها الداخلي تتصرف ويا قناع أبوها كأنها طبقة وحدة: تنقص بيه (العين جوّا الراس)،
+                        // لو تنضاف إله، لو تنطرح منه
+                        if c.mask_on {
+                            let made: Vec<Id> = c.im.doc.layers[b_group..].iter().map(|x| x.id).collect();
+                            c.masking(own_mode, &made);
                         }
-                    }
+                    } else { c.mask_mode = saved.3; }
                 }
                 let ids: Vec<Id> = c.im.doc.layers[first..].iter().map(|x| x.id).collect();
                 smart_vis(c, l, &ids);
@@ -1475,7 +1504,6 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 let mut mask = Layer::new_draw(mid, &format!("{name} (قناع)"));
                 mask.group = group.clone();
                 mask.visible = false;
-                if c.mask_on { mask.clip = c.mask; }
                 mask.cells[0].strokes = vec![circle];
                 let id = c.im.doc.alloc();
                 let mut patch = Layer::new_draw(id, &name);
@@ -1483,6 +1511,7 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 patch.clip = Some(mid);
                 c.im.doc.layers.push(mask);
                 c.im.doc.layers.push(patch);
+                if c.mask_on && c.mask_mode.or_else(|| l.get("masking").and_then(|m| m.as_i64())).unwrap_or(0) == 0 { c.clip_to_masks(&[mid]); }
                 let alpha = layer_alpha(l, chain, c);
                 opacity_track(c, id, &vis, &alpha);
                 smart_vis(c, l, &[id]);
@@ -1583,7 +1612,7 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
             }
         }
         if let Some(ls) = v.get("layers").and_then(|l| l.as_array()) { walk_flexi(ls, &mut flexi); }
-        let mut c = Ctx { root: cam, in_bones: 0, bbase: 0, bcount: 0, flexi, inter: Default::default(), k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], bone_str: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0, lmove: HashMap::new(),
+        let mut c = Ctx { root: cam, in_bones: 0, bbase: 0, bcount: 0, flexi, inter: Default::default(), k: h as f32 / 2.0, cx: w as f32 / 2.0, cy: h as f32 / 2.0, im: &mut im, bones: vec![], bone_seg: vec![], bone_str: vec![], frame_of: start.max(1), frames, smart: vec![], cells: 0, mask_on: false, mask: vec![], mask_sub: vec![], mask_mode: None, masks: 0, holes: HashMap::new(), curves: 0, shapes: 0, switches: 0, lmove: HashMap::new(),
             dynamics: 0, controls: 0, targets: vec![], by_uuid: HashMap::new(), patches: vec![], files, media: (0, 0, vec![]) };
         let ls = v.get("layers").and_then(|l| l.as_array()).ok_or("مشروع موهو بدون طبقات")?;
         layers(&mut c, ls, None, None, &styles, None, &[]);
@@ -2003,5 +2032,28 @@ mod smart_tests {
         } }
         assert!(e < 0.05, "الفرق عن موهو {e}");
         assert!(eo > 3.0, "الاختبار ما يفرق ({eo})");
+    }
+
+    /// أقنعة المجموعة: الراس + اللحية ينجمعون، والحلگ ينطرح، ومجموعة جوّا بوضع «أضف» تنضاف كلها
+    #[test]
+    fn masks_add_and_subtract_like_moho() {
+        let val = |v: f64| json!({"when":[0],"val":[v]});
+        let sq = |name: &str, mode: i64, x0: f64, x1: f64, col: [f64; 3]| {
+            let p = [(x0, -0.5), (x1, -0.5), (x1, 0.5), (x0, 0.5)];
+            let pts: Vec<Value> = p.iter().map(|p| json!({"position":{"when":[0],"val":[{"x":p.0,"y":p.1}]},"width":val(1.0),"parent":-1})).collect();
+            let cps: Vec<Value> = (0..4).map(|i| json!({"point":i,"segments_on":true,"smoothness":val(0.0)})).collect();
+            json!({"type":"MeshLayer","name":name,"visible":true,"masking":mode,"parent_bone":-1,"mesh":{"points":pts,"curves":[{"closed":true,"points":cps}],
+                "shapes":[{"id":1,"has_fill":true,"has_outline":false,"edges":{"curve":[0,0,0,0],"segment":[0,1,2,3]},"style":{"fill_color":{"when":[0],"val":[{"r":col[0],"g":col[1],"b":col[2],"a":1.0}]}}}]}})
+        };
+        let kids = json!([sq("راس", 4, -0.9, -0.3, [1.0, 0.0, 0.0]),
+            {"type":"GroupLayer","name":"لحية","visible":true,"masking":4,"group_mask":0,"parent_bone":-1,"layers":[sq("شعر", 0, 0.3, 0.9, [0.0, 1.0, 0.0])]},
+            sq("حلگ", 5, 0.5, 0.7, [0.0, 0.0, 0.0]), sq("جلد", 0, -1.0, 1.0, [0.0, 0.0, 1.0])]);
+        let d = json!({"version":1040,"project_data":{"width":200,"height":200,"start_frame":1,"end_frame":2,"fps":24},
+            "layers":[{"type":"GroupLayer","name":"كل","visible":true,"group_mask":2,"parent_bone":-1,"layers":kids}]});
+        let im = import("t", &d).unwrap();
+        let b = crate::raster::rasterize(&im.doc, &crate::render::draw_list(&im.doc, 0.0, None), &HashMap::new(), 1.0, true);
+        let blue = |x: usize| { let i = (100 * b.w as usize + x) * 4; b.px[i + 2] > 200 && b.px[i] < 60 };
+        assert!(blue(40), "جوّا الراس"); assert!(blue(140) && blue(180), "جوّا اللحية");
+        assert!(!blue(100), "بين القناعين"); assert!(!blue(160), "الحلگ المطروح");
     }
 }

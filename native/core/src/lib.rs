@@ -356,7 +356,7 @@ impl Engine {
                 };
                 let scale = (k as f32) * (img.sx.abs() + img.sy.abs()) / 2.0;
                 let strokes: Vec<Stroke> = paths.iter().map(|(p, wd)| Stroke { id: 0, color, width: (wd * scale).max(1.0), brush: Brush::Marker, opacity: 1.0,
-                    points: p.iter().map(|&(x, y)| { let (dx, dy) = to_doc(x, y); Pt { x: dx, y: dy, p: 1.0 } }).collect(), fill: None, closed: false, skin: None, joints: None, gradient: None }).collect();
+                    points: p.iter().map(|&(x, y)| { let (dx, dy) = to_doc(x, y); Pt { x: dx, y: dy, p: 1.0 } }).collect(), fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None }).collect();
                 let n = strokes.len();
                 let idx = self.doc.layer_index(src).map(|i| i + 1).unwrap_or(self.doc.layers.len());
                 let id = self.doc.alloc();
@@ -468,7 +468,7 @@ impl Engine {
                     // ضغط ينزل للطرف حتى الخط يرفع (مدبّب)
                     let n = 12;
                     let points: Vec<Pt> = (0..=n).map(|k| { let t = k as f32 / n as f32; Pt { x: pts[0].0 + (pts[1].0 - pts[0].0) * t, y: pts[0].1 + (pts[1].1 - pts[0].1) * t, p: (1.0 - t).max(0.05) } }).collect();
-                    strokes.push(Stroke { id: 0, color, width: wd, brush: Brush::Pen, opacity: 1.0, points, fill: None, closed: false, skin: None, joints: None, gradient: None });
+                    strokes.push(Stroke { id: 0, color, width: wd, brush: Brush::Pen, opacity: 1.0, points, fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None });
                 }
                 let n = strokes.len();
                 let (cf, _) = self.edit_cell(layer, fr)?;
@@ -1483,7 +1483,7 @@ impl Engine {
             s.points.iter().map(|p| [p.x as f64, p.y as f64]).collect()
         } else {
             let pts: Vec<(f32, f32, f32)> = s.points.iter().map(|p| (p.x, p.y, p.p)).collect();
-            stroke::outline_mul(s.brush, s.width, &pts, &[]).into_iter().map(|(x, y)| [x as f64, y as f64]).collect()
+            stroke::outline_caps(s.brush, s.width, &pts, &[], s.flat_caps && !s.closed).into_iter().map(|(x, y)| [x as f64, y as f64]).collect()
         }
     }
 
@@ -1545,7 +1545,7 @@ impl Engine {
         let mut rm = vec![]; let mut items = vec![];
         for (i, s) in strokes.iter().enumerate().filter(|(_, s)| ids.contains(&s.id) && s.fill.is_none() && s.skin.is_none() && s.points.len() >= 2) {
             let pts: Vec<(f32, f32, f32)> = s.points.iter().map(|p| (p.x, p.y, p.p)).collect();
-            let poly: Vec<Pt> = stroke::outline_mul(s.brush, s.width, &pts, &[]).into_iter().map(|(x, y)| Pt { x, y, p: 1.0 }).collect();
+            let poly: Vec<Pt> = stroke::outline_caps(s.brush, s.width, &pts, &[], s.flat_caps && !s.closed).into_iter().map(|(x, y)| Pt { x, y, p: 1.0 }).collect();
             if poly.len() < 3 { continue; }
             rm.push(s.id);
             items.push((cf, i, Stroke { id: self.doc.alloc(), points: poly, closed: true, fill: Some(s.color), width: 0.0, ..s.clone() }));
@@ -1593,7 +1593,7 @@ impl Engine {
         let poly = strokeops::smart_fill(&[], &lines, self.doc.width as f32, self.doc.height as f32, (f(a, "x")?, f(a, "y")?), gap)?;
         let color = a.get("color").and_then(|v| v.as_u64()).map(|v| v as u32).ok_or("اللون مطلوب")?;
         let id = self.doc.alloc();
-        let st = Stroke { id, color, width: 1.0, brush: Brush::Marker, opacity: 1.0, points: poly.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(), fill: Some(color), closed: true, skin: None, joints: None, gradient: None };
+        let st = Stroke { id, color, width: 1.0, brush: Brush::Marker, opacity: 1.0, points: poly.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(), fill: Some(color), closed: true, skin: None, joints: None, flat_caps: false, gradient: None };
         // فوق التعبئات السابقة (حتى العين تبين فوق الوجه) وتحت كل الخطوط
         let at = strokes.iter().take_while(|s| s.fill.is_some() && s.width <= 1.5).count();
         self.exec(Command::RestoreStrokes { layer, items: vec![(cf, at, st)] })?;

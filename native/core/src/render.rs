@@ -235,7 +235,7 @@ pub fn layer_shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Op
                     if s.closed && pts.len() > 2 {
                         pts.push(pts[0]);
                     }
-                    out.push(stroke::outline(s.brush, s.width, &pts).into_iter().map(|(x, y)| tr(x, y)).collect());
+                    out.push(stroke::outline_caps(s.brush, s.width, &pts, &[], s.flat_caps && !s.closed).into_iter().map(|(x, y)| tr(x, y)).collect());
                 }
             }
         }
@@ -270,6 +270,17 @@ pub fn layer_motion_at(doc: &Document, frame: f32, layer_id: Id) -> Option<Affin
     let li = doc.layer_index(layer_id)?;
     let ctx = frame_ctx(doc, frame);
     layer_motion(&doc.layers[li], ctx.pose.layer_move[li])
+}
+
+/// يكتب قناع بقائمة الرسم. كل المضلعات بنفس اتجاه الدوران حتى تنجمع (مو تلغي بعضها) بقاعدة الالتفاف.
+fn push_mask(out: &mut Vec<f32>, li: usize, inv: bool, polys: Vec<Vec<(f32, f32)>>) {
+    out.extend_from_slice(&[ITEM_MASK, li as f32, if inv { 1.0 } else { 0.0 }, polys.len() as f32]);
+    for p in polys {
+        let n = p.len();
+        let area: f32 = (0..n).map(|i| { let (a, b) = (p[i], p[(i + 1) % n]); a.0 * b.1 - b.0 * a.1 }).sum();
+        out.push(n as f32);
+        if area < 0.0 { for (x, y) in p.iter().rev() { out.push(*x); out.push(*y); } } else { for (x, y) in &p { out.push(*x); out.push(*y); } }
+    }
 }
 
 pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32> {
@@ -332,15 +343,17 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
         while let Some(mi) = cur {
             if depth >= 4 || mi == li { break; }
             let mview = crate::fx::view_matrix_3d(doc, cam, cam_z, crate::fx::depth_of(doc, doc.layers[mi].id), doc.layers[mi].z3d);
-            let polys = layer_shapes(doc, &ctx, mi, fi, mview);
-            out.extend_from_slice(&[ITEM_MASK, li as f32, if inv { 1.0 } else { 0.0 }, polys.len() as f32]);
-            for p in polys {
-                out.push(p.len() as f32);
-                for (x, y) in p {
-                    out.push(x);
-                    out.push(y);
+            let mut polys = layer_shapes(doc, &ctx, mi, fi, mview);
+            if depth == 0 {
+                for a in layer.clip_add.iter().filter_map(|a| doc.layer_index(*a)).filter(|a| *a != li && *a != mi) {
+                    polys.extend(layer_shapes(doc, &ctx, a, fi, mview));
+                }
+                for sub in layer.clip_sub.iter().filter_map(|a| doc.layer_index(*a)).filter(|a| *a != li) {
+                    let holes = layer_shapes(doc, &ctx, sub, fi, mview);
+                    if !holes.is_empty() { push_mask(&mut out, li, true, holes); count += 1; }
                 }
             }
+            push_mask(&mut out, li, inv, polys);
             count += 1;
             let m = &doc.layers[mi];
             cur = m.clip.and_then(|c| doc.layer_index(c));
@@ -412,7 +425,7 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                         let pieces = pieces.unwrap_or_else(|| vec![pts]);
                         let one = pieces.len() == 1;
                         for piece in pieces {
-                            let poly = stroke::outline_mul(s.brush, width, &piece, if one { &mul } else { &[] });
+                            let poly = stroke::outline_caps(s.brush, width, &piece, if one { &mul } else { &[] }, s.flat_caps && !s.closed);
                             let tex = s.brush.texture();
                             if tex > 0 { out.extend_from_slice(&[ITEM_TEX, tex as f32]); count += 1; }
                             out.extend_from_slice(&[ITEM_POLY, li as f32, s.id as f32]);

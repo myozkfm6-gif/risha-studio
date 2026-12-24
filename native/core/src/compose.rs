@@ -116,6 +116,9 @@ pub fn compose(bg_bytes: &[u8], ch_bytes: &[u8], r: &Recipe) -> Result<Vec<u8>, 
         let mut nl = l.clone();
         nl.id = bump(m(l.id));
         nl.bone = Some(l.bone.map(m).unwrap_or(0));
+        // أقنعة الشخصية (العين جوّا الوجه) لازم تأشر لنسخها الجديدة، والقناع المحذوف ينشال
+        nl.clip = l.clip.filter(|c| !ch_removed.contains(c)).map(m);
+        for v in [&mut nl.clip_add, &mut nl.clip_sub] { v.retain(|c| !ch_removed.contains(c)); for c in v.iter_mut() { *c = m(*c); } }
         if let Some(img) = nl.image.as_mut() { img.asset = bump(m(img.asset)); }
         for c in nl.cells.iter_mut() {
             for s in c.strokes.iter_mut() {

@@ -343,6 +343,11 @@ pub struct Layer {
     pub clip: Option<Id>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub clip_invert: bool,
+    /// أقنعة زيادة تنجمع ويا `clip` (الراس + اللحية)، وأقنعة تنطرح منه (فتحة الحلگ من الوجه). تشتغل بس إذا `clip` موجود.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clip_add: Vec<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clip_sub: Vec<Id>,
     /// رمز (Symbol): هذي الطبقة نسخة حيّة من رسمة طبقة ثانية؛ تعديل الأصل يبين بكل النسخ، وكل نسخة تتحرك لوحدها.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub symbol_of: Option<Id>,
@@ -885,6 +890,9 @@ pub struct Stroke {
     /// تصحيح مقابض المنحنيات عند المفاصل (موهو يعيد حساب المقبض من الجارتين بعد حركة العظام).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub joints: Option<Box<Joints>>,
+    /// نهايات الخط المفتوح مقطوعة (مو دائرية).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flat_caps: bool,
     /// تدرّج للتعبئة: من لون fill للون color2، على حدود الشكل (يمشي ويا الحركة).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gradient: Option<Gradient>,
@@ -1250,6 +1258,8 @@ impl Layer {
             group: None,
             clip: None,
             clip_invert: false,
+            clip_add: vec![],
+            clip_sub: vec![],
             symbol_of: None,
             parents: vec![],
             z3d: 0.0,
