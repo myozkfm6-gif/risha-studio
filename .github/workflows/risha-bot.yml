@@ -154,7 +154,7 @@ jobs:
           code=$(curl -s -o /tmp/init.json -w '%{http_code}' -m 30 -X POST "$PUB/$T/mcp" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' || true)
           echo "https init: $code $(head -c 80 /tmp/init.json)"
           echo "wrong token: $(curl -s -o /dev/null -w '%{http_code}' -m 20 -X POST "$PUB/xxxxxxxxxxxxxxxxxxxxxxxx/mcp" -d '{}')"
-          ls $D/outbox | grep -q risha-mcp-link && echo "link queued to owner"
+          if ls $D/outbox | grep -q risha-mcp-link; then echo "link queued to owner"; else echo "link already sent by bot"; fi
           REMOTE
             ;;
           send)
