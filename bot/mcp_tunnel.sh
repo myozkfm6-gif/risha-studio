@@ -5,12 +5,19 @@
 D=/opt/risha-bot
 K=$D/tunnel_key
 [ -f $K ] || ssh-keygen -q -t ed25519 -N '' -C risha -f $K
+L=$D/tunnel.log; : > $L; chmod 600 $L
 ssh -T -i $K -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$D/tunnel_known_hosts \
     -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -o ConnectTimeout=20 \
-    -R 80:127.0.0.1:8099 nokey@localhost.run </dev/null 2>&1 | while IFS= read -r line; do
-  u=$(printf '%s' "$line" | grep -oE 'https://[a-z0-9-]+\.(lhr\.life|lhr\.rocks|localhost\.run)' | grep -v '//admin\.' | head -1)
-  [ -n "$u" ] || continue
-  [ "$u" = "$(cat $D/mcp_public 2>/dev/null)" ] && { echo "tunnel ready (same url)"; continue; }
+    -R 80:127.0.0.1:8099 nokey@localhost.run </dev/null >>$L 2>&1 &
+P=$!; trap 'kill $P 2>/dev/null' EXIT TERM INT
+last=
+# نقرأ من ملف مو من أنبوب: سطر الرابط يجي أحياناً بدون نهاية سطر
+while kill -0 $P 2>/dev/null; do
+  sleep 2
+  u=$(grep -oE 'https://[a-z0-9-]+\.(lhr\.life|lhr\.rocks)' $L | tail -1)
+  { [ -n "$u" ] && [ "$u" != "$last" ]; } || continue
+  old=$(cat $D/mcp_public 2>/dev/null); last=$u
+  [ "$u" = "$old" ] && { echo "tunnel ready (same url)"; continue; }
   T=$(cat $D/mcp_token); ok=
   printf '%s' "$u" > $D/mcp_public
   for i in 1 2 3 4 5 6; do
@@ -22,3 +29,4 @@ ssh -T -i $K -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKn
   printf 'رابط موصل ريشة لـClaude (سري، لا تنشره):\n\n%s/%s/mcp\n\nبتطبيق Claude: الموصلات ← احذف موصل ريشة القديم ← زر + ← موصل مخصص ← الصق الرابط ← Connect.\n(إذا تغيّر الرابط يوصلك الجديد هنا تلقائياً، والقديم يوقف)' "$u" "$T" > $D/outbox/risha-mcp-link.txt
   echo "tunnel ready"
 done
+echo "tunnel closed"; tail -3 $L | sed -E "s#https?://[^ ]+#<URL>#g"
