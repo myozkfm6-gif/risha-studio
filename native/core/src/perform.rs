@@ -51,6 +51,18 @@ impl Act {
     fn from(a: [f32; N]) -> Act { Act { blink_l: a[0], blink_r: a[1], open: a[2], wide: a[3], smile: a[4], raise: a[5], tilt: a[6], look_x: a[7], look_y: a[8], yaw: a[9], pitch: a[10], roll: a[11], lean: a[12] } }
 }
 
+impl Act {
+    /// مبالغة كرتونية: 1 = مثلك بالضبط، 2 = دبل، 0.5 = هادئ. الرمش يبقى مثل ما هو، وكل قيمة تلين قبل حدها.
+    fn stretch(mut self, k: f32) -> Act {
+        if (k - 1.0).abs() < 1e-3 { return self; }
+        let soft = |v: f32, m: f32| if k <= 1.0 { v * k } else { let x = v * k; let lim = m.max(v.abs()); if x.abs() <= m * 0.6 { x } else { let a = (x.abs() - m * 0.6) / (lim - m * 0.6).max(1e-4); x.signum() * (m * 0.6 + (lim - m * 0.6) * a / (1.0 + a)).max(v.abs()) } };
+        self.open = soft(self.open, 1.0); self.smile = soft(self.smile, 1.0); self.wide = 0.5 + soft(self.wide - 0.5, 0.5);
+        self.raise = soft(self.raise, 1.0); self.tilt = soft(self.tilt, 1.0);
+        self.yaw = soft(self.yaw, 1.0); self.pitch = soft(self.pitch, 0.8); self.roll = soft(self.roll, 0.7); self.lean = soft(self.lean, 0.45);
+        self
+    }
+}
+
 /// قراءة الوجه بدون معايرة.
 fn understand(r: &Raw) -> Act {
     let g = |k: &str| r.shapes.get(k).copied().filter(|v| v.is_finite()).unwrap_or(0.0).clamp(0.0, 1.0);
@@ -228,6 +240,7 @@ impl Puppet {
         }
     }
 
+    pub fn mouth_dials(&self) -> std::collections::BTreeSet<Id> { self.mouths.iter().flatten().filter_map(|w| match w.0 { Way::Dial { bone, .. } => Some(bone), _ => None }).collect() }
     /// شنو راح يتحرك (للواجهة).
     pub fn parts(&self) -> Vec<&'static str> {
         let mut v = vec![];
@@ -475,10 +488,15 @@ impl Puppet {
     }
 }
 
-pub struct Performer { pub puppet: Puppet, pub mem: Memory, pub zero: Option<Act>, pub act: Act }
+pub struct Performer { pub puppet: Puppet, pub mem: Memory, pub zero: Option<Act>, pub act: Act,
+    /// المبالغة الكرتونية
+    pub gain: f32,
+    /// (بداية النقلة، المبيّن هسه، الهدف)
+    pub goal: Option<(Live, Live, Live)>,
+}
 
 impl Performer {
-    pub fn new(puppet: Puppet) -> Performer { Performer { puppet, mem: Memory::default(), zero: None, act: Act::default() } }
+    pub fn new(puppet: Puppet) -> Performer { Performer { puppet, mem: Memory::default(), zero: None, act: Act::default(), gain: 1.0, goal: None } }
 
     /// هالقراءة هي وجه الراحة.
     pub fn neutral(&mut self, r: &Raw) { if !r.shapes.is_empty() { self.zero = Some(understand(r)); } self.stand(body(r).as_ref().and_then(stand_of)); }
@@ -527,7 +545,7 @@ impl Performer {
         const HZ: [(f32, f32); N] = [(9.0, 2.0), (9.0, 2.0), (8.0, 1.5), (4.0, 1.0), (3.0, 1.0), (2.5, 1.0), (2.5, 1.0), (3.5, 2.0), (3.5, 2.0), (1.6, 1.8), (1.6, 1.8), (1.6, 1.8), (1.2, 1.5)];
         let v = a.arr(); let mut o = [0.0; N];
         for i in 0..N { o[i] = self.mem.calm[i].step(v[i], dt, HZ[i].0, HZ[i].1); }
-        let a = Act::from(o);
+        let a = Act::from(o).stretch(self.gain);
         self.act = a;
         let p = &self.puppet;
         let mut out = Live::default();
@@ -671,6 +689,15 @@ impl Performer {
     }
 }
 
+/// بين وضعيتين: العظام والبؤبؤ ينتقلون بنعومة، والتبديل ياخذ الجديد.
+/// `jump`: أقراص الفم (كل زاوية رسمة ثانية، فالنص بينهم شكل غلط).
+pub fn blend(a: &Live, b: &Live, u: f32, jump: &std::collections::BTreeSet<Id>) -> Live {
+    let mut o = b.clone(); let u = u.clamp(0.0, 1.0);
+    for (id, c, v) in &mut o.bones { if jump.contains(id) { continue; } if let Some(x) = a.bones.iter().find(|x| x.0 == *id && x.1 == *c) { *v = x.2 + (*v - x.2) * u; } }
+    if let (Some(x), Some(y)) = (&a.look, &mut o.look) { y.1 = x.1 + (y.1 - x.1) * u; y.2 = x.2 + (y.2 - x.2) * u; }
+    o
+}
+
 /// كل إيد لجهتها حسب رسغ الجسم الأقرب (0 = يسارك = يسار الشاشة).
 fn hands_by_side(r: &Raw) -> [Option<crate::hands::Fingers>; 2] {
     let mut o = [None; 2];
@@ -700,6 +727,8 @@ pub struct WriteArgs {
     #[serde(default)] pub body: bool,
     /// أجزاء محددة بس (صوت = الفم وحده والباقي ما ينلمس)
     #[serde(default)] pub only: Option<Vec<String>>,
+    /// المبالغة (1 = بدون)
+    #[serde(default)] pub gain: Option<f32>,
 }
 #[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct Written { pub from: u32, pub to: u32, pub keys: usize, pub parts: Vec<&'static str> }
@@ -744,6 +773,7 @@ pub fn write(doc: &mut Document, a: &WriteArgs, who: Option<&str>) -> Result<Wri
     let p = puppet_of(doc, who, from, a.body, a.only.as_deref())?;
     let parts = p.parts();
     let mut pf = Performer::new(p);
+    pf.gain = a.gain.unwrap_or(1.0).clamp(0.3, 2.5);
     pf.zero = match &a.neutral { Some(r) if !r.shapes.is_empty() => Some(understand(r)), _ => { let k = s.partition_point(|r| r.t < t0 + 0.5).max(1); rest_of(&s[..k]) } };
     pf.stand(a.neutral.as_ref().and_then(|r| body(r)).as_ref().and_then(stand_of).or_else(|| { let k = s.partition_point(|r| r.t < t0 + 0.5).max(1); let mut v: Vec<Stand> = s[..k].iter().filter_map(|r| body(r).as_ref().and_then(stand_of)).collect(); v.sort_by(|a, b| a.leg.total_cmp(&b.leg)); (!v.is_empty()).then(|| v[v.len() / 2]) }));
     if doc.frames < from as u32 + n as u32 { doc.frames = from as u32 + n as u32; }
@@ -756,7 +786,7 @@ pub fn write(doc: &mut Document, a: &WriteArgs, who: Option<&str>) -> Result<Wri
         let r = mix(x, y, ((t - x.t) / (y.t - x.t).max(1e-4)).clamp(0.0, 1.0), t);
         lives.push(pf.step(doc, from + i as f32, &r));
     }
-    let snap = pf.puppet.mouths.iter().flatten().filter_map(|w| match w.0 { Way::Dial { bone, .. } => Some(bone), _ => None }).collect();
+    let snap = pf.puppet.mouth_dials();
     let (to, keys) = lay(doc, lives, from, &snap, Some(&pf.puppet), true, from > 0.0);
     Ok(Written { from: from as u32, to: to as u32, keys, parts })
 }

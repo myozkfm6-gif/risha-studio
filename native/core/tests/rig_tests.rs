@@ -1321,3 +1321,22 @@ fn full_body_camera_crouches_with_planted_feet_and_jumps() {
     assert!((h - h0).abs() < 1.0 && f.iter().zip(&f0).all(|(a, b)| (a[1] - b[1]).abs() < 1.0), "الوقفة ما تغير شي");
     assert_eq!(serde_json::to_string(&e.doc).unwrap(), before);
 }
+
+/// المبالغة تزيد الميلان وتنكتب بالمفاتيح، والعرض الناعم يمر بنص الطريق بين قراءتين وما يغيّر المكتوب.
+#[test]
+fn camera_gain_and_glide() {
+    let tilt = |gain: f32| { let mut e = face_doc().0;
+        e.call("perform_start", &json!({})).unwrap();
+        let f = |t: f32, r: f32| json!({"t": t, "gain": gain, "shapes": {"jawOpen": 0.0}, "head": [r.cos(), r.sin(), 0, 0, -r.sin(), r.cos(), 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]});
+        let mut n = f(0.0, 0.0); n["neutral"] = json!(true); e.call("perform_frame", &n).unwrap();
+        for i in 1..60 { e.call("perform_frame", &f(i as f32 / 30.0, 0.2)).unwrap(); }
+        e.doc.live.as_ref().unwrap().bones.iter().filter(|b| b.1 == Channel::Rot).filter_map(|b| e.doc.bones.iter().find(|x| x.id == b.0).map(|x| (b.2 - x.rot).abs())).fold(0.0, f32::max) };
+    let (a, b, c) = (tilt(1.0), tilt(2.0), tilt(0.5)); assert!(b > a * 1.7 && c < a * 0.6, "{a} {b} {c}");
+    let mut e = face_doc().0; e.call("perform_start", &json!({})).unwrap();
+    let f = |t: f32, r: f32| json!({"t": t, "glide": true, "shapes": {"jawOpen": 0.0}, "head": [r.cos(), r.sin(), 0, 0, -r.sin(), r.cos(), 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]});
+    let mut n = f(0.0, 0.0); n["neutral"] = json!(true); e.call("perform_frame", &n).unwrap(); let at = |e: &Engine| e.doc.live.as_ref().unwrap().bones.clone();
+    let start = at(&e); e.call("perform_frame", &f(0.1, 0.4)).unwrap(); assert_eq!(start, at(&e), "يبدي من الي مبيّن");
+    e.call("perform_glide", &json!({"u": 0.5})).unwrap(); let mid = at(&e); e.call("perform_glide", &json!({"u": 1.0})).unwrap(); let end = at(&e);
+    let i = (0..end.len()).max_by(|a, b| (end[*a].2 - start[*a].2).abs().total_cmp(&(end[*b].2 - start[*b].2).abs())).unwrap();
+    assert!((end[i].2 - start[i].2).abs() > 0.02); assert!((mid[i].2 - (start[i].2 + end[i].2) / 2.0).abs() < 1e-4);
+}

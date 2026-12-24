@@ -78,6 +78,11 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
     }
 
     private var lastFeed = 0f
+    /** المبالغة الكرتونية: 1 مثلك بالضبط، 2 دبل. */
+    var gain by mutableFloatStateOf(1f)
+    // العرض بين قراءة وقراءة: وقت آخر قراءة، والمسافة بيناتهن (بالمللي). الكاميرا البطيئة ما تبين تقطيع
+    @Volatile private var fedAt = 0L
+    @Volatile private var every = 0f
     /** قراءة وحدة من الكاميرا أو المايك. من خيط واحد بس. */
     fun feed(raw: JSONObject) {
         if (closed) return
@@ -92,9 +97,12 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
         val fr = if (rec) from + ((t - t0) * project.summary.fps).toInt() else from
         shownFrame = min(fr, project.summary.frames - 1).coerceAtLeast(0)
         raw.put("frame", shownFrame)
+        raw.put("gain", gain.toDouble()).put("glide", every > 42f)
         val r = runCatching { project.query("perform_frame", raw) as? JSONObject }.getOrNull()
-        if (rec) synchronized(samples) { if (recording) samples.add(JSONObject(raw.toString()).apply { remove("neutral"); remove("frame") }) }
+        if (rec) synchronized(samples) { if (recording) samples.add(JSONObject(raw.toString()).apply { remove("neutral"); remove("frame"); remove("glide"); remove("gain") }) }
         val gap = t - lastFeed; lastFeed = t
+        if (gap in 0.001f..0.5f) every += (gap * 1000f - every) * (if (every == 0f) 1f else 0.2f)
+        fedAt = SystemClock.elapsedRealtime()
         if (gap in 0.001f..1f) { val v = 1f / gap; ui.post { act = r; fps += (v - fps) * 0.1f } }
         kick()
     }
@@ -106,12 +114,14 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
     val recorded get() = if (recording) now() - t0 else 0f
 
     /** يوقف ويكتب المفاتيح (ويا الصوت إذا موجود) كخطوة تراجع وحدة. */
-    fun finish(audio: ByteArray?): JSONObject? {
+    fun finish(audio: ByteArray?, cutEnd: Float = 0f): JSONObject? {
         if (!recording) return null
         recording = false
         val list = synchronized(samples) { ArrayList(samples).also { samples.clear() } }
+        // «وحدي»: آخر ثانيتين انت ماشي للجوال حتى توگف التسجيل
+        if (cutEnd > 0f && list.size > 2) { val end = list.last().getDouble("t") - cutEnd; if (end - list.first().getDouble("t") > 1.0) while (list.last().getDouble("t") > end) list.removeAt(list.size - 1) }
         // المحرك يرجع من المعاينة أول، والباقي أمر واحد
-        val a = obj("from" to from, "body" to body).put("samples", JSONArray(list))
+        val a = obj("from" to from, "body" to body, "gain" to gain).put("samples", JSONArray(list))
         neutral?.let { a.put("neutral", it) }
         if (who != null) a.put("who", who)
         if (only != null) a.put("only", JSONArray(only))
@@ -161,6 +171,9 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
             if (w < 8 || h < 8) continue
             val t = SystemClock.elapsedRealtime()
             runCatching {
+                val u = if (every > 42f && fedAt > 0) (t - fedAt) / every else 2f
+                val glide = u < 1.4f
+                if (glide) project.query("perform_glide", obj("u" to min(1f, u)))
                 // جهاز بطيء: صورة أصغر بدل ما تتقطع
                 q = when { ms > 55f -> max(0.35f, q * 0.85f); ms < 22f -> min(1f, q * 1.06f); else -> q }
                 val fit = min(1f, 1000f / max(w, h)) * q
@@ -174,7 +187,7 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
                 renderer.draw(c, project.drawList(shownFrame.toFloat()), project::bitmap)
                 c.restore()
                 ui.post { if (!closed) stage = bmp }
-                if (kotlin.math.abs(want[2] - view[2]) > want[2] * 0.01f || kotlin.math.abs(want[1] - view[1]) > 1f) kick()
+                if (kotlin.math.abs(want[2] - view[2]) > want[2] * 0.01f || kotlin.math.abs(want[1] - view[1]) > 1f || glide && u < 1f) kick()
             }.onFailure { android.util.Log.w("Risha", "perform draw", it) }
             ms += ((SystemClock.elapsedRealtime() - t) - ms) * 0.2f
         }

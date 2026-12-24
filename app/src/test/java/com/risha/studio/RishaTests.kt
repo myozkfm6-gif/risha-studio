@@ -284,7 +284,7 @@ class RishaTests {
         fun hand(n: String, x: Double, y: Double): JSONArray { val h = lm.getJSONArray(n); val a = lm.getDouble(n + "a"); val o = h.getJSONArray(0)
             return JSONArray((0 until 21).map { h.getJSONArray(it).let { q -> JSONArray(listOf(x + (q.getDouble(0) - o.getDouble(0)) * .25 * a, y + (q.getDouble(1) - o.getDouble(1)) * .25, q.getDouble(2) * .25 * a)) } }) }
         var t = 0.0
-        fun show(n: String): FloatArray { repeat(12) { t += 0.05; s.feed(JSONObject().put("t", t).put("aspect", 1.0).put("pose", pose).put("hands", JSONArray(listOf(hand(n, .72, .25), hand(n, .28, .25))))) }; return p.drawList(0f).copyOf() }
+        fun show(n: String): FloatArray { repeat(12) { t += 0.05; s.feed(JSONObject().put("t", t).put("aspect", 1.0).put("pose", pose).put("hands", JSONArray(listOf(hand(n, .72, .25), hand(n, .28, .25))))) }; Thread.sleep(400); return p.drawList(0f).copyOf() }
         val open = show("woman_hands0"); val fist = show("fist0"); val again = show("woman_hands0")
         assertFalse("القبضة رسمة ثانية", open.size == fist.size); assertEquals("وترجع مفتوحة", open.size, again.size)
         s.close()

@@ -79,6 +79,9 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
     var take by remember { mutableStateOf(Take.All) }
     var fingers by remember { mutableStateOf(true) }
     var sound by remember { mutableStateOf(true) }
+    var gain by remember { mutableFloatStateOf(1f) }
+    // تصوّر وحدك من بعيد: عد أطول، وآخر ثانيتين (رجعتك للجوال) تنقص
+    var alone by remember { mutableStateOf(false) }
     var front by remember { mutableStateOf(true) }
     var session by remember { mutableStateOf<PerformSession?>(null) }
     var mic by remember { mutableStateOf<Mic?>(null) }
@@ -118,6 +121,7 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
         onDispose { gone = true; session = null; s?.let { x -> Thread { x.close() }.start() } }
     }
 
+    LaunchedEffect(session, gain) { session?.gain = gain }
     // المايك
     DisposableEffect(session, micOk, sound || voiceOnly) {
         val s = session
@@ -176,11 +180,12 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
         saving = true
         val audio = mic?.take()
         scope.launch {
-            val r = withContext(Dispatchers.Default) { runCatching { s.finish(audio) } }
+            val r = withContext(Dispatchers.Default) { runCatching { s.finish(audio, if (alone) 2f else 0f) } }
             saving = false
             r.onSuccess { o ->
                 val n = o?.optInt("keys") ?: 0
                 st.mode = Mode.Animate; st.frame = s.from; if (audio != null) st.audioRev++
+                st.playing = true
                 st.message = "انحفظ الأداء: $n مفتاح من الإطار ${s.from + 1} إلى ${(o?.optInt("to") ?: s.from) + 1}" + if (audio != null) "، ويا صوتك" else ""
                 onClose()
             }.onFailure { problem = "ما انحفظ الأداء: ${it.message}"; s.calibrate() }
@@ -238,6 +243,8 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
             if (!voiceOnly) {
                 FilterChip(body, { if (!rec) { body = !body } }, { Text("جسمي كله", fontSize = 11.sp) })
                 if (body && s?.parts?.contains("fingers") == true) FilterChip(fingers, { if (!rec) fingers = !fingers }, { Text("أصابعي", fontSize = 11.sp) })
+                listOf(0.6f to "هادئ", 1f to "مثلك", 1.5f to "كرتوني", 2f to "كرتوني كلش").forEach { (v, t) -> FilterChip(gain == v, { if (!rec) gain = v }, { Text(t, fontSize = 11.sp) }) }
+                FilterChip(alone, { if (!rec) alone = !alone }, { Text("وحدي (عد 10)", fontSize = 11.sp) })
                 Take.entries.forEach { t -> if (t == Take.All || body || t == Take.Face) FilterChip(take == t, { if (!rec) take = t }, { Text(t.label, fontSize = 11.sp) }) }
                 FilterChip(sound, { if (!rec) sound = !sound }, { Text("سجّل صوتي ويا", fontSize = 11.sp) })
                 AssistChip(onVideo, { Text("من فيديو", fontSize = 11.sp) }, enabled = !rec)
@@ -247,7 +254,7 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
         },
         onRecord = {
             if (rec) stopRecording(true) else if (count == 0) scope.launch {
-                for (i in 3 downTo 1) { count = i; delay(800) }
+                for (i in (if (alone) 10 else 3) downTo 1) { count = i; delay(800) }
                 count = 0; session?.record()
             }
         },

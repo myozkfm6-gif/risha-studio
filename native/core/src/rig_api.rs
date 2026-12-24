@@ -709,10 +709,22 @@ impl Engine {
                 self.doc.live = None;
                 let p = self.performer.as_mut().ok_or("ابدي الأداء أول")?;
                 if a.get("neutral").and_then(|v| v.as_bool()).unwrap_or(false) { p.neutral(&raw); }
+                if let Ok(g) = f(a, "gain") { p.gain = g.clamp(0.3, 2.5); }
                 let live = p.step(&self.doc, f(a, "frame").unwrap_or(0.0), &raw);
-                self.doc.live = Some(Box::new(live));
+                // `glide`: العرض يمشي من الي مبيّن هسه للجديد (الكاميرا البطيئة ما تبين تقطيع)
+                let glide = a.get("glide").and_then(|v| v.as_bool()).unwrap_or(false);
+                let from = p.goal.take().filter(|_| glide).map(|(_, now, _)| now);
+                p.goal = Some((from.clone().unwrap_or_else(|| live.clone()), from.clone().unwrap_or_else(|| live.clone()), live.clone()));
+                self.doc.live = Some(Box::new(from.unwrap_or(live)));
                 self.revision += 1;
                 Ok(serde_json::to_value(p.act).unwrap())
+            })(),
+            "perform_glide" => (|| {
+                let p = self.performer.as_mut().ok_or("ابدي الأداء أول")?;
+                let jump = p.puppet.mouth_dials();
+                let Some((a0, now, b)) = p.goal.as_mut() else { return Ok(Value::Null) };
+                *now = crate::perform::blend(a0, b, f(a, "u")?, &jump); self.doc.live = Some(Box::new(now.clone())); self.revision += 1;
+                Ok(Value::Null)
             })(),
             "perform_stop" => { self.performer = None; if self.doc.live.take().is_some() { self.revision += 1; } Ok(Value::Null) }
             "perform_write" => (|| {
