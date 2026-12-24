@@ -272,3 +272,38 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nGrainTile(env: JNIEn
         Err(_) => std::ptr::null_mut(),
     }
 }
+
+/// تقدّم التصدير للغات الثانية (0..1000)، تقراه الواجهة أثناء التصدير.
+static EXPORT_PROGRESS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nExportProgress(_env: JNIEnv, _c: JClass) -> jfloat {
+    EXPORT_PROGRESS.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0
+}
+
+/// تصدير المشروع بلغة محرك ثاني (moho | adobe | blender) لملف بالمسار. يرجع JSON:
+/// {"ext":..,"frames":..,"bytes":..,"notes":[..]} أو {"error":".."}.
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nExport(mut env: JNIEnv, _c: JClass, h: jlong, target: JString, path: JString) -> jstring {
+    let t = jstr(&mut env, &target);
+    let p = jstr(&mut env, &path);
+    let out = guard(serde_json::json!({"error": "خطأ داخلي"}).to_string(), || {
+        let Some(target) = risha_core::exchange::Target::parse(&t) else { return serde_json::json!({"error": "لغة غير معروفة"}).to_string() };
+        // ننسخ المشروع ونفك القفل حتى الرسم يبقى شغال أثناء التصدير
+        let (doc, assets) = {
+            let Some(e) = engine(h) else { return serde_json::json!({"error": "لا يوجد مشروع"}).to_string() };
+            let Ok(e) = e.lock() else { return serde_json::json!({"error": "المحرك مشغول"}).to_string() };
+            (e.doc.clone(), e.assets.clone())
+        };
+        EXPORT_PROGRESS.store(0, std::sync::atomic::Ordering::Relaxed);
+        let res = risha_core::exchange::export(&doc, &assets, target, |x| EXPORT_PROGRESS.store((x.clamp(0.0, 1.0) * 1000.0) as u32, std::sync::atomic::Ordering::Relaxed));
+        match res {
+            Ok(ex) => match std::fs::write(&p, &ex.bytes) {
+                Ok(()) => serde_json::json!({"ext": ex.ext, "frames": ex.frames, "bytes": ex.bytes.len(), "notes": ex.notes}).to_string(),
+                Err(e) => serde_json::json!({"error": e.to_string()}).to_string(),
+            },
+            Err(e) => serde_json::json!({"error": e}).to_string(),
+        }
+    });
+    new_jstring(&mut env, &out)
+}

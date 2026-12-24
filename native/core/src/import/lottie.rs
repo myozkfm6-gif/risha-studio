@@ -434,7 +434,14 @@ fn add_layers(im: &mut Imported, layers: &[Value], assets: &HashMap<String, Valu
                 let t = ip + f as f32 * im.step;
                 let ct = tmap(t);
                 let o = if !gate(t) || ct < lip || ct >= lop { 0.0 } else { transform(&l["ks"], ct).7 };
-                if prev.map(|p| (p - o).abs() > 1e-3).unwrap_or(true) { keys.push(key(f as f32, o, Interp::Linear)); }
+                // الظهور والاختفاء فوري (قفزة)، والشفافية العادية تنساب: المفتاح الي يسبق قفزة لصفر أو من صفر يكون ثابت
+                if prev.map(|p| (p - o).abs() > 1e-3).unwrap_or(true) {
+                    if let (Some(p), Some(last)) = (prev, keys.last_mut()) {
+                        let last: &mut Key = last;
+                        if p < 1e-3 || o < 1e-3 { last.interp = Interp::Step; }
+                    }
+                    keys.push(key(f as f32, o, Interp::Linear));
+                }
                 prev = Some(o);
             }
             if keys.len() > 1 || keys.first().map(|k| k.value < 0.999).unwrap_or(false) {

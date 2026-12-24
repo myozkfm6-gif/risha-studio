@@ -29,6 +29,9 @@ object Native {
     /** حزمة بيها أكثر من مشروع (مثل ملفات موهو كثيرة بـzip): كل مشروع (عنوان، بيانات). */
     @JvmStatic external fun nImportMany(name: String, data: ByteArray): ByteArray
     @JvmStatic external fun nGrainTile(kind: Int): IntArray?
+    /** تصدير بلغة محرك ثاني: moho | adobe | blender → ملف بالمسار. يرجع JSON بالملاحظات أو error. */
+    @JvmStatic external fun nExport(h: Long, target: String, path: String): String
+    @JvmStatic external fun nExportProgress(): Float
     fun importMany(name: String, data: ByteArray): List<Pair<String, ByteArray>> {
         val b = nImportMany(name, data)
         if (b.isEmpty()) error(nLastError())

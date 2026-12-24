@@ -159,6 +159,8 @@ class Project private constructor(private var handle: Long, var file: File?) {
     }
 
     fun saveBytes(): ByteArray = Native.nSaveBytes(handle)
+    /** تصدير بلغة محرك ثاني (moho | adobe | blender) لملف. يرجع JSON بالملاحظات أو error. */
+    fun exportForeign(target: String, path: String): String = Native.nExport(handle, target, path)
 
     private fun parseSummary(o: JSONObject): Summary {
         fun JSONObject.optLongOrNull(k: String): Long? = if (isNull(k) || !has(k)) null else getLong(k)

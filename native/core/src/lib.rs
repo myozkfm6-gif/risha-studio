@@ -17,6 +17,7 @@ pub mod model;
 pub mod raster;
 pub mod presets;
 pub mod compose;
+pub mod exchange;
 pub mod render;
 pub mod rig;
 pub mod smart;

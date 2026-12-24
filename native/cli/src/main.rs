@@ -73,6 +73,21 @@ fn main() {
             });
             println!("{v}");
         }
+        "export" => {
+            // risha export FILE moho|adobe|blender OUT
+            let t = args.get(3).and_then(|t| risha_core::exchange::Target::parse(t)).unwrap_or_else(|| die("target: moho | adobe | blender"));
+            let out = args.get(4).unwrap_or_else(|| die("missing OUT"));
+            let ex = risha_core::exchange::export(doc, &loaded.assets, t, |_| {}).unwrap_or_else(|e| die(&e));
+            std::fs::write(out, &ex.bytes).unwrap_or_else(|e| die(&e.to_string()));
+            println!("{out} {} bytes, {} frames", ex.bytes.len(), ex.frames);
+            for n in ex.notes { println!("- {n}"); }
+        }
+        "svg" => {
+            let out = args.get(3).unwrap_or_else(|| die("missing OUT"));
+            let f = arg(&args, "--frame", 0.0);
+            std::fs::write(out, risha_core::exchange::svg(doc, &assets, f, true)).unwrap_or_else(|e| die(&e.to_string()));
+            println!("{out}");
+        }
         "png" => {
             let out = args.get(3).unwrap_or_else(|| die("missing OUT"));
             let f = arg(&args, "--frame", 0.0);

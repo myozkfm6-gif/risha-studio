@@ -28,7 +28,17 @@ thread_local! {
     static FPS: std::cell::Cell<f64> = const { std::cell::Cell::new(24.0) };
     /// حالة عظمة ذكية نحسب عندها الشكل (اسم الحركة، الوقت): كل قراءة قناة تضيف فرق الحركة.
     static ACT: std::cell::RefCell<Option<(String, f64)>> = const { std::cell::RefCell::new(None) };
+    /// وقت على الخط الزمني (إطار موهو) نقرا عنده مواضع النقاط المتحركة (تحريك النقاط).
+    static TIME: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
 }
+fn with_time<R>(t: f64, f: impl FnOnce() -> R) -> R {
+    TIME.with(|x| x.set(Some(t)));
+    let r = f();
+    TIME.with(|x| x.set(None));
+    r
+}
+/// القناة بيها أكثر من مفتاح على الخط الزمني (مو بس بالحركات).
+fn animated(ch: &Value) -> bool { ch.get("when").and_then(|w| w.as_array()).map_or(false, |w| w.len() > 1) }
 fn act_delta(ch: &Value) -> Option<Vec<f64>> {
     ACT.with(|a| {
         let a = a.borrow();
@@ -52,7 +62,10 @@ fn f0(v: Option<&Value>, d: f64) -> f64 {
 fn xy0(v: Option<&Value>) -> (f64, f64) {
     let Some(ch) = v else { return (0.0, 0.0) };
     let p = v0(ch);
-    let (x, y) = (p.get("x").and_then(|x| x.as_f64()).unwrap_or(0.0), p.get("y").and_then(|x| x.as_f64()).unwrap_or(0.0));
+    let (x, y) = match TIME.with(|t| t.get()) {
+        Some(t) if animated(ch) => { let s = sample(ch, t); (s.first().copied().unwrap_or(0.0), s.get(1).copied().unwrap_or(0.0)) }
+        _ => (p.get("x").and_then(|x| x.as_f64()).unwrap_or(0.0), p.get("y").and_then(|x| x.as_f64()).unwrap_or(0.0)),
+    };
     match act_delta(ch) { Some(d) if d.len() >= 2 => (x + d[0], y + d[1]), _ => (x, y) }
 }
 fn color(v: Option<&Value>) -> Option<[f32; 4]> {
@@ -940,6 +953,22 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 }
                 // أشكال التقاطع تروح لطبقة فوقها مقصوصة على رسم هاي الطبقة
                 let (inter, strokes): (Vec<Stroke>, Vec<Stroke>) = strokes.into_iter().partition(|s| c.inter.contains(&s.id));
+                // تحريك النقاط على الخط الزمني: كل إطار يتغير بي الشكل يصير خلية رسم بشكله بذاك الإطار
+                let pts_anim = l.pointer("/mesh/points").and_then(|p| p.as_array()).map_or(false, |ps| ps.iter().any(|p| p.get("position").map_or(false, animated)));
+                if pts_anim && c.frames > 1 {
+                    let mut prev: Vec<Vec<(f32, f32)>> = strokes.iter().map(|s| s.points.iter().map(|p| (p.x, p.y)).collect()).collect();
+                    for r in 1..c.frames {
+                        let mut st = steps.clone();
+                        let t = (c.frame_of + r as i64) as f64;
+                        let now: Vec<Stroke> = with_time(t, || mesh_layer(c, l, lbone, styles, false, chain, &mut st)).into_iter().filter(|s| !c.inter.contains(&s.id)).collect();
+                        let pts: Vec<Vec<(f32, f32)>> = now.iter().map(|s| s.points.iter().map(|p| (p.x, p.y)).collect()).collect();
+                        let same = pts.len() == prev.len() && pts.iter().zip(&prev).all(|(a, b)| a.len() == b.len() && a.iter().zip(b).all(|(p, q)| (p.0 - q.0).abs() < 0.05 && (p.1 - q.1).abs() < 0.05));
+                        if same { continue; }
+                        prev = pts;
+                        layer.cells.push(Cell { frame: r, strokes: now });
+                        c.cells += 1;
+                    }
+                }
                 layer.cells[0].strokes = strokes;
                 // شفافية الطبقة بموهو (layer_effects/alpha) مضروبة بشفافية كل المجاميع الي فوقها
                 let alpha = layer_alpha(l, chain, c);

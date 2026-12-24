@@ -21,6 +21,10 @@ enum class Format(val label: String, val ext: String, val mime: String) {
     Gif("GIF متحرك", "gif", "image/gif"),
     Mp4("فيديو MP4", "mp4", "video/mp4"),
     Risha("ملف مشروع .risha", "risha", "application/octet-stream"),
+    // لغات المحركات الثانية (المحرك يكتبها: native/core/src/exchange.rs)
+    Moho("ملف موهو .moho (يفتح بـ Moho)", "moho", "application/zip"),
+    Adobe("حزمة أدوبي: صور SVG لكل إطار + حركة Lottie (After Effects)", "zip", "application/zip"),
+    Blender("سكربت بلندر .py (يبني رسم Grease Pencil بحركته)", "py", "text/x-python"),
 }
 
 /** التصدير الحقيقي: نفس الراسم المستخدم في المعاينة، يُحفظ في معرض/تنزيلات الجهاز. */
@@ -75,7 +79,7 @@ object Exporter {
         val s = p.summary
         val out = File(ctx.cacheDir, "export").apply { mkdirs() }
         val base = s.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "risha" }
-        val file = File(out, when (f) { Format.Sprite -> "${base}_sheet.png"; Format.Timelapse -> "${base}_timelapse.mp4"; else -> "$base.${f.ext}" })
+        val file = File(out, when (f) { Format.Sprite -> "${base}_sheet.png"; Format.Timelapse -> "${base}_timelapse.mp4"; Format.Adobe -> "${base}_adobe.zip"; Format.Blender -> "${base}_blender.py"; else -> "$base.${f.ext}" })
         val r = Renderer()
         lastNote = null
         when (f) {
@@ -156,6 +160,16 @@ object Exporter {
                 lastNote = "انبنى الرسم من ${ids.size} خط"
             }
             Format.Risha -> file.writeBytes(p.saveBytes())
+            Format.Moho, Format.Adobe, Format.Blender -> {
+                val target = when (f) { Format.Moho -> "moho"; Format.Adobe -> "adobe"; else -> "blender" }
+                // التقدّم يجي من المحرك أثناء التصدير
+                val poll = Thread { try { while (!Thread.currentThread().isInterrupted) { progress(com.risha.studio.engine.Native.nExportProgress() * 0.98f); Thread.sleep(150) } } catch (_: InterruptedException) {} }
+                poll.start()
+                val res = try { org.json.JSONObject(p.exportForeign(target, file.absolutePath)) } finally { poll.interrupt() }
+                if (res.has("error")) throw IllegalStateException(res.getString("error"))
+                val notes = res.optJSONArray("notes")
+                lastNote = (0 until (notes?.length() ?: 0)).joinToString("\n") { "• " + notes!!.getString(it) }
+            }
         }
         progress(1f)
         return file to publish(ctx, file, f)
