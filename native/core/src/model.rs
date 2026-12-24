@@ -896,6 +896,9 @@ pub struct Stroke {
     /// تدرّج للتعبئة: من لون fill للون color2، على حدود الشكل (يمشي ويا الحركة).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gradient: Option<Gradient>,
+    /// تظليل داخلي وحافة ناعمة للتعبئة (مثل موهو).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shade: Option<Shade>,
 }
 
 /// مفاصل خط منحني: يشتغل بس إذا عدد نقاط الخط بعده `n` (إذا تعدّل الخط ينطفي لوحده).
@@ -925,6 +928,22 @@ impl Joints {
     }
 }
 
+/// تأثير التعبئة: `soft` ضبابية الحافة، والباقي ظل داخلي: لون يغطي الجزء الي ما تغطيه نسخة الشكل المزاحة.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Shade {
+    #[serde(default)]
+    pub soft: f32,
+    #[serde(default)]
+    pub dx: f32,
+    #[serde(default)]
+    pub dy: f32,
+    #[serde(default)]
+    pub blur: f32,
+    /// 0 = بدون ظل داخلي.
+    #[serde(default)]
+    pub color: u32,
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Gradient {
     /// دائري من النص للأطراف، وإلا خطي.
@@ -945,15 +964,19 @@ pub struct Gradient {
     pub mid_n: u8,
     #[serde(default, skip_serializing_if = "no_mid")]
     pub mid: [(f32, u32); 6],
+    /// بداية ونهاية التدرج بإحداثيات الشكل الأصلية (تتبع الشكل لما يتحرك)؛ بدونها ينحسب من حدود الشكل.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<[f32; 4]>,
 }
 
+fn is_zero_f32(v: &f32) -> bool { *v == 0.0 }
 fn pat_size() -> f32 { 16.0 }
 fn zero_u8(v: &u8) -> bool { *v == 0 }
 fn no_mid(v: &[(f32, u32); 6]) -> bool { v.iter().all(|m| m.1 == 0 && m.0 == 0.0) }
 
 impl Gradient {
     /// تدرج من لونين.
-    pub fn two(radial: bool, color2: u32, angle: f32) -> Self { Gradient { radial, color2, angle, pattern: 0, size: 16.0, mid_n: 0, mid: [(0.0, 0); 6] } }
+    pub fn two(radial: bool, color2: u32, angle: f32) -> Self { Gradient { radial, color2, angle, pattern: 0, size: 16.0, mid_n: 0, mid: [(0.0, 0); 6], line: None } }
     /// تدرج بأي عدد ألوان: stops = [(موضع، لون)…] مرتبة؛ يرجع (لون البداية، التدرج).
     pub fn from_stops(radial: bool, angle: f32, stops: &[(f32, u32)]) -> (u32, Self) {
         let mut st: Vec<(f32, u32)> = stops.to_vec();
@@ -1025,6 +1048,12 @@ pub struct Bone {
     /// زاوية مستقلة: العظمة تلحق مكان أبوها بس ما تدور وياه (القدم تبقى عدلة على الأرض والساق تدور).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fixed_angle: bool,
+    /// مط وكبس: كل ما طالت العظمة نحفت (والعكس) حتى يبقى حجمها. 0 = بدون، 1 = حجم ثابت، أكثر = مبالغة كرتونية.
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub squash: f32,
+    /// تكبير العظمة ما ينتقل لأبنائها (يتحركون ويا طرفها بس حجمهم يبقى)، مثل موهو.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub solo_scale: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
     /// جزء الجسم الذي تمثله العظمة (لنفس مفردات الطبقات).
@@ -1238,7 +1267,7 @@ impl Document {
 impl Bone {
     pub fn new(id: Id, name: &str, parent: Option<Id>, x: f32, y: f32, rot: f32, length: f32) -> Bone {
         Bone { id, name: name.into(), parent, x, y, rot, sx: 1.0, sy: 1.0, length, color: 0, limit: None,
-            locked: false, hidden: false, fixed_angle: false, group: None, part: None, owner: None }
+            locked: false, hidden: false, fixed_angle: false, squash: 0.0, solo_scale: false, group: None, part: None, owner: None }
     }
 }
 

@@ -565,6 +565,9 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         bone.sy = if flip("flip_v") { -1.0 } else { 1.0 };
         bone.hidden = b.get("hidden").and_then(|h| h.as_bool()).unwrap_or(false) || b.get("shy").and_then(|h| h.as_bool()).unwrap_or(false);
         bone.fixed_angle = parent.is_some() && b.get("fixed_angle").and_then(|v| v.as_bool()).unwrap_or(false);
+        bone.solo_scale = true;
+        // وضع التكبير 2 = «مط وكبس» بموهو، وقوته squash_stretch_scaling
+        if b.get("scaling_mode").and_then(|v| v.as_i64()) == Some(2) { bone.squash = (f0(b.get("squash_stretch_scaling"), 1.0) as f32).clamp(0.0, 4.0); }
         if b.get("constraints").and_then(|v| v.as_bool()).unwrap_or(false) {
             let (lo, hi) = (f0(b.get("min_constraint"), -3.14) as f32, f0(b.get("max_constraint"), 3.14) as f32);
             bone.limit = Some([-hi, -lo]);
@@ -832,6 +835,28 @@ fn shape_actions(l: &Value, chain: &[&Value]) -> Vec<String> {
 }
 
 type Steps = HashMap<(usize, usize), usize>;
+
+/// تدرج موهو: يبدي من (مركز حدود الشكل + الإزاحة مدورة) وطوله = التكبير × نصف أكبر بُعد.
+fn moho_gradient(f: &Value, sh: &Value, points: &[Value], used: &[usize], map: &dyn Fn(f64, f64) -> (f32, f32)) -> Option<(u32, crate::model::Gradient)> {
+    let mut stops: Vec<(f32, u32)> = f.get("gradients")?.as_array()?.iter().filter_map(|g| Some((f0(g.get("location"), 0.0) as f32, argb(color(g.get("color"))?)))).collect();
+    stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (first, last) = (*stops.first()?, *stops.last()?);
+    if first.0 > 0.0 { stops.insert(0, (0.0, first.1)); }
+    if last.0 < 1.0 { stops.push((1.0, last.1)); }
+    let (mut lo, mut hi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
+    for (x, y) in used.iter().filter_map(|i| points.get(*i)).map(|p| xy0(p.get("position"))) { lo = (lo.0.min(x), lo.1.min(y)); hi = (hi.0.max(x), hi.1.max(y)); }
+    if lo.0 > hi.0 { return None; }
+    let (rot, sc) = (f0(sh.get("effect_rotation"), 0.0), f0(sh.get("effect_scale"), 1.0));
+    let of = sh.get("effect_offset").map(|o| xy0(Some(o))).unwrap_or((0.0, 0.0));
+    let (cr, sr) = (rot.cos(), rot.sin());
+    let a = ((lo.0 + hi.0) / 2.0 + cr * of.0 - sr * of.1, (lo.1 + hi.1) / 2.0 + sr * of.0 + cr * of.1);
+    let r = sc * (hi.0 - lo.0).max(hi.1 - lo.1) / 2.0;
+    let kind = f.get("gradient_type").and_then(|v| v.as_i64()).unwrap_or(0);
+    let (c0, mut g) = crate::model::Gradient::from_stops(kind == 1, 0.0, &stops);
+    let (p, q) = (map(a.0, a.1), map(a.0 + cr * r, a.1 + sr * r));
+    g.line = Some([p.0, p.1, q.0, q.1]);
+    Some((c0, g))
+}
 
 /// مفتاح قناع القص بجدول الخطوات (فوگ أرقام المنحنيات الحقيقية).
 const TRIM: usize = 1 << 20;
@@ -1131,6 +1156,33 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             }
         }
         if st.and_then(|s| s.get("line_caps")).and_then(|v| v.as_i64()) == Some(0) { for s in &mut out[first_new..] { s.flat_caps = true; } }
+        // تأثيرات التعبئة: تدرج بمقابض موهو، حافة ناعمة، تظليل داخلي
+        if fill.is_some() {
+            let fx = inh.filter(|s| s.get("define_fill_color").and_then(|b| b.as_bool()).unwrap_or(false) && ["fill_style", "fill_style2"].iter().any(|k| s.pointer(&format!("/{k}/type")).is_some())).or(st);
+            let mut gr = None; let mut shade = crate::model::Shade::default();
+            let px = h * lscale;
+            for f in ["fill_style", "fill_style2"].iter().filter_map(|k| fx.and_then(|s| s.get(k))) {
+                match f.get("type").and_then(|t| t.as_str()).unwrap_or("") {
+                    "SS_Soft" => shade.soft = shade.soft.max(f0(f.get("blur_radius"), 0.0) as f32 * px),
+                    "SS_Shaded" => {
+                        let (an, of) = (f0(f.get("angle"), 0.0), f0(f.get("offset"), 0.0));
+                        let o = c.px(lm.apply(0.0, 0.0).0, lm.apply(0.0, 0.0).1);
+                        // الإزاحة نسبة من كل ارتفاع المشهد (الوحدة بموهو نص الارتفاع)
+                        let (ex, ey) = lm.apply(an.cos() * of * 2.0, an.sin() * of * 2.0); let e = c.px(ex, ey);
+                        shade.dx = e.0 - o.0; shade.dy = e.1 - o.1; shade.blur = f0(f.get("blur"), 0.0) as f32 * px;
+                        shade.color = color(f.get("color")).map(argb).filter(|c| c >> 24 > 0).unwrap_or(0);
+                    }
+                    "SS_Gradient2" => gr = moho_gradient(f, sh, points, &segs.iter().flat_map(|s| [s.0, s.1]).collect::<Vec<_>>(), &|x, y| { let (x, y) = lm.apply(x, y); c.px(x, y) }),
+                    _ => {}
+                }
+            }
+            for s in out[first_new..].iter_mut().filter(|s| s.fill.is_some()) {
+                if let Some((c0, g)) = gr { s.fill = Some(c0); s.gradient = Some(g); }
+                if shade.soft >= 0.5 || shade.color != 0 { s.shade = Some(shade); }
+            }
+            // شعرة سد الفراغات تكون بلون التعبئة المسطح، فما تنفع ويا التدرج أو الحافة الناعمة
+            if gr.is_some() || shade.soft >= 0.5 { seams.retain(|id| !out[first_new..].iter().any(|s| s.id == *id)); }
+        }
         if combo == 3 && rest { for s in &out[first_new..] { c.inter.insert(s.id); } }
     }
     for s in out.iter_mut().filter(|s| s.width <= 0.0 && seams.contains(&s.id)) { s.width = 1.4; if let Some(f) = s.fill { s.color = f; } }
@@ -2162,5 +2214,49 @@ mod smart_tests {
         assert!(red(150, 100) && red(100, 50), "يمين وفوگ إلهم خط");
         assert!(!red(100, 150) && !red(50, 100), "جوّا ويسار بدون خط");
         let i = (100 * b.w as usize + 100) * 4; assert!(b.px[i + 1] > 200, "التعبئة كاملة");
+    }
+
+    fn styled(style: Value, extra: Value) -> crate::raster::Rgba {
+        let val = |v: f64| json!({"when":[0],"val":[v]});
+        let p = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
+        let pts: Vec<Value> = p.iter().map(|p| json!({"position":{"when":[0],"val":[{"x":p.0,"y":p.1}]},"width":val(1.0),"parent":-1})).collect();
+        let cps: Vec<Value> = (0..4).map(|i| json!({"point":i,"segments_on":true,"smoothness":val(0.0)})).collect();
+        let mut sh = json!({"id":1,"has_fill":true,"has_outline":false,"edges":{"curve":[0,0,0,0],"segment":[0,1,2,3]},
+            "style":{"line_width":0.0,"fill_color":{"when":[0],"val":[{"r":1.0,"g":1.0,"b":1.0,"a":1.0}]},"fill_style":style}});
+        for (k, v) in extra.as_object().unwrap() { sh[k] = v.clone(); }
+        let d = json!({"version":1040,"project_data":{"width":200,"height":200,"start_frame":1,"end_frame":2,"fps":24},
+            "layers":[{"type":"MeshLayer","name":"m","visible":true,"parent_bone":-1,"mesh":{"points":pts,"curves":[{"closed":true,"points":cps}],"shapes":[sh]}}]});
+        let im = import("t", &d).unwrap();
+        crate::raster::rasterize(&im.doc, &crate::render::draw_list(&im.doc, 0.0, None), &HashMap::new(), 1.0, false)
+    }
+    fn at(b: &crate::raster::Rgba, x: usize, y: usize) -> [u8; 4] { let i = (y * b.w as usize + x) * 4; [b.px[i], b.px[i + 1], b.px[i + 2], b.px[i + 3]] }
+
+    /// الظل الداخلي: زاوية 180 = النسخة المضيئة تنزاح يسار، فالظل على اليمين بعرض الإزاحة من ارتفاع المشهد
+    #[test]
+    fn shaded_fill_darkens_the_far_edge() {
+        let v = |v: f64| json!({"when":[0],"val":[v]});
+        let b = styled(json!({"type":"SS_Shaded","angle":v(std::f64::consts::PI),"offset":v(0.1),"blur":v(0.0),"color":{"when":[0],"val":[{"r":0.0,"g":0.0,"b":0.0,"a":0.5}]}}), json!({}));
+        assert!(at(&b, 100, 100)[0] > 250 && at(&b, 126, 100)[0] > 250, "نص الشكل مضيء");
+        for x in [134, 146] { let c = at(&b, x, 100); assert!((c[0] as i32 - 127).abs() < 4 && c[3] > 250, "{x}: {c:?}"); }
+        assert_eq!(at(&b, 160, 100)[3], 0, "الظل ما يطلع برا");
+    }
+
+    /// الحافة الناعمة: نص شفافية على الحد، وتخف لبرا
+    #[test]
+    fn soft_fill_fades_across_the_edge() {
+        let b = styled(json!({"type":"SS_Soft","blur_radius":{"when":[0],"val":[0.03]}}), json!({}));
+        let a = |x| at(&b, x, 100)[3] as i32;
+        assert!(a(100) > 250 && (a(150) - 122).abs() < 25 && a(155) > 5 && a(155) < 90 && a(185) == 0, "{} {} {}", a(100), a(150), a(155));
+    }
+
+    /// مقبض التدرج: إزاحة نص العرض لليسار مدورة -90 تبدي من فوق، والطول = تكبير × نصف البعد
+    #[test]
+    fn gradient_handle_goes_top_to_bottom() {
+        let v = |v: f64| json!({"when":[0],"val":[v]});
+        let stop = |l: f64, r: f64, b: f64| json!({"location":v(l),"color":{"when":[0],"val":[{"r":r,"g":0.0,"b":b,"a":1.0}]}});
+        let b = styled(json!({"type":"SS_Gradient2","gradient_type":0,"gradients":[stop(0.0, 1.0, 0.0), stop(1.0, 0.0, 1.0)]}),
+            json!({"effect_scale":v(2.0),"effect_rotation":v(-std::f64::consts::FRAC_PI_2),"effect_offset":{"when":[0],"val":[{"x":-0.5,"y":0.0}]}}));
+        let (t, m, d) = (at(&b, 100, 54), at(&b, 100, 100), at(&b, 100, 146));
+        assert!(t[0] > 235 && t[2] < 20 && d[2] > 235 && d[0] < 20 && (m[0] as i32 - 127).abs() < 6, "{t:?} {m:?} {d:?}");
     }
 }

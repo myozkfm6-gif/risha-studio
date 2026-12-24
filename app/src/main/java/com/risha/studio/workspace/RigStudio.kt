@@ -37,7 +37,7 @@ import kotlin.math.roundToInt
 
 data class TreeBone(
     val id: Long, val name: String, val parent: Long?, val depth: Int, val locked: Boolean, val hidden: Boolean,
-    val part: String?, val layers: List<Long>, val children: Int, val fixedAngle: Boolean = false,
+    val part: String?, val layers: List<Long>, val children: Int, val fixedAngle: Boolean = false, val squash: Float = 0f,
 )
 data class TreeLayer(val id: Long, val name: String, val part: String?, val view: String?, val bones: List<Long>, val rigid: Boolean)
 data class SkeletonTree(val character: String?, val bones: List<TreeBone>, val layers: List<TreeLayer>)
@@ -64,7 +64,7 @@ fun WorkState.skeletonTree(): SkeletonTree {
         (0 until a.length()).map { i ->
             val b = a.getJSONObject(i)
             TreeBone(b.getLong("id"), b.getString("name"), b.longOrNull("parent"), b.getInt("depth"), b.optBoolean("locked"), b.optBoolean("hidden"),
-                b.strOrNull("part"), b.getJSONArray("layers").longs(), b.optInt("children"), b.optBoolean("fixed_angle"))
+                b.strOrNull("part"), b.getJSONArray("layers").longs(), b.optInt("children"), b.optBoolean("fixed_angle"), b.optDouble("squash", 0.0).toFloat())
         }
     }
     val layers = o.getJSONArray("layers").let { a ->
@@ -200,6 +200,7 @@ fun SkeletonPanel(st: WorkState, onClose: () -> Unit) {
                     AssistChip({ st.rigOp("mirror_bone", obj("bone" to id)) { "انعكست ${(it as JSONObject).getJSONArray("bones").length()} عظمة" } }, { Text("مرآة") })
                     AssistChip({ st.rigOp("bind_layer_to", obj("layer" to st.layerId, "bones" to JSONArray(listOf(id)))) { "انربطت الطبقة بـ${b.name}" } }, { Text("اربط الطبقة الحالية") })
                     AssistChip({ st.rigOp("bone_flip", obj("bone" to id, "frame" to st.frame)) { "انقلبت العظمة من الإطار ${st.frame + 1}" } }, { Text("اقلبها من هذا الإطار") })
+                    FilterChip(b.squash > 0f, { st.boneSet(id, "squash" to (if (b.squash <= 0f) 1.0 else if (b.squash < 1.5f) 2.0 else 0.0)) }, { Text(if (b.squash <= 0f) "مط وكبس" else if (b.squash < 1.5f) "مط وكبس: حجم ثابت" else "مط وكبس: مبالغ") })
                     if (b.parent != null) FilterChip(b.fixedAngle, { st.boneSet(id, "fixed_angle" to !b.fixedAngle) }, { Text("زاوية مستقلة (القدم تبقى عدلة)") })
                     AssistChip({ st.addControllerFor(id) }, { Text("عصا لهذي العظمة") })
                 }

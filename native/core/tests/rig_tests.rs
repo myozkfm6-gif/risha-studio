@@ -12,7 +12,7 @@ fn rect_stroke(id: Id, x0: f32, y0: f32, x1: f32, y1: f32) -> Stroke {
     for i in 0..n { pts.push(Pt { x: x1, y: y0 + (y1 - y0) * i as f32 / n as f32, p: 1.0 }); }
     for i in 0..n { pts.push(Pt { x: x1 - (x1 - x0) * i as f32 / n as f32, y: y1, p: 1.0 }); }
     for i in 0..n { pts.push(Pt { x: x0, y: y1 - (y1 - y0) * i as f32 / n as f32, p: 1.0 }); }
-    Stroke { id, color: 0xFF222222, width: 2.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: Some(0xFFE0A060), closed: true, skin: None, joints: None, flat_caps: false, gradient: None }
+    Stroke { id, color: 0xFF222222, width: 2.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: Some(0xFFE0A060), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None }
 }
 
 fn add(doc: &mut Document, name: &str, r: [f32; 4]) -> Id {
@@ -486,4 +486,37 @@ fn bone_flip_from_frame_mirrors_children_and_undoes() {
     assert!((dx(&e, 15.0) - 40.0).abs() < 0.1 && (dx(&e, 25.0) + 40.0).abs() < 0.1);
     e.call("undo", &json!({})).unwrap();
     assert!((dx(&e, 25.0) - 40.0).abs() < 0.1);
+}
+
+/// مط وكبس: العظمة تطول الضعف فتنحف للنص (الحجم ثابت)، والقوة 2 تنحف للربع
+#[test]
+fn squash_bone_keeps_volume() {
+    let mut e = Engine::new(Document::new("مط", 400, 400, 24, 48));
+    let id = e.doc.alloc();
+    e.doc.bones.push(Bone::new(id, "كيس", None, 200.0, 200.0, 0.0, 100.0));
+    let size = |e: &Engine, sx: f32| { let mut l = rig::rest_locals(&e.doc); l[0].sx = sx; let m = rig::world(&e.doc, &l)[0]; let (o, a, b) = (m.apply(0.0, 0.0), m.apply(1.0, 0.0), m.apply(0.0, 1.0)); ((a.0 - o.0).hypot(a.1 - o.1), (b.0 - o.0).hypot(b.1 - o.1)) };
+    assert_eq!(size(&e, 2.0), (2.0, 1.0));
+    for (k, want) in [(1.0, 0.5), (2.0, 0.25)] {
+        e.call("bone_set", &json!({"bone": id, "id": id, "squash": k})).unwrap();
+        let (w, h) = size(&e, 2.0);
+        assert!((w - 2.0).abs() < 1e-3 && (h - want).abs() < 1e-3, "{k}: {w} {h}");
+    }
+    assert!((size(&e, 1.0).1 - 1.0).abs() < 1e-3);
+}
+
+/// تكبير مستقل (مثل موهو): الابن يمشي ويا طرف الأب الطويل بس حجمه واتجاهه ما يتغيرون، حتى لو الأب مقلوب
+#[test]
+fn solo_scale_moves_child_without_stretching_it() {
+    for flip in [1.0f32, -1.0] {
+        let mut d = Document::new("مستقل", 400, 400, 24, 48);
+        let (a, b) = (d.alloc(), d.alloc());
+        let mut pa = Bone::new(a, "ساق", None, 100.0, 100.0, 0.0, 50.0); pa.solo_scale = true;
+        d.bones.push(pa); d.bones.push(Bone::new(b, "قدم", Some(a), 50.0, 0.0, 0.7, 20.0));
+        let mut l = rig::rest_locals(&d); l[0].sx = 2.0; l[0].sy = 0.5 * flip;
+        let m = rig::world(&d, &l)[1];
+        let (o, x, y) = (m.apply(0.0, 0.0), m.apply(1.0, 0.0), m.apply(0.0, 1.0));
+        assert!((o.0 - 200.0).abs() < 1e-2 && (o.1 - 100.0).abs() < 1e-2, "{o:?}");
+        assert!(((x.0 - o.0) - 0.7f32.cos()).abs() < 1e-3 && ((x.1 - o.1) - flip * 0.7f32.sin()).abs() < 1e-3);
+        assert!(((y.0 - o.0).hypot(y.1 - o.1) - 1.0).abs() < 1e-3);
+    }
 }

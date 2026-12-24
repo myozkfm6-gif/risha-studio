@@ -6,7 +6,7 @@
 //! بس العظام والعصي ما تنتقل كعظام قابلة للتحريك بالبرنامج الثاني (التقرير يكول هذا بصراحة).
 use crate::model::Document;
 use crate::raster::{self, Rgba};
-use crate::render::{self, ITEM_FX, ITEM_GRAD, ITEM_IMAGE, ITEM_LAYER, ITEM_MASK, ITEM_MESH, ITEM_POLY, ITEM_STOPS, ITEM_TEX};
+use crate::render::{self, ITEM_FX, ITEM_GRAD, ITEM_IMAGE, ITEM_LAYER, ITEM_MASK, ITEM_MESH, ITEM_POLY, ITEM_SHADE, ITEM_STOPS, ITEM_TEX};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -61,7 +61,8 @@ pub fn frame(doc: &Document, f: f32) -> Vec<VLayer> {
             let name = doc.layers.get(li).map(|l| l.name.clone()).unwrap_or_else(|| "جسيمات".into());
             out.push(VLayer { index: li, name, opacity: list[i + 2], blend: list[i + 3] as u8, masks: vec![], fx: false, items: vec![] });
             i += 4;
-        } else if k == ITEM_TEX { i += 2; }
+        } else if k == ITEM_SHADE { i += 7; }
+        else if k == ITEM_TEX { i += 2; }
         else if k == ITEM_STOPS {
             let m = list[i + 1] as usize;
             stops = (0..m).map(|j| (list[i + 2 + j * 3], c32(list[i + 3 + j * 3], list[i + 4 + j * 3]))).collect();
@@ -689,7 +690,7 @@ mod tests {
         let sid = d.alloc();
         let pts: Vec<Pt> = [(50.0, 20.0), (150.0, 20.0), (150.0, 80.0), (50.0, 80.0)].iter().map(|(x, y)| Pt { x: *x, y: *y, p: 1.0 }).collect();
         let mut layer = Layer::new_draw(lid, "مربع");
-        layer.cells = vec![Cell { frame: 0, strokes: vec![Stroke { id: sid, color: 0xFFFF0000, width: 2.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: Some(0xFF00FF00), closed: true, skin: None, joints: None, flat_caps: false, gradient: None }] }];
+        layer.cells = vec![Cell { frame: 0, strokes: vec![Stroke { id: sid, color: 0xFFFF0000, width: 2.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: Some(0xFF00FF00), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None }] }];
         d.layers.push(layer);
         d
     }

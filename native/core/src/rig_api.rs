@@ -252,6 +252,7 @@ impl Engine {
                     let b = d.bone_mut(bone).ok_or("العظمة غير موجودة")?;
                     if let Some(v) = a.get("locked").and_then(|v| v.as_bool()) { b.locked = v; }
                     if let Some(v) = a.get("hidden").and_then(|v| v.as_bool()) { b.hidden = v; }
+                    if let Some(v) = a.get("squash").and_then(|v| v.as_f64()) { b.squash = (v as f32).clamp(0.0, 4.0); }
                     if let Some(v) = a.get("fixed_angle").and_then(|v| v.as_bool()) { b.fixed_angle = v; }
                     if let Some(v) = a.get("group") { b.group = v.as_str().map(String::from); }
                     if let Some(v) = a.get("color").and_then(|v| v.as_u64()) { b.color = v as u32; }
@@ -656,7 +657,7 @@ impl Engine {
             "character": d.character,
             "bones": order.iter().filter_map(|id| d.bone(*id)).map(|b| json!({
                 "id": b.id, "name": b.name, "parent": b.parent, "depth": depth(b.id), "color": b.color, "locked": b.locked,
-                "hidden": b.hidden, "fixed_angle": b.fixed_angle, "group": b.group, "part": b.part, "length": b.length, "limit": b.limit,
+                "hidden": b.hidden, "fixed_angle": b.fixed_angle, "squash": b.squash, "group": b.group, "part": b.part, "length": b.length, "limit": b.limit,
                 "children": d.bones.iter().filter(|c| c.parent == Some(b.id)).count(),
                 "layers": influence.iter().filter(|(_, bs)| bs.contains(&b.id)).map(|(l, _)| *l).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),

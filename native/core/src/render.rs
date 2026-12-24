@@ -23,6 +23,22 @@ pub const ITEM_MESH: f32 = 6.0;
 pub const ITEM_STOPS: f32 = 7.0;
 /// ملمس للمضلع الجاي: [8, نوع الملمس] — التغطية تنضرب بكثافة الحبيبات (model::grain) بإحداثيات الشاشة.
 pub const ITEM_TEX: f32 = 8.0;
+/// تأثير التعبئة للمضلع الجاي: [9, نعومة الحافة, dx, dy, ضبابية الظل, لون×2].
+pub const ITEM_SHADE: f32 = 9.0;
+
+/// أقرب تحويل تشابه (دوران وتكبير وإزاحة) من نقاط الراحة للنقاط المتحركة: يخلي التدرج يتبع الشكل.
+fn best_fit(rest: &[crate::model::Pt], now: &[(f32, f32, f32)]) -> Affine {
+    let n = rest.len().min(now.len()).max(1) as f32;
+    let (mut a, mut b) = ((0.0f32, 0.0f32), (0.0f32, 0.0f32));
+    for (p, q) in rest.iter().zip(now) { a.0 += p.x / n; a.1 += p.y / n; b.0 += q.0 / n; b.1 += q.1 / n; }
+    let (mut c, mut s, mut d) = (0.0f32, 0.0f32, 0.0f32);
+    for (p, q) in rest.iter().zip(now) {
+        let (px, py, qx, qy) = (p.x - a.0, p.y - a.1, q.0 - b.0, q.1 - b.1);
+        c += px * qx + py * qy; s += px * qy - py * qx; d += px * px + py * py;
+    }
+    let (c, s) = if d > 1e-6 && c.hypot(s) > 1e-6 { (c / d, s / d) } else { (1.0, 0.0) };
+    Affine::translate(b.0, b.1).mul(&Affine::trs(0.0, 0.0, s.atan2(c), c.hypot(s), c.hypot(s))).mul(&Affine::translate(-a.0, -a.1))
+}
 
 /// نقاط الشبكة بالإطار: مزج الأوزان، والصلابة تسحب النقطة لحركة العظمة الأقوى (تمنع الطيّ والمطّ).
 pub fn posed_mesh(doc: &Document, ctx: &FrameCtx, m: &ImageMesh) -> Vec<(f32, f32)> {
@@ -386,6 +402,10 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                                     let o2 = (o.0 + dx * g.size.max(1.0), o.1 + dy * g.size.max(1.0));
                                     let m = |q: (f32, f32)| view.map_or(q, |v| v.apply(q.0, q.1));
                                     (m((o.0, o.1)), m(o2))
+                                } else if let Some(l) = g.line {
+                                    let f = best_fit(&s.points, &pts);
+                                    let m = |q: (f32, f32)| view.map_or(q, |v| v.apply(q.0, q.1));
+                                    (m(f.apply(l[0], l[1])), m(f.apply(l[2], l[3])))
                                 } else if g.radial { ((cx, cy), (cx + ((x1 - x0).max(y1 - y0)) / 2.0, cy)) } else {
                                     let (dx, dy) = (g.angle.to_radians().cos(), g.angle.to_radians().sin());
                                     let r = ((x1 - x0) * dx.abs() + (y1 - y0) * dy.abs()) / 2.0;
@@ -399,6 +419,15 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                                 out.push(ITEM_GRAD); out.push(if g.pattern > 0 { 1.0 + g.pattern as f32 } else if g.radial { 1.0 } else { 0.0 });
                                 push_color(&mut out, g.color2);
                                 out.extend_from_slice(&[a.0, a.1, b.0, b.1]);
+                                count += 1;
+                            }
+                            if let Some(h) = s.shade {
+                                let (z, d) = view.map_or((1.0, (h.dx, h.dy)), |v| {
+                                    let (o, e, k) = (v.apply(0.0, 0.0), v.apply(h.dx, h.dy), v.apply(1.0, 0.0));
+                                    ((k.0 - o.0).hypot(k.1 - o.1), (e.0 - o.0, e.1 - o.1))
+                                });
+                                out.extend_from_slice(&[ITEM_SHADE, h.soft * z, d.0, d.1, h.blur * z]);
+                                push_color(&mut out, h.color);
                                 count += 1;
                             }
                             out.extend_from_slice(&[ITEM_POLY, li as f32, s.id as f32]);

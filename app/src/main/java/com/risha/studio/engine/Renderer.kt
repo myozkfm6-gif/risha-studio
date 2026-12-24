@@ -81,6 +81,7 @@ class Renderer {
                 5 -> k += 8
                 7 -> k += 2 + list[k + 1].toInt() * 3
                 8 -> k += 2
+                9 -> return false // ظل داخلي فوك التعبئة: الشفافية لازم تنطبق على الاثنين سوية
                 else -> return false // قناع أو مؤثرات: نخليها بالطريقة الكاملة
             }
             if (n > 1) return false
@@ -126,6 +127,7 @@ class Renderer {
         var grad: FloatArray? = null
         var stops: Array<Pair<Float, Int>> = emptyArray()
         var tex = 0
+        var shade: FloatArray? = null
         layerAlpha = 1f
         fun flushFx() {
             val b = fxBmp ?: return
@@ -191,6 +193,10 @@ class Renderer {
                     else { path.fillType = Path.FillType.WINDING; if (np > 0) canvas.clipPath(path) else canvas.clipRect(0f, 0f, 0f, 0f) }
                     i = k
                 }
+                9 -> { // حافة ناعمة وظل داخلي للتعبئة الجاية
+                    shade = floatArrayOf(list[i + 1], list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6])
+                    i += 7
+                }
                 8 -> { // ملمس فرشاة للمضلع الجاي (طباشير، فحم، مائي، بخاخ، شمع)
                     tex = list[i + 1].toInt()
                     i += 2
@@ -242,9 +248,35 @@ class Renderer {
                         fill.shader = gt
                         fill.colorFilter = android.graphics.PorterDuffColorFilter(base or 0xFF000000.toInt(), PorterDuff.Mode.SRC_IN)
                     }
+                    val sh = shade; shade = null
+                    // نفس ضبابية المحرك (سيغما = القيمة)؛ سكيا: سيغما = 0.577 × نصف القطر
+                    if (sh != null && sh[0] >= 0.5f) fill.maskFilter = blurMask(sh[0])
                     canvas.drawPath(path, fill)
                     fill.shader = null
                     fill.colorFilter = null
+                    fill.maskFilter = null
+                    val shCol = if (sh != null) argb(sh[4], sh[5]) else 0
+                    if (sh != null && (shCol ushr 24) > 0 && tint == 0 && cnt > 2) {
+                        // نلون داخل الشكل كل مكان ما تغطيه نسخته المزاحة: إطار كبير جواه فتحة بشكل النسخة
+                        var area = 0f; var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+                        for (p in 0 until cnt) {
+                            val a0 = i + 8 + p * 2; val b0 = i + 8 + ((p + 1) % cnt) * 2
+                            area += list[a0] * list[b0 + 1] - list[b0] * list[a0 + 1]
+                            x0 = minOf(x0, list[a0]); x1 = maxOf(x1, list[a0]); y0 = minOf(y0, list[a0 + 1]); y1 = maxOf(y1, list[a0 + 1])
+                        }
+                        val pad = kotlin.math.abs(sh[1]) + kotlin.math.abs(sh[2]) + sh[3] * 4f + 8f
+                        shadePath.rewind()
+                        shadePath.addPath(path, sh[1], sh[2])
+                        shadePath.addRect(x0 - pad, y0 - pad, x1 + pad, y1 + pad, if (area > 0f) Path.Direction.CCW else Path.Direction.CW)
+                        shadePath.fillType = Path.FillType.WINDING
+                        val sv = canvas.save()
+                        canvas.clipPath(path)
+                        fill.color = shCol; fill.alpha = (((shCol ushr 24) and 0xFF) * a * layerAlpha).toInt().coerceIn(0, 255)
+                        if (sh[3] >= 0.5f) fill.maskFilter = blurMask(sh[3])
+                        canvas.drawPath(shadePath, fill)
+                        fill.maskFilter = null
+                        canvas.restoreToCount(sv)
+                    }
                     stops = emptyArray()
                     tex = 0
                     i = i + 8 + cnt * 2
@@ -301,6 +333,10 @@ class Renderer {
 
     @Suppress("DEPRECATION")
     private fun matrixScale(c: Canvas): Float { val v = FloatArray(9); c.matrix.getValues(v); return kotlin.math.hypot(v[0], v[3]).coerceAtLeast(0.01f) }
+
+    private val shadePath = Path()
+    private val blurMasks = HashMap<Int, android.graphics.BlurMaskFilter>()
+    private fun blurMask(sigma: Float) = blurMasks.getOrPut((sigma * 4f).roundToInt()) { android.graphics.BlurMaskFilter((sigma * 1.732f).coerceAtLeast(0.5f), android.graphics.BlurMaskFilter.Blur.NORMAL) }
 
     private fun argb(hi: Float, lo: Float): Int = (hi.toInt() shl 16) or (lo.toInt() and 0xFFFF)
 

@@ -551,6 +551,7 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
     let mut grad: Option<[f32; 7]> = None;
     let mut stops: Vec<(f32, [f32; 4])> = vec![];
     let mut tex: u8 = 0;
+    let mut shade: Option<[f32; 6]> = None;
     for _ in 0..n {
         if i >= list.len() {
             break;
@@ -563,6 +564,9 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
         } else if kind == crate::render::ITEM_TEX {
             tex = list[i + 1] as u8;
             i += 2;
+        } else if kind == crate::render::ITEM_SHADE {
+            shade = Some([list[i + 1] * scale, list[i + 2] * scale, list[i + 3] * scale, list[i + 4] * scale, list[i + 5], list[i + 6]]);
+            i += 7;
         } else if kind == crate::render::ITEM_STOPS {
             let n = list[i + 1] as usize;
             stops = (0..n).map(|k| (list[i + 2 + k * 3], argb(list[i + 3 + k * 3], list[i + 4 + k * 3], 1.0))).collect();
@@ -575,10 +579,13 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
             let cnt = list[i + 7] as usize;
             let pts: Vec<(f32, f32)> = (0..cnt).map(|k| (list[i + 8 + k * 2] * scale, list[i + 9 + k * 2] * scale)).collect();
             if let Some((b, _, _)) = layer.as_mut() {
+                let sh = shade.take();
+                let soft = sh.map_or(0.0, |s| s[0]);
                 if let Some(g) = grad.take() {
                     let col2 = argb(g[1], g[2], list[i + 5]);
                     let mut m = Buf::new(b.w, b.h);
                     fill_poly(&mut m, &pts, [1.0, 1.0, 1.0, 1.0]);
+                    blur_buf(&mut m, soft);
                     let (dx, dy) = (g[5] - g[3], g[6] - g[4]); let l2 = (dx * dx + dy * dy).max(1e-3);
                     for y in 0..b.h { for x in 0..b.w {
                         let cov = m.c[y * b.w + x][3]; if cov <= 0.0 { continue; }
@@ -616,8 +623,28 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
                         let d = &mut b.c[y * b.w + x];
                         for c in 0..4 { d[c] = col[c] * k + d[c] * (1.0 - col[3] * k); }
                     } }
+                } else if soft >= 0.5 {
+                    let mut m = Buf::new(b.w, b.h);
+                    fill_poly(&mut m, &pts, [1.0, 1.0, 1.0, 1.0]);
+                    blur_buf(&mut m, soft);
+                    for (d, c) in b.c.iter_mut().zip(&m.c) { if c[3] > 0.0 { let k = 1.0 - col[3] * c[3]; for j in 0..4 { d[j] = col[j] * c[3] + d[j] * k; } } }
                 } else {
                     fill_poly(b, &pts, col);
+                }
+                if let Some(s) = sh {
+                    let sc = argb(s[4], s[5], list[i + 5]);
+                    if sc[3] > 0.0 {
+                        let mut m = Buf::new(b.w, b.h);
+                        fill_poly(&mut m, &pts, [1.0, 1.0, 1.0, 1.0]);
+                        let mut lit = Buf::new(b.w, b.h);
+                        let moved: Vec<(f32, f32)> = pts.iter().map(|p| (p.0 + s[1], p.1 + s[2])).collect();
+                        fill_poly(&mut lit, &moved, [1.0, 1.0, 1.0, 1.0]);
+                        blur_buf(&mut lit, s[3]);
+                        for (d, (c, l)) in b.c.iter_mut().zip(m.c.iter().zip(&lit.c)) {
+                            let a = c[3] * (1.0 - l[3]).max(0.0); if a <= 0.0 { continue; }
+                            let k = 1.0 - sc[3] * a; for j in 0..4 { d[j] = sc[j] * a + d[j] * k; }
+                        }
+                    }
                 }
             }
             stops.clear();
@@ -783,7 +810,7 @@ mod grain_tests {
             d.layers.iter_mut().find(|l| l.id == lid).unwrap().cells.push(crate::model::Cell { frame: 0, strokes: vec![crate::model::Stroke {
                 id: 50 + k as u64, color: 0xFF000000, width: 30.0, brush: br, opacity: 1.0,
                 points: [(20.0, 30.0), (180.0, 30.0)].iter().map(|&(x, y)| crate::model::Pt { x, y, p: 1.0 }).collect(),
-                fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None }] });
+                fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None, shade: None }] });
             let img = super::rasterize(&d, &crate::render::draw_list(&d, 0.0, None), &Default::default(), 1.0, true);
             let light = (60..140).filter(|&x| img.px[((30 * 200 + x) * 4) as usize] > 128).count();
             if br == Brush::Pen { assert_eq!(light, 0, "القلم مصمت"); } else { assert!(light > 5, "الطباشير بيه فراغات: {light}"); }

@@ -629,6 +629,19 @@ class RishaTests {
         for (k in com.risha.studio.workspace.Ref3D.KINDS.indices) assertTrue(com.risha.studio.workspace.Ref3D.model(k).size >= 12)
     }
 
+    /** الظل الداخلي بالموبايل: يسار الشكل بلونه، ويمينه مظلل، وبرا الشكل فارغ (نفس اختبار المحرك). */
+    @Test fun innerShadeDrawsOnPhone() {
+        fun hi(c: Int) = (c ushr 16).toFloat(); fun lo(c: Int) = (c and 0xFFFF).toFloat()
+        val white = -1; val half = 0x80000000.toInt()
+        val list = floatArrayOf(3f, 2f, 0f, 1f, 0f, 9f, 0f, -20f, 0f, 0f, hi(half), lo(half),
+            0f, 0f, 1f, hi(white), lo(white), 1f, 0f, 4f, 50f, 50f, 150f, 50f, 150f, 150f, 50f, 150f)
+        val b = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+        Renderer().draw(android.graphics.Canvas(b), list, { null })
+        assertEquals(255, b.getPixel(100, 100) and 0xFF)
+        assertTrue("${b.getPixel(140, 100) and 0xFF}", kotlin.math.abs((b.getPixel(140, 100) and 0xFF) - 127) < 5)
+        assertEquals(0, b.getPixel(165, 100) ushr 24)
+    }
+
     /** مقارنة رسم التطبيق برسم المحرك لملفات مستوردة (يشتغل بس إذا RISHA_CMP مجلد ملفات .risha). */
     @Test fun importedFilesRenderInApp() {
         val dir = System.getenv("RISHA_CMP")?.let { File(it) }?.takeIf { it.isDirectory } ?: return

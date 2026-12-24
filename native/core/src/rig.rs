@@ -61,12 +61,18 @@ fn chain(doc: &Document, locals: &[Local], rest: Option<&[Affine]>) -> Vec<Affin
     out.into_iter().map(|m| m.unwrap_or_default()).collect()
 }
 
+/// تكبير العظمة الفعلي بعد «مط وكبس».
+fn squashed(b: &Bone, l: &Local) -> (f32, f32) {
+    if b.squash > 0.0 && l.sx.abs() > 1e-3 { (l.sx, l.sy * l.sx.abs().powf(-b.squash.min(4.0)).clamp(0.2, 5.0)) } else { (l.sx, l.sy) }
+}
+
 fn chain_into(doc: &Document, locals: &[Local], rest: Option<&[Affine]>, out: &mut Vec<Option<Affine>>) {
     fn calc(doc: &Document, locals: &[Local], rest: Option<&[Affine]>, i: usize, out: &mut Vec<Option<Affine>>, depth: usize) -> Affine {
         if let Some(m) = out[i] {
             return m;
         }
-        let l = locals[i];
+        let mut l = locals[i];
+        l.sy = squashed(&doc.bones[i], &l).1;
         let m = match doc.bones[i].parent.and_then(|p| doc.bone_index(p)) {
             Some(pi) if depth < 512 => {
                 let pw = calc(doc, locals, rest, pi, out, depth + 1);
@@ -79,7 +85,16 @@ fn chain_into(doc: &Document, locals: &[Local], rest: Option<&[Affine]>, out: &m
                     }
                     _ => 0.0,
                 };
-                pw.mul(&Affine::trs(l.x, l.y, l.rot - undo, l.sx, l.sy))
+                if doc.bones[pi].solo_scale {
+                    // نشيل تكبير الأب من محاور الابن، ونخلي مكانه ويا طرف الأب
+                    let (px, py) = squashed(&doc.bones[pi], &locals[pi]);
+                    let (kx, ky) = (1.0 / px.abs().max(1e-3), 1.0 / py.abs().max(1e-3));
+                    let at = pw.apply(l.x, l.y);
+                    let mut b = pw.mul(&Affine::scale(kx, ky)).mul(&Affine::trs(0.0, 0.0, l.rot - undo, l.sx, l.sy));
+                    let o = b.apply(0.0, 0.0);
+                    b = Affine::translate(at.0 - o.0, at.1 - o.1).mul(&b);
+                    b
+                } else { pw.mul(&Affine::trs(l.x, l.y, l.rot - undo, l.sx, l.sy)) }
             }
             _ => Affine::trs(l.x, l.y, l.rot, l.sx, l.sy),
         };
@@ -303,7 +318,7 @@ pub fn suggest_humanoid(doc: &mut Document, min_x: f32, min_y: f32, max_x: f32, 
             sy: 1.0,
             length: len,
             color,
-            limit: None, locked: false, hidden: false, fixed_angle: false, group: None, part: None,
+            limit: None, locked: false, hidden: false, fixed_angle: false, squash: 0.0, solo_scale: false, group: None, part: None,
             owner: None,
         });
     }

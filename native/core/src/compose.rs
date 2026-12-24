@@ -99,7 +99,7 @@ pub fn compose(bg_bytes: &[u8], ch_bytes: &[u8], r: &Recipe) -> Result<Vec<u8>, 
     let wrapper = Bone {
         id: 0, name: "مكان الشخصية".into(), parent: None, x: r.place[0], y: r.place[1], rot: 0.0,
         sx: r.scale.max(0.01) * if r.dir < 0.0 { -1.0 } else { 1.0 }, sy: r.scale.max(0.01), length: 40.0,
-        color: 0xFFFF8A1E, limit: None, locked: false, hidden: false, fixed_angle: false, group: None, part: Some("root".into()), owner: None,
+        color: 0xFFFF8A1E, limit: None, locked: false, hidden: false, fixed_angle: false, squash: 0.0, solo_scale: false, group: None, part: Some("root".into()), owner: None,
     };
     let mut bones = vec![];
     let roots: Vec<Id> = ch.doc.bones.iter().filter(|b| b.parent.is_none()).map(|b| b.id).collect();

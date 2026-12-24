@@ -8,7 +8,7 @@ use serde_json::json;
 
 fn bone(doc: &mut Document, name: &str, parent: Option<Id>, x: f32, y: f32, rot: f32, len: f32) -> Id {
     let id = doc.alloc();
-    doc.bones.push(Bone { id, name: name.into(), parent, x, y, rot, sx: 1.0, sy: 1.0, length: len, color: 0, limit: None, locked: false, hidden: false, fixed_angle: false, group: None, part: None, owner: None });
+    doc.bones.push(Bone { id, name: name.into(), parent, x, y, rot, sx: 1.0, sy: 1.0, length: len, color: 0, limit: None, locked: false, hidden: false, fixed_angle: false, squash: 0.0, solo_scale: false, group: None, part: None, owner: None });
     id
 }
 
@@ -118,7 +118,7 @@ fn particles_camera_parallax_render() {
     let sky = d.layers[0].id;
     let sid = d.alloc();
     d.layers[0].cells[0].strokes.push(Stroke { id: sid, color: 0, width: 0.0, brush: Brush::Pen, opacity: 1.0,
-        points: vec![Pt { x: 10.0, y: 10.0, p: 1.0 }, Pt { x: 50.0, y: 10.0, p: 1.0 }, Pt { x: 50.0, y: 50.0, p: 1.0 }], fill: Some(0xFF3366CC), closed: true, skin: None, joints: None, flat_caps: false, gradient: None });
+        points: vec![Pt { x: 10.0, y: 10.0, p: 1.0 }, Pt { x: 50.0, y: 10.0, p: 1.0 }, Pt { x: 50.0, y: 50.0, p: 1.0 }], fill: Some(0xFF3366CC), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None });
     for preset in risha_core::fx::PRESETS {
         let mut s = d.clone();
         s.fx.push(Fx::Particles(Particles { id: 0, preset: preset.into(), layer: None, bone: None, area: [0.0; 4], rate: 0.0, size: 1.0, speed: 1.0, color: 0, seed: 1, range: [0.0, 0.0] }));
