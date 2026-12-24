@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: check | deploy | status | logs | stop | send | agentstest | mcp | mcpcheck | mcpcode
+        description: check | deploy | status | logs | stop | send | agentstest | mcp | mcpcheck | mcpcode | mcptunnel
         required: true
         default: deploy
 permissions:
@@ -157,6 +157,22 @@ jobs:
           if ls $D/outbox | grep -q risha-mcp-link; then echo "link queued to owner"; else echo "link already sent by bot"; fi
           REMOTE
             ;;
+          mcptunnel)
+            # يحدّث كود الخادم وسكربت النفق ويعيد تشغيلهم (الرابط يتغير ويوصل لصاحب البوت)
+            sshpass -e scp -P "$P" bot/risha_mcp.py bot/mcp_tunnel.sh "$U@$H:/tmp/"
+            $S 'bash -s' <<'REMOTE'
+          D=/opt/risha-bot; set -e
+          command -v ssh-keygen >/dev/null || apt-get install -y -qq openssh-client >/dev/null
+          cp -a $D/mcp_tunnel.sh $D/mcp_tunnel.sh.bak
+          install -o risha -g risha -m 644 /tmp/risha_mcp.py $D/risha_mcp.py
+          install -o risha -g risha -m 755 /tmp/mcp_tunnel.sh $D/mcp_tunnel.sh
+          rm -f /tmp/risha_mcp.py /tmp/mcp_tunnel.sh $D/mcp_public $D/outbox/risha-mcp-link.txt
+          B=$(date '+%Y-%m-%d %H:%M:%S'); systemctl restart risha-mcp risha-mcp-tunnel
+          for i in $(seq 1 20); do journalctl -u risha-mcp-tunnel --since "$B" -o cat --no-pager | grep -q '^tunnel ' && break; sleep 2; done
+          systemctl is-active risha-mcp risha-mcp-tunnel risha-bot
+          journalctl -u risha-mcp-tunnel --since "$B" -o cat --no-pager | grep '^tunnel ' || { echo "no tunnel; log:"; journalctl -u risha-mcp-tunnel --since "$B" -o cat --no-pager | sed -E 's#https?://[^ ]+#<URL>#g' | tail -8; }
+          REMOTE
+            ;;
           mcpcode)
             # يحدّث كود خادم MCP بس ويعيد تشغيله، بدون ما يمس النفق (فالرابط ما يتغير)
             sshpass -e scp -P "$P" bot/risha_mcp.py "$U@$H:/tmp/risha_mcp.py"
@@ -190,7 +206,7 @@ jobs:
           D=/opt/risha-bot
           systemctl is-active risha-mcp risha-mcp-tunnel
           echo "tunnel urls issued since boot: $(journalctl -u risha-mcp-tunnel --no-pager -o cat | grep -c 'trycloudflare.com')"
-          journalctl -u risha-mcp-tunnel --no-pager -o cat -n 400 | grep -iE 'ERR|error|Registered tunnel|Unauthorized|failed' | sed -E 's#https://[a-z0-9-]+\.trycloudflare\.com#<URL>#g' | tail -8
+          journalctl -u risha-mcp-tunnel --no-pager -o cat -n 400 | grep -iE 'ERR|error|Registered tunnel|Unauthorized|failed' | sed -E 's#https?://[^ ]+#<URL>#g' | tail -8
           echo "--- access log (token hidden) ---"; tail -n 40 $D/mcp_access.log 2>/dev/null || echo "no requests logged yet"
           REMOTE
             ;;

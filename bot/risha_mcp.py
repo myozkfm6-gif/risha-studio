@@ -624,7 +624,8 @@ class H(BaseHTTPRequestHandler):
             self.send_error(404); return
         auth = self.headers.get("Authorization") or ""
         # من برّا (عبر النفق) لازم تسجيل دخول: بدون رمز نرجّع 401 حتى Claude يبدي خطوات الدخول
-        from_outside = bool(self.headers.get("Cf-Connecting-IP") or self.headers.get("X-Forwarded-For"))
+        local = (self.headers.get("Host") or "").split(":")[0] in ("127.0.0.1", "localhost")
+        from_outside = not local or bool(self.headers.get("Cf-Connecting-IP") or self.headers.get("X-Forwarded-For"))
         bad = auth.startswith("Bearer ") and not hmac.compare_digest(auth[7:].strip(), access_token())
         if bad or (from_outside and not auth.startswith("Bearer ")):
             meta = f"{self.base()}/.well-known/oauth-protected-resource/{token()}/mcp"
