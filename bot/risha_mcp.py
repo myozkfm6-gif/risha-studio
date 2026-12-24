@@ -435,6 +435,17 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def log_request(self, code="-", size="-"):
+        # سجل وصول مختصر للتشخيص: الرمز السري ينخفي دائماً
+        try:
+            tk = token()
+            path = self.path.replace(tk, "<T>") if len(tk) >= 20 else self.path
+            ua = (self.headers.get("User-Agent") or "")[:60] if self.headers else ""
+            with open(os.path.join(ROOT, "mcp_access.log"), "a") as f:
+                f.write(f"{time.strftime('%m-%d %H:%M:%S')} {self.command} {path[:120]} {code} ua={ua}\n")
+        except Exception:
+            pass
+
     def authed(self):
         tk = token()
         parts = self.path.split("?")[0].split("/")
