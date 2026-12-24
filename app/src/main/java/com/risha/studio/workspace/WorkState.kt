@@ -82,6 +82,8 @@ class WorkState(val project: Project) {
     var speakOpen by mutableStateOf(false)
     /** نافذة المخرج: القسم المفتوح. */
     var stage by mutableStateOf<Stage?>(null)
+    /** صورة رسمة من الورقة تصير شخصية. */
+    var drawingOpen by mutableStateOf(false)
     /** لفّة 360 من رسمة أمام وجنب. */
     var turnOpen by mutableStateOf(false)
     /** مصلّح المفاصل. */

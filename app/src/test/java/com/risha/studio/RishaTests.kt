@@ -290,6 +290,26 @@ class RishaTests {
         s.close()
     }
 
+    /** صورة رسمة بالورقة: تنقص، مفاصلها تنلگي، وتمشي ويا شخصية ثانية بالمشهد. */
+    @Test fun drawingWalks() {
+        val b = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); c.drawColor(0xFFD8D2C6.toInt())
+        val q = android.graphics.Paint().apply { color = 0xFF2A2A3A.toInt(); strokeWidth = 9f; style = android.graphics.Paint.Style.STROKE }
+        c.drawCircle(300f, 170f, 70f, q); c.drawRect(240f, 260f, 360f, 500f, q); c.drawLine(300f, 240f, 300f, 260f, q)
+        c.drawLine(240f, 280f, 90f, 360f, q); c.drawLine(360f, 280f, 510f, 360f, q); c.drawLine(260f, 500f, 240f, 720f, q); c.drawLine(340f, 500f, 360f, 720f, q)
+        val s = com.risha.studio.workspace.scanDrawing(b); assertEquals(15, s.joints.size); assertTrue(s.sure > .9f)
+        val js = androidx.compose.runtime.mutableStateListOf<androidx.compose.ui.geometry.Offset>().apply { addAll(s.joints) }
+        RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+        shot("36_drawing.png") { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) { com.risha.studio.workspace.DrawingPanel(s, js, false, "لگيت المفاصل. إذا نقطة مو بمكانها اسحبها بإصبعك.", true, {}, {}, {}, {}, {}) } }
+        RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
+        shot("37_drawing_port.png") { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) { com.risha.studio.workspace.DrawingPanel(s, js, false, "لگيت المفاصل. إذا نقطة مو بمكانها اسحبها بإصبعك.", true, {}, {}, {}, {}, {}) } }
+        val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null); val old = p.summary.bones.size; val st = com.risha.studio.workspace.WorkState(p); val was = p.summary.tracks.size
+        com.risha.studio.workspace.buildDrawing(st, s, js, "walk"); assertEquals(old + 13, p.summary.bones.size); assertTrue(p.summary.tracks.size > was)
+        val mine = p.summary.bones.takeLast(13).map { it.id }.toSet(); val kinds = p.summary.tracks.drop(was).filter { it.targetType == "bone" }; assertTrue("${kinds.size}", kinds.isNotEmpty() && kinds.all { it.targetId in mine })
+        fun at(f: Float) = com.risha.studio.engine.Renderer().renderFrame(p, f, 0.3f)
+        assertFalse(at(0f).sameAs(at(9f)))
+        p.undo(); assertEquals(old, p.summary.bones.size); assertEquals(was, p.summary.tracks.size)
+    }
+
     /** لفّة 360: نفس ملف تجربة المحرك (أمام وجنب)، تتسوى وتلف وتتراجع. */
     @Test fun turnaround() {
         val p = Project.create("لفّة", 1200, 900, 24, 24, null); val st = com.risha.studio.workspace.WorkState(p); st.addLayer()

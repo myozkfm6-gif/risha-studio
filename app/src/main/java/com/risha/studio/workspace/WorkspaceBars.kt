@@ -125,6 +125,7 @@ fun WideBars(
         WBtn(Ic.Layers, "الطبقات", panel == "layers", text = true) { toggle("layers") }
         WBtn(Ic.Tree, "الهيكل", panel == "skeleton", text = true) { toggle("skeleton") }
         WBtn(Ic.Character, "الشخصية", panel == "character", text = true) { toggle("character") }
+        WBtn(Ic.Wand, "رسمتك تتحرك", text = true) { st.drawingOpen = true }
         WBtn(Ic.Turn, "لفّة 360", text = true) { st.turnOpen = true }
         WBtn(Ic.Turn, "الاتجاهات", panel == "views", text = true) { toggle("views") }
         WBtn(Ic.Wind, "الفيزياء", panel == "fx", text = true) { toggle("fx") }

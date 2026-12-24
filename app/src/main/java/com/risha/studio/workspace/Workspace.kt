@@ -253,6 +253,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     if (st.spacingOpen) SpacingDialog(st) { st.spacingOpen = false }
     if (st.perform == "video") com.risha.studio.perform.VideoMotionScreen(st) { st.perform = null }
     st.perform?.takeIf { it != "video" }?.let { how -> androidx.compose.ui.window.Popup(properties = androidx.compose.ui.window.PopupProperties(focusable = true, clippingEnabled = false)) { com.risha.studio.perform.PerformScreen(st, how == "mic", { st.perform = "video" }) { st.perform = null } } }
+    if (st.drawingOpen) DrawingScreen(st) { st.drawingOpen = false }
     if (st.turnOpen) TurnaroundDialog(st) { st.turnOpen = false }
     if (st.jointsOpen) JointFixerDialog(st) { st.jointsOpen = false }
     if (st.castOpen) AddCharacterDialog(st) { st.castOpen = false }

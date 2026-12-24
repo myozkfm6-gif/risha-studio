@@ -120,6 +120,7 @@ fn pick(doc: &Document, who: &str) -> Result<Actor, String> {
     let mut all = actors(doc);
     if all.is_empty() { return Err("المشهد بيه شخصية وحدة بس".into()); }
     let at = q.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).filter(|n| *n < all.len())
+        .or_else(|| q.strip_prefix('#').and_then(|n| n.parse::<Id>().ok()).and_then(|id| all.iter().position(|a| a.root == id || a.bones.contains(&id)))) // #رقم عظمة
         .or_else(|| all.iter().position(|a| a.name.to_lowercase() == q))
         .or_else(|| all.iter().position(|a| !q.is_empty() && a.name.to_lowercase().contains(&q)));
     match at {

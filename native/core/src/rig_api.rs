@@ -650,6 +650,19 @@ impl Engine {
                 if let Ok(b) = u(a, "bone") { only = Some(std::collections::BTreeSet::from([b as Id])); }
                 self.edit(|d| Ok(crate::joints::fix(d, only.as_ref()))).map(|r| serde_json::to_value(r).unwrap())
             })(),
+            // رسمة ورق ← قص ومفاصل ← شخصية بعظام
+            "drawing_scan" => (|| {
+                let id = u(a, "asset")?; let img = crate::raster::decode_png(self.assets.get(&id).ok_or("الصورة غير موجودة")?).ok_or("ما گدرت أقرا الصورة")?;
+                let c = crate::drawing::scan(&img)?; let png = crate::raster::encode_png(&c.img);
+                let new = self.add_asset("رسمة مقصوصة", "image/png", c.img.w as u32, c.img.h as u32, png);
+                Ok(json!({"asset": new, "width": c.img.w, "height": c.img.h, "sure": c.sure, "joints": crate::drawing::JOINTS.iter().zip(&c.joints).map(|(n, p)| json!({"name": n, "x": p.0, "y": p.1})).collect::<Vec<_>>()}))
+            })(),
+            "drawing_build" => (|| {
+                let id = u(a, "asset")?; let img = crate::raster::decode_png(self.assets.get(&id).ok_or("الصورة غير موجودة")?).ok_or("ما گدرت أقرا الصورة")?;
+                let j: Vec<(f32, f32)> = a.get("joints").and_then(|v| v.as_array()).ok_or("حقل ناقص: joints")?.iter().filter_map(|p| Some((p.get("x")?.as_f64()? as f32, p.get("y")?.as_f64()? as f32))).collect();
+                let name = s(a, "name").unwrap_or_else(|| "رسمتي".into());
+                self.edit(|d| crate::drawing::build(d, id, &img, &j, &name))
+            })(),
             // لفّة 360 من رسمة أمام وجنب (وخلف)
             "turn_make" => (|| {
                 let (fr, sd, bk) = (ids(a, "front").unwrap_or_default(), ids(a, "side").unwrap_or_default(), ids(a, "back").unwrap_or_default());
