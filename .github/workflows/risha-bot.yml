@@ -171,7 +171,7 @@ jobs:
           systemctl cat risha-mcp-tunnel | grep -E 'Exec|User' | sed 's/^/NET /'
           ps -u risha -o etime,args | grep -E 'tunnel|localhost.run' | grep -v grep | cut -c1-90 | sed 's/^/NET /'
           wc -c /opt/risha-bot/tunnel.log | sed 's/^/NET /'
-          sed -E 's#[a-z0-9]{8,}(\.lhr|\.localhost)#<X>\1#g' /opt/risha-bot/tunnel.log | tail -c 700 | sed 's/^/NET log: /'
+          sed -E 's#[a-z0-9]{8,}(\.app)?\.lhr#<X>.lhr#g' /opt/risha-bot/tunnel.log | tail -c 700 | sed 's/^/NET log: /'
           test -s /opt/risha-bot/mcp_public && echo "NET public set" || echo "NET public empty"
           journalctl -u risha-mcp-tunnel -n 5 -o cat --no-pager | sed -E 's#https?://[^ ]+#<URL>#g; s/^/NET j: /'
           REMOTE
@@ -215,6 +215,7 @@ jobs:
           PY
             BT=$(python3 -c "import hmac,hashlib,sys;print(hmac.new(sys.argv[1].encode(),b'risha-mcp-access',hashlib.sha256).hexdigest())" "$T"); echo "::add-mask::$BT"
             H3="Authorization: Bearer $BT"
+            echo "POST timing: $(for i in 1 2 3 4 5 6; do curl -s -A Claude-User -o /dev/null -w '%{http_code}/%{time_total}s ' -m 30 -X POST "$PUB/$T/mcp" -H "$H1" -H "$H2" -H "$H3" -d '{"jsonrpc":"2.0","id":3,"method":"tools/list"}'; done)"
             for ua in "Claude-User" "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +Claude-User@anthropic.com)" "python-httpx/0.28.1" "check-plain"; do
               echo "UA test [$ua] -> $(curl -s -A "$ua" -o /tmp/ua.txt -D /tmp/uah.txt -w '%{http_code}' -m 20 -X POST "$PUB/$T/mcp" -H "$H1" -H "$H2" -H "$H3" -d '{"jsonrpc":"2.0","id":3,"method":"ping"}') $(grep -i '^cf-mitigated' /tmp/uah.txt | tr -d '\r') $(head -c 60 /tmp/ua.txt | tr '\n' ' ')"
             done

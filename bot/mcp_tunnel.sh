@@ -14,7 +14,7 @@ last=
 # نقرأ من ملف مو من أنبوب: سطر الرابط يجي أحياناً بدون نهاية سطر
 while kill -0 $P 2>/dev/null; do
   sleep 2
-  u=$(grep -oE 'https://[a-z0-9-]+\.(lhr\.life|lhr\.rocks)' $L | tail -1)
+  u=$(grep -oE 'https://[a-z0-9-]+(\.[a-z0-9-]+)*\.lhr\.(life|rocks)' $L | tail -1)
   { [ -n "$u" ] && [ "$u" != "$last" ]; } || continue
   old=$(cat $D/mcp_public 2>/dev/null); last=$u
   [ "$u" = "$old" ] && { echo "tunnel ready (same url)"; continue; }
