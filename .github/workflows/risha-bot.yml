@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: check | deploy | status | logs | stop | send | agentstest | mcp | mcpcheck
+        description: check | deploy | status | logs | stop | send | agentstest | mcp | mcpcheck | mcpcode
         required: true
         default: deploy
 permissions:
@@ -156,6 +156,11 @@ jobs:
           echo "wrong token: $(curl -s -o /dev/null -w '%{http_code}' -m 20 -X POST "$PUB/xxxxxxxxxxxxxxxxxxxxxxxx/mcp" -d '{}')"
           if ls $D/outbox | grep -q risha-mcp-link; then echo "link queued to owner"; else echo "link already sent by bot"; fi
           REMOTE
+            ;;
+          mcpcode)
+            # يحدّث كود خادم MCP بس ويعيد تشغيله، بدون ما يمس النفق (فالرابط ما يتغير)
+            sshpass -e scp -P "$P" bot/risha_mcp.py "$U@$H:/tmp/risha_mcp.py"
+            $S 'install -o risha -g risha -m 644 /tmp/risha_mcp.py /opt/risha-bot/risha_mcp.py && rm -f /tmp/risha_mcp.py && systemctl restart risha-mcp && sleep 2 && systemctl is-active risha-mcp risha-mcp-tunnel'
             ;;
           mcpcheck)
             # فحص الموصل من برّا السيرفر (مثل Claude): الرابط والرمز ينخفون من السجل

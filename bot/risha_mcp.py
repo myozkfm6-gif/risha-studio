@@ -548,7 +548,12 @@ class H(BaseHTTPRequestHandler):
             path = self.path.replace(tk, "<T>") if len(tk) >= 20 else self.path
             ua = (self.headers.get("User-Agent") or "")[:60] if self.headers else ""
             with open(os.path.join(ROOT, "mcp_access.log"), "a") as f:
-                f.write(f"{time.strftime('%m-%d %H:%M:%S')} {self.command} {path[:120]} {code} ua={ua}\n")
+                h = self.headers
+                extra = ""
+                if h:
+                    extra = (f" auth={'yes' if h.get('Authorization') else 'no'} pv={h.get('MCP-Protocol-Version') or '-'}"
+                             f" sid={'yes' if h.get('Mcp-Session-Id') else 'no'} acc={(h.get('Accept') or '-')[:40]}")
+                f.write(f"{time.strftime('%m-%d %H:%M:%S')} {self.command} {path[:120]} {code} m={getattr(self, '_rpc', '-')} ua={ua}{extra}\n")
         except Exception:
             pass
 
@@ -617,6 +622,7 @@ class H(BaseHTTPRequestHandler):
             if isinstance(body, list):
                 out = [r for r in (handle_rpc(x) for x in body) if r is not None] or None
             elif isinstance(body, dict):
+                self._rpc = str(body.get("method", "-"))[:40]
                 out = handle_rpc(body)
             else:
                 out = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}
