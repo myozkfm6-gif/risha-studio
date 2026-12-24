@@ -181,7 +181,8 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                 ToolButton(Ic.Undo, "تدوير -15°") { st.rotateSelection(-15f) }
                 ToolButton(Ic.Plus, "تكبير") { st.scaleSelection(1.1f) }
                 ToolButton(Ic.Zoom, "تصغير") { st.scaleSelection(1 / 1.1f) }
-                ToolButton(Ic.Copy, "قلب أفقي") { st.flipSelection() }
+                ToolButton(Ic.Flip, "قلب أفقي") { st.flipSelection() }
+                ToolButton(Ic.FlipV, "قلب عمودي") { st.flipSelectionV() }
                 ToolButton(Ic.Palette, "تلوين باللون الحالي") { st.recolorSelection() }
                 // العمليات على الأشكال + تحويل الخط لشكل + النقل لطبقة
                 var shapeMenu by remember { mutableStateOf(false) }
@@ -653,6 +654,8 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                         if (l.kind != "image") Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (idx > 0 && s.layers[idx - 1].kind != "image") AssistChip({ st.mergeDown(l.id) }, { Text("ادمج ويا الي تحت", fontSize = 11.sp) })
                             AssistChip({ st.drawAboveOnly(l.id) }, { Text("ارسم فوقها بس", fontSize = 11.sp) })
+                            AssistChip({ st.layerId = l.id; st.flipLayer(false) }, { Text("قلب أفقي", fontSize = 11.sp) })
+                            AssistChip({ st.layerId = l.id; st.flipLayer(true) }, { Text("قلب عمودي", fontSize = 11.sp) })
                             AssistChip({ st.clearLayer(l.id, false) }, { Text("فرّغ هالإطار", fontSize = 11.sp) })
                             AssistChip({ st.clearLayer(l.id, true) }, { Text("فرّغ كل الرسمات", fontSize = 11.sp) })
                         }

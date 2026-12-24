@@ -205,6 +205,26 @@ class WorkState(val project: Project) {
         transformSelection(floatArrayOf(-1f, 0f, 0f, 1f, 2 * cx, 0f))
     }
 
+    /** قلب عمودي (فوق ↔ جوه) حول مركز التحديد. يغير الرسمة فعلاً، ويرجع بالتراجع. */
+    fun flipSelectionV() {
+        val b = selBox ?: return
+        val cy = (b[1] + b[3]) / 2
+        transformSelection(floatArrayOf(1f, 0f, 0f, -1f, 0f, 2 * cy))
+    }
+
+    /** يقلب كل رسم الطبقة الحالية بهذا الإطار (أفقي أو عمودي) حول مركزه. */
+    fun flipLayer(vertical: Boolean) = run {
+        val w = project.summary.width.toFloat(); val h = project.summary.height.toFloat()
+        val all = project.query("lasso", obj("frame" to frame.toFloat(), "layer" to layerId,
+            "poly" to JSONArray(listOf(JSONArray(listOf(-1e5, -1e5)), JSONArray(listOf(w + 1e5, -1e5)), JSONArray(listOf(w + 1e5, h + 1e5)), JSONArray(listOf(-1e5, h + 1e5)))))) as JSONArray
+        val ids = (0 until all.length()).map { all.getLong(it) }
+        if (ids.isEmpty()) { message = "ماكو رسم بهالطبقة بهالإطار"; return@run }
+        selIds = ids; refreshBox()
+        if (vertical) flipSelectionV() else flipSelection()
+        clearSelection()
+        message = if (vertical) "انقلبت الطبقة فوق ↔ جوه" else "انقلبت الطبقة يمين ↔ يسار"
+    }
+
     /** العمليات على الأشكال المحددة: union / subtract / intersect / exclude. */
     fun booleanSelection(op: String) = run {
         if (selIds.size < 2) throw EngineError("حدد شكلين أو أكثر (الأول هو الأساس)")

@@ -398,7 +398,12 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     if travel && a.cycle <= 0.0 {
         let n = (distance / stride).max(0.5);
         let c = (to - from) / n;
-        let (lo, hi) = if run { (fps * 0.35, fps * 0.9) } else { (fps * 0.6, fps * 1.6) };
+        let (mut lo, hi) = if run { (fps * 0.35, fps * 0.9) } else { (fps * 0.6, fps * 1.6) };
+        // مشي أسرع من الطبيعي (شخصية صغيرة تعبر مسافة طويلة): خطوات أسرع (هرولة) بدل ما القدم تنزلق
+        if !run && c < lo {
+            lo = fps * 0.2;
+            rep.warnings.push("المسافة طويلة على المدة: صارت الخطوات أسرع (هرولة) حتى القدم تبقى ثابتة".into());
+        }
         if c < lo || c > hi {
             rep.warnings.push(format!("المسافة على المدة تحتاج سرعة {} من الطبيعي: الخطوة راح تطول أو تقصر شوية", if c < lo { "أكثر" } else { "أقل" }));
         }

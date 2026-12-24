@@ -30,6 +30,8 @@ fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<C
     out += Cmd("تصدير فيديو أو صورة", "export mp4 gif png فيديو") { onExport() }
     out += Cmd("قلب العرض (مرآة)", "flip مراية عكس") { st.toggleFlipView() }
     out += Cmd("قلب الطول (فوق ↔ جوه)", "flip vertical قلب افقي راس جوه") { st.toggleFlipViewV() }
+    out += Cmd("قلب رسم الطبقة عمودي", "flip layer vertical قلب الطبقة فوق جوه") { st.flipLayer(true) }
+    out += Cmd("قلب رسم الطبقة أفقي", "flip layer horizontal قلب الطبقة يمين يسار مراية") { st.flipLayer(false) }
     out += Cmd("العرض الرمادي", "gray رمادي ابيض اسود قيم") { st.grayView = !st.grayView }
     out += Cmd("الشبكة", "grid") { st.showGrid = !st.showGrid }
     out += Cmd("قشر البصل", "onion شفاف الاطار السابق") { st.onion = !st.onion }

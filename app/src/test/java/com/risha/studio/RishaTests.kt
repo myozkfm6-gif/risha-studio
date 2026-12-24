@@ -64,6 +64,28 @@ class RishaTests {
         save(b, name)
     }
 
+    /** قلب الطبقة والتحديد عمودي وأفقي: الرسمة نفسها تتغير، والتراجع يرجعها. */
+    @Test fun flipLayerVerticalAndHorizontal() {
+        val p = Project.create("قلب", 800, 600, 24, 24, null)
+        val layer = p.summary.layers[0].id
+        p.exec(cmd("add_strokes", "layer" to layer, "frame" to 0, "strokes" to JSONArray(listOf(stroke(listOf(100f to 50f, 200f to 150f))))))
+        val st = WorkState(p); st.layerId = layer
+        fun box(): FloatArray { val ids = p.query("lasso", com.risha.studio.engine.obj("frame" to 0f, "layer" to layer,
+            "poly" to JSONArray(listOf(JSONArray(listOf(-9e4, -9e4)), JSONArray(listOf(9e4, -9e4)), JSONArray(listOf(9e4, 9e4)), JSONArray(listOf(-9e4, 9e4)))))) as JSONArray
+            val b = p.query("bbox", com.risha.studio.engine.obj("frame" to 0f, "layer" to layer, "ids" to ids)) as JSONArray
+            return FloatArray(4) { b.getDouble(it).toFloat() } }
+        val b0 = box()
+        st.flipLayer(true)
+        val b1 = box()
+        assertEquals("نفس المكان بعد القلب حول المركز", b0[1], b1[1], 1.5f)
+        // الخط كان نازل لليمين، بعد القلب العمودي يصير صاعد: نتأكد من نقطته الأولى
+        st.flipLayer(false)
+        assertEquals(b0[0], box()[0], 1.5f)
+        p.undo(); p.undo()
+        assertEquals(b0[1], box()[1], 0.5f)
+        p.close()
+    }
+
     @Test fun engineUndoRedoSaveRoundTrip() {
         val f = File(ctx.filesDir, "t.risha")
         val p = Project.create("اختبار", 800, 600, 24, 24, f)

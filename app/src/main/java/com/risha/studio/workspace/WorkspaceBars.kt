@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -234,13 +235,33 @@ fun PresetDialog(st: WorkState, onDismiss: () -> Unit) {
 fun rememberImageLayerPicker(st: WorkState, opacity: Float = 1f): () -> Unit {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
+    var picked by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var alpha by remember { mutableFloatStateOf(opacity) }
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
             }
-            if (bmp == null) st.message = "ما كدرت أقرا الصورة" else st.addImageLayer((if (opacity < 1f) "مرجع " else "صورة ") + "${st.project.summary.layers.size + 1}", bmp, opacity)
+            if (bmp == null) st.message = "ما كدرت أقرا الصورة" else { picked = bmp; alpha = opacity }
         }
+    }
+    // بعد الاختيار: تختار الشفافية بنفسك وتشوفها قبل ما تنضاف
+    picked?.let { bmp ->
+        androidx.compose.material3.AlertDialog({ picked = null }, title = { Text("إضافة الصورة") }, text = {
+            Column {
+                Box(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Image(remember(bmp) { bmp.asImageBitmap() }, null, Modifier.fillMaxSize(), alpha = alpha)
+                }
+                Text("الشفافية: ${(alpha * 100).toInt()}٪", fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                androidx.compose.material3.Slider(alpha, { alpha = it }, valueRange = 0.05f..1f)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0.25f, 0.5f, 0.75f, 1f).forEach { v -> AssistChip({ alpha = v }, { Text("${(v * 100).toInt()}٪", fontSize = 11.sp) }) }
+                }
+                Text(if (alpha < 1f) "تنضاف كصورة مرجع وفوقها طبقة رسم جديدة" else "تنضاف كطبقة صورة عادية", fontSize = 11.sp, color = Brand.Muted)
+            }
+        }, confirmButton = {
+            TextButton({ picked = null; st.addImageLayer((if (alpha < 1f) "مرجع " else "صورة ") + "${st.project.summary.layers.size + 1}", bmp, alpha) }) { Text("إضافة") }
+        }, dismissButton = { TextButton({ picked = null }) { Text("إلغاء") } })
     }
     return { launcher.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 }
