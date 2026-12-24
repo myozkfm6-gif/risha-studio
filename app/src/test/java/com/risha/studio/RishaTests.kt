@@ -374,14 +374,15 @@ class RishaTests {
     fun performScreenOpensAndKeepsTheScreenOn() {
         val p = Project.openBytes(rig("fox.risha"), null).first; val st = com.risha.studio.workspace.WorkState(p)
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup(); val act = c.get()
-        val open = androidx.compose.runtime.mutableStateOf(true); var v: android.view.View? = null
-        act.setContent { RishaTheme { v = androidx.compose.ui.platform.LocalView.current; if (open.value) com.risha.studio.perform.PerformScreen(st, false) {} } }
+        var v: android.view.View? = null
+        act.setContent { RishaTheme { v = androidx.compose.ui.platform.LocalView.current; com.risha.studio.perform.PerformScreen(st, false) {} } }
         val main = Shadows.shadowOf(android.os.Looper.getMainLooper())
         repeat(6) { main.idle(); Thread.sleep(60) }
         assertTrue(v!!.keepScreenOn)
         c.pause().stop(); main.idle(); c.start().resume(); main.idle()
-        open.value = false; repeat(4) { main.idle(); Thread.sleep(60) }
-        assertFalse(v!!.keepScreenOn); p.close()
+        // ننهي الشاشة مباشرة (إعادة الرسم بـRobolectric ما تشتغل بعد اختبارات ثانية)
+        (v!!.parent as androidx.compose.ui.platform.AbstractComposeView).disposeComposition()
+        assertFalse(v!!.keepScreenOn); p.close(); c.pause().stop().destroy()
     }
 
     @Test

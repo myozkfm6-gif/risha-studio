@@ -759,6 +759,39 @@ fn base_locals(doc: &Document) -> Vec<crate::anim::Local> {
     l
 }
 
+/// عظام الأطراف (إيدين ورجلين) بدون الجذر.
+pub(crate) fn limb_bones(doc: &Document, rs: &[Role]) -> Vec<usize> {
+    let root = root_of(doc, rs);
+    (0..rs.len()).filter(|&i| i != root && LIMBS.iter().any(|l| l.0 == rs[i] || l.1 == rs[i])).collect()
+}
+
+/// ملفات موهو تقلب عظمة الفخذ أو العضد بنص المشهد (الشخصية تلتفت). الحركة الجديدة محسوبة على وضع الأساس،
+/// فطول ما هي شغالة العظمة تبقى على جهتها، وبعدها ترجع مثل ما جانت. الحجم نفسه ما ينمس.
+pub(crate) fn steady_sides(doc: &mut Document, bones: &[usize], from: f32, to: f32) {
+    let base = base_locals(doc);
+    let at = |f: f32| crate::anim::evaluate_keys(doc, f).locals;
+    let (before, start, after) = (at((from - 1.0).max(0.0)), at(from), at(to + 1.0));
+    let last = doc.frames as f32 - 1.0;
+    for &i in bones {
+        let id = doc.bones[i].id;
+        for ch in [Channel::Sx, Channel::Sy] {
+            let v = |l: &[crate::anim::Local]| if ch == Channel::Sx { l[i].sx } else { l[i].sy };
+            let side = if v(&base) < 0.0 { -1.0 } else { 1.0 };
+            let Some(t) = doc.tracks.iter_mut().find(|t| t.target == Target::Bone(id) && t.channel == ch) else { continue };
+            let inside = |k: &Key| k.frame > from - 0.5 && k.frame < to + 0.5;
+            if v(&start) * side >= 0.0 && !t.keys.iter().any(|k| inside(k) && k.value * side < 0.0) { continue; }
+            for k in t.keys.iter_mut().filter(|k| inside(k)) { k.value = k.value.abs() * side; }
+            let mut put = |f: f32, value: f32| if f >= 0.0 && !t.keys.iter().any(|k| (k.frame - f).abs() < 0.5) { t.keys.push(Key { frame: f, value, interp: Interp::Linear }); };
+            put(from - 1.0, v(&before)); put(from, v(&start).abs() * side);
+            let end = t.keys.iter().filter(|k| inside(k)).max_by(|a, b| a.frame.total_cmp(&b.frame)).map_or(side, |k| k.value);
+            let mut put = |f: f32, value: f32| if !t.keys.iter().any(|k| (k.frame - f).abs() < 0.5) { t.keys.push(Key { frame: f, value, interp: Interp::Linear }); };
+            put(to, end);
+            if to + 1.0 <= last { put(to + 1.0, v(&after)); }
+            t.keys.sort_by(|a, b| a.frame.total_cmp(&b.frame));
+        }
+    }
+}
+
 /// حدود رسم الراس (وكلشي راكب عليه: شعر، قبعة) بوضع الأساس.
 fn head_box(doc: &Document, head: usize, rest: &[crate::geom::Affine]) -> [f32; 4] {
     let mine: std::collections::BTreeSet<Id> = (0..doc.bones.len()).filter(|&i| i == head || ancestors(doc, i).contains(&head)).map(|i| doc.bones[i].id).collect();
@@ -1100,6 +1133,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     // اتجاه الوجه الأصلي (بالرسم) والحالي (بعد أي استدارة سابقة بمقياس الجذر السالب)
     let face = rest_facing(doc);
     let moving = if from > 0.5 { stopped_moving(doc, from) } else { Default::default() };
+    steady_sides(doc, &limb_bones(doc, &rs), from, to);
     hold_before(doc, from);
     let cur = crate::anim::evaluate_keys(doc, (from - 1.0).max(0.0));
     // الحجم الحالي للشخصية (مفتاح المقياس إذا موجود)، مو قيمة العظمة الخام: بعض الملفات تخزن حجم الرسم كمفتاح
@@ -1207,6 +1241,8 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
 
     // نحذف مفاتيح العظام المتأثرة داخل المدى حتى ما تتعارض
     let affected: Vec<usize> = (0..doc.bones.len()).filter(|&i| rs[i] != Role::Other || i == root_i).collect();
+    let limb_set = limb_bones(doc, &rs);
+    let (at_from, at_after) = (crate::anim::evaluate_keys(doc, from), crate::anim::evaluate_keys(doc, to + 1.0));
     for t in doc.tracks.iter_mut() {
         if let Target::Bone(id) = t.target {
             if let Some(i) = doc.bones.iter().position(|b| b.id == id) {
@@ -1215,8 +1251,14 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                     t.keys.retain(|k| k.frame < from - 0.5 || k.frame > to + 0.5);
                     // المقياس (حجم الرسمة) يبقى مثل ما جان: بعض الملفات تخزن حجم الشخصية كمفتاح، والحركة ما لازم تكبرها أو تصغرها
                     if had && matches!(t.channel, Channel::Sx | Channel::Sy) {
-                        if let Some(v) = get(&cur.locals[i], t.channel) {
+                        let now = if limb_set.contains(&i) { &at_from.locals[i] } else { &cur.locals[i] };
+                        if let (Some(v), Some(next)) = (get(now, t.channel), get(&at_after.locals[i], t.channel)) {
                             t.keys.push(Key { frame: from, value: v, interp: Interp::Linear });
+                            // الي بعد الحركة يبقى مثل ما جان، والحجم ما يزحف شوية شوية بيناتهم
+                            if (next - v).abs() > 1e-4 && to + 1.0 <= doc.frames as f32 - 1.0 {
+                                t.keys.push(Key { frame: to, value: v, interp: Interp::Linear });
+                                if !t.keys.iter().any(|k| (k.frame - to - 1.0).abs() < 0.5) { t.keys.push(Key { frame: to + 1.0, value: next, interp: Interp::Linear }); }
+                            }
                             t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
                         }
                     }

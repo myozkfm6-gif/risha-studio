@@ -786,6 +786,10 @@ pub fn write(doc: &mut Document, a: &WriteArgs, who: Option<&str>) -> Result<Wri
     pf.zero = match &a.neutral { Some(r) if !r.shapes.is_empty() => Some(understand(r)), _ => { let k = s.partition_point(|r| r.t < t0 + 0.5).max(1); rest_of(&s[..k]) } };
     pf.stand(a.neutral.as_ref().and_then(|r| body(r)).as_ref().and_then(stand_of).or_else(|| { let k = s.partition_point(|r| r.t < t0 + 0.5).max(1); let mut v: Vec<Stand> = s[..k].iter().filter_map(|r| body(r).as_ref().and_then(stand_of)).collect(); v.sort_by(|a, b| a.leg.total_cmp(&b.leg)); (!v.is_empty()).then(|| v[v.len() / 2]) }));
     if doc.frames < from as u32 + n as u32 { doc.frames = from as u32 + n as u32; }
+    // عظمة مقلوبة بنص المشهد (ملف موهو): الوضعية محسوبة على وضع الأساس، والي ما تتحرك من الكاميرا (مثل الرجلين بالنص فوق) تبقى على حركتها الأصلية
+    let mut limbs: Vec<usize> = pf.puppet.arms.iter().flatten().flat_map(|a| [Some(a.upper), a.fore]).flatten().filter_map(|b| doc.bone_index(b)).collect();
+    limbs.extend(pf.puppet.legs.iter().flat_map(|l| [Some(l.thigh), l.shin]).flatten());
+    crate::presets::steady_sides(doc, &limbs, from, from + n as f32 - 1.0);
     let mut lives: Vec<Live> = Vec::with_capacity(n);
     let mut j = 0;
     for i in 0..n {
