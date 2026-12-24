@@ -117,6 +117,16 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
             } }) { Text("رجّعه") } },
             dismissButton = { TextButton({ d.delete(); draft = Drafts.left(store.dir).firstOrNull() }) { Text("امسح النسخة") } })
     }
+    // ريشة طاحت آخر مرة: نعرض مشاركة التقرير (ما ينرسل أي شي من نفسه)
+    val crashCtx = androidx.compose.ui.platform.LocalContext.current
+    var crash by remember { mutableStateOf<java.io.File?>(null) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1200); crash = withContext(Dispatchers.IO) { com.risha.studio.engine.CrashLog.file(crashCtx).takeIf { it.length() > 0 } } }
+    if (draft == null) crash?.let { f ->
+        com.risha.studio.ui.AlertDialog(onDismissRequest = { f.delete(); crash = null }, title = { Text("ريشة وگفت آخر مرة") },
+            text = { Text("عندنا تقرير صغير يبيّن السبب (نوع الجهاز ومكان الخطأ بس، بدون رسوماتك). شاركه ويانا حتى نصلحها.") },
+            confirmButton = { TextButton({ crash = null; runCatching { shareFile(crashCtx, f, "text/plain") }; f.delete() }) { Text("شارك التقرير") } },
+            dismissButton = { TextButton({ f.delete(); crash = null }) { Text("لا، شكراً") } })
+    }
     Box(Modifier.fillMaxSize().background(Brand.bgGradient)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).systemBarsPadding().padding(horizontal = 18.dp)) {
             // الرأس

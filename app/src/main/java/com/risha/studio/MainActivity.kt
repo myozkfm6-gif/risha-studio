@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) Incoming.take(intent)
+        com.risha.studio.engine.CrashLog.install(this)
         enableEdgeToEdge()
         highestRefreshRate()
         com.risha.studio.bubble.Bubble.restore(this)

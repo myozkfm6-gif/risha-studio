@@ -438,7 +438,7 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
             let p = path(c);
             let up = path_up(c);
             if end_y(&up) < ry - hgt * 0.2 { if spine.as_ref().map_or(true, |s| end_y(&up) < end_y(s)) { spine = Some(up); } }
-            else if end_y(&p) > ry + hgt * 0.25 {
+            else if end_y(&p) > ry + hgt * 0.25 || (kids[c].len() >= 2 && kids[c].iter().filter(|&&k| end_y(&path(k)) > ry + hgt * 0.25).count() == 2) {
                 // عظمة حوض وحدة تتفرع منها الرجلين
                 let two: Vec<Vec<usize>> = kids[c].iter().map(|&k| path(k)).filter(|p| end_y(p) > ry + hgt * 0.25).collect();
                 if two.len() == 2 { legs.extend(two); } else if two.len() == 3 {

@@ -356,6 +356,16 @@ class RishaTests {
     }
 
     /** الشغل ما يضيع: مسودة وسط الشغل، انطفاء، استرجاع. والذاكرة: الصور ما تتعدى الحد ويبقى الرسم نفسه. */
+    @Test
+    fun crashReportIsWritten() {
+        val c = org.robolectric.RuntimeEnvironment.getApplication() as android.content.Context
+        val f = com.risha.studio.engine.CrashLog.file(c); f.delete()
+        com.risha.studio.engine.CrashLog.write(c, "main", IllegalStateException("تجربة"))
+        val t = f.readText()
+        assertTrue(t, t.contains("IllegalStateException") && t.contains("crashReportIsWritten") && t.contains("أندرويد"))
+        f.delete()
+    }
+
     @Test fun draftsAndMemory() {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication(); val store = ProjectStore(ctx)
         val p = store.create("انطفاء", 400, 300, 24, 24); val f = p.file!!; val lay = p.summary.layers[0].id
