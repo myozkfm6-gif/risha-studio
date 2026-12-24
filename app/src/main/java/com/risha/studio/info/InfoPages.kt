@@ -201,6 +201,8 @@ private const val LICENSES_TAIL = """
 
 # مكتبات
 Jetpack Compose وAndroidX (Apache 2.0)، serde وzip وpng وjni بلغة Rust (MIT/Apache 2.0).
+
+فك ملفات RAR يستعمل مصدر UnRAR من Alexander L. Roshal (مجاني لفك الأرشيف؛ ما ينستعمل لصنع برنامج ضغط RAR).
 """
 
 private const val GUIDE = """

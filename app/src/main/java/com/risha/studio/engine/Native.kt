@@ -30,12 +30,16 @@ object Native {
     @JvmStatic external fun nImport(name: String, data: ByteArray): ByteArray
     /** حزمة بيها أكثر من مشروع (مثل ملفات موهو كثيرة بـzip): كل مشروع (عنوان، بيانات). */
     @JvmStatic external fun nImportMany(name: String, data: ByteArray): ByteArray
+    /** من ملفات على القرص: أسماء ومسارات كل وحدة بسطر، و[tmp] مجلد مؤقت للفك. نفس صيغة nImportMany. */
+    @JvmStatic external fun nImportPaths(names: String, paths: String, tmp: String): ByteArray
     @JvmStatic external fun nGrainTile(kind: Int): IntArray?
     /** تصدير بلغة محرك ثاني: moho | adobe | blender → ملف بالمسار. يرجع JSON بالملاحظات أو error. */
     @JvmStatic external fun nExport(h: Long, target: String, path: String): String
     @JvmStatic external fun nExportProgress(): Float
-    fun importMany(name: String, data: ByteArray): List<Pair<String, ByteArray>> {
-        val b = nImportMany(name, data)
+    fun importMany(name: String, data: ByteArray): List<Pair<String, ByteArray>> = unpack(nImportMany(name, data))
+    fun importPaths(files: List<Pair<String, java.io.File>>, tmp: java.io.File): List<Pair<String, ByteArray>> =
+        unpack(nImportPaths(files.joinToString("\n") { it.first.replace('\n', ' ') }, files.joinToString("\n") { it.second.path }, tmp.path))
+    private fun unpack(b: ByteArray): List<Pair<String, ByteArray>> {
         if (b.isEmpty()) error(nLastError())
         val buf = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         return List(buf.int) {

@@ -823,4 +823,19 @@ class RishaTests {
             p.close()
         }
     }
+
+    /** أرشيف مقسوم لأجزاء وبيه صور: ينفتح إذا انحددت أجزاؤه سوية، ويكول شنو ناقص إذا لا. */
+    @Test fun splitArchiveImport() {
+        com.risha.studio.engine.Native.load()
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val dir = java.io.File(ctx.cacheDir, "t_split").apply { mkdirs() }
+        fun png(w: Int, h: Int) = java.io.ByteArrayOutputStream().also { o -> android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o) }.toByteArray()
+        val z = java.io.ByteArrayOutputStream().also { o -> java.util.zip.ZipOutputStream(o).use { it.putNextEntry(java.util.zip.ZipEntry("a.png")); it.write(png(60, 40)); it.closeEntry(); it.putNextEntry(java.util.zip.ZipEntry("b.png")); it.write(png(30, 90)); it.closeEntry() } }.toByteArray()
+        val parts = z.toList().chunked(z.size / 2 + 1).mapIndexed { i, c -> "حزمة.zip.00${i + 1}" to java.io.File(dir, "p$i").apply { writeBytes(c.toByteArray()) } }
+        val store = com.risha.studio.home.ProjectStore(ctx)
+        val (p, _) = com.risha.studio.home.ImportFiles.open(store, parts, dir)
+        assertEquals(2, p.summary.layers.size); p.close()
+        val e = runCatching { com.risha.studio.home.ImportFiles.open(store, parts.drop(1), dir) }.exceptionOrNull()
+        assertTrue(e?.message.orEmpty(), e!!.message!!.contains("001"))
+    }
 }

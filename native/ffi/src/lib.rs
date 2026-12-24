@@ -244,6 +244,19 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nImportMany(mut env: 
     let n = jstr(&mut env, &name);
     let d = env.convert_byte_array(&data).unwrap_or_default();
     let res = guard(Err("panic".to_string()), || risha_core::import::import_many(&n, &d));
+    pack_many(&mut env, res)
+}
+
+/// استيراد من ملفات على القرص (أرشيف كبير، مقسوم لأجزاء، أكثر من ملف). `names` و`paths` كل سطر ملف، و`tmp` مجلد مؤقت.
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nImportPaths(mut env: JNIEnv, _c: JClass, names: JString, paths: JString, tmp: JString) -> jbyteArray {
+    let (n, p, t) = (jstr(&mut env, &names), jstr(&mut env, &paths), jstr(&mut env, &tmp));
+    let files: Vec<(String, std::path::PathBuf)> = n.lines().zip(p.lines()).map(|(a, b)| (a.to_string(), b.into())).collect();
+    let res = guard(Err("panic".to_string()), || risha_core::import::pack::import_paths(&files, std::path::Path::new(&t)));
+    pack_many(&mut env, res)
+}
+
+fn pack_many(env: &mut JNIEnv, res: Result<Vec<(Vec<u8>, String, Vec<String>)>, String>) -> jbyteArray {
     match res {
         Ok(all) => {
             let mut out = Vec::new();
@@ -255,9 +268,9 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nImportMany(mut env: 
                 out.extend_from_slice(&(b.len() as u32).to_le_bytes());
                 out.extend_from_slice(b);
             }
-            bytes(&mut env, &out)
+            bytes(env, &out)
         }
-        Err(e) => { set_err(e); bytes(&mut env, &[]) }
+        Err(e) => { set_err(e); bytes(env, &[]) }
     }
 }
 

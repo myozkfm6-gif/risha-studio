@@ -86,42 +86,22 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
             .onFailure { message = "تعذّر فتح المشروع: ${it.message}" }
     }
 
-    fun importUri(uri: Uri) = scope.launch {
+    /** ملف أو أكثر (أجزاء أرشيف مقسوم، كم صورة، كم مشروع). ننسخها للقرص بدون ما نحملها بالذاكرة، فالكبيرة تفتح على الأجهزة الضعيفة. */
+    fun importUris(uris: List<Uri>) = scope.launch {
+            if (uris.isEmpty()) return@launch
             busy = true
-            val r = withContext(Dispatchers.IO) {
-                runCatching {
-                    val raw = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                    val full = displayName(ctx, uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "مستورد"
-                    val isRisha = raw.size > 4 && raw[0] == 'P'.code.toByte() && raw[1] == 'K'.code.toByte() &&
-                        String(raw, Charsets.ISO_8859_1).contains("document/document.json")
-                    // أي صيغة ثانية (SVG، Lottie، GIF، صور، OpenRaster، zip) تمر بمحرك الاستيراد بالنواة
-                    val base = full.substringBeforeLast('.').ifBlank { "مستورد" }
-                    if (isRisha) store.import(raw, base) else {
-                        // الحزمة الي بيها أكثر من مشروع (مثل ملفات موهو كثيرة) تنفتح كلها كمشاريع منفصلة، ونفتح الأول
-                        val all = com.risha.studio.engine.Native.importMany(full, raw)
-                        val opened = all.mapIndexed { i, (t, b) ->
-                            store.import(b, if (all.size == 1) base else t.ifBlank { "$base ${i + 1}" }).also { if (i > 0) it.first.close() } }
-                        if (all.size > 1) opened[0].let { (p, w) -> p to "انفتح ${all.size} مشروع من الحزمة وتلگاها بقائمة المشاريع. ${w}".trim() }
-                        else opened[0]
-                    }
-                }
-            }
+            val r = withContext(Dispatchers.IO) { runCatching { ImportFiles.open(ctx, store, uris) } }
             busy = false
             r.onSuccess { (p, warn) -> if (warn.isNotBlank()) message = warn; reload(); onOpen(p) }
                 .onFailure { message = it.message ?: "تعذّر استيراد الملف" }
     }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> if (uri != null) importUri(uri) }
-    // ملف وصل من مشاركة أو «فتح بواسطة»: نستورده ونفتحه (الأول، والباقي ينحفظ بالقائمة)
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { importUris(it) }
+    // ملفات وصلت من مشاركة أو «فتح بواسطة»: نستوردها ونفتح الأول، والباقي ينحفظ بالقائمة
     LaunchedEffect(com.risha.studio.Incoming.uris) {
         val list = com.risha.studio.Incoming.uris
         if (list.isEmpty()) return@LaunchedEffect
         com.risha.studio.Incoming.uris = emptyList()
-        list.drop(1).forEach { u -> withContext(Dispatchers.IO) { runCatching {
-            val raw = ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() }
-            val full = displayName(ctx, u) ?: "مستورد"
-            com.risha.studio.engine.Native.importMany(full, raw).forEachIndexed { i, (t, b) -> store.import(b, t.ifBlank { full.substringBeforeLast('.') + " ${i + 1}" }).first.close() }
-        } } }
-        importUri(list.first())
+        importUris(list)
     }
 
     Box(Modifier.fillMaxSize().background(Brand.bgGradient)) {
@@ -515,7 +495,7 @@ fun ExampleGridContent(all: List<Example>, g: String, setG: (String) -> Unit, q:
 }
 
 /** اسم الملف كما يعرضه مدير الملفات (حتى نعرف امتداده). */
-private fun displayName(ctx: android.content.Context, uri: Uri): String? = runCatching {
+internal fun displayName(ctx: android.content.Context, uri: Uri): String? = runCatching {
     ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
         if (c.moveToFirst()) c.getString(0) else null
     }

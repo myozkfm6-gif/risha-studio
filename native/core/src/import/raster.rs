@@ -152,6 +152,32 @@ pub fn sequence(title: &str, files: &[&[u8]]) -> Result<Imported, String> {
     Ok(im)
 }
 
+/// صور مختلفة سوية → لوحة مراجع: كل صورة طبقة وحدها مرتبة بصفوف، تنسحب وتنخفي.
+pub fn board(title: &str, files: &[(&str, &[u8])]) -> Result<Imported, String> {
+    let mut im = Imported::new("لوحة صور", title, 1920, 1080, 24, 24);
+    let (mut bad, mut imgs) = (vec![], vec![]);
+    for (n, b) in files.iter().take(60) {
+        // نصغّر الصور الضخمة حتى تنفتح على أي جهاز
+        match decode_any(b) { Ok(i) => { let i = super::maya::shrink(i, 2048); let id = im.add_png(n, i.w, i.h, encode_png(&i)); imgs.push((*n, id, i.w as f32, i.h as f32)); } Err(e) => bad.push(format!("{n}: {e}")) }
+    }
+    if imgs.is_empty() { return Err(format!("ولا صورة بالحزمة انقرت: {}", bad.join(" | "))); }
+    let cols = (imgs.len() as f32 * 1.4).sqrt().ceil().max(1.0) as usize;
+    let rows = (imgs.len() + cols - 1) / cols;
+    let (cw, ch) = (1920.0 / cols as f32, 1080.0 / rows as f32);
+    let total = imgs.len();
+    for (i, (n, id, w, h)) in imgs.into_iter().enumerate() {
+        let (c, r) = (i % cols, i / cols);
+        // آخر صف ناقص يتوسط
+        let in_row = if r == rows - 1 { total - r * cols } else { cols };
+        let x = (c as f32 + 0.5 + (cols - in_row) as f32 / 2.0) * cw;
+        let k = ((cw - 24.0) / w).min((ch - 24.0) / h);
+        image_layer(&mut im, n.rsplit_once('.').map_or(n, |x| x.0), id, vec![[0.0, 0.0, w, h]], x, (r as f32 + 0.5) * ch, k);
+    }
+    im.notes.push(format!("{total} صور انفتحت كلوحة مراجع: كل صورة طبقة وحدها (الملف بيه صور بس، ما بيه مشروع أو عظام)"));
+    if !bad.is_empty() { im.notes.push(format!("ما انقرت: {}", bad.join(" | "))); }
+    Ok(im)
+}
+
 /// OpenRaster (Krita/MyPaint/GIMP): كل طبقة تبقى طبقة بموضعها وشفافيتها وظهورها.
 pub fn ora(title: &str, files: &HashMap<String, Vec<u8>>) -> Result<Imported, String> {
     let stack = files.get("stack.xml").ok_or("OpenRaster بدون stack.xml")?;

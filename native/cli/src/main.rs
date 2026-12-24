@@ -40,6 +40,18 @@ fn main() {
         }
         return;
     }
+    // open مجلد ملف…: مثل زر «استيراد» بالتطبيق (أرشيف RAR/ZIP، مقسوم، أكثر من ملف)
+    if args[1] == "open" && args.len() > 3 {
+        let out = std::path::PathBuf::from(&args[2]);
+        let files: Vec<(String, std::path::PathBuf)> = args[3..].iter().map(|f| (f.rsplit('/').next().unwrap_or(f).to_string(), f.into())).collect();
+        let all = risha_core::import::pack::import_paths(&files, &std::env::temp_dir()).unwrap_or_else(|e| die(&e));
+        for (i, (b, fmt, notes)) in all.iter().enumerate() {
+            let p = out.join(format!("{i}.risha"));
+            std::fs::write(&p, b).unwrap_or_else(|e| die(&e.to_string()));
+            println!("{} | {fmt} | {}", p.display(), notes.join(" ؛ "));
+        }
+        return;
+    }
     if args[1] == "import" {
         // import IN OUT.risha — محرك الاستيراد الشامل (SVG، Lottie، Synfig، OpenRaster، GIF، صور، zip)
         if args.len() < 4 { die("usage: risha import IN OUT.risha"); }

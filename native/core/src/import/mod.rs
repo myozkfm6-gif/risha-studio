@@ -17,6 +17,8 @@ pub mod moho;
 pub mod moho_back;
 pub mod xfl;
 pub mod fbx;
+pub mod maya;
+pub mod pack;
 
 /// نتيجة الاستيراد: المستند + بيانات الصور + اسم الصيغة + ملاحظات صادقة عن أي تقريب.
 pub struct Imported {
@@ -98,6 +100,7 @@ fn unsupported(name: &str, b: &[u8]) -> Option<String> {
         "tbh" | "xstage" | "tpl" => Some(msg("Toon Boom", "من Toon Boom صدّر SVG أو PNG sequence أو GIF وافتحه هنا.")),
         "fla" if b.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) => Some(msg("Flash CS4 أو أقدم", "افتحه بـAdobe Animate واحفظه من جديد (‎.fla‎ الحديث)، وبعدها يفتح هنا برموزه وحركته.")),
         "xfl" if !b.starts_with(b"PK") => Some("ملف ‎.xfl‎ هذا مجرد مؤشر للمجلد. اضغط مجلد المشروع كله (ويا DOMDocument.xml ومجلد LIBRARY) بملف zip وافتحه هنا، أو افتح ملف ‎.fla‎.".into()),
+        "mb" => Some(msg("Maya (ثنائي ‎.mb‎)", "من مايا احفظه Maya ASCII ‎(.ma)‎ أو صدّره FBX (فعّل Embed Media)، وافتحه هنا بعظامه وألوانه.")),
         "aep" => Some(msg("After Effects", "من After Effects صدّر Lottie (JSON) عبر Bodymovin وافتحه هنا.")),
         "kra" => Some(msg("Krita", "من Krita احفظ بصيغة OpenRaster ‎.ora‎ وافتحه هنا (الطبقات تبقى طبقات).")),
         "clip" => Some(msg("Clip Studio", "من Clip Studio صدّر PSD (File ▸ Export ▸ .psd) وافتحه هنا، الطبقات تبقى طبقات.")),
@@ -126,6 +129,9 @@ pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<Stri
     }
     if anme::is_anme(bytes) {
         return import_moho_entry(name, &HashMap::from([(name.to_string(), bytes.to_vec())])).map(|(b, t, mut n)| { n.retain(|x| !x.starts_with("من الحزمة")); (b, t, n) });
+    }
+    if maya::is_ma(bytes) {
+        return maya::import(title, bytes, &HashMap::new())?.finish();
     }
     if fbx::is_fbx(bytes) {
         return fbx::import(title, bytes)?.finish();
@@ -198,6 +204,11 @@ fn import_zip(name: &str, title: &str, bytes: &[u8]) -> Result<(Vec<u8>, String,
         files = xfl::scan_zip(bytes);
         if files.is_empty() { return Err(e); }
     }
+    import_map(name, title, files)
+}
+
+/// ملفات حزمة مفكوكة (من zip أو rar) → مشروع.
+fn import_map(name: &str, title: &str, files: HashMap<String, Vec<u8>>) -> Result<(Vec<u8>, String, Vec<String>), String> {
     if xfl::find_root(&files).is_some() {
         return xfl::import(title, &files)?.finish();
     }
@@ -267,7 +278,7 @@ fn import_zip(name: &str, title: &str, bytes: &[u8]) -> Result<(Vec<u8>, String,
         seq.sort_by(|a, b| natural(a.0).cmp(&natural(b.0)));
         return raster::sequence(title, &seq.iter().map(|(_, v)| v.as_slice()).collect::<Vec<_>>())?.finish();
     }
-    Err(format!("ملف zip «{name}» ما بيه صيغة نعرفها"))
+    Err(format!("الحزمة «{name}» ما بيها صيغة نعرفها"))
 }
 
 /// ملفات موهو داخل حزمة zip (مرتبة بالاسم).
@@ -324,23 +335,34 @@ pub fn import_many(name: &str, bytes: &[u8]) -> Result<Vec<(Vec<u8>, String, Vec
                     f.read_to_end(&mut v).map_err(|e| e.to_string())?;
                     files.insert(f.name().to_string(), v);
                 }
-                let mut out = vec![];
-                let mut failed = vec![];
-                for k in moho_entries(&files) {
-                    match import_moho_entry(&k, &files) {
-                        Ok(r) => out.push(r),
-                        Err(e) => failed.push(format!("{}: {e}", k.rsplit('/').next().unwrap_or(&k))),
-                    }
-                }
-                if out.is_empty() { return Err(format!("ولا ملف موهو بالحزمة انفتح: {}", failed.join(" | "))); }
-                let n = out.len();
-                out[0].2.insert(0, format!("الحزمة بيها {} ملف موهو: انفتح {n} كمشاريع منفصلة{}", n + failed.len(),
-                    if failed.is_empty() { String::new() } else { format!("، وما انفتح {}: {}", failed.len(), failed.join(" | ")) }));
-                return Ok(out);
+                return moho_many(&files);
             }
         }
     }
     import_any(name, bytes).map(|r| vec![r])
+}
+
+fn moho_many(files: &HashMap<String, Vec<u8>>) -> Result<Vec<(Vec<u8>, String, Vec<String>)>, String> {
+    let mut out = vec![];
+    let mut failed = vec![];
+    for k in moho_entries(files) {
+        match import_moho_entry(&k, files) {
+            Ok(r) => out.push(r),
+            Err(e) => failed.push(format!("{}: {e}", k.rsplit('/').next().unwrap_or(&k))),
+        }
+    }
+    if out.is_empty() { return Err(format!("ولا ملف موهو بالحزمة انفتح: {}", failed.join(" | "))); }
+    let n = out.len();
+    out[0].2.insert(0, format!("الحزمة بيها {} ملف موهو: انفتح {n} كمشاريع منفصلة{}", n + failed.len(),
+        if failed.is_empty() { String::new() } else { format!("، وما انفتح {}: {}", failed.len(), failed.join(" | ")) }));
+    Ok(out)
+}
+
+/// نفس import_many بس من ملفات مفكوكة (RAR).
+fn many_from_map(name: &str, title: &str, files: HashMap<String, Vec<u8>>) -> Result<Vec<(Vec<u8>, String, Vec<String>)>, String> {
+    if !files.keys().any(|n| n.ends_with(".mohoproj") || n.ends_with(".animeproj")) && moho_entries(&files).len() > 1 { return moho_many(&files); }
+    if files.len() == 1 { let (k, v) = files.iter().next().unwrap(); return import_many(k, v); }
+    import_map(name, title, files).map(|r| vec![r])
 }
 
 fn natural(s: &str) -> (String, u64) {

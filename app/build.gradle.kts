@@ -83,15 +83,21 @@ val rustAndroid by tasks.registering(Exec::class) {
     inputs.files(nativeDir.resolve("Cargo.toml"), nativeDir.resolve("core/Cargo.toml"), nativeDir.resolve("ffi/Cargo.toml"))
     outputs.dir(jniOut)
     workingDir(nativeDir)
+    val stubs = layout.buildDirectory.dir("generated/ndk-stubs").get().asFile
     val bin = File(android.ndkDirectory, "toolchains/llvm/prebuilt/linux-x86_64/bin")
     for ((_, triple) in abis) {
         val clang = if (triple.startsWith("armv7")) "armv7a-linux-androideabi26-clang" else "${triple}26-clang"
         environment("CARGO_TARGET_${triple.uppercase().replace('-', '_')}_LINKER", File(bin, clang).path)
         environment("CC_${triple.replace('-', '_')}", File(bin, clang).path)
+        // فاتح RAR مكتوب بـC++: نربط مكتبتها داخل librisha.so حتى ما نحتاج ملف ثاني بالتطبيق
+        environment("CXX_${triple.replace('-', '_')}", File(bin, clang + "++").path)
         environment("AR_${triple.replace('-', '_')}", File(bin, "llvm-ar").path)
         // صفحات 16KB (أندرويد 15+)
-        environment("CARGO_TARGET_${triple.uppercase().replace('-', '_')}_RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384")
+        environment("CARGO_TARGET_${triple.uppercase().replace('-', '_')}_RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384 -L native=${stubs.path} -C link-arg=-lc++_static -C link-arg=-lc++abi -C link-arg=-Wl,-z,defs")
     }
+    environment("CXXSTDLIB", "c++_static")
+    // أندرويد عنده pthread داخل libc، فننطي الرابط مكتبة فارغة بهالاسم
+    doFirst { stubs.mkdirs(); File(stubs, "libpthread.a").writeText("!<arch>\n") }
     commandLine(listOf("cargo", "build", "--release", "-p", "risha-ffi") + abis.values.flatMap { listOf("--target", it) })
     doLast {
         for ((abi, triple) in abis) {

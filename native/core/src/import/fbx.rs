@@ -176,7 +176,10 @@ fn short(n: &str) -> String {
     n.to_string()
 }
 
-pub fn import(title: &str, bytes: &[u8]) -> Result<Imported, String> {
+pub fn import(title: &str, bytes: &[u8]) -> Result<Imported, String> { import_with(title, bytes, &HashMap::new()) }
+
+/// مثل import، ويلگه صور الألوان غير المدموجة من ملفات الحزمة بالاسم.
+pub fn import_with(title: &str, bytes: &[u8], files: &HashMap<String, Vec<u8>>) -> Result<Imported, String> {
     let top = parse(bytes)?;
     let find = |n: &str| top.iter().find(|x| x.name == n);
     let objects = find("Objects").ok_or("ملف FBX بدون Objects")?;
@@ -305,8 +308,6 @@ pub fn import(title: &str, bytes: &[u8]) -> Result<Imported, String> {
     let axes = |p: [f64; 3]| -> [f64; 3] { if up_axis == 2 { [p[0], p[2], -p[1]] } else { [p[0], p[1], p[2]] } };
 
     // ---------- الشبكات ----------
-    struct Tri { v: [usize; 3], uv: [[f64; 2]; 3], mat: usize }
-    struct MeshData { pos: Vec<[f64; 3]>, w: Vec<Vec<(usize, f64)>>, tris: Vec<Tri>, tex: Vec<Option<usize>>, colors: Vec<[f64; 3]> }
     let mut meshes: Vec<MeshData> = vec![];
     let mut textures: Vec<Rgba> = vec![];
     let mut tex_of_video: HashMap<i64, usize> = HashMap::new();
@@ -379,6 +380,8 @@ pub fn import(title: &str, bytes: &[u8]) -> Result<Imported, String> {
                         Ok(img) => { textures.push(img); ti = Some(textures.len() - 1); tex_of_video.insert(v, textures.len() - 1); }
                         Err(_) => notes.push("صورة ألوان بصيغة ما نقراها (المدعوم PNG وJPG)؛ استعملنا لون المادة".into()),
                     }
+                } else if let Some(img) = obj(v).and_then(|o| ["RelativeFilename", "Filename", "FileName"].iter().find_map(|k| { let p = o.kstr(k); let b = p.rsplit(['/', '\\']).next().unwrap_or("").to_lowercase(); if b.is_empty() { return None; } files.iter().find(|(n, _)| n.rsplit('/').next().unwrap_or(n).to_lowercase() == b).and_then(|(_, c)| super::raster::decode_any(c).ok()) })) {
+                    textures.push(img); ti = Some(textures.len() - 1); tex_of_video.insert(v, textures.len() - 1);
                 } else { notes.push("صورة الألوان مو مدموجة بالملف (لازم تصدير FBX ويا Embed Media)؛ استعملنا لون المادة".into()); }
             }
             tex.push(ti);
@@ -404,9 +407,29 @@ pub fn import(title: &str, bytes: &[u8]) -> Result<Imported, String> {
     if meshes.is_empty() { return Err("ملف FBX بدون شبكة (جسم) نكدر نرسمها".into()); }
     if bind_err > 0.05 { notes.push(format!("وضع الربط بالملف يختلف شوي عن الهيكل المحسوب (فرق {:.2})؛ ممكن تبين حركة خفيفة بأول إطار", bind_err)); }
 
-    // ---------- الهيكل بكل إطار (3D → شاشة) ----------
     let tks: Vec<Option<i64>> = if nframes > 1 { (0..nframes).map(|f| Some(tmin + (f as f64 / fps * TICK) as i64)).collect() } else { vec![None] };
     let joints: Vec<Vec<[f64; 3]>> = tks.iter().map(|tk| bones.iter().map(|b| axes(apply(&global(*b, *tk), [0.0; 3]))).collect()).collect();
+    let names: Vec<String> = bones.iter().map(|b| models[b].name.clone()).collect();
+    flatten("FBX (شخصية ثلاثية الأبعاد)", title, Scene3D { names, bparent, joints, fps, meshes, textures, notes })
+}
+
+pub(super) struct Tri { pub v: [usize; 3], pub uv: [[f64; 2]; 3], pub mat: usize }
+/// جسم 3D: النقاط بمحاور الشاشة (أفقي، لفوك، نحو الكامرة)، وأوزان كل نقطة على العظام.
+pub(super) struct MeshData { pub pos: Vec<[f64; 3]>, pub w: Vec<Vec<(usize, f64)>>, pub tris: Vec<Tri>, pub tex: Vec<Option<usize>>, pub colors: Vec<[f64; 3]> }
+pub(super) struct Scene3D {
+    pub names: Vec<String>, pub bparent: Vec<Option<usize>>,
+    /// مكان كل مفصل بكل إطار (إطار واحد = بدون حركة)
+    pub joints: Vec<Vec<[f64; 3]>>, pub fps: f64,
+    pub meshes: Vec<MeshData>, pub textures: Vec<Rgba>, pub notes: Vec<String>,
+}
+
+/// يحوّل شخصية ثلاثية الأبعاد (هيكل + جلد) إلى شخصية ريشة: عظام 2D وأجزاء مرسومة تنثني وياها.
+pub(super) fn flatten(format: &'static str, title: &str, sc: Scene3D) -> Result<Imported, String> {
+    let Scene3D { names, bparent, joints, fps, meshes, textures, notes } = sc;
+    let bones = &names;
+    let nframes = joints.len() as u32;
+    let mut bchildren: Vec<Vec<usize>> = vec![vec![]; bones.len()];
+    for (i, p) in bparent.iter().enumerate() { if let Some(p) = p { bchildren[*p].push(i); } }
     let (mut x0, mut x1, mut y0, mut y1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
     for m in &meshes { for p in &m.pos { x0 = x0.min(p[0]); x1 = x1.max(p[0]); y0 = y0.min(p[1]); y1 = y1.max(p[1]); } }
     let (rx0, rx1, ry0, ry1) = (x0, x1, y0, y1);
@@ -444,7 +467,7 @@ pub fn import(title: &str, bytes: &[u8]) -> Result<Imported, String> {
     };
 
     let frames_doc = if nframes > 1 { nframes } else { 48 };
-    let mut im = Imported::new("FBX (شخصية ثلاثية الأبعاد)", title, cw as u32, ch as u32, fps.round().max(1.0) as u32, frames_doc);
+    let mut im = Imported::new(format, title, cw as u32, ch as u32, fps.round().max(1.0) as u32, frames_doc);
     im.notes = notes;
     let f0 = &joints[0];
     let a0 = angles(f0);
@@ -454,7 +477,7 @@ pub fn import(title: &str, bytes: &[u8]) -> Result<Imported, String> {
         let (x, y, r) = loc(f0, &a0, j);
         let p = pr(&f0[j]);
         let len = tip_of(f0, j).map(|t| (t.0 - p.0).hypot(t.1 - p.1)).unwrap_or(10.0).max(4.0);
-        im.doc.bones.push(Bone::new(id, &models[&bones[j]].name, bparent[j].map(|q| ids[q]), x, y, r, len));
+        im.doc.bones.push(Bone::new(id, &names[j], bparent[j].map(|q| ids[q]), x, y, r, len));
         ids.push(id);
     }
     if nframes > 1 {
@@ -483,7 +506,9 @@ pub fn import(title: &str, bytes: &[u8]) -> Result<Imported, String> {
     // نقسم الهيكل عند التفرعات (ورك، صدر، كف...) لقطع، ونضم القطع الصغيرة (أصابع، عيون) لأبوها.
     let mut seg = vec![0usize; bones.len()];
     for j in 0..bones.len() {
-        seg[j] = match bparent[j] { None => j, Some(p) => if bchildren[p].len() >= 2 { j } else { seg[p] } };
+        // عظام الوجه (فك، شفايف، أجفان) تبقى ويا الراس: فصلها كقطع يطلّع داخل الفم والعين فوق الجلد
+        let face = |mut p: usize| { let mut n = 0; loop { let l = names[p].to_lowercase(); if l == "head" || l.ends_with("head") || l.ends_with("head_jnt") || l.starts_with("head_") || bchildren[p].iter().any(|c| { let c = names[*c].to_lowercase(); c.contains("jaw") || c.starts_with("eye") }) { return true; } match bparent[p] { Some(q) if n < 500 => { p = q; n += 1; } _ => return false } } };
+        seg[j] = match bparent[j] { None => j, Some(p) => if face(p) { seg[p] } else if bchildren[p].len() >= 2 { j } else { seg[p] } };
     }
     let mut tri_count = vec![0usize; bones.len()];
     let tri_bone = |m: &MeshData, t: &Tri| -> usize {
@@ -543,6 +568,18 @@ pub fn import(title: &str, bytes: &[u8]) -> Result<Imported, String> {
         for i in 0..4 { o[i] = (a[i] * (1.0 - tx) + b[i] * tx) * (1.0 - ty) + (c[i] * (1.0 - tx) + d[i] * tx) * ty; }
         o
     };
+    // اتجاه السطح عند كل نقطة (معدل المثلثات حولها) حتى التظليل يطلع ناعم مو مربعات
+    let vnorm: Vec<Vec<[f64; 3]>> = meshes.iter().map(|m| {
+        let mut a = vec![[0.0f64; 3]; m.pos.len()];
+        for t in &m.tris {
+            let p = t.v.map(|v| m.pos[v]);
+            let e = |i: usize| [p[i][0] - p[0][0], p[i][1] - p[0][1], p[i][2] - p[0][2]];
+            let (e1, e2) = (e(1), e(2));
+            let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+            for v in t.v { for k in 0..3 { a[v][k] += n[k]; } }
+        }
+        a
+    }).collect();
     let mut part_names: HashMap<usize, usize> = HashMap::new();
     for (pi, (pb, tl)) in part_list.iter().enumerate() {
         // حدود الجزء
@@ -560,13 +597,9 @@ pub fn import(title: &str, bytes: &[u8]) -> Result<Imported, String> {
             let m = &meshes[*mi]; let t = &m.tris[*ti];
             let p3 = t.v.map(|v| m.pos[v]);
             let p2 = p3.map(|p| { let q = pr(&p); ((q.0 - bx0) as f64 * ss, (q.1 - by0) as f64 * ss) });
-            let e1 = [p3[1][0] - p3[0][0], p3[1][1] - p3[0][1], p3[1][2] - p3[0][2]];
-            let e2 = [p3[2][0] - p3[0][0], p3[2][1] - p3[0][1], p3[2][2] - p3[0][2]];
-            let mut n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-            let nl = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-            if nl > 0.0 { n = n.map(|x| x / nl); }
-            if n[2] < 0.0 { n = n.map(|x| -x); }
-            let shade = 0.72 + 0.28 * (n[0] * light[0] + n[1] * light[1] + n[2] * light[2]).max(0.0);
+            let nv = t.v.map(|v| vnorm[*mi][v]);
+            // ظهر السطح (داخل الفم والجفن) ما يغلب الوجه الي كدامه إذا متلاصقين
+            let back = { let e = |i: usize| (p3[i][0] - p3[0][0], p3[i][1] - p3[0][1]); let (a, b) = (e(1), e(2)); if a.0 * b.1 - a.1 * b.0 < 0.0 { (ry1 - ry0) * 0.03 } else { 0.0 } };
             let area = (p2[1].0 - p2[0].0) * (p2[2].1 - p2[0].1) - (p2[2].0 - p2[0].0) * (p2[1].1 - p2[0].1);
             if area.abs() < 1e-9 { continue; }
             let minx = p2.iter().map(|p| p.0).fold(f64::MAX, f64::min).floor().max(0.0) as usize;
@@ -581,7 +614,7 @@ pub fn import(title: &str, bytes: &[u8]) -> Result<Imported, String> {
                 let w1 = ((p2[2].0 - qx) * (p2[0].1 - qy) - (p2[0].0 - qx) * (p2[2].1 - qy)) / area;
                 let w2 = 1.0 - w0 - w1;
                 if w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4 { continue; }
-                let z = w0 * p3[0][2] + w1 * p3[1][2] + w2 * p3[2][2];
+                let z = w0 * p3[0][2] + w1 * p3[1][2] + w2 * p3[2][2] - back;
                 let o = y * iw + x;
                 if z <= zb[o] { continue; }
                 let c = match tex {
@@ -589,12 +622,16 @@ pub fn import(title: &str, bytes: &[u8]) -> Result<Imported, String> {
                     None => [col[0] * 255.0, col[1] * 255.0, col[2] * 255.0, 255.0],
                 };
                 if c[3] < 128.0 { continue; }
+                let mut n = [0, 1, 2].map(|k| w0 * nv[0][k] + w1 * nv[1][k] + w2 * nv[2][k]);
+                let nl = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-12);
+                if n[2] < 0.0 { n = n.map(|x| -x); }
+                let shade = 0.72 + 0.28 * ((n[0] * light[0] + n[1] * light[1] + n[2] * light[2]) / nl).max(0.0);
                 zb[o] = z;
                 img[o * 4] = (c[0] * shade).min(255.0) as u8; img[o * 4 + 1] = (c[1] * shade).min(255.0) as u8; img[o * 4 + 2] = (c[2] * shade).min(255.0) as u8; img[o * 4 + 3] = 255;
             } }
         }
         let rgba = Rgba { w: iw as u32, h: ih as u32, px: img };
-        let pname = models[&bones[*pb]].name.clone();
+        let pname = names[*pb].clone();
         let aid = im.add_png(&format!("{pname}.png"), iw as u32, ih as u32, encode_png(&rgba));
         // شبكة التشويه وأوزانها من أقرب نقاط الجسم
         let cell = 14.0f32;

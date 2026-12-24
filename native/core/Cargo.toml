@@ -18,3 +18,5 @@ flate2 = "1"
 jpeg-decoder = { version = "0.3", default-features = false }
 image-webp = "0.2"
 i_overlay = "4"
+# فك أرشيف RAR (مصدر UnRAR الرسمي: يسمح بالفك بأي برنامج مجاناً، ويمنع صنع ضاغط RAR)
+unrar = "0.5"
