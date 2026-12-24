@@ -759,7 +759,10 @@ fn segment(g: &CurveGeo, s: usize, pos: &[(f32, f32)], fixed: Option<usize>) -> 
     let (p1, p2) = (g.h_out[s], g.h_in[e]);
     let len = ((p3.0 - p0.0).powi(2) + (p3.1 - p0.1).powi(2)).sqrt();
     // عدد النقاط ثابت لنفس القطعة حتى يتطابق الشكل بكل حالات العظام الذكية
-    let steps = fixed.unwrap_or(((len / 5.0) as usize).clamp(2, 24));
+    // ويتبع الانحناء: أقصى بعد بين الوتر والقوس 0.12 بكسل، حتى الأشكال الصغيرة (أصابع، عيون) تبقى مدورة بالتكبير وتصدير 4K
+    let bow = |a: (f32, f32), b: (f32, f32), c: (f32, f32)| (a.0 - 2.0 * b.0 + c.0).hypot(a.1 - 2.0 * b.1 + c.1);
+    let curved = (0.75 * bow(p0, p1, p2).max(bow(p1, p2, p3)) / 0.12).sqrt().ceil();
+    let steps = fixed.unwrap_or(((len / 5.0) as usize).max(if curved.is_finite() { curved as usize } else { 2 }).clamp(2, 24));
     let mut out = Vec::with_capacity(steps + 1);
     for i in 0..=steps {
         let t = i as f32 / steps as f32;
@@ -830,6 +833,9 @@ fn shape_actions(l: &Value, chain: &[&Value]) -> Vec<String> {
 
 type Steps = HashMap<(usize, usize), usize>;
 
+/// مفتاح قناع القص بجدول الخطوات (فوگ أرقام المنحنيات الحقيقية).
+const TRIM: usize = 1 << 20;
+
 fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<String, Value>, rest: bool, chain: &[&Value], steps: &mut Steps) -> Vec<Stroke> {
     let mut out = vec![];
     let mut seams: Vec<Id> = vec![];
@@ -862,6 +868,20 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
     }).collect();
     let pwidth: Vec<f32> = points.iter().map(|p| f0(p.get("width"), 1.0) as f32).collect();
     let curves: Vec<Option<CurveGeo>> = m.get("curves").and_then(|v| v.as_array()).map(|a| a.iter().map(|cv| curve_geo(cv, &pos, lm.0[0] * lm.0[3] - lm.0[1] * lm.0[2] < 0.0)).collect()).unwrap_or_default();
+    // منحنى مقصوص بموهو (start_percent/end_percent): الخط ينرسم بس بين النسبتين من طول المنحنى، والتعبئة تبقى كاملة.
+    // نحسب القناع مرة وحدة لكل قطعة (بالحالة الأولى) حتى عدد النقاط ما يتغير ويا العظام الذكية
+    let trims: Vec<Option<(f32, f32, Vec<f32>)>> = m.get("curves").and_then(|v| v.as_array()).map(|a| a.iter().zip(&curves).map(|(cv, g)| {
+        let (t0, t1) = (f0(cv.get("start_percent"), 0.0) as f32, f0(cv.get("end_percent"), 1.0) as f32);
+        let g = g.as_ref()?;
+        if t0 <= 0.0 && t1 >= 1.0 { return None; }
+        let n = if g.closed { g.pts.len() } else { g.pts.len() - 1 };
+        let mut acc = vec![0.0f32];
+        for i in 0..n {
+            let l = segment(g, i, &pos, Some(24)).map(|x| x.2.windows(2).map(|w| (w[1].0 .0 - w[0].0 .0).hypot(w[1].0 .1 - w[0].0 .1)).sum::<f32>()).unwrap_or(0.0);
+            acc.push(acc[i] + l);
+        }
+        Some((t0, t1, acc))
+    }).collect()).unwrap_or_default();
     if rest { c.curves += curves.iter().flatten().count(); }
     let Some(shapes) = m.get("shapes").and_then(|v| v.as_array()) else { return out };
     // ترتيب رسم الأشكال: ترتيب الملف نفسه؛ shape_order تنقرا بس إذا الترتيب متحرك (anim_shape_order)،
@@ -897,10 +917,17 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             let Some(Some(g)) = curves.get(*ci) else { continue };
             if let Some((a, b, pts)) = segment(g, *si, &pos, steps.get(&(*ci, *si)).copied()) {
                 steps.entry((*ci, *si)).or_insert(pts.len() - 1);
+                if let Some(Some((t0, t1, acc))) = trims.get(*ci) {
+                    let (total, k) = (acc.last().copied().unwrap_or(0.0).max(1e-6), pts.len() - 1);
+                    let mask = (0..=k).filter(|i| { let q = (acc[*si] + (acc[*si + 1] - acc[*si]) * *i as f32 / k as f32) / total; q >= *t0 && q <= *t1 }).fold(0usize, |m, i| m | 1 << i);
+                    steps.entry((*ci + TRIM, *si)).or_insert(mask);
+                }
                 segs.push((a, b, pts, g.on[*si], *ci, *si));
             }
         }
         if segs.is_empty() { continue; }
+        let trim_mask: Vec<Option<usize>> = segs.iter().map(|s| steps.get(&(s.4 + TRIM, s.5)).copied()).collect();
+        let trim_of = |ci: usize, si: usize| segs.iter().position(|s| s.4 == ci && s.5 == si).and_then(|i| trim_mask[i]);
         // موهو يملّي بس الحلقات المسكّرة من حواف الشكل: الحواف المتدلية (طرفها ما يرجع لشي) ما تنملي.
         // نقصها (تقليم متكرر للنقاط الي إلها حافة وحدة) حتى ما تنسد الحلقة بخط مستقيم غلط (مثل الحافر الي صار مثلث كبير).
         let dangling: Vec<bool> = {
@@ -942,6 +969,7 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             let mut run: Vec<((f32, f32), Option<SkinW>, f32)> = vec![];
             let push = |ring: &mut Vec<_>, run: &mut Vec<_>, runs: &mut Vec<Vec<_>>, sg: &(usize, usize, Vec<Samp>, bool, usize, usize), rev: bool| {
                 let (a, b) = (sg.0, sg.1);
+                let (mask, last) = (trim_of(sg.4, sg.5), sg.2.len() - 1);
                 let it: Vec<Samp> = if rev { sg.2.iter().rev().cloned().collect() } else { sg.2.clone() };
                 for (k, (p, t0, o)) in it.into_iter().enumerate() {
                     // t0 دايماً من a لـ b (حتى لو مقلوبة)، فالربط يبقى على نفس العظام
@@ -949,6 +977,7 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
                     let sk = skin_bez(pbone[a], pbone[b], t0, o);
                     let w = pwidth[a] + (pwidth[b] - pwidth[a]) * t;
                     if k > 0 || ring.is_empty() { ring.push((p, sk.clone(), w)); }
+                    if mask.is_some_and(|m| m >> (if rev { last - k } else { k }) & 1 == 0) { if run.len() > 1 { runs.push(std::mem::take(run)); } else { run.clear(); } continue; }
                     if sg.3 { if k > 0 || run.is_empty() { run.push((p, sk, w)); } }
                 }
                 if !sg.3 && run.len() > 1 { runs.push(std::mem::take(run)); } else if !sg.3 { run.clear(); }
@@ -976,7 +1005,7 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             for (pt, x) in s.points.iter_mut().zip(r) { let r = (x.2 / mx).clamp(0.0, 1.0); pt.p = ((r - 0.08) / 0.92).max(0.0).sqrt(); }
             mx
         };
-        let all_on = segs.iter().all(|s| s.3);
+        let all_on = segs.iter().all(|s| s.3) && trim_mask.iter().all(|m| m.is_none());
         // وضع الدمج بموهو: 2 = طرح (الشكل يثقب الأشكال الي جوّاه بنفس الطبقة، وما ينرسم هو نفسه)
         let combo = sh.get("combo_mode").and_then(|v| v.as_i64()).unwrap_or(0);
         if combo == 2 {
@@ -2112,5 +2141,26 @@ mod smart_tests {
             let ang = -(b.1 - a.1).atan2(b.0 - a.0);
             assert!((ang - own as f32).abs() < 1e-3, "زاوية القدم {ang} لازم {own}");
         }
+    }
+
+    /// منحنى مقصوص 25%..75%: التعبئة كاملة والخط على النص الأوسط بس
+    #[test]
+    fn trimmed_curve_draws_part_of_the_outline() {
+        let val = |v: f64| json!({"when":[0],"val":[v]});
+        let p = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
+        let pts: Vec<Value> = p.iter().map(|p| json!({"position":{"when":[0],"val":[{"x":p.0,"y":p.1}]},"width":val(1.0),"parent":-1})).collect();
+        let cps: Vec<Value> = (0..4).map(|i| json!({"point":i,"segments_on":true,"smoothness":val(0.0)})).collect();
+        let col = |r: f64, g: f64| json!({"when":[0],"val":[{"r":r,"g":g,"b":0.0,"a":1.0}]});
+        let d = json!({"version":1040,"project_data":{"width":200,"height":200,"start_frame":1,"end_frame":2,"fps":24},
+            "layers":[{"type":"MeshLayer","name":"m","visible":true,"parent_bone":-1,"mesh":{"points":pts,
+                "curves":[{"closed":true,"points":cps,"start_percent":val(0.25),"end_percent":val(0.75)}],
+                "shapes":[{"id":1,"has_fill":true,"has_outline":true,"edges":{"curve":[0,0,0,0],"segment":[0,1,2,3]},"style":{"line_width":0.04,"fill_color":col(0.0, 1.0),"line_color":col(1.0, 0.0)}}]}}]});
+        let im = import("t", &d).unwrap();
+        let b = crate::raster::rasterize(&im.doc, &crate::render::draw_list(&im.doc, 0.0, None), &HashMap::new(), 1.0, true);
+        let red = |x: usize, y: usize| { let i = (y * b.w as usize + x) * 4; b.px[i] > 180 && b.px[i + 1] < 90 };
+        // y بموهو لفوگ: القطعة 0 جوّا، 1 يمين، 2 فوگ، 3 يسار
+        assert!(red(150, 100) && red(100, 50), "يمين وفوگ إلهم خط");
+        assert!(!red(100, 150) && !red(50, 100), "جوّا ويسار بدون خط");
+        let i = (100 * b.w as usize + 100) * 4; assert!(b.px[i + 1] > 200, "التعبئة كاملة");
     }
 }
