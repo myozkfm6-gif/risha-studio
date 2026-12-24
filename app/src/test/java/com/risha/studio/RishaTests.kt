@@ -368,7 +368,10 @@ class RishaTests {
             var job = client.job(id)
             repeat(120) { if (job.status == "running") { Thread.sleep(250); job = client.job(id) } }
             assertEquals(job.error, "done", job.status)
-            assertTrue(job.lines.map { it.agent }.toSet().containsAll(setOf("director", "coordinator", "rigger", "animator", "reviewer", "critic")))
+            // الطلب مفهوم: يمشي بخطة المحرك (محلل، مخطط، محرّك، ناقد) ويتفحص بالمحرك
+            assertTrue(job.lines.map { it.agent }.toSet().containsAll(setOf("director", "analyst", "planner", "animator", "critic")))
+            assertTrue(job.plan.isNotEmpty())
+            assertTrue("فحوصات المحرك لازم تنجح: ${job.checks}", job.checks.isNotEmpty() && job.checks.all { it.ok })
             val (out, _) = store.import(client.result(id), "${entry.name} (الوكلاء)")
             assertEquals(3 * out.summary.fps, out.summary.frames)
             val a = Renderer().renderFrame(out, 0f, 0.2f); val b = Renderer().renderFrame(out, out.summary.frames / 2f, 0.2f)
@@ -378,6 +381,10 @@ class RishaTests {
             val st = com.risha.studio.agents.RoomState()
             st.lines = listOf(com.risha.studio.agents.AgentsClient.Line("you", "إنت", "مشروع رقم ${entry.number} «${entry.name}»: خلي الثعلب يمشي")) +
                 job.lines.map { com.risha.studio.agents.AgentsClient.Line(it.agent, it.name, it.text) }
+            st.analysis = com.risha.studio.agents.Analysis.analyze(entry.file)
+            st.plan = job.plan; st.checks = job.checks; st.stage = "verify"
+            st.pending = client.result(id); st.previews = com.risha.studio.agents.previewFrames(st.pending!!)
+            assertEquals(3, st.previews.size)
             shot("13_agents_room.png") {
                 com.risha.studio.agents.AgentsRoomContent(true, "", {}, {}, {}, store.list(), entry, {}, st, {}, {}, {})
             }
@@ -385,6 +392,26 @@ class RishaTests {
                 com.risha.studio.agents.AgentsRoomContent(false, "", {}, {}, {}, emptyList(), null, {}, com.risha.studio.agents.RoomState(), {}, {}, {})
             }
         } finally { proc.destroy() }
+    }
+
+    /** تحليل الشخصية المحلي بغرفة الوكلاء: يقرا الهيكل بدون ما يغير الملف، ويكشف الأجزاء والجاهزية بصدق. */
+    @Test fun agentsRoomAnalyzesCharacterLocally() {
+        val store = ProjectStore(ctx)
+        val ex = Examples.ensureIndex(ctx)
+        fun imp(n: String) = store.import(ctx.assets.open("examples/$n").readBytes(), n).first.also { it.close() }
+        imp("moho_officer.risha"); imp("goat.risha")
+        val es = store.list()
+        val officer = es.first { it.name.startsWith("moho_officer") }
+        val before = officer.file.readBytes()
+        val a = com.risha.studio.agents.Analysis.analyze(officer.file)!!
+        assertTrue(a.bones >= 40 && a.ready && a.ik >= 2)
+        assertTrue(a.parts.contains("راس") && a.parts.contains("2 رجل"))
+        assertFalse("ما عنده منظر ثلاثة أرباع حقيقي", a.threeQuarter)
+        assertTrue(a.turn.contains("HEAD TURN"))
+        assertArrayEquals(before, officer.file.readBytes())
+        val g = com.risha.studio.agents.Analysis.analyze(es.first { it.name.startsWith("goat") }.file)!!
+        assertTrue(g.ready && g.bones > 0)
+        assertTrue(ex.isNotEmpty())
     }
 
     /** صورة من المعرض تصير طبقة، والصوت ينخلط بمكانه ويتحفظ ويا المشروع. */

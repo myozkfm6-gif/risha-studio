@@ -15,7 +15,10 @@ import java.net.URL
 class AgentsClient(ctx: Context) {
     class AgentsError(msg: String) : Exception(msg)
     data class Line(val agent: String, val name: String, val text: String)
-    data class Job(val id: String, val status: String, val lines: List<Line>, val error: String)
+    data class Check(val id: String, val ok: Boolean, val note: String)
+    data class TaskCheck(val id: String, val ok: Boolean, val checks: List<Check>)
+    data class Job(val id: String, val status: String, val lines: List<Line>, val error: String,
+                   val stage: String = "", val plan: List<String> = emptyList(), val checks: List<TaskCheck> = emptyList(), val paused: Boolean = false)
 
     private val prefs = ctx.getSharedPreferences("risha_agents", Context.MODE_PRIVATE)
     val paired get() = prefs.getString("token", null) != null && base != null
@@ -51,8 +54,23 @@ class AgentsClient(ctx: Context) {
         val o = JSONObject(String(call("GET", "/v1/jobs/$id", null)))
         val ls = o.optJSONArray("lines")
         val lines = (0 until (ls?.length() ?: 0)).map { i -> ls!!.getJSONObject(i).let { Line(it.optString("agent"), it.optString("name"), it.optString("text")) } }
-        return Job(o.getString("id"), o.getString("status"), lines, o.optString("error"))
+        val pl = o.optJSONArray("plan")
+        val ck = o.optJSONArray("checks")
+        val checks = (0 until (ck?.length() ?: 0)).map { i ->
+            val t = ck!!.getJSONObject(i); val cs = t.optJSONArray("checks")
+            TaskCheck(t.optString("id"), t.optBoolean("ok"), (0 until (cs?.length() ?: 0)).map { j -> cs!!.getJSONObject(j).let { Check(it.optString("id"), it.optBoolean("ok"), it.optString("note")) } })
+        }
+        return Job(o.getString("id"), o.getString("status"), lines, o.optString("error"), o.optString("stage"),
+            (0 until (pl?.length() ?: 0)).map { pl!!.getString(it) }, checks, o.optBoolean("paused"))
     }
+
+    /** إيقاف مؤقت / إكمال / إلغاء: الوكلاء يوكفون بين المراحل (المشروع الأصلي ما يتغير بكل الحالات). */
+    fun control(id: String, action: String) { call("POST", "/v1/jobs/$id/$action", "{}".toByteArray()) }
+
+    /** آخر مهمة تنحفظ حتى إذا انسد التطبيق نرجع نتابعها. */
+    var lastJob: Pair<String, String>?
+        get() = prefs.getString("last_job", null)?.let { it.substringBefore('|') to it.substringAfter('|') }
+        set(v) { prefs.edit().apply { if (v == null) remove("last_job") else putString("last_job", "${v.first}|${v.second}") }.apply() }
 
     fun result(id: String): ByteArray = call("GET", "/v1/jobs/$id/result", null)
 
