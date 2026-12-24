@@ -197,6 +197,12 @@ pub const STANDARD_VIEWS: [(&str, f32); 8] = [
     ("back", 180.0), ("back_left", -135.0), ("left", -90.0), ("front_left", -45.0),
 ];
 
+/// زاوية اتجاه بإسمه (وأسماء التطبيق القديمة مثل side_r).
+pub fn yaw_of(name: &str) -> f32 {
+    let n = match name { "front_3q_r" => "front_right", "side_r" | "side" => "right", "back_3q_r" => "back_right", "back_3q_l" => "back_left", "side_l" => "left", "front_3q_l" => "front_left", n => n };
+    STANDARD_VIEWS.iter().find(|v| v.0 == n).map(|v| v.1).or_else(|| n.trim_end_matches("deg").parse::<f32>().ok()).unwrap_or(0.0)
+}
+
 /// تغطية الاتجاهات: لكل اتجاه قياسي، أقرب رسمة موجودة وبعدها (للتنبيه بالرسومات الناقصة).
 pub fn view_coverage(set: &ViewSet) -> Vec<(String, Option<String>, f32)> {
     STANDARD_VIEWS

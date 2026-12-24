@@ -560,8 +560,7 @@ impl Engine {
                     let mut views: Vec<View> = vec![];
                     for l in d.layers.iter() {
                         let Some(v) = &l.view else { continue };
-                        let yaw = control::STANDARD_VIEWS.iter().find(|(n, _)| n == v).map(|x| x.1)
-                            .or_else(|| v.trim_end_matches("deg").parse::<f32>().ok()).unwrap_or(0.0);
+                        let yaw = control::yaw_of(v);
                         match views.iter_mut().find(|x| &x.name == v) {
                             Some(x) => x.layers.push(l.id),
                             None => views.push(View { name: v.clone(), yaw, layers: vec![l.id], z: vec![] }),
@@ -650,6 +649,17 @@ impl Engine {
                 let mut only = crate::cast::bones_of(&self.doc, who(a).as_deref())?;
                 if let Ok(b) = u(a, "bone") { only = Some(std::collections::BTreeSet::from([b as Id])); }
                 self.edit(|d| Ok(crate::joints::fix(d, only.as_ref()))).map(|r| serde_json::to_value(r).unwrap())
+            })(),
+            // لفّة 360 من رسمة أمام وجنب (وخلف)
+            "turn_make" => (|| {
+                let (fr, sd, bk) = (ids(a, "front").unwrap_or_default(), ids(a, "side").unwrap_or_default(), ids(a, "back").unwrap_or_default());
+                let left = a.get("side_left").and_then(|v| v.as_bool()).unwrap_or(false);
+                self.edit(|d| crate::turnaround::build(d, &fr, &sd, &bk, left))
+            })(),
+            "turn_spin" => (|| {
+                let c = u(a, "id")?; let fr = f(a, "frame").unwrap_or(0.0); let secs = f(a, "secs").unwrap_or(3.0).clamp(0.2, 60.0);
+                let (x, y) = (f(a, "from").unwrap_or(0.0), f(a, "to").unwrap_or(360.0));
+                self.edit(|d| { let n = secs * d.fps as f32; crate::turnaround::spin(d, c, fr, n, x, y).map(|_| Value::Null) })
             })(),
             "check_distortion" => {
                 let step = u(a, "step").ok().map(|v| v as u32).unwrap_or((self.doc.fps / 6).max(self.doc.frames / 240).max(1));

@@ -272,6 +272,22 @@ class RishaTests {
         assertTrue(store.rename(store.list().first { it.name == "صاحبي" }, "ميلو")); store.list().forEach { store.delete(it) }; assertEquals(0, store.list().size)
     }
 
+    /** لفّة 360: نفس ملف تجربة المحرك (أمام وجنب)، تتسوى وتلف وتتراجع. */
+    @Test fun turnaround() {
+        val p = Project.create("لفّة", 1200, 900, 24, 24, null); val st = com.risha.studio.workspace.WorkState(p); st.addLayer()
+        val ids = p.summary.layers.map { it.id }; p.exec(cmd("set_layer", "id" to ids[0], "name" to "أمام")); p.exec(cmd("set_layer", "id" to ids[1], "name" to "جنب"))
+        val v = JSONArray(File("../native/core/tests/turnaround.json").readText())
+        ids.forEachIndexed { i, id -> p.exec(cmd("add_strokes", "layer" to id, "frame" to 0, "strokes" to v.getJSONArray(i))) }
+        shotDialog("34_turn.png") { com.risha.studio.workspace.TurnaroundDialog(st) {} }
+        val r = p.call("turn_make", obj("front" to JSONArray(listOf(ids[0])), "side" to JSONArray(listOf(ids[1])))) as JSONObject
+        assertEquals(13, r.getInt("matched")); val c = st.cachedControllers().single(); assertEquals("turn", c.kind)
+        p.call("turn_spin", obj("id" to c.id, "frame" to 0, "secs" to 2)); assertEquals(49, p.summary.frames)
+        fun at(f: Float) = com.risha.studio.engine.Renderer().renderFrame(p, f, 0.3f)
+        val a = at(0f); assertFalse(a.sameAs(at(24f))); assertTrue(a.sameAs(at(48f)))
+        shotDialog("35_turn2.png") { com.risha.studio.workspace.TurnaroundDialog(st) {} }
+        p.undo(); p.undo(); assertEquals(2, p.summary.layers.size)
+    }
+
     /** مصلّح المفاصل: ذراع بقطعتين تبين بيناتهم فتحة، تنلگي بصورة قبل وبعد، وتنصلح، والتراجع يرجعها. */
     @Test fun jointFixer() {
         val p = Project.create("ذراع", 800, 600, 24, 24, null)

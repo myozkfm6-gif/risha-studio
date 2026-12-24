@@ -31,6 +31,7 @@ pub mod smart;
 pub mod sfx;
 pub mod wardrobe;
 pub mod joints;
+pub mod turnaround;
 pub mod stage;
 pub mod speech;
 pub mod drawers;

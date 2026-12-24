@@ -151,8 +151,8 @@ fun partAr(p: String?): String {
 }
 
 val VIEW_AR = linkedMapOf(
-    "front" to "أمام", "front_3q_r" to "ثلاثة أرباع يمين", "side_r" to "جانب يمين", "back_3q_r" to "خلف ثلاثة أرباع يمين",
-    "back" to "خلف", "back_3q_l" to "خلف ثلاثة أرباع يسار", "side_l" to "جانب يسار", "front_3q_l" to "ثلاثة أرباع يسار",
+    "front" to "أمام", "front_right" to "ثلاثة أرباع يمين", "right" to "جانب يمين", "back_right" to "خلف ثلاثة أرباع يمين",
+    "back" to "خلف", "back_left" to "خلف ثلاثة أرباع يسار", "left" to "جانب يسار", "front_left" to "ثلاثة أرباع يسار",
 )
 
 // ───────────── لوحة الهيكل ─────────────
