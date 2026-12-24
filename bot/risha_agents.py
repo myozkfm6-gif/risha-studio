@@ -535,6 +535,15 @@ def _run_planned(src, request, out, say, t0, ctl, report, profile, intent):
             log = run_steps(work, steps, out)
             keys = sum(int(x) for x in re.findall(r'"keys":(\d+)', log))
             say("animator", (f"نفذت الخطة بالمحرك: {keys} مفتاح، والمدة {total / fps:g} ثانية." if attempt == 0 else f"عدت التنفيذ بعد التصحيح ({keys} مفتاح)."))
+            warns = []
+            for line in log.splitlines():
+                if line.startswith("apply_preset:"):
+                    try:
+                        warns += [w for w in json.loads(line.split(":", 1)[1]).get("warnings", []) if w not in warns]
+                    except Exception:
+                        pass
+            if warns and attempt == 0:
+                say("animator", "ملاحظات المحرك: " + "؛ ".join(warns))
             if intent.get("physics") and attempt == 0:
                 say("physics", "شغلت فيزياء المحرك على الأجزاء الحرة (شعر، ذيل، ملابس) إذا موجودة.")
             ctl.checkpoint("verify")
@@ -634,10 +643,31 @@ def _run_team(src, request, out, say, t0):
         say("animator", (f"نفذت {len(steps) - 2} مهمة بالمحرك: {keys} مفتاح، والمدة {total / info['fps']:g} ثانية." if attempt == 0
                          else f"صلحت ونفذت من جديد ({keys} مفتاح)."))
         rep, notes = review(out, tasks, info["fps"], total)
+        # فحص المحرك نفسه للمشي والركض (نفس فحوصات المسار المخطط): داخل اللوحة، القدم، الانزلاق...
+        engine_bad = {}
+        for t in tasks:
+            if t["do"] == "preset" and t["preset"] in ("walk", "run"):
+                fails = [c for c in query(out, "motion_check", room.expectation(t, info["fps"])).get("checks", []) if not c["ok"]]
+                if fails:
+                    engine_bad[t["id"]] = fails
+                    rep.setdefault(t["id"], {})["ok"] = False
+                    notes.append(f"{t['id']}: " + "، ".join(c["note"] for c in fails))
+        # المراجع شاف الشخصية طالعة برا اللوحة بمشي/ركض: نفس تصحيح «داخل اللوحة» (المسار ينحسب داخل الحدود)
+        for t in tasks:
+            if rep.get(t["id"], {}).get("outside") and t["do"] == "preset" and t["preset"] in ("walk", "run") and not t.get("across"):
+                engine_bad.setdefault(t["id"], []).append({"id": "inside", "ok": False, "note": "طالعة برا اللوحة"})
+        # المشي الي قبل الاستدارة لازم يبقى بالحدود هم (الاستدارة تصير بمكان نهايته)
+        for i, t in enumerate(tasks):
+            if t["id"] in engine_bad and t.get("turn"):
+                for prev in tasks[:i][::-1]:
+                    if prev["do"] == "preset" and prev["preset"] in ("walk", "run"):
+                        if not prev.get("across"):
+                            engine_bad.setdefault(prev["id"], []).append({"id": "inside", "ok": False, "note": "قبل الاستدارة"})
+                        break
         bad = [k for k, v in rep.items() if v.get("ok") is False]
         say("reviewer", f"رسمت {len(tasks) * 3} إطار وفحصت كل مهمة: {len(tasks) - len(bad)} من {len(tasks)} سليمة."
             + (" " + "؛ ".join(notes) if notes else ""))
-        if not bad and not notes:
+        if not bad and not notes and not engine_bad:
             verdict = {"ok": True}
             say("critic", "كل مقطع انقاس وطلع مثل الطلب. مقبول ✅")
             break
@@ -650,6 +680,11 @@ def _run_team(src, request, out, say, t0):
         say("critic", str(verdict.get("say", "")).strip() or ("مقبول." if verdict.get("ok") else "يحتاج تعديل."))
         if verdict.get("ok"):
             break
+        for i, t in enumerate(tasks):
+            if t["id"] in engine_bad:
+                tasks[i], done = room.correction_for(t, engine_bad[t["id"]], {})
+                if done:
+                    say("corrector", f"{t['id']}: " + "؛ ".join(f"{room.CHECK_AR.get(d['check'], d['check'])} ← {d['fix'].get('why', '')}" for d in done))
         redo = {}
         for fx in verdict.get("fixes") or []:
             tid = str(fx.get("id", ""))

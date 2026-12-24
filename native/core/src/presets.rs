@@ -253,8 +253,20 @@ impl Leg {
     }
 }
 
+/// وضع الأساس: وضع الرسم الأصلي بس بحجم الشخصية الظاهر (مفاتيح المقياس إذا الملف يخزن الحجم كمفتاح).
+pub(crate) fn base_world(doc: &Document) -> Vec<crate::geom::Affine> {
+    let mut l = crate::rig::rest_locals(doc);
+    let ev = crate::anim::evaluate_keys(doc, 0.0);
+    for (i, b) in doc.bones.iter().enumerate() {
+        let has = |ch: Channel| doc.tracks.iter().any(|t| t.target == Target::Bone(b.id) && t.channel == ch && !t.keys.is_empty());
+        if has(Channel::Sx) { l[i].sx = ev.locals[i].sx; }
+        if has(Channel::Sy) { l[i].sy = ev.locals[i].sy; }
+    }
+    crate::rig::world(doc, &l)
+}
+
 fn legs(doc: &Document, rs: &[Role]) -> Vec<Leg> {
-    let rest = crate::rig::world(doc, &crate::rig::rest_locals(doc));
+    let rest = base_world(doc);
     let bottom = char_bounds(doc, -1.0).map(|b| b[3]);
     let pairs = [(Role::ThighL, Role::ShinL), (Role::ThighR, Role::ShinR), (Role::FThighL, Role::FShinL), (Role::FThighR, Role::FShinR), (Role::BThighL, Role::BShinL), (Role::BThighR, Role::BShinR)];
     let mut out = vec![];
@@ -321,14 +333,15 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     let mut rep = Report { preset: a.name.clone(), from, to, ..Default::default() };
 
     // اتجاه الوجه: الرأس قدام الجذر؟
-    let rest = crate::rig::world(doc, &crate::rig::rest_locals(doc));
+    let rest = base_world(doc);
     let find = |r: Role| rs.iter().position(|x| *x == r);
     let root_i = find(Role::Root).or_else(|| doc.bones.iter().position(|b| b.parent.is_none())).unwrap();
     // اتجاه الوجه الأصلي (بالرسم) والحالي (بعد أي استدارة سابقة بمقياس الجذر السالب)
     let face = rest_facing(doc);
     hold_before(doc, from);
     let cur = crate::anim::evaluate_keys(doc, (from - 1.0).max(0.0));
-    let base_sx = doc.bones[root_i].sx;
+    // الحجم الحالي للشخصية (مفتاح المقياس إذا موجود)، مو قيمة العظمة الخام: بعض الملفات تخزن حجم الرسم كمفتاح
+    let base_sx = doc.bones[root_i].sx.signum() * cur.locals[root_i].sx.abs().max(1e-4);
     let flipped_now = cur.locals[root_i].sx * base_sx < 0.0;
     let facing_now = if flipped_now { -face } else { face };
     let want = if a.turn { -facing_now } else if a.direction != 0.0 { a.direction.signum() } else { facing_now };
@@ -405,7 +418,17 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     for t in doc.tracks.iter_mut() {
         if let Target::Bone(id) = t.target {
             if let Some(i) = doc.bones.iter().position(|b| b.id == id) {
-                if affected.contains(&i) { t.keys.retain(|k| k.frame < from - 0.5 || k.frame > to + 0.5); }
+                if affected.contains(&i) {
+                    let had = t.keys.iter().any(|k| k.frame >= from - 0.5 && k.frame <= to + 0.5);
+                    t.keys.retain(|k| k.frame < from - 0.5 || k.frame > to + 0.5);
+                    // المقياس (حجم الرسمة) يبقى مثل ما جان: بعض الملفات تخزن حجم الشخصية كمفتاح، والحركة ما لازم تكبرها أو تصغرها
+                    if had && matches!(t.channel, Channel::Sx | Channel::Sy) {
+                        if let Some(v) = get(&cur.locals[i], t.channel) {
+                            t.keys.push(Key { frame: from, value: v, interp: Interp::Linear });
+                            t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+                        }
+                    }
+                }
             }
         }
     }
@@ -640,6 +663,40 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                 if worst > leg_len * 0.6 { rep.warnings.push("تثبيت القدم احتاج تصحيح كبير؛ راجع أطوال الرجلين".into()); }
             }
         }
+    }
+    // عبر اللوحة: نقيس حدود الرسمة الحقيقية على طول المشي (مو بوضعية البداية بس) ونضبط المسار حتى تبقى كلها داخل اللوحة
+    if a.across && travel && doc.bones[root_i].parent.is_none() {
+        let w = doc.width as f32;
+        let (lo, hi) = (6.0, w - 6.0);
+        let id = doc.bones[root_i].id;
+        let step = ((to - from) / 16.0).max(1.0);
+        let samples: Vec<f32> = { let mut v = vec![]; let mut f = from; while f < to { v.push(f); f += step; } v.push(to); v };
+        let span = |d: &Document| -> (f32, f32) {
+            let fk = fk_doc(d);
+            samples.iter().filter_map(|&f| char_bounds(&fk, f)).fold((f32::MAX, f32::MIN), |(l, r), b| (l.min(b[0]), r.max(b[2])))
+        };
+        for pass in 0..3 {
+            let (l, r) = span(doc);
+            if l > r { break; }
+            let extra = (r - l) - (hi - lo);
+            let (k, shift) = if pass == 0 && extra > 0.0 && distance > 1.0 {
+                (((distance - extra) / distance).max(0.0), 0.0)
+            } else if !a.from_edge && distance > 1.0 && ((want > 0.0 && r > hi) || (want < 0.0 && l < lo)) {
+                // تبدي من مكانها الحالي (بدون قفزة): نقصر المسافة بدل ما نزحف البداية
+                let over = if want > 0.0 { r - hi } else { lo - l };
+                (((distance - over) / distance).max(0.0), 0.0)
+            } else if r > hi { (1.0, hi - r) } else if l < lo { (1.0, lo - l) } else { break };
+            if let Some(t) = doc.tracks.iter_mut().find(|t| t.target == Target::Bone(id) && t.channel == Channel::X) {
+                for key in t.keys.iter_mut().filter(|k| k.frame >= from - 1e-3 && k.frame <= to + 1e-3) {
+                    key.value = x0 + (key.value - x0) * k + shift;
+                }
+            }
+            if k < 1.0 {
+                distance *= k;
+                rep.warnings.push("المسافة انقصرت شوية حتى الرسمة كلها تبقى داخل اللوحة".into());
+            }
+        }
+        rep.distance = distance;
     }
     if !pins.is_empty() {
         let fk = fk_doc(doc);

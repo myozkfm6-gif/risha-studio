@@ -67,7 +67,7 @@ pub fn drives(doc: &Document) -> Vec<bool> {
 /// التحليل الكامل للشخصيات بالمشروع.
 pub fn profile(doc: &Document) -> Value {
     let roles: Vec<String> = presets::bone_roles(doc).into_iter().map(|(_, r)| r).collect();
-    let rest = crate::rig::world(doc, &crate::rig::rest_locals(doc));
+    let rest = crate::presets::base_world(doc);
     let idx: HashMap<Id, usize> = doc.bones.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
     // العمق والجذر لكل عظمة
     let root_of = |mut i: usize| -> usize {
@@ -275,7 +275,7 @@ pub fn motion_check(doc: &Document, e: &Expect) -> Value {
     push("visible", empty == 0, if empty == 0 { "الشخصية ظاهرة بكل العينات".into() } else { format!("اختفت بـ{} عينة", empty) }, json!(empty));
 
     // 5) تشوه: طول كل عظمة بالعالم وحجم الشخصية
-    let rest = crate::rig::world(doc, &crate::rig::rest_locals(doc));
+    let rest = crate::presets::base_world(doc);
     let mut worst = 1.0f32;
     let mut worst_bone = String::new();
     // الوضعية النهائية بعد المؤثرات (IK وغيره)، مو بس المفاتيح
