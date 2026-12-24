@@ -39,6 +39,11 @@ pub fn can_parent(doc: &Document, child: Id, parent: Option<Id>) -> bool {
     true
 }
 
+/// اتجاه الدوران المحلي للعظمة بالعالم: ‎-1‎ إذا هي جوّا أب مقلوب (مرآة)، فزيادة الزاوية تدوّرها بالعكس.
+pub fn turn_sign(doc: &Document, w: &[Affine], i: usize) -> f32 {
+    match doc.bones[i].parent.and_then(|p| doc.bone_index(p)) { Some(pi) if w[pi].det() < 0.0 => -1.0, _ => 1.0 }
+}
+
 /// التحويلات العالمية لكل عظمة (بنفس ترتيب doc.bones) من تحويلات محلية.
 pub fn world(doc: &Document, locals: &[Local]) -> Vec<Affine> {
     let n = doc.bones.len();
@@ -123,17 +128,26 @@ pub fn solve_two_bone(doc: &Document, locals: &mut [Local], b1: usize, b2: usize
     let d = d_raw.clamp(lo, hi);
     let base = dy.atan2(dx);
     let cos_a = ((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d)).clamp(-1.0, 1.0);
-    let a = cos_a.acos() * if bend >= 0.0 { 1.0 } else { -1.0 };
+    let a = cos_a.acos() * if bend != 0.0 { bend.signum() } else {
+        // 0 = تلقائي: نفس جهة الثني الحالية (المفاتيح)، وإذا الطرف مستقيم فجهة وضع البداية
+        let side = |a: (f32, f32), b: (f32, f32), c: (f32, f32)| (b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0);
+        let mut s = side(p0, p1, p2);
+        if s.abs() < l1 * l2 * 0.01 {
+            let r = world(doc, &rest_locals(doc));
+            s = side(r[b1].apply(0.0, 0.0), r[b2].apply(0.0, 0.0), r[b2].apply(doc.bones[b2].length, 0.0));
+        }
+        if s >= 0.0 { 1.0 } else { -1.0 }
+    };
     let want1 = base - a;
     let cur1 = (p1.1 - p0.1).atan2(p1.0 - p0.0);
-    locals[b1].rot = clamp_limit(&doc.bones[b1], locals[b1].rot + wrap_angle(want1 - cur1));
+    locals[b1].rot = clamp_limit(&doc.bones[b1], locals[b1].rot + wrap_angle(want1 - cur1) * turn_sign(doc, &w, b1));
     // العظمة الثانية بعد تحديث الأولى
     let w = world(doc, locals);
     let q1 = w[b2].apply(0.0, 0.0);
     let q2 = w[b2].apply(doc.bones[b2].length, 0.0);
     let want2 = (ty - q1.1).atan2(tx - q1.0);
     let cur2 = (q2.1 - q1.1).atan2(q2.0 - q1.0);
-    locals[b2].rot = clamp_limit(&doc.bones[b2], locals[b2].rot + wrap_angle(want2 - cur2));
+    locals[b2].rot = clamp_limit(&doc.bones[b2], locals[b2].rot + wrap_angle(want2 - cur2) * turn_sign(doc, &w, b2));
     reachable
 }
 
@@ -148,7 +162,7 @@ pub fn solve_ccd(doc: &Document, locals: &mut [Local], chain: &[usize], tx: f32,
             let o = w[j].apply(0.0, 0.0);
             let cur = (e.1 - o.1).atan2(e.0 - o.0);
             let want = (ty - o.1).atan2(tx - o.0);
-            locals[j].rot = clamp_limit(&doc.bones[j], locals[j].rot + wrap_angle(want - cur));
+            locals[j].rot = clamp_limit(&doc.bones[j], locals[j].rot + wrap_angle(want - cur) * turn_sign(doc, &w, j));
         }
         let w = world(doc, locals);
         let e = w[tip].apply(doc.bones[tip].length, 0.0);

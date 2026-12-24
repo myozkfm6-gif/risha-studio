@@ -1628,7 +1628,7 @@ impl Engine {
                         None => vec![bi],
                     },
                 };
-                let bend = self.doc.ik_chains.iter().find(|c| c.bones.last() == Some(&bone)).map_or(1.0, |c| c.bend);
+                let bend = self.doc.ik_chains.iter().find(|c| c.bones.last() == Some(&bone)).map_or(0.0, |c| c.bend);
                 if chain.len() == 2 {
                     reached = rig::solve_two_bone(&self.doc, &mut locals, chain[0], chain[1], tx, ty, bend);
                 } else {
@@ -1640,7 +1640,7 @@ impl Engine {
                 let o = w[bi].apply(0.0, 0.0);
                 let want = (ty - o.1).atan2(tx - o.0);
                 let cur = w[bi].angle();
-                locals[bi].rot += geom::wrap_angle(want - cur);
+                locals[bi].rot += geom::wrap_angle(want - cur) * rig::turn_sign(&self.doc, &w, bi);
                 // حدود مقلوبة (أصغر أكبر من الأكبر، تجي من بعض ملفات موهو) = بدون حد، وبدون انهيار
                 if let Some([lo, hi]) = self.doc.bones[bi].limit.filter(|[lo, hi]| lo <= hi && lo.is_finite() && hi.is_finite()) {
                     locals[bi].rot = locals[bi].rot.clamp(lo, hi);

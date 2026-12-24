@@ -518,6 +518,13 @@ impl Ctx<'_> {
     }
 }
 
+/// حالة قناة نعم/لا (قلب العظمة) عند إطار: قيمة آخر مفتاح.
+fn flip_at(ch: Option<&Value>, t: f64) -> bool {
+    let (Some(w), Some(v)) = (ch.and_then(|c| c.get("when")).and_then(|a| a.as_array()), ch.and_then(|c| c.get("val")).and_then(|a| a.as_array())) else { return ch.and_then(|c| c.as_bool()).unwrap_or(false) };
+    let i = w.iter().take_while(|x| x.as_f64().unwrap_or(0.0) <= t + 1e-6).count().max(1) - 1;
+    v.get(i).and_then(|x| x.as_bool()).unwrap_or(false)
+}
+
 /// يبني الهيكل من طبقة عظام موهو.
 fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
     let Some(bs) = layer.pointer("/skeleton/bones").and_then(|b| b.as_array()) else { return 0 };
@@ -552,7 +559,10 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         let a = if parent.is_none() { c.root_ang(a) } else { -(c.child_rot(a) as f64) };
         let name = b.get("name").and_then(|n| n.as_str()).unwrap_or("عظمة").to_string();
         let mut bone = Bone::new(c.bones[base + i], &name, parent, bx, by, -a as f32, len.max(1.0));
-        bone.sx = f0(b.get("anim_scale"), 1.0) as f32;
+        // قلب العظمة (flip): أفقي = مرآة على طولها، عمودي = مرآة حواليها (القندرة تدور للجهة الثانية ويا الي وراها)
+        let flip = |k: &str| b.get(k).map(v0).and_then(|v| v.as_bool()).unwrap_or(false);
+        bone.sx = f0(b.get("anim_scale"), 1.0) as f32 * if flip("flip_h") { -1.0 } else { 1.0 };
+        bone.sy = if flip("flip_v") { -1.0 } else { 1.0 };
         bone.hidden = b.get("hidden").and_then(|h| h.as_bool()).unwrap_or(false) || b.get("shy").and_then(|h| h.as_bool()).unwrap_or(false);
         if b.get("constraints").and_then(|v| v.as_bool()).unwrap_or(false) {
             let (lo, hi) = (f0(b.get("min_constraint"), -3.14) as f32, f0(b.get("max_constraint"), 3.14) as f32);
@@ -589,7 +599,7 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
             if chain.len() == 2 {
                 let cid = c.im.doc.alloc();
                 let nm = format!("هدف {}", b.get("name").and_then(|n| n.as_str()).unwrap_or(""));
-                c.im.doc.ik_chains.push(IkChain { id: cid, name: nm, bones: chain, bend: 1.0 });
+                c.im.doc.ik_chains.push(IkChain { id: cid, name: nm, bones: chain, bend: 0.0 });
                 let fid = c.im.doc.alloc();
                 c.im.doc.fx.push(crate::fx::Fx::IkPin { id: fid, chain: cid, target });
                 c.targets.push(cid);
@@ -668,9 +678,9 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
     for (i, b) in bs.iter().enumerate() {
         let id = c.bones[base + i];
         let parent = c.im.doc.bones.iter().find(|x| x.id == id).and_then(|x| x.parent);
-        let rest = c.im.doc.bones.iter().find(|x| x.id == id).map(|x| (x.x, x.y, x.rot, x.sx)).unwrap();
+        let rest = c.im.doc.bones.iter().find(|x| x.id == id).map(|x| (x.x, x.y, x.rot, x.sx, x.sy)).unwrap();
         let val = |key: &str, r: usize, c: &Ctx| -> Vec<f64> { b.get(key).map(|ch| sample(ch, (c.frame_of + r as i64) as f64)).unwrap_or_default() };
-        let mut chans: Vec<(Channel, Vec<f32>)> = vec![(Channel::X, vec![]), (Channel::Y, vec![]), (Channel::Rot, vec![]), (Channel::Sx, vec![])];
+        let mut chans: Vec<(Channel, Vec<f32>)> = vec![(Channel::X, vec![]), (Channel::Y, vec![]), (Channel::Rot, vec![]), (Channel::Sx, vec![]), (Channel::Sy, vec![])];
         for r in 0..n {
             let p = val("anim_pos", r, c);
             let (x, y) = (p.first().copied().unwrap_or(0.0), p.get(1).copied().unwrap_or(0.0));
@@ -678,13 +688,19 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
             chans[0].1.push(px); chans[1].1.push(py);
             let a = val("anim_angle", r, c).first().copied().unwrap_or(0.0);
             chans[2].1.push(if parent.is_none() { -(c.root_ang(a) as f32) } else { c.child_rot(a) });
-            chans[3].1.push(val("anim_scale", r, c).first().copied().unwrap_or(1.0) as f32);
+            // القلب بموهو خطوة (مو تدريجي): آخر مفتاح قبل الإطار
+            let t = (c.frame_of + r as i64) as f64;
+            let flip = |k: &str| if flip_at(b.get(k), t) { -1.0f32 } else { 1.0 };
+            chans[3].1.push(val("anim_scale", r, c).first().copied().unwrap_or(1.0) as f32 * flip("flip_h"));
+            chans[4].1.push(flip("flip_v"));
         }
-        let rests = [rest.0, rest.1, rest.2, rest.3];
+        let rests = [rest.0, rest.1, rest.2, rest.3, rest.4];
         for (ci, (ch, vals)) in chans.into_iter().enumerate() {
             let tol = if ci < 2 { 0.05 } else { 0.0005 };
             if vals.iter().all(|v| (v - rests[ci]).abs() < tol) { continue; }
-            let keys = super::sparse_keys(&vals, tol * 0.5);
+            let mut keys = super::sparse_keys(&vals, tol * 0.5);
+            // بين الموجب والسالب ما يمر بالصفر (العظمة ما تنضغط): قفزة
+            for i in 1..keys.len() { if ci >= 3 && keys[i - 1].value * keys[i].value < 0.0 { keys[i - 1].interp = Interp::Step; } }
             c.im.doc.tracks.push(Track { target: Target::Bone(id), channel: ch, keys });
         }
     }
@@ -1649,7 +1665,6 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
         if moved { im.notes.push("حركة كاميرا موهو انستوردت (تحريك وتقريب ودوران)".into()); }
     }
     // اتجاه ثني كل ركبة: نختار الاتجاه الي يخلي الركبة بمكانها بوضع الراحة
-    for cid in &targets { pick_bend(&mut im.doc, *cid); }
     im.doc.frames = frames.max(last);
     if masks > 0 { im.notes.push(format!("{masks} طبقة مقنّعة بقناع مجموعتها (مثل موهو)")); }
     if smart > 0 { im.notes.push(format!("{smart} عظمة ذكية حية: دوّر العظمة وتتحرك الشخصية مثل موهو ({cells} شكل يتغير بالنقاط)")); }
@@ -1675,28 +1690,6 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
     order_controls(&mut im.doc);
     crate::smart::compact(&mut im.doc);
     Ok(im)
-}
-
-/// يختار اتجاه ثني سلسلة الهدف حتى الركبة تبقى بنفس جهتها بوضع الراحة.
-fn pick_bend(doc: &mut Document, cid: Id) {
-    let Some(ci) = doc.ik_chains.iter().position(|c| c.id == cid) else { return };
-    let ids = doc.ik_chains[ci].bones.clone();
-    let (Some(b1), Some(b2)) = (doc.bone_index(ids[0]), doc.bone_index(ids[1])) else { return };
-    let target = doc.fx.iter().find_map(|f| match f { crate::fx::Fx::IkPin { chain, target, .. } if *chain == cid => Some(*target), _ => None });
-    let Some(t) = target.and_then(|t| doc.bone_index(t)) else { return };
-    let rest = crate::anim::Pose::rest(doc);
-    let w = crate::rig::world(doc, &rest.locals);
-    let knee = w[b2].apply(0.0, 0.0);
-    let (tx, ty) = w[t].apply(0.0, 0.0);
-    let mut best = (f32::MAX, 1.0);
-    for bend in [1.0f32, -1.0] {
-        let mut l = rest.locals.clone();
-        crate::rig::solve_two_bone(doc, &mut l, b1, b2, tx, ty, bend);
-        let k = crate::rig::world(doc, &l)[b2].apply(0.0, 0.0);
-        let d = (k.0 - knee.0).hypot(k.1 - knee.1);
-        if d < best.0 { best = (d, bend); }
-    }
-    doc.ik_chains[ci].bend = best.1;
 }
 
 #[cfg(test)]
@@ -2055,5 +2048,47 @@ mod smart_tests {
         let blue = |x: usize| { let i = (100 * b.w as usize + x) * 4; b.px[i + 2] > 200 && b.px[i] < 60 };
         assert!(blue(40), "جوّا الراس"); assert!(blue(140) && blue(180), "جوّا اللحية");
         assert!(!blue(100), "بين القناعين"); assert!(!blue(160), "الحلگ المطروح");
+    }
+
+    /// قلب العظمة المتحرك (flip_v): بالإطار 0 مطفي ومن 1 مشتغل → القندرة الي على يسار الساق تصير على يمينها
+    #[test]
+    fn animated_bone_flip_mirrors_the_foot() {
+        let val = |v: f64| json!({"when":[0],"val":[v]});
+        let bones = json!({"bones":[{"name":"leg","parent":-1,"length":1.0,"strength":0.0,"anim_pos":{"when":[0],"val":[{"x":0.0,"y":0.5}]},
+              "anim_angle":val(-std::f64::consts::FRAC_PI_2),"anim_scale":val(1.0),"flip_v":{"when":[0,1],"val":[false,true]}},
+            {"name":"foot","parent":0,"length":0.3,"strength":0.0,"anim_pos":{"when":[0],"val":[{"x":1.0,"y":0.0}]},
+              "anim_angle":val(-std::f64::consts::FRAC_PI_2),"anim_scale":val(1.0)}]});
+        let d = json!({"version":1040,"project_data":{"width":200,"height":200,"start_frame":1,"end_frame":4,"fps":24},
+            "layers":[{"type":"BoneLayer","name":"r","visible":true,"parent_bone":-1,"skeleton":bones,"layers":[]}]});
+        let im = import("t", &d).unwrap();
+        let tip = |f: f32| { let p = crate::anim::evaluate(&im.doc, f); let w = crate::rig::world(&im.doc, &p.locals); crate::rig::bone_segment(&im.doc, &w, 1) };
+        let rest = crate::rig::world(&im.doc, &crate::rig::rest_locals(&im.doc));
+        let r = crate::rig::bone_segment(&im.doc, &rest, 1);
+        assert!(r.1.0 < r.0.0 - 5.0, "البداية لليسار {r:?}");
+        for f in [0.0, 1.0, 2.5] { let t = tip(f); assert!(t.1.0 > t.0.0 + 5.0, "بعد القلب لليمين {f} {t:?}"); }
+    }
+
+    /// هدف IK ما يقلب الركبة: تبقى بالجهة الي ثنتها المفاتيح حتى لو وضع البداية بالعكس
+    #[test]
+    fn target_ik_keeps_the_keyed_knee_side() {
+        let val = |v: f64| json!({"when":[0],"val":[v]});
+        let two = |a: f64, b: f64| json!({"when":[0,1],"val":[a,b]});
+        let xy = |x: f64, y: f64| json!({"when":[0],"val":[{"x":x,"y":y}]});
+        for (sgn, flip) in [(1.0, false), (-1.0, false), (1.0, true), (-1.0, true)] {
+            let bones = json!({"bones":[
+                {"name":"hip","parent":-1,"length":0.2,"strength":0.0,"anim_pos":xy(0.0, 0.7),"anim_angle":val(-std::f64::consts::FRAC_PI_2),"anim_scale":val(1.0),"flip_v":{"when":[0],"val":[flip]}},
+                {"name":"thigh","parent":0,"length":0.5,"strength":0.0,"anim_pos":xy(0.2, 0.0),"anim_angle":two(0.2 * sgn, -0.4 * sgn),"anim_scale":val(1.0)},
+                {"name":"shin","parent":1,"length":0.5,"strength":0.0,"anim_pos":xy(0.5, 0.0),"anim_angle":two(-0.4 * sgn, 0.8 * sgn),"anim_scale":val(1.0),"target_bone":{"when":[0],"val":[3.0]}},
+                {"name":"pin","parent":-1,"length":0.1,"strength":0.0,"anim_pos":xy(0.1, -0.35),"anim_angle":val(0.0),"anim_scale":val(1.0)}]});
+            let d = json!({"version":1040,"project_data":{"width":200,"height":200,"start_frame":1,"end_frame":4,"fps":24},
+                "layers":[{"type":"BoneLayer","name":"r","visible":true,"parent_bone":-1,"skeleton":bones,"layers":[]}]});
+            let im = import("t", &d).unwrap();
+            let side = |l: &[crate::anim::Local]| { let w = crate::rig::world(&im.doc, l); let ((ax, ay), _) = crate::rig::bone_segment(&im.doc, &w, 1); let ((bx, by), (cx, cy)) = crate::rig::bone_segment(&im.doc, &w, 2);
+                ((bx - ax) * (cy - by) - (by - ay) * (cx - bx), (cx, cy), w[3].apply(0.0, 0.0)) };
+            let keyed = side(&crate::anim::evaluate_keys(&im.doc, 0.0).locals).0;
+            let (solved, tip, pin) = side(&crate::anim::evaluate(&im.doc, 0.0).locals);
+            assert!(keyed.signum() == solved.signum(), "{sgn} {flip}: {keyed} {solved}");
+            assert!((tip.0 - pin.0).hypot(tip.1 - pin.1) < 1.0, "الطرف يوصل للهدف {sgn} {flip} {tip:?} {pin:?}");
+        }
     }
 }

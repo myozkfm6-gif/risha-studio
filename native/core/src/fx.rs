@@ -307,7 +307,7 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
                     continue;
                 }
                 let want = (ty - oy).atan2(tx - ox) + offset;
-                pose.locals[i].rot += wrap_angle(want - w[i].angle()) * influence.clamp(0.0, 1.0);
+                pose.locals[i].rot += rig::turn_sign(doc, &w, i) * wrap_angle(want - w[i].angle()) * influence.clamp(0.0, 1.0);
             }
             Fx::CopyLoc { bone, source, dx, dy, influence, .. } => {
                 let (Some(i), Some(t)) = (doc.bone_index(*bone), doc.bone_index(*source)) else { continue };
@@ -332,7 +332,7 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
                 if dist < 1e-3 || cur < 1e-3 { continue; }
                 let k = influence.clamp(0.0, 1.0);
                 let want = (ty - oy).atan2(tx - ox);
-                pose.locals[i].rot += wrap_angle(want - w[i].angle()) * k;
+                pose.locals[i].rot += rig::turn_sign(doc, &w, i) * wrap_angle(want - w[i].angle()) * k;
                 pose.locals[i].sx *= 1.0 + (dist / cur - 1.0) * k;
             }
             Fx::IkPin { chain, target, .. } => {
@@ -448,7 +448,7 @@ fn step_springs(doc: &Document, sp: &[(usize, f32, f32, f32, f32, f32)], frame: 
         s.p = p;
         let want = (p.1 - o.1).atan2(p.0 - o.0);
         let cur = (t.1 - o.1).atan2(t.0 - o.0);
-        pose.locals[i].rot += wrap_angle(want - cur) * infl;
+        pose.locals[i].rot += wrap_angle(want - cur) * infl * rig::turn_sign(doc, &w, i);
     }
 }
 
