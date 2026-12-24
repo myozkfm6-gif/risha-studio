@@ -199,7 +199,7 @@ pub fn part_from_name(name: &str) -> Option<(String, f32)> {
         if back { return pick(sfx("paw_back"), 0.85); }
         return pick(sfx("foot"), 0.9);
     }
-    if has(&["leg", "legs", "رجل", "ارجل", "قائمه", "فخذ", "ساق", "thigh", "shin"], &toks, &s) {
+    if has(&["leg", "legs", "رجل", "ارجل", "قائمه", "فخذ", "ساق", "thigh", "shin", "calf"], &toks, &s) {
         if front { return pick(sfx(if lower { "leg_front_lower" } else { "leg_front" }), 0.9); }
         if back { return pick(sfx(if lower { "leg_back_lower" } else { "leg_back" }), 0.9); }
         if upper { return pick(sfx("leg_upper"), 0.9); }

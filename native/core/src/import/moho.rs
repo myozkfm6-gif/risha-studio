@@ -497,6 +497,14 @@ impl Ctx<'_> {
     }
     /// زاوية عظمة ابن (ريشة) من زاوية موهو النسبية، مع المرآة.
     fn child_rot(&self, a: f64) -> f32 { if self.mir() { a as f32 } else { -a as f32 } }
+    /// عظام التحكم بالهيكل الحالي (أرقام محلية): عظمة ذكية لوحدها، بدون أب ولا أبناء.
+    fn dials(&self) -> Vec<usize> {
+        let d = &self.im.doc;
+        (0..self.bcount).filter(|&i| {
+            let id = self.bones[self.bbase + i];
+            d.smart_bones.iter().any(|s| s.bone == id) && d.bone(id).map_or(false, |b| b.parent.is_none()) && !d.bones.iter().any(|b| b.parent == Some(id))
+        }).collect()
+    }
     /// أقرب عظمة لنقطة (للنقاط غير المربوطة بعظمة معيّنة).
     fn nearest(&self, p: (f32, f32)) -> Option<usize> { self.nearest_in(p, &[]) }
     /// أقرب عظمة من عظام الهيكل الحالي بس، ومن ضمن `only` (أرقام موهو المحلية) إذا مو فارغة.
@@ -884,8 +892,27 @@ fn mesh_layer(c: &mut Ctx, l: &Value, layer_bone: Option<Id>, styles: &HashMap<S
             only = c.flexi.get(du).cloned().unwrap_or_default();
         }
     }
+    // عظام التحكم (قرص الشفايف، الرمش...) ما تتشارك نقاط طبقة وحدة ويا عظام الجسم: وإلا القرص ينمط لما الجسم يتحرك،
+    // أو قطعة من الجسم تنسحب لما القرص يدور.
+    if only.is_empty() && layer_bone.is_none() && c.in_bones > 0 {
+        let dials = c.dials();
+        if !dials.is_empty() {
+            let auto: Vec<usize> = points.iter().zip(&pos).filter(|(p, _)| p.get("parent").and_then(|v| v.as_i64()).unwrap_or(-1) < 0)
+                .filter_map(|(_, &q)| c.nearest_in(q, &[])).map(|k| k - c.bbase).collect();
+            let on_dials = auto.iter().filter(|i| dials.contains(i)).count();
+            if on_dials * 2 > auto.len() {
+                if let Some(&d) = dials.iter().max_by_key(|d| auto.iter().filter(|i| i == d).count()) { only = vec![d]; }
+            } else if on_dials > 0 {
+                only = (0..c.bcount).filter(|i| !dials.contains(i)).collect();
+            }
+        }
+    }
+    // الطبقة (أو مجموعتها) مربوطة بعظمة: كلها تتحرك وياها قطعة وحدة، وأرقام العظام القديمة على النقاط (تبقى من نسخ الطبقة،
+    // مثل ركبة يمين منسوخة من اليسار) ما تنحسب. بس إذا الربط بهيكل أعلى (راس بيه عظام أذن خاصة بيه) نقاطه تبقى على عظامه.
+    let end = (c.bbase + c.bcount).min(c.bones.len());
+    let whole = layer_bone.map_or(false, |b| c.bones[c.bbase.min(end)..end].contains(&b));
     let pbone: Vec<Option<Id>> = points.iter().zip(&pos).map(|(p, &q)| {
-        let i = p.get("parent").and_then(|v| v.as_i64()).unwrap_or(-1);
+        let i = if whole { -1 } else { p.get("parent").and_then(|v| v.as_i64()).unwrap_or(-1) };
         if i >= 0 && (i as usize) < c.bcount { Some(c.bones[c.bbase + i as usize]) }
         else if layer_bone.is_some() { layer_bone }
         else if c.in_bones > 0 { c.nearest_in(q, &only).or_else(|| c.nearest_in(q, &[])).map(|k| c.bones[k]) }
@@ -1529,7 +1556,9 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 // طبقة العظام: تحويلها (مع آبائها) يصير جذر لكل شي تحتها
                 let saved_root = c.root;
                 let saved_b = (c.bbase, c.bcount);
-                if ty == "BoneLayer" {
+                // طبقة التبديل بموهو هي هم طبقة عظام: إذا إلها هيكل خاص (قدم، فم) نقاط خياراتها تأشر على عظامه هو
+                let rigged = ty == "BoneLayer" || (ty == "SwitchLayer" && l.pointer("/skeleton/bones").and_then(|b| b.as_array()).map_or(false, |b| !b.is_empty()));
+                if rigged {
                     let up = chain.iter().fold(Aff::ID, |m, x| m.mul(&Aff::of_layer(x)));
                     c.root = c.root.mul(&up).mul(&Aff::of_layer(l));
                     let b0 = c.bones.len();
@@ -1542,13 +1571,13 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                     if c.bones.len() > b0 { c.bbase = b0; c.bcount = c.bones.len() - b0; }
                     c.in_bones += 1;
                 }
-                let Some(kids) = l.get("layers").and_then(|k| k.as_array()) else { c.root = saved_root; (c.bbase, c.bcount) = saved_b; if ty == "BoneLayer" { c.in_bones -= 1; } continue };
+                let Some(kids) = l.get("layers").and_then(|k| k.as_array()) else { c.root = saved_root; (c.bbase, c.bcount) = saved_b; if rigged { c.in_bones -= 1; } continue };
                 let first = c.im.doc.layers.len();
                 if ty == "SwitchLayer" {
                     c.switches += 1;
                     let sel = switch_sel(l, c);
                     let kn: Vec<String> = kids.iter().map(|k| k.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string()).collect();
-                    let sch: Vec<&Value> = chain.iter().copied().chain(std::iter::once(l)).collect();
+                    let sch: Vec<&Value> = if rigged { vec![] } else { chain.iter().copied().chain(std::iter::once(l)).collect() };
                     let mut options = vec![];
                     let saved_mode = c.mask_mode;
                     if c.mask_on { c.mask_mode = Some(saved_mode.or_else(|| l.get("masking").and_then(|m| m.as_i64())).unwrap_or(0)); }
@@ -1588,7 +1617,7 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                     let b_group = c.im.doc.layers.len();
                     if gm != 0 { c.mask_on = true; c.mask.clear(); c.mask_sub.clear(); c.mask_mode = None; }
                     else if c.mask_on { c.mask_mode = Some(own_mode); }
-                    let gch: Vec<&Value> = if ty == "BoneLayer" { vec![] } else { chain.iter().copied().chain(std::iter::once(l)).collect() };
+                    let gch: Vec<&Value> = if rigged { vec![] } else { chain.iter().copied().chain(std::iter::once(l)).collect() };
                     let mut ranges: Vec<(String, usize, usize)> = vec![];
                     for kid in kids {
                         let b0 = c.im.doc.layers.len();
@@ -1613,7 +1642,7 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 record_motion(c, l, par, &ids);
                 c.root = saved_root;
                 (c.bbase, c.bcount) = saved_b;
-                if ty == "BoneLayer" { c.in_bones -= 1; }
+                if rigged { c.in_bones -= 1; }
             }
             // رقعة موهو: دائرة على المفصل تنرسم بيها تعبئة الطبقة الهدف بدون خطوطها، حتى خط القطع بين
             // العضد والساعد (أو الفخذ والساق) ما يبين. الدائرة تتحرك ويا عظمتها، والتعبئة تتشوه ويا طبقتها.
@@ -2060,6 +2089,47 @@ mod leg_tests {
 mod smart_tests {
     use super::*;
     use serde_json::json;
+    /// قرص تحكم جنب الجسم، ونقاط حرة: كل طبقة تلحق جهتها بس (القرص ما ينمط ويا الجسم، والجسم ما ينسحب ويا القرص).
+    #[test]
+    fn dial_and_body_do_not_share_free_points() {
+        let v2 = |x: f64, y: f64| json!({"type":"Vec2","when":[0],"val":[{"x":x,"y":y}]});
+        let mesh = |name: &str, p: [(f64, f64); 4]| {
+            let pts: Vec<Value> = p.iter().map(|p| json!({"position":v2(p.0, p.1),"parent":-2})).collect();
+            let cps: Vec<Value> = (0..4).map(|i| json!({"point":i,"segments_on":true,"smoothness":{"type":"Val","when":[0],"val":[0.0]}})).collect();
+            json!({"type":"MeshLayer","name":name,"visible":true,"parent_bone":-1,"mesh":{"points":pts,"curves":[{"closed":true,"points":cps}],
+                "shapes":[{"id":0,"has_fill":true,"has_outline":false,"edges":{"curve":[0,0,0,0],"segment":[0,1,2,3]},"style":{"fill_color":{"r":1,"g":0,"b":0,"a":1}}}]}})
+        };
+        let ang = |a: Value| json!({"type":"Val","when":[0],"val":[0.0],"actions":a});
+        let doc = json!({"project_data":{"width":200,"height":200,"fps":24,"start_frame":1,"end_frame":10},
+          "layers":[{"type":"BoneLayer","name":"rig","visible":true,"skeleton":{"bones":[
+              {"name":"body","parent":-1,"length":0.4,"anim_pos":v2(0.0, 0.0),"anim_angle":ang(json!([]))},
+              {"name":"dial","parent":-1,"length":0.1,"anim_pos":v2(0.8, 0.0),"anim_angle":ang(json!([{"name":"dial","pose":{"type":"Val","when":[0,10],"val":[0.0,1.0]}}]))}]},
+            "layers":[
+              // نقطة من القرص أقرب للجسم، ونقطة من الجسم أقرب للقرص
+              mesh("wheel", [(0.55, -0.1), (0.95, -0.1), (0.95, 0.1), (0.75, 0.1)]),
+              mesh("torso", [(-0.1, -0.1), (0.65, -0.1), (0.4, 0.1), (-0.1, 0.1)])]}]});
+        let d = import("t", &doc).unwrap().doc;
+        for (n, b) in [("wheel", "dial"), ("torso", "body")] {
+            let id = d.bones.iter().find(|x| x.name == b).unwrap().id;
+            let l = d.layers.iter().find(|l| l.name == n).unwrap();
+            assert!(l.cells[0].strokes.iter().flat_map(|s| s.skin.iter().flatten()).all(|w| w.b0 == id && w.w1 == 0.0), "{n}");
+        }
+    }
+    /// طبقة مربوطة بعظمة ونقاطها بيها رقم عظمة ثانية (باقي من النسخ): ربط الطبقة يغلب.
+    #[test]
+    fn layer_bone_beats_stale_point_bones() {
+        let v2 = |x: f64, y: f64| json!({"type":"Vec2","when":[0],"val":[{"x":x,"y":y}]});
+        let pts: Vec<Value> = [(0.4, 0.0), (0.6, 0.0), (0.5, 0.2)].iter().map(|p| json!({"position":v2(p.0, p.1),"parent":0})).collect();
+        let cps: Vec<Value> = (0..3).map(|i| json!({"point":i,"segments_on":true,"smoothness":{"type":"Val","when":[0],"val":[0.0]}})).collect();
+        let bone = |n: &str, x: f64| json!({"name":n,"parent":-1,"length":0.2,"anim_pos":v2(x, 0.0),"anim_angle":{"type":"Val","when":[0],"val":[0.0]}});
+        let doc = json!({"project_data":{"width":200,"height":200,"fps":24,"start_frame":1,"end_frame":10},
+          "layers":[{"type":"BoneLayer","name":"rig","visible":true,"skeleton":{"bones":[bone("left", -0.5), bone("right", 0.5)]},
+            "layers":[{"type":"MeshLayer","name":"knee","visible":true,"parent_bone":1,"mesh":{"points":pts,"curves":[{"closed":true,"points":cps}],
+                "shapes":[{"id":0,"has_fill":true,"has_outline":false,"edges":{"curve":[0,0,0],"segment":[0,1,2]},"style":{"fill_color":{"r":1,"g":0,"b":0,"a":1}}}]}}]}]});
+        let d = import("t", &doc).unwrap().doc;
+        let right = d.bones.iter().find(|b| b.name == "right").unwrap().id;
+        assert!(d.layers[0].cells[0].strokes.iter().flat_map(|s| s.skin.iter().flatten()).all(|w| w.b0 == right && w.w1 == 0.0));
+    }
     #[test]
     fn smart_bone_drives_points_and_switch_live() {
         // عظمة «فم» ذكية: دورانها من 0 إلى 1 راديان يفتح الفم (نقطة تنزل) ويختار خيار «مفتوح»

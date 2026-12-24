@@ -520,3 +520,138 @@ fn solo_scale_moves_child_without_stretching_it() {
         assert!(((y.0 - o.0).hypot(y.1 - o.1) - 1.0).abs() < 1e-3);
     }
 }
+
+/// هيكل مثل موهو بأسماء B1..Bn: حوض مشترك للرجلين، ترقوة قبل العضد، وعظمة كوع مساعدة قصيرة.
+fn moho_like() -> Document {
+    let mut e = Engine::new(Document::new("moho", 800, 900, 24, 48));
+    e.doc.layers.clear();
+    // (الأب، من، إلى)
+    let spec: [(Option<usize>, [f32; 4]); 17] = [
+        (None, [400.0, 480.0, 400.0, 440.0]),       // 0 جذر
+        (Some(0), [400.0, 440.0, 400.0, 330.0]),    // 1 صدر
+        (Some(1), [400.0, 330.0, 400.0, 300.0]),    // 2 رقبة
+        (Some(2), [400.0, 300.0, 400.0, 170.0]),    // 3 رأس
+        (Some(1), [400.0, 330.0, 360.0, 330.0]),    // 4 ترقوة
+        (Some(4), [360.0, 330.0, 350.0, 410.0]),    // 5 عضد
+        (Some(5), [350.0, 410.0, 350.0, 428.0]),    // 6 كوع مساعد
+        (Some(6), [350.0, 428.0, 350.0, 500.0]),    // 7 ساعد
+        (Some(1), [400.0, 330.0, 440.0, 330.0]),    // 8
+        (Some(8), [440.0, 330.0, 450.0, 410.0]),    // 9
+        (Some(9), [450.0, 410.0, 450.0, 428.0]),    // 10
+        (Some(10), [450.0, 428.0, 450.0, 500.0]),   // 11
+        (Some(0), [400.0, 480.0, 400.0, 510.0]),    // 12 حوض
+        (Some(12), [380.0, 510.0, 380.0, 640.0]),   // 13 فخذ
+        (Some(13), [380.0, 640.0, 380.0, 780.0]),   // 14 ساق
+        (Some(12), [420.0, 510.0, 420.0, 640.0]),   // 15
+        (Some(15), [420.0, 640.0, 420.0, 780.0]),   // 16
+    ];
+    let mut ids: Vec<Id> = vec![];
+    for (i, (p, r)) in spec.iter().enumerate() {
+        let id = e.call("add_bone_world", &json!({"x0": r[0], "y0": r[1], "x1": r[2], "y1": r[3], "name": format!("B{}", i + 1), "parent": p.map(|p| ids[p])}))
+            .unwrap()["id"].as_u64().unwrap();
+        ids.push(id);
+    }
+    for (b, r) in ids.iter().zip(spec.iter().map(|s| s.1)) {
+        let l = add(&mut e.doc, "x", [r[0].min(r[2]) - 8.0, r[1].min(r[3]), r[0].max(r[2]) + 8.0, r[1].max(r[3])]);
+        e.doc.layers.iter_mut().find(|x| x.id == l).unwrap().bone = Some(*b);
+    }
+    e.doc
+}
+
+/// الثني لازم يصير بالكوع والركبة، مو بالترقوة والحوض (جان الصدر ينطوي والرجلين ما تنعرف).
+#[test]
+fn collar_pelvis_and_elbow_helper_are_not_limbs() {
+    let d = moho_like();
+    let r: HashMap<String, String> = risha_core::presets::bone_roles(&d).into_iter().collect();
+    for (b, want) in [("B5", ""), ("B6", "arm_l"), ("B7", ""), ("B8", "forearm_l"), ("B9", ""), ("B10", "arm_r"), ("B12", "forearm_r"),
+        ("B14", "leg_l"), ("B15", "shin_l"), ("B16", "leg_r"), ("B17", "shin_r")] {
+        assert_eq!(r[b], want, "{b}: {r:?}");
+    }
+}
+
+/// رجل عليها هدف IK: الوضعية تثنيها فعلاً (الهدف ينتقل وياها)، وتحريك الجسم وحده يخلي القدم بمكانها.
+#[test]
+fn pose_moves_ik_target_with_the_leg() {
+    let mut e = Engine::new(moho_like());
+    let id = |e: &Engine, n: &str| e.doc.bones.iter().find(|b| b.name == n).unwrap().id;
+    let (th, sh) = (id(&e, "B14"), id(&e, "B15"));
+    let t = e.call("add_bone_world", &json!({"x0": 380.0, "y0": 780.0, "x1": 380.0, "y1": 800.0, "name": "TARGET"})).unwrap()["id"].as_u64().unwrap();
+    let cid = e.doc.alloc();
+    e.doc.ik_chains.push(IkChain { id: cid, name: "رجل".into(), bones: vec![th, sh], bend: 0.0 });
+    e.doc.fx.push(risha_core::fx::Fx::IkPin { id: 0, chain: cid, target: t });
+    let foot = |e: &Engine, f: f32| {
+        let c = render::frame_ctx(&e.doc, f);
+        let i = e.doc.bone_index(sh).unwrap();
+        c.world[i].apply(e.doc.bones[i].length, 0.0)
+    };
+    let f0 = foot(&e, 0.0);
+    let mut only_body = Engine::new(e.doc.clone());
+    only_body.call("pose_to", &json!({"from": 0, "to": 10, "bones": [{"bone": "head", "rot": 20}], "ground": false})).unwrap();
+    let k = foot(&only_body, 10.0);
+    assert!((k.0 - f0.0).hypot(k.1 - f0.1) < 1.0, "القدم تبقى بمكانها");
+    e.call("pose_to", &json!({"from": 0, "to": 10, "bones": [{"bone": "shin_l", "rot": 90}], "ground": false})).unwrap();
+    let p = foot(&e, 10.0);
+    // الركبة عند (380,640) والساق 140: بعد 90 درجة القدم على مستوى الركبة
+    assert!((p.1 - 640.0).abs() < 3.0 && ((p.0 - 380.0).abs() - 140.0).abs() < 3.0, "القدم {p:?}");
+}
+
+/// القفزة تنشاف وتبقى الشخصية داخل اللوحة (جان الراس يطلع برا).
+#[test]
+fn jump_stays_on_the_canvas() {
+    let mut e = Engine::new(moho_like());
+    let y0 = risha_core::presets::char_bounds(&e.doc, 0.0).unwrap()[3];
+    e.call("apply_preset", &json!({"name": "jump", "from": 0, "to": 28})).unwrap();
+    let b: Vec<[f32; 4]> = (0..=28).filter_map(|f| risha_core::presets::char_bounds(&e.doc, f as f32)).collect();
+    let top = b.iter().map(|b| b[1]).fold(f32::MAX, f32::min);
+    let lift = y0 - b.iter().map(|b| b[3]).fold(f32::MAX, f32::min);
+    assert!(top > -12.0, "أعلى نقطة {top}");
+    assert!(lift > 60.0, "ارتفاع القفزة {lift}");
+}
+
+fn quick_bones(spec: &[(&str, Option<usize>, [f32; 4])]) -> Engine {
+    let mut e = Engine::new(Document::new("limbs", 800, 900, 24, 48));
+    e.doc.layers.clear();
+    let mut ids: Vec<Id> = vec![];
+    for (n, p, r) in spec {
+        let id = e.call("add_bone_world", &json!({"x0": r[0], "y0": r[1], "x1": r[2], "y1": r[3], "name": n, "parent": p.map(|p| ids[p])})).unwrap()["id"].as_u64().unwrap();
+        ids.push(id);
+        let l = add(&mut e.doc, "x", [r[0].min(r[2]) - 8.0, r[1].min(r[3]), r[0].max(r[2]) + 8.0, r[1].max(r[3])]);
+        e.doc.layers.iter_mut().find(|x| x.id == l).unwrap().bone = Some(id);
+    }
+    e
+}
+
+/// ساق وقدم، ساعد وكف: مفصل واحد لكل طرف، والباقي يلحق أبوه (جان الاثنين ينلفّون فيلتوي المفصل مرتين).
+#[test]
+fn hand_and_foot_do_not_bend_twice() {
+    let e = quick_bones(&[("root", None, [400.0, 480.0, 400.0, 460.0]), ("torso", Some(0), [400.0, 460.0, 400.0, 320.0]), ("head", Some(1), [400.0, 320.0, 400.0, 200.0]),
+        ("arm_l", Some(1), [370.0, 330.0, 350.0, 410.0]), ("forearm_l", Some(3), [350.0, 410.0, 350.0, 490.0]), ("hand_l", Some(4), [350.0, 490.0, 350.0, 520.0]),
+        ("thigh_l", Some(0), [380.0, 500.0, 380.0, 640.0]), ("Chin L", Some(6), [380.0, 640.0, 380.0, 780.0]), ("foot_l", Some(7), [380.0, 780.0, 420.0, 780.0])]);
+    let r: HashMap<String, String> = risha_core::presets::bone_roles(&e.doc).into_iter().collect();
+    for (b, want) in [("arm_l", "arm_l"), ("forearm_l", "forearm_l"), ("hand_l", ""), ("thigh_l", "leg_l"), ("Chin L", "shin_l"), ("foot_l", "")] { assert_eq!(r[b], want, "{b}: {r:?}"); }
+}
+
+/// روبوت قدمه على عظمة لوحدها تحت الجذر: بالمشي والوضعية تبقى ملزوقة بنهاية الساق.
+#[test]
+fn detached_foot_bone_follows_its_leg() {
+    let spec = [("root", None, [400.0, 480.0, 400.0, 460.0]), ("foot_l", Some(0), [370.0, 780.0, 420.0, 780.0]), ("foot_r", Some(0), [430.0, 780.0, 480.0, 780.0]),
+        ("thigh_l", Some(0), [380.0, 500.0, 375.0, 640.0]), ("calf_l", Some(3), [375.0, 640.0, 370.0, 780.0]),
+        ("thigh_r", Some(0), [420.0, 500.0, 425.0, 640.0]), ("calf_r", Some(5), [425.0, 640.0, 430.0, 780.0]), ("chest", Some(0), [400.0, 460.0, 400.0, 300.0])];
+    let gap = |e: &Engine, f: f32| {
+        let w = render::frame_ctx(&e.doc, f).world;
+        let i = |n: &str| e.doc.bones.iter().position(|b| b.name == n).unwrap();
+        ["l", "r"].iter().map(|s| {
+            let (c, t) = (i(&format!("calf_{s}")), i(&format!("foot_{s}")));
+            let a = w[c].apply(e.doc.bones[c].length, 0.0); let b = w[t].apply(0.0, 0.0);
+            (a.0 - b.0).hypot(a.1 - b.1)
+        }).fold(0.0f32, f32::max)
+    };
+    let mut walk = quick_bones(&spec);
+    walk.call("apply_preset", &json!({"name": "walk_in_place", "from": 0, "to": 24})).unwrap();
+    let mut pose = quick_bones(&spec);
+    pose.call("pose_to", &json!({"from": 0, "to": 10, "bones": [{"bone": "leg_l", "rot": 60}], "ground": false})).unwrap();
+    for f in 0..=24 { assert!(gap(&walk, f as f32) < 1.5, "مشي {f}: {}", gap(&walk, f as f32)); }
+    for f in 0..=10 { assert!(gap(&pose, f as f32) < 1.5, "وضعية {f}: {}", gap(&pose, f as f32)); }
+    let c = walk.doc.bones.iter().find(|b| b.name == "calf_l").unwrap().id;
+    assert!(walk.doc.tracks.iter().any(|t| t.target == Target::Bone(c)), "الركبة تنثني");
+}

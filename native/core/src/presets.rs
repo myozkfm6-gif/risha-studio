@@ -112,7 +112,105 @@ fn roles(doc: &Document) -> Vec<Role> {
         if smart.contains(&b.id) || !drives[i] { r[i] = Role::Other; }
     }
     geometric_roles(doc, &drives, &mut r);
+    tidy_roles(doc, &drives, &mut r);
     r
+}
+
+const LIMBS: [(Role, Role); 8] = [(Role::ThighL, Role::ShinL), (Role::ThighR, Role::ShinR), (Role::FThighL, Role::FShinL), (Role::FThighR, Role::FShinR),
+    (Role::BThighL, Role::BShinL), (Role::BThighR, Role::BShinR), (Role::ArmL, Role::ForeL), (Role::ArmR, Role::ForeR)];
+
+/// آباء العظمة من الأقرب للأبعد.
+fn ancestors(doc: &Document, i: usize) -> Vec<usize> {
+    let mut v = vec![]; let mut c = i;
+    while let Some(p) = doc.bones[c].parent.and_then(|p| doc.bone_index(p)) { if v.len() > 256 { break; } v.push(p); c = p; }
+    v
+}
+
+/// كل طرف ياخذ مفصلين بس: الأول (فخذ/عضد) والي بعده بالسلسلة (ساق/ساعد). القدم والكف وأي عظمة ثانية تلحق أبوها،
+/// وإلا «ساق» و«قدم» ياخذون نفس الدور وينلفّون سوه، والمفصل يلتوي مرتين.
+fn tidy_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
+    let n = doc.bones.len();
+    let anc: Vec<Vec<usize>> = (0..n).map(|i| ancestors(doc, i)).collect();
+    for (up, lo) in LIMBS {
+        let ups: Vec<usize> = (0..n).filter(|&i| r[i] == up).collect();
+        let los: Vec<usize> = (0..n).filter(|&i| r[i] == lo).collect();
+        if ups.is_empty() {
+            for &i in &los { if anc[i].iter().any(|a| los.contains(a)) { r[i] = Role::Other; } }
+            continue;
+        }
+        let tops: Vec<usize> = ups.iter().copied().filter(|&i| !anc[i].iter().any(|a| ups.contains(a))).collect();
+        let has_lo = |u: usize| los.iter().any(|&l| anc[l].contains(&u));
+        let any = tops.iter().any(|&u| has_lo(u));
+        for &i in ups.iter().chain(&los) { r[i] = Role::Other; }
+        for &u in tops.iter().filter(|&&u| has_lo(u) || !any) {
+            r[u] = up;
+            let below = ups.iter().chain(&los).copied().filter(|&i| anc[i].contains(&u)).min_by_key(|&i| anc[i].len());
+            if let Some(b) = below {
+                // عظمة طويلة بالنص اسمها ما ينعرف هي المفصل الحقيقي (مثل Chin بدل Shin)، مو القدم الي بعدها
+                let mid = anc[b].iter().copied().take_while(|&a| a != u).filter(|&a| doc.bones[a].length >= 0.5 * doc.bones[u].length).last();
+                r[mid.unwrap_or(b)] = lo;
+            } else if let Some(k) = (0..n).filter(|&k| anc[k].first() == Some(&u) && r[k] == Role::Other && drives[k] && doc.bones[k].length >= 0.5 * doc.bones[u].length)
+                .max_by(|&a, &b| doc.bones[a].length.partial_cmp(&doc.bones[b].length).unwrap()) {
+                // المفصل الثاني اسمه ما ينعرف وماكو قدم بعده
+                r[k] = lo;
+            }
+        }
+    }
+    for role in [Role::Head, Role::Chest, Role::Neck] {
+        let all: Vec<usize> = (0..n).filter(|&i| r[i] == role).collect();
+        for &i in &all { if anc[i].iter().any(|a| all.contains(a)) { r[i] = Role::Other; } }
+    }
+}
+
+/// قدم أو كف مرسومة على عظمة برا سلسلة الطرف (روبوتات دراغون بونز): (العظمة، آخر عظمة بالطرف الي لازم تلحقها).
+fn satellites(doc: &Document, rs: &[Role]) -> Vec<(usize, usize)> {
+    let named = named_roles(doc);
+    let drives = crate::intel::drives(doc);
+    let rest = base_world(doc);
+    let mut out = vec![];
+    for (up, lo) in LIMBS {
+        for i in (0..doc.bones.len()).filter(|&i| named[i] == lo && rs[i] == Role::Other && drives[i]) {
+            let (hx, hy) = rest[i].apply(0.0, 0.0);
+            let best = (0..doc.bones.len()).filter_map(|j| {
+                let u = std::iter::once(j).chain(ancestors(doc, j)).find(|&a| rs[a] == up)?;
+                if j == i || ancestors(doc, i).contains(&u) || ancestors(doc, j).contains(&i) { return None; }
+                let (tx, ty) = rest[j].apply(doc.bones[j].length, 0.0);
+                Some(((tx - hx).hypot(ty - hy), j, doc.bones[u].length))
+            }).min_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+            if let Some((d, j, ul)) = best { if d < ul.max(20.0) { out.push((i, j)); } }
+        }
+    }
+    out
+}
+
+/// العظام الملحقة تتحرك ويا طرفها كأنها قطعة وحدة، حتى القدم ما تنفصل عن الرجل.
+fn satellites_follow(doc: &mut Document, sats: &[(usize, usize)], frames: &[f32], from: f32, to: f32) {
+    if sats.is_empty() { return; }
+    let rest = base_world(doc);
+    let snap = doc.clone();
+    let ctx: Vec<Vec<crate::geom::Affine>> = frames.iter().map(|&f| crate::render::frame_ctx(&snap, f).world).collect();
+    for &(i, j) in sats {
+        let Some(inv) = rest[j].invert() else { continue };
+        let rel = inv.mul(&rest[i]);
+        let par = snap.bones[i].parent.and_then(|p| snap.bone_index(p));
+        let (mut xs, mut ys, mut rots) = (vec![], vec![], vec![]);
+        let mut last = snap.bones[i].rot;
+        for (w, &fr) in ctx.iter().zip(frames) {
+            let mut m = w[j].mul(&rel);
+            if let Some(pi) = par.and_then(|p| w[p].invert()) { m = pi.mul(&m); }
+            let s = if snap.bones[i].sx < 0.0 { -1.0 } else { 1.0 };
+            last += crate::geom::wrap_angle((m.b * s).atan2(m.a * s) - last);
+            for (v, k) in [(&mut xs, m.tx), (&mut ys, m.ty), (&mut rots, last)] { v.push(Key { frame: fr, value: k, interp: Interp::Linear }); }
+        }
+        let id = Target::Bone(snap.bones[i].id);
+        for (ch, ks) in [(Channel::X, xs), (Channel::Y, ys), (Channel::Rot, rots)] {
+            let k = doc.tracks.iter().position(|t| t.target == id && t.channel == ch).unwrap_or_else(|| { doc.tracks.push(Track { target: id, channel: ch, keys: vec![] }); doc.tracks.len() - 1 });
+            let t = &mut doc.tracks[k];
+            t.keys.retain(|k| k.frame < from - 0.5 || k.frame > to + 0.5);
+            t.keys.extend(ks);
+            t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+        }
+    }
 }
 
 fn named_roles(doc: &Document) -> Vec<Role> {
@@ -198,7 +296,11 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
             let p = path(c);
             let up = path_up(c);
             if end_y(&up) < ry - hgt * 0.2 { if spine.as_ref().map_or(true, |s| end_y(&up) < end_y(s)) { spine = Some(up); } }
-            else if end_y(&p) > ry + hgt * 0.25 { legs.push(p); }
+            else if end_y(&p) > ry + hgt * 0.25 {
+                // عظمة حوض وحدة تتفرع منها الرجلين
+                let two: Vec<Vec<usize>> = kids[c].iter().map(|&k| path(k)).filter(|p| end_y(p) > ry + hgt * 0.25).collect();
+                if two.len() == 2 { legs.extend(two); } else { legs.push(p); }
+            }
         }
     }
     if !has_legs && (2..=4).contains(&legs.len()) {
@@ -229,8 +331,22 @@ fn geometric_roles(doc: &Document, drives: &[bool], r: &mut [Role]) {
             if free(r, ch) { r[ch] = Role::Chest; }
             let mut arms: Vec<Vec<usize>> = kids[ch].iter().filter(|&&c| !sp.contains(&c) && reach(c, &kids, doc) > hgt * 0.15).map(|&c| path(c)).collect();
             arms.sort_by(|a, b| tip(*a.last().unwrap()).0.partial_cmp(&tip(*b.last().unwrap()).0).unwrap());
-            for (k, p) in arms.iter().take(2).enumerate() {
-                let s2 = sig(p);
+            // عظام الإيد بدون العظام المساعدة القصيرة بين عظمتين طوال (مفصل الكوع بموهو)
+            let mut helper = false;
+            let mut limbs: Vec<Vec<usize>> = arms.iter().take(2).map(|p| {
+                let s = sig(p);
+                let len = |i: usize| doc.bones[s[i]].length;
+                (0..s.len()).filter(|&i| {
+                    let h = i > 0 && i + 1 < s.len() && len(i) < 0.6 * len(i - 1).min(len(i + 1));
+                    if h && i >= 2 { helper = true; }
+                    !h
+                }).map(|i| s[i]).collect()
+            }).collect();
+            // أول عظمة ترقوة (كتف) مو عضد: قصيرة بالنسبة للي بعدها، أو الكوع يبين بعد العظمة الثانية.
+            // لو لويناها كأنها عضد ينطوي الصدر وتتشوه الكتوف.
+            let collar = limbs.iter().any(|s| s.len() >= 3 && (helper || doc.bones[s[0]].length < 0.62 * doc.bones[s[1]].length));
+            if collar { for s in limbs.iter_mut().filter(|s| s.len() >= 3) { s.remove(0); } }
+            for (k, s2) in limbs.iter().enumerate() {
                 let (ua, fa) = if k == 0 { (Role::ArmL, Role::ForeL) } else { (Role::ArmR, Role::ForeR) };
                 if let Some(&a) = s2.first() { if free(r, a) { r[a] = ua; } }
                 if let Some(&b) = s2.get(1) { if free(r, b) { r[b] = fa; } }
@@ -488,6 +604,13 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     let stand_up = (cur_rot - doc.bones[root_i].rot).abs() > 0.05 || (cur_y - y0).abs() > 2.0;
     let root_rot_rest = doc.bones[root_i].rot;
     let name = a.name.as_str();
+    // ارتفاع القفزة: واضح بس الراس يبقى داخل اللوحة (إلا إذا المكان فوگ ضيق كلش، فنخلي قفزة صغيرة تنشاف)
+    let jump_h = leg_len * 0.9;
+    let jump_max = if a.name == "jump" {
+        let head = rs.iter().enumerate().filter(|(_, r)| **r != Role::Other).map(|(i, _)| { let (x, y) = rest[i].apply(doc.bones[i].length, 0.0); let _ = x; y.min(rest[i].ty) }).fold(f32::MAX, f32::min);
+        let top = char_bounds(doc, from).map_or(head, |b| b[1]);
+        ((top - 6.0) / jump_h).max(0.25)
+    } else { 1.0 };
     for &fr in &frames {
         let t = phase_at(fr);
         let p = 2.0 * PI * t;
@@ -543,7 +666,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                 "jump" => {
                     // تحضير (انضغاط) ← قفزة ← هبوط
                     let ph = t.fract();
-                    let h = leg_len * 1.4 * st;
+                    let h = jump_h * st.min(jump_max);
                     let (dy, crouch) = if ph < 0.25 { (0.0, (ph / 0.25 * PI).sin()) } else if ph < 0.8 { let q = (ph - 0.25) / 0.55; (-h * (q * PI).sin(), 0.0) } else { (0.0, ((ph - 0.8) / 0.2 * PI).sin() * 0.7) };
                     match r {
                         Role::Root if i == root_i => {
@@ -638,11 +761,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         }
         _ => None,
     }).collect();
-    let fk_doc = |doc: &Document| -> Document {
-        let mut d = doc.clone();
-        d.fx.retain(|f| !matches!(f, crate::fx::Fx::IkPin { chain, .. } if pins.iter().any(|p| p.2 == *chain)));
-        d
-    };
+    let fk_doc = |doc: &Document| without_pins(doc, &pins);
     // تثبيت القدم على الأرض بالمشي: الرجل لما تتأرجح ترفع الجسم، فنصحح ارتفاع الجذر إطار إطار
     // حتى أوطى قدم تلمس الأرض دائماً (الأرض = أوطى قدم بوضع الرسم الأصلي).
     if matches!(name, "walk" | "walk_in_place") && has_legs && doc.bones[root_i].parent.is_none() {
@@ -704,30 +823,15 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         rep.distance = distance;
     }
     if !pins.is_empty() {
-        let fk = fk_doc(doc);
-        for &(ti, tip, _) in &pins {
-            let tid = doc.bones[ti].id;
-            let par = doc.bones[ti].parent.and_then(|p| doc.bone_index(p));
-            let mut xs = vec![]; let mut ys = vec![];
-            for &fr in &frames {
-                let c = crate::render::frame_ctx(&fk, fr);
-                let (wx, wy) = c.world[tip].apply(fk.bones[tip].length, 0.0);
-                let (lx, ly) = match par { Some(pi) => c.world[pi].invert().map(|m| m.apply(wx, wy)).unwrap_or((wx, wy)), None => (wx, wy) };
-                xs.push(Key { frame: fr, value: lx, interp: Interp::Linear });
-                ys.push(Key { frame: fr, value: ly, interp: Interp::Linear });
-            }
-            for (ch, ks) in [(Channel::X, xs), (Channel::Y, ys)] {
-                let t = match doc.tracks.iter_mut().position(|t| t.target == Target::Bone(tid) && t.channel == ch) {
-                    Some(i) => &mut doc.tracks[i],
-                    None => { doc.tracks.push(Track { target: Target::Bone(tid), channel: ch, keys: vec![] }); doc.tracks.last_mut().unwrap() }
-                };
-                t.keys.retain(|k| k.frame < from - 0.5 || k.frame > to + 0.5);
-                t.keys.extend(ks);
-                t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
-            }
-            touched.insert(ti);
-        }
+        pins_follow(doc, &pins, &frames, from, to);
+        touched.extend(pins.iter().map(|p| p.0));
         rep.warnings.push(format!("{} هدف IK تحرك ويا الرجل (مثل موهو) حتى القدم تمشي صح", pins.len()));
+    }
+    let sats: Vec<(usize, usize)> = satellites(doc, &rs).into_iter().filter(|(i, j)| !touched.contains(i) && (touched.contains(j) || ancestors(doc, *j).iter().any(|a| touched.contains(a)))).collect();
+    if !sats.is_empty() {
+        let frames: Vec<f32> = (from as i64..=to as i64).map(|f| f as f32).collect();
+        satellites_follow(doc, &sats, &frames, from, to);
+        touched.extend(sats.iter().map(|s| s.0));
     }
     rep.bones = touched.len();
     rep.keys = keys;
@@ -753,6 +857,41 @@ fn role_key(r: Role) -> String {
 pub fn bone_roles(doc: &Document) -> Vec<(String, String)> {
     let rs = roles(doc);
     doc.bones.iter().zip(rs).map(|(b, r)| (b.name.clone(), role_key(r))).collect()
+}
+
+/// (العظمة الهدف، آخر عظمة بالسلسلة، السلسلة)
+type Pin = (usize, usize, Id);
+
+fn without_pins(doc: &Document, pins: &[Pin]) -> Document {
+    let mut d = doc.clone();
+    d.fx.retain(|f| !matches!(f, crate::fx::Fx::IkPin { chain, .. } if pins.iter().any(|p| p.2 == *chain)));
+    d
+}
+
+/// الحركة مكتوبة على عظام السلسلة نفسها: نحسبها بدون الـIK ونحط الهدف بمكان طرف السلسلة، وإلا الـIK يلغيها.
+fn pins_follow(doc: &mut Document, pins: &[Pin], frames: &[f32], from: f32, to: f32) {
+    let fk = without_pins(doc, pins);
+    for &(ti, tip, _) in pins {
+        let tid = doc.bones[ti].id;
+        let par = doc.bones[ti].parent.and_then(|p| doc.bone_index(p));
+        let mut xs = vec![]; let mut ys = vec![];
+        for &fr in frames {
+            let c = crate::render::frame_ctx(&fk, fr);
+            let (wx, wy) = c.world[tip].apply(fk.bones[tip].length, 0.0);
+            let (lx, ly) = match par { Some(pi) => c.world[pi].invert().map(|m| m.apply(wx, wy)).unwrap_or((wx, wy)), None => (wx, wy) };
+            xs.push(Key { frame: fr, value: lx, interp: Interp::Linear });
+            ys.push(Key { frame: fr, value: ly, interp: Interp::Linear });
+        }
+        for (ch, ks) in [(Channel::X, xs), (Channel::Y, ys)] {
+            let t = match doc.tracks.iter_mut().position(|t| t.target == Target::Bone(tid) && t.channel == ch) {
+                Some(i) => &mut doc.tracks[i],
+                None => { doc.tracks.push(Track { target: Target::Bone(tid), channel: ch, keys: vec![] }); doc.tracks.last_mut().unwrap() }
+            };
+            t.keys.retain(|k| k.frame < from - 0.5 || k.frame > to + 0.5);
+            t.keys.extend(ks);
+            t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
+        }
+    }
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -885,6 +1024,30 @@ pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
         }
         t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
         touched.insert(i);
+    }
+    // رجل أو إيد عليها هدف IK: الهدف ينتقل وياها. وإذا بس الجسم تحرك تبقى القدم ثابتة بمكانها.
+    let pins: Vec<Pin> = doc.fx.iter().filter_map(|f| match f {
+        crate::fx::Fx::IkPin { chain, target, .. } => {
+            let c = doc.ik_chains.iter().find(|c| c.id == *chain)?;
+            let idx: Vec<usize> = c.bones.iter().filter_map(|b| doc.bone_index(*b)).collect();
+            let t = doc.bone_index(*target)?;
+            (idx.iter().any(|i| touched.contains(i)) && !touched.contains(&t)).then_some((t, *idx.last()?, *chain))
+        }
+        _ => None,
+    }).collect();
+    if !pins.is_empty() {
+        let mut frames = vec![];
+        let mut f = from;
+        while f < to { frames.push(f); f += 1.0; }
+        frames.push(to);
+        pins_follow(doc, &pins, &frames, from, to);
+        touched.extend(pins.iter().map(|p| p.0));
+    }
+    let sats: Vec<(usize, usize)> = satellites(doc, &rs).into_iter().filter(|(i, j)| !touched.contains(i) && (touched.contains(j) || ancestors(doc, *j).iter().any(|a| touched.contains(a)))).collect();
+    if !sats.is_empty() {
+        let frames: Vec<f32> = (from as i64..=to as i64).map(|f| f as f32).collect();
+        satellites_follow(doc, &sats, &frames, from, to);
+        touched.extend(sats.iter().map(|s| s.0));
     }
     rep.bones = touched.len();
     rep.keys = keys;
