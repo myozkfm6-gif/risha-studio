@@ -82,3 +82,46 @@ fn a_broken_camera_never_breaks_a_character() {
     assert!(done > 5, "{done}");
     println!("{done} شخصية");
 }
+
+/// كل حركة (جاهزة، كاميرا، تعبير، رقصة، دبكة...) من نص المشهد على كل شخصية: ما تكرش، والي قبلها يبقى نفسه، والتراجع يرجع كلشي.
+#[test]
+fn every_move_leaves_the_earlier_scene_alone() {
+    use risha_core::{presets, render};
+    let mut files = vec![];
+    for dir in [concat!(env!("CARGO_MANIFEST_DIR"), "/../../app/src/main/assets/examples").to_string(), std::env::var("RISHA_MORE").unwrap_or_default()] {
+        if let Ok(r) = std::fs::read_dir(dir) { files.extend(r.flatten().map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "risha"))); }
+    }
+    let pose = |i: usize| { let u = (i as f32 * 0.3).sin() * 0.1; let mut p = vec![[0.5, 0.1, 1.0]; 33]; for (k, x, y) in [(11, 0.57, 0.23), (12, 0.43, 0.23), (13, 0.65, 0.3 + u), (14, 0.35, 0.3 - u), (15, 0.7, 0.2 + u), (16, 0.3, 0.4), (23, 0.55, 0.5), (24, 0.45, 0.5), (25, 0.55, 0.7), (26, 0.45, 0.7), (27, 0.55, 0.9), (28, 0.45, 0.9)] { p[k] = [x, y, 1.0]; } p };
+    let samples: Vec<_> = (0..30).map(|i| json!({"t": i as f32 / 24.0, "pose": pose(i), "aspect": 1.0, "shapes": {"jawOpen": (i % 7) as f32 / 7.0, "eyeBlinkLeft": 0.0}, "voice": [0.4, 0.5]})).collect();
+    let mut calls: Vec<(String, serde_json::Value)> = presets::PRESETS.iter().map(|p| ("apply_preset".to_string(), json!({"name": p.0, "from": 50, "to": 98}))).collect();
+    calls.push(("perform_write".into(), json!({"samples": samples, "from": 50, "body": true})));
+    calls.push(("express".into(), json!({"name": "happy", "from": 50, "to": 98})));
+    calls.push(("auto_blink".into(), json!({"from": 50, "to": 98})));
+    calls.push(("dance".into(), json!({"style": "dabke", "from": 50, "to": 98})));
+    calls.push(("gait".into(), json!({"kind": "walk", "from": 50, "to": 98})));
+    calls.push(("look_at".into(), json!({"x": 0, "y": 0, "from": 50, "to": 98})));
+    let (mut n, mut bad) = (std::collections::BTreeMap::<String, usize>::new(), vec![]);
+    for f in files {
+        let name = f.file_stem().unwrap().to_string_lossy().to_string();
+        let Ok(l) = risha_core::io::decode(&std::fs::read(&f).unwrap()) else { continue };
+        let mut d = l.doc;
+        if d.bones.is_empty() || d.bones.len() > 400 { continue }
+        d.frames = d.frames.max(140);
+        let was: Vec<_> = (0..49).step_by(6).map(|f| render::frame_ctx(&d, f as f32).world).collect();
+        let text = serde_json::to_string(&d).unwrap();
+        for (m, a) in &calls {
+            let mut e = Engine::new(d.clone());
+            let Ok(r) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| e.call(m, a))) else { bad.push(format!("{name} {m} {}: انهيار", a["name"])); continue };
+            if r.is_err() { continue }
+            *n.entry(m.clone()).or_default() += 1;
+            let far = was.iter().zip((0..49).step_by(6)).flat_map(|(w, f)| { let v = render::frame_ctx(&e.doc, f as f32).world; w.iter().zip(v).map(|(a, b)| (a.tx - b.tx).hypot(a.ty - b.ty)).collect::<Vec<_>>() }).fold(0.0, f32::max);
+            if !(far <= 1.0) { bad.push(format!("{name} {m} {}: الي قبلها تغير {far}", a["name"])); }
+            if !(50..140).step_by(9).all(|f| render::frame_ctx(&e.doc, f as f32).world.iter().all(|q| q.a.is_finite() && q.tx.is_finite() && q.ty.is_finite())) { bad.push(format!("{name} {m}: رقم فاسد")); }
+            e.call("undo", &json!({})).unwrap();
+            if serde_json::to_string(&e.doc).unwrap() != text { bad.push(format!("{name} {m} {}: التراجع ناقص", a["name"])); }
+        }
+    }
+    println!("{n:?}");
+    assert!(bad.is_empty(), "{}: {}", bad.len(), bad.join("\n"));
+    assert!(n.values().sum::<usize>() > 100, "{n:?}");
+}

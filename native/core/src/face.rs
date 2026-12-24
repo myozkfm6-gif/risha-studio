@@ -333,8 +333,9 @@ pub(crate) fn write(doc: &mut Document, bone: Id, ch: Channel, from: f32, to: f3
     let old = match ch { Channel::X => before.x, Channel::Y => before.y, Channel::Rot => before.rot, Channel::Sx => before.sx, _ => before.sy };
     // قفزة مباشرة على أول إطار: الإطار الي قبله يحفظ الوضع القديم، وإلا التغيير يرجع لبداية المشهد
     let sharp = from >= 1.0 && keys.first().map_or(false, |x| x.0 <= from + 1e-3);
-    let prev = if sharp { let l = crate::anim::evaluate_keys(doc, from - 1.0).locals[i].clone(); Some(match ch { Channel::X => l.x, Channel::Y => l.y, Channel::Rot => l.rot, Channel::Sx => l.sx, _ => l.sy }) } else { None };
+    let prev = if sharp { crate::presets::raw_value(doc, i, ch, from - 1.0) } else { None };
     let k = track(doc, bone, ch);
+    if from >= 1.0 { crate::presets::cut_at(k, from - 1.0, ch == Channel::Rot); }
     if let Some(v) = prev { k.retain(|x| (x.frame - from + 1.0).abs() > 1e-3); k.push(Key { frame: from - 1.0, value: v, interp: Interp::Step }); }
     k.retain(|x| x.frame < from - 1e-3 || x.frame > to + 1e-3);
     if from > 0.0 { k.push(Key { frame: from, value: old, interp: Interp::Ease }); }

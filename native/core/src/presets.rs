@@ -974,20 +974,75 @@ pub(crate) fn unroll(doc: &mut Document, only: impl Fn(Id) -> bool) {
     }
 }
 
+/// يحط مفتاح عند إطار بدون ما يغير شكل المنحنى الي قبله: المقطع الناعم إذا انگص يتغير شكله، فينكتب إطار إطار.
+pub(crate) fn cut_at(keys: &mut Vec<Key>, at: f32, angular: bool) {
+    let Some(pi) = keys.iter().rposition(|k| k.frame <= at + 1e-3) else { return };
+    let p = keys[pi];
+    if pi + 1 >= keys.len() || (p.frame - at).abs() <= 1e-3 { return; }
+    let soft = !matches!(p.interp, Interp::Linear | Interp::Step);
+    let mut fs = vec![at];
+    if soft { let mut f = p.frame.floor() + 1.0; while f < at - 1e-3 { fs.push(f); f += 1.0; } }
+    let new: Vec<Key> = fs.into_iter().filter_map(|f| Some(Key { frame: f, value: crate::anim::sample(keys, f, angular)?, interp: Interp::Linear })).collect();
+    if soft { keys[pi].interp = Interp::Linear; }
+    keys.extend(new);
+    keys.sort_by(|a, b| a.frame.total_cmp(&b.frame));
+}
+
 fn hold_before(doc: &mut Document, from: f32) {
     if from < 1.0 { return; }
     let at = from - 1.0;
+    // بعد حركة كتبناها إحنا: تبقى واگفة لحد الجديدة. أما حركة الملف أو المستخدم فتبقى مثل ما هي بالضبط لحد آخر إطار
+    let ours = moves(doc);
     for t in doc.tracks.iter_mut() {
         if !matches!(t.target, Target::Bone(_)) { continue; }
-        let prev = t.keys.iter().filter(|k| k.frame <= at + 1e-3).last().copied();
-        let has_next = t.keys.iter().any(|k| k.frame > at + 1e-3);
-        if let (Some(p), true) = (prev, has_next) {
-            if (p.frame - at).abs() > 1e-3 {
-                t.keys.push(Key { frame: at, value: p.value, interp: Interp::Linear });
-                t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
-            }
+        let Some(pi) = t.keys.iter().rposition(|k| k.frame <= at + 1e-3) else { continue };
+        let p = t.keys[pi];
+        if pi + 1 >= t.keys.len() || (p.frame - at).abs() <= 1e-3 { continue; }
+        if p.interp == Interp::Step || ours.iter().any(|m| p.frame > m[0] - 0.5 && p.frame < m[1] + 24.5) {
+            t.keys.push(Key { frame: at, value: p.value, interp: Interp::Linear });
+        } else {
+            cut_at(&mut t.keys, at, t.channel == Channel::Rot);
         }
+        t.keys.sort_by(|a, b| a.frame.total_cmp(&b.frame));
     }
+}
+
+/// عظمة ما جان إلها مفاتيح قريبة (هدف قدم مثلاً) وانكتبت من [from]: الإطار الي قبلها ياخذ وضعها القديم،
+/// وإلا تطفر لمكانها الجديد من بداية المشهد.
+fn keep_before(doc: &mut Document, kept: &[(Target, Channel, f32)], from: f32) {
+    let at = from - 1.0;
+    let bones: std::collections::HashMap<Id, usize> = doc.bones.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
+    for ti in 0..doc.tracks.len() {
+        let t = &doc.tracks[ti];
+        let Target::Bone(id) = t.target else { continue };
+        if from < 1.0 || t.keys.iter().any(|k| (k.frame - at).abs() < 0.5) || !t.keys.iter().any(|k| k.frame > at) { continue; }
+        let old = kept.iter().find(|k| k.0 == t.target && k.1 == t.channel).map(|k| k.2);
+        let Some(v) = old.or_else(|| rest_value(&doc.bones[*bones.get(&id)?], t.channel)) else { continue };
+        let t = &mut doc.tracks[ti];
+        t.keys.push(Key { frame: at, value: v, interp: Interp::Linear });
+        t.keys.sort_by(|a, b| a.frame.total_cmp(&b.frame));
+    }
+}
+
+fn rest_value(b: &Bone, ch: Channel) -> Option<f32> {
+    match ch { Channel::X => Some(b.x), Channel::Y => Some(b.y), Channel::Rot => Some(b.rot), Channel::Sx => Some(b.sx), Channel::Sy => Some(b.sy), _ => None }
+}
+
+/// قيمة المفاتيح نفسها (أو وضع العظمة إذا ماكو مفاتيح) بدون العظام الذكية والقيود: الي ينحفظ كمفتاح لازم يكون هي، وإلا القيد ينحسب مرتين.
+pub(crate) fn raw_value(doc: &Document, i: usize, ch: Channel, f: f32) -> Option<f32> {
+    doc.tracks.iter().find(|t| t.target == Target::Bone(doc.bones[i].id) && t.channel == ch)
+        .and_then(|t| crate::anim::sample(&t.keys, f, ch == Channel::Rot)).or_else(|| rest_value(&doc.bones[i], ch))
+}
+
+/// مدايات الحركات الي كتبتها ريشة (جاهزة، وضعية، كاميرا)، محفوظة ويا المشروع.
+fn moves(doc: &Document) -> Vec<[f32; 2]> { doc.meta.get("moves").and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default() }
+
+pub(crate) fn note_move(doc: &mut Document, from: f32, to: f32) {
+    let mut v = moves(doc);
+    v.retain(|m| m[0] < from || m[1] > to);
+    v.push([from, to]);
+    if v.len() > 400 { v.remove(0); }
+    doc.meta.insert("moves".into(), serde_json::to_string(&v).unwrap_or_default());
 }
 
 fn get(l: &crate::anim::Local, ch: Channel) -> Option<f32> {
@@ -1175,6 +1230,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     steady_sides(doc, &limb_bones(doc, &rs), from, to);
     unroll(doc, |_| true);
     hold_before(doc, from);
+    let kept: Vec<(Target, Channel, f32)> = doc.tracks.iter().filter_map(|t| Some((t.target, t.channel, crate::anim::sample(&t.keys, from - 1.0, t.channel == Channel::Rot)?))).collect();
     let cur = crate::anim::evaluate_keys(doc, (from - 1.0).max(0.0));
     // الحجم الحالي للشخصية (مفتاح المقياس إذا موجود)، مو قيمة العظمة الخام: بعض الملفات تخزن حجم الرسم كمفتاح
     let base_sx = doc.bones[root_i].sx.signum() * cur.locals[root_i].sx.abs().max(1e-4);
@@ -1709,6 +1765,8 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
         touched.extend(sats.iter().map(|s| s.0));
     }
     rep.bones = touched.len();
+    keep_before(doc, &kept, from);
+    note_move(doc, from, to);
     rep.keys = keys;
     if rep.keys == 0 {
         return Err("ما لقيت عظام مناسبة لهاي الحركة بهذي الشخصية".into());
@@ -1914,6 +1972,7 @@ pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
     let keys_of: Vec<String> = rs.iter().map(|r| role_key(*r)).collect();
     unroll(doc, |_| true);
     hold_before(doc, from);
+    let kept: Vec<(Target, Channel, f32)> = doc.tracks.iter().filter_map(|t| Some((t.target, t.channel, crate::anim::sample(&t.keys, from - 1.0, t.channel == Channel::Rot)?))).collect();
     let cur = crate::anim::evaluate_keys(doc, (from - 1.0).max(0.0));
     let root_i = root_of(doc, &rs);
     let mut rep = Report { preset: "pose".into(), from, to, ..Default::default() };
@@ -2052,6 +2111,8 @@ pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
         touched.extend(sats.iter().map(|s| s.0));
     }
     rep.bones = touched.len();
+    keep_before(doc, &kept, from);
+    note_move(doc, from, to);
     rep.keys = keys;
     if keys == 0 { return Err(format!("ما انكتبت أي وضعية: {}", rep.warnings.join("، "))); }
     Ok(rep)

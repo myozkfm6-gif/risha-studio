@@ -840,6 +840,7 @@ pub(crate) fn lay(doc: &mut Document, lives: Vec<Live>, from: f32, snap: &std::c
     }
     let to = from + n as f32 - 1.0;
     let mut keys = 0;
+    crate::presets::note_move(doc, from, to);
     let ease = (fps * 0.16).round().max(2.0);
     let last = doc.frames as f32 - 1.0;
     for ((b, c), mut v) in dials {
