@@ -500,9 +500,10 @@ impl Ctx<'_> {
     /// عظام التحكم بالهيكل الحالي (أرقام محلية): عظمة ذكية لوحدها، بدون أب ولا أبناء.
     fn dials(&self) -> Vec<usize> {
         let d = &self.im.doc;
+        let here = &self.bones[self.bbase..(self.bbase + self.bcount).min(self.bones.len())];
         (0..self.bcount).filter(|&i| {
             let id = self.bones[self.bbase + i];
-            d.smart_bones.iter().any(|s| s.bone == id) && d.bone(id).map_or(false, |b| b.parent.is_none()) && !d.bones.iter().any(|b| b.parent == Some(id))
+            d.smart_bones.iter().any(|s| s.bone == id) && d.bone(id).map_or(false, |b| b.parent.map_or(true, |p| !here.contains(&p))) && !d.bones.iter().any(|b| b.parent == Some(id))
         }).collect()
     }
     /// أقرب عظمة لنقطة (للنقاط غير المربوطة بعظمة معيّنة).
@@ -512,8 +513,10 @@ impl Ctx<'_> {
         let mut best = None; let mut bd = f32::MAX;
         let end = (self.bbase + self.bcount).min(self.bone_seg.len());
         // مثل موهو: الربط المرن بس للعظام الي إلها قوة (> 0)؛ إذا ماكو ولا وحدة، كل العظام
+        let strong = self.bone_str[self.bbase.min(end)..end].iter().any(|s| *s > 0.0);
         for i in self.bbase.min(end)..end {
             if !only.is_empty() && !only.contains(&(i - self.bbase)) { continue; }
+            if only.is_empty() && strong && self.bone_str[i] <= 0.0 { continue; }
             let (a, b) = self.bone_seg[i];
             let (dx, dy) = (b.0 - a.0, b.1 - a.1);
             let l2 = dx * dx + dy * dy;
@@ -534,10 +537,26 @@ fn flip_at(ch: Option<&Value>, t: f64) -> bool {
 }
 
 /// يبني الهيكل من طبقة عظام موهو.
-fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
+/// هيكل جوّا هيكل (راس، رجل، ذراع بطبقة عظام لوحدها) مربوط بعظمة من الهيكل الأب: جذوره تصير أولاد لهاي العظمة حتى يتحرك
+/// وياها مثل موهو. القيم تنتقل من إحداثيات اللوحة لإحداثيات العظمة بدون ما يتغير وضع الراحة.
+struct Adopt { id: Id, inv: crate::geom::Affine, ang: f32, mir: bool }
+impl Adopt {
+    fn new(doc: &Document, id: Id) -> Option<Adopt> {
+        let w = crate::rig::world(doc, &crate::rig::rest_locals(doc))[doc.bone_index(id)?];
+        Some(Adopt { id, inv: w.invert()?, ang: w.angle(), mir: w.det() < 0.0 })
+    }
+    fn xy(&self, p: (f32, f32)) -> (f32, f32) { self.inv.apply(p.0, p.1) }
+    fn dir(&self, p: (f32, f32)) -> (f32, f32) { let (o, q) = (self.inv.apply(0.0, 0.0), self.inv.apply(p.0, p.1)); (q.0 - o.0, q.1 - o.1) }
+    fn rot(&self, a: f32) -> f32 { if self.mir { self.ang - a } else { a - self.ang } }
+    fn sy(&self, v: f32) -> f32 { if self.mir { -v } else { v } }
+}
+
+fn skeleton(c: &mut Ctx, layer: &Value, on_bone: Option<Id>) -> usize {
     let Some(bs) = layer.pointer("/skeleton/bones").and_then(|b| b.as_array()) else { return 0 };
     if bs.is_empty() { return 0; }
     let base = c.bones.len();
+    let is_root = |b: &Value| b.get("parent").and_then(|p| p.as_i64()).unwrap_or(-1) < 0;
+    let adopt = on_bone.and_then(|b| Adopt::new(&c.im.doc, b));
     for _ in bs { let id = c.im.doc.alloc(); c.bones.push(id); }
     // الموضع بالعالم (وحدات موهو، y لفوگ) لكل عظمة حتى نحسب أقرب عظمة
     let mut world: Vec<Option<(f64, f64, f64)>> = vec![None; bs.len()];
@@ -566,11 +585,15 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         // الزاوية بريشة (Bone::new ياخذ سالب زاوية موهو)
         let a = if parent.is_none() { c.root_ang(a) } else { -(c.child_rot(a) as f64) };
         let name = b.get("name").and_then(|n| n.as_str()).unwrap_or("عظمة").to_string();
-        let mut bone = Bone::new(c.bones[base + i], &name, parent, bx, by, -a as f32, len.max(1.0));
+        let up = if parent.is_none() { adopt.as_ref() } else { None };
+        let (bx, by) = up.map_or((bx, by), |u| u.xy((bx, by)));
+        let rot = up.map_or(-a as f32, |u| u.rot(-a as f32));
+        let mut bone = Bone::new(c.bones[base + i], &name, parent.or(up.map(|u| u.id)), bx, by, rot, len.max(1.0));
         // قلب العظمة (flip): أفقي = مرآة على طولها، عمودي = مرآة حواليها (القندرة تدور للجهة الثانية ويا الي وراها)
         let flip = |k: &str| b.get(k).map(v0).and_then(|v| v.as_bool()).unwrap_or(false);
         bone.sx = f0(b.get("anim_scale"), 1.0) as f32 * if flip("flip_h") { -1.0 } else { 1.0 };
         bone.sy = if flip("flip_v") { -1.0 } else { 1.0 };
+        if let Some(u) = up { bone.sy = u.sy(bone.sy); }
         bone.hidden = b.get("hidden").and_then(|h| h.as_bool()).unwrap_or(false) || b.get("shy").and_then(|h| h.as_bool()).unwrap_or(false);
         bone.fixed_angle = parent.is_some() && b.get("fixed_angle").and_then(|v| v.as_bool()).unwrap_or(false);
         bone.solo_scale = true;
@@ -629,7 +652,6 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         let mut drive = vec![];
         if let Some((pi, sid)) = ps {
             let (kx, ky) = match b.get("pos_control_scale") { Some(v) => xy0(Some(v)), None => (1.0, 1.0) };
-            let is_root = |b: &Value| b.get("parent").and_then(|p| p.as_i64()).unwrap_or(-1) < 0;
             // الجذور بإحداثيات المشهد والأبناء بإحداثيات الأب: نحوّل النسبة إذا اختلف النوع
             let unit = |b: &Value| if is_root(b) { let (o, p, q) = (c.px(0.0, 0.0), c.px(1.0, 0.0), c.px(0.0, 1.0)); (p.0 - o.0, q.1 - o.1) } else { c.child_xy(1.0, 1.0) };
             let (ub, us) = (unit(b), unit(&bs[pi]));
@@ -663,7 +685,10 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
         let mut ts: Vec<f64> = (0..=n).map(|k| tmax * k as f64 / n as f64).chain(kt.iter().cloned()).collect();
         ts.sort_by(|a, b| a.partial_cmp(b).unwrap());
         ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-        let curve: Vec<[f32; 2]> = kt.iter().zip(&kv).map(|(t, a)| [c.child_rot(*a), *t as f32]).collect();
+        let curve: Vec<[f32; 2]> = kt.iter().zip(&kv).map(|(t, a)| {
+            let v = c.child_rot(*a);
+            [if is_root(b) { adopt.as_ref().map_or(v, |u| u.rot(v)) } else { v }, *t as f32]
+        }).collect();
         let samples: Vec<SmartSample> = ts.iter().map(|t| SmartSample { t: *t as f32, ..Default::default() }).collect();
         c.im.doc.smart_bones.push(SmartBone { bone: c.bones[base + i], name: name.to_string(), curve, samples });
         c.smart.push((name.to_string(), c.im.doc.smart_bones.len() - 1));
@@ -677,8 +702,10 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
             let own_driver = b.get("name").and_then(|n| n.as_str()) == Some(an.as_str());
             let d0 = |ch: Option<&Value>, t: f64, k: usize| ch.map(|p| sample(p, t).get(k).copied().unwrap_or(0.0) - sample(p, 0.0).get(k).copied().unwrap_or(0.0)).unwrap_or(0.0);
             let ds: Vec<[f32; 4]> = ts.iter().map(|&t| {
-                let (dx, dy) = c.child_xy(d0(pa, t, 0), d0(pa, t, 1));
-                [dx, dy, if own_driver { 0.0 } else { c.child_rot(d0(aa, t, 0)) }, d0(sa, t, 0) as f32]
+                let (mut dx, mut dy) = c.child_xy(d0(pa, t, 0), d0(pa, t, 1));
+                let mut da = c.child_rot(d0(aa, t, 0));
+                if let Some(u) = adopt.as_ref().filter(|_| is_root(b)) { (dx, dy) = u.dir((dx, dy)); if u.mir { da = -da; } }
+                [dx, dy, if own_driver { 0.0 } else { da }, d0(sa, t, 0) as f32]
             }).collect();
             if ds.iter().all(|d| d.iter().all(|x| x.abs() < 1e-5)) { continue; }
             let id = c.bones[base + i];
@@ -689,22 +716,25 @@ fn skeleton(c: &mut Ctx, layer: &Value) -> usize {
     let n = c.frames as usize;
     for (i, b) in bs.iter().enumerate() {
         let id = c.bones[base + i];
-        let parent = c.im.doc.bones.iter().find(|x| x.id == id).and_then(|x| x.parent);
+        let root = is_root(b);
+        let up = if root { adopt.as_ref() } else { None };
         let rest = c.im.doc.bones.iter().find(|x| x.id == id).map(|x| (x.x, x.y, x.rot, x.sx, x.sy)).unwrap();
         let val = |key: &str, r: usize, c: &Ctx| -> Vec<f64> { b.get(key).map(|ch| sample(ch, (c.frame_of + r as i64) as f64)).unwrap_or_default() };
         let mut chans: Vec<(Channel, Vec<f32>)> = vec![(Channel::X, vec![]), (Channel::Y, vec![]), (Channel::Rot, vec![]), (Channel::Sx, vec![]), (Channel::Sy, vec![])];
         for r in 0..n {
             let p = val("anim_pos", r, c);
             let (x, y) = (p.first().copied().unwrap_or(0.0), p.get(1).copied().unwrap_or(0.0));
-            let (px, py) = if parent.is_none() { c.px(x, y) } else { c.child_xy(x, y) };
+            let (px, py) = if root { c.px(x, y) } else { c.child_xy(x, y) };
+            let (px, py) = up.map_or((px, py), |u| u.xy((px, py)));
             chans[0].1.push(px); chans[1].1.push(py);
             let a = val("anim_angle", r, c).first().copied().unwrap_or(0.0);
-            chans[2].1.push(if parent.is_none() { -(c.root_ang(a) as f32) } else { c.child_rot(a) });
+            let v = if root { -(c.root_ang(a) as f32) } else { c.child_rot(a) };
+            chans[2].1.push(up.map_or(v, |u| u.rot(v)));
             // القلب بموهو خطوة (مو تدريجي): آخر مفتاح قبل الإطار
             let t = (c.frame_of + r as i64) as f64;
             let flip = |k: &str| if flip_at(b.get(k), t) { -1.0f32 } else { 1.0 };
             chans[3].1.push(val("anim_scale", r, c).first().copied().unwrap_or(1.0) as f32 * flip("flip_h"));
-            chans[4].1.push(flip("flip_v"));
+            chans[4].1.push(up.map_or(flip("flip_v"), |u| u.sy(flip("flip_v"))));
         }
         let rests = [rest.0, rest.1, rest.2, rest.3, rest.4];
         for (ci, (ch, vals)) in chans.into_iter().enumerate() {
@@ -1562,7 +1592,7 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                     let up = chain.iter().fold(Aff::ID, |m, x| m.mul(&Aff::of_layer(x)));
                     c.root = c.root.mul(&up).mul(&Aff::of_layer(l));
                     let b0 = c.bones.len();
-                    skeleton(c, l);
+                    skeleton(c, l, lbone);
                     // صاحب العظام: أعلى طبقة عظام بالمسار (الشخصية)، لأدراج العظام
                     let owner = match &group { Some(g) if !g.is_empty() => g.split('/').next().unwrap_or(g).to_string(), _ => name.clone() };
                     let ids: Vec<Id> = c.bones[b0..].to_vec();
@@ -2114,6 +2144,49 @@ mod smart_tests {
             let l = d.layers.iter().find(|l| l.name == n).unwrap();
             assert!(l.cells[0].strokes.iter().flat_map(|s| s.skin.iter().flatten()).all(|w| w.b0 == id && w.w1 == 0.0), "{n}");
         }
+    }
+    /// هيكل متداخل (راس الحمار، رجل الدمية) مربوط بعظمة دايرة ومتحركة: وضع الراحة ما يتغير، ومن تتحرك العظمة يتحرك وياها قطعة وحدة.
+    #[test]
+    fn nested_skeleton_follows_its_parent_bone() {
+        let v2 = |x: f64, y: f64| json!({"type":"Vec2","when":[0],"val":[{"x":x,"y":y}]});
+        let val = |w: Value, v: Value| json!({"type":"Val","when":w,"val":v,"interp":[{"im":0,"v1":0,"v2":0},{"im":0,"v1":0,"v2":0}]});
+        let make = |pb: i64| {
+            let bones = json!([{"name":"body","parent":-1,"length":0.5,"anim_pos":v2(0.2, -0.3),"anim_angle":val(json!([0,1,9]), json!([1.2,1.2,2.0]))}]);
+            let head = json!([{"name":"head","parent":-1,"length":0.3,"anim_pos":v2(0.3, 0.2),"anim_angle":val(json!([0,1,9]), json!([0.4,0.4,0.9]))},
+                {"name":"ear","parent":0,"length":0.1,"anim_pos":v2(0.3, 0.0),"anim_angle":val(json!([0]), json!([0.5]))}]);
+            let doc = json!({"project_data":{"width":200,"height":200,"fps":24,"start_frame":1,"end_frame":10},
+              "layers":[{"type":"BoneLayer","name":"rig","visible":true,"parent_bone":-1,"skeleton":{"bones":bones},
+                "layers":[{"type":"BoneLayer","name":"h","visible":true,"parent_bone":pb,"skeleton":{"bones":head},"layers":[]}]}]});
+            import("t", &doc).unwrap().doc
+        };
+        let (free, held) = (make(-1), make(0));
+        let at = |d: &Document, f: f32| crate::rig::world(d, &crate::anim::evaluate(d, f).locals);
+        let same = |a: &crate::geom::Affine, b: &crate::geom::Affine| (a.tx - b.tx).abs() < 0.2 && (a.ty - b.ty).abs() < 0.2 && crate::geom::wrap_angle(a.angle() - b.angle()).abs() < 0.01;
+        let (f0, h0) = (at(&free, 0.0), at(&held, 0.0));
+        for i in 0..3 { assert!(same(&f0[i], &h0[i]), "الراحة {i}: {:?} {:?}", f0[i], h0[i]); }
+        // بعد الحركة: مكان الراس = حركة الجسم فوق حركته هو
+        let (f1, h1) = (at(&free, 8.0), at(&held, 8.0));
+        let body = f1[0].mul(&f0[0].invert().unwrap());
+        for i in 1..3 { let w = body.mul(&f1[i]); assert!(same(&w, &h1[i]), "الحركة {i}: {w:?} {:?}", h1[i]); }
+    }
+    /// قوة العظمة صفر بموهو = ما تسحب النقاط الحرة (اليد الواگفة جنب الورك ما تاخذ الورك وياها)؛ وإذا كلهن صفر فالأقرب مثل قبل.
+    #[test]
+    fn zero_strength_bones_do_not_pull_free_points() {
+        let v2 = |x: f64, y: f64| json!({"type":"Vec2","when":[0],"val":[{"x":x,"y":y}]});
+        let make = |spine: f64| {
+            let pts: Vec<Value> = [(0.2, 0.0), (0.2, 0.2), (0.1, 0.1)].iter().map(|p| json!({"position":v2(p.0, p.1),"parent":-2})).collect();
+            let cps: Vec<Value> = (0..3).map(|i| json!({"point":i,"segments_on":true,"smoothness":{"type":"Val","when":[0],"val":[0.0]}})).collect();
+            let bone = |n: &str, x: f64, st: f64| json!({"name":n,"parent":-1,"length":0.4,"strength":st,"anim_pos":v2(x, -0.1),"anim_angle":{"type":"Val","when":[0],"val":[1.5708]}});
+            let doc = json!({"project_data":{"width":200,"height":200,"fps":24,"start_frame":1,"end_frame":10},
+              "layers":[{"type":"BoneLayer","name":"rig","visible":true,"skeleton":{"bones":[bone("spine", 0.0, spine), bone("hand", 0.21, 0.0)]},
+                "layers":[{"type":"MeshLayer","name":"torso","visible":true,"parent_bone":-1,"mesh":{"points":pts,"curves":[{"closed":true,"points":cps}],
+                    "shapes":[{"id":0,"has_fill":true,"has_outline":false,"edges":{"curve":[0,0,0],"segment":[0,1,2]},"style":{"fill_color":{"r":1,"g":0,"b":0,"a":1}}}]}}]}]});
+            let d = import("t", &doc).unwrap().doc;
+            let hand = d.bones.iter().find(|b| b.name == "hand").unwrap().id;
+            d.layers[0].cells[0].strokes.iter().flat_map(|s| s.skin.iter().flatten()).filter(|w| (w.b0 == hand && w.w1 < 1.0) || (w.b1 == hand && w.w1 > 0.0)).count()
+        };
+        assert_eq!(make(1.0), 0);
+        assert!(make(0.0) > 0);
     }
     /// طبقة مربوطة بعظمة ونقاطها بيها رقم عظمة ثانية (باقي من النسخ): ربط الطبقة يغلب.
     #[test]
