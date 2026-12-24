@@ -51,11 +51,11 @@ jobs:
           rustup target add x86_64-unknown-linux-musl
           cd native && cargo build --release -p risha-cli --target x86_64-unknown-linux-musl
           mkdir -p target/release && cp target/x86_64-unknown-linux-musl/release/risha target/release/risha
-          mkdir -p ../dist/examples && cp target/release/risha ../dist/ && cp ../bot/risha_bot.py ../bot/risha_agents.py ../dist/
+          mkdir -p ../dist/examples && cp target/release/risha ../dist/ && cp ../bot/risha_bot.py ../bot/risha_agents.py ../bot/agents_room.py ../dist/
           cp ../app/src/main/assets/examples/*.risha ../app/src/main/assets/examples/index.json ../dist/examples/
           ../dist/risha png ../dist/examples/fox.risha /tmp/smoke.png --frame 5 --scale 0.25
           cd ..; pip install -q pillow >/dev/null 2>&1 || true
-          python3 -m unittest bot/tests/test_agents.py
+          python3 -m unittest bot/tests/test_agents.py bot/tests/test_room.py
       - name: ssh setup
         if: inputs.action != 'check'
         run: |
@@ -139,6 +139,9 @@ jobs:
               d=json.load(sys.stdin); print([m.get("id") for m in d.get("data",[])][:40] or d)
           except Exception as e: print("not json")'; done
           sudo -u risha env $(grep LLM env | xargs) python3 risha_agents.py llm-check 2>&1 | tail -1
+          for f in moho_officer goat; do q="خلي الشخصية تمشي للإمام يمين باتجاه ثلاثة أرباع، لمدة 4 ثواني، من بداية اللوحة إلى نهايتها"
+            echo "=== $f: $q"; sudo -u risha RISHA_AGENTS_DATA=/tmp/agt timeout 120 python3 risha_agents.py team examples/$f.risha /tmp/agt-$f.risha "$q" 2>&1 | head -14 | cut -c1-300
+          done
           for q in "خلي الثعلب يمشي 3 ثواني وبعده يبدي يهز راسه وبعده يرجع ويمشي عكس الاتجاه وبعده ينام على الارض" "خلي الماعز يكعد ثانيتين وبعدين يكوم ويرفع راسه للسما ويركض عبر اللوحة"; do
             f=fox.risha; case "$q" in *الماعز*) f=goat.risha;; esac
             echo "=== $q"; sudo -u risha env $(grep LLM env | xargs) RISHA_AGENTS_DATA=/tmp/agt timeout 400 python3 risha_agents.py team examples/$f /tmp/agt-$f "$q" 2>&1 | tail -20
