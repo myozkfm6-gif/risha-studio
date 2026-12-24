@@ -448,6 +448,13 @@ def refresh_token():
 
 class H(BaseHTTPRequestHandler):
     def base(self):
+        # العنوان العام الحقيقي (رابط النفق) أولاً، حتى روابط تسجيل الدخول ما تأشر لداخل السيرفر
+        try:
+            pub = open(os.path.join(ROOT, "mcp_public")).read().strip().rstrip("/")
+            if pub.startswith("https://"):
+                return pub
+        except OSError:
+            pass
         host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
         return "https://" + host
 
@@ -553,7 +560,8 @@ class H(BaseHTTPRequestHandler):
                 if h:
                     extra = (f" auth={'yes' if h.get('Authorization') else 'no'} pv={h.get('MCP-Protocol-Version') or '-'}"
                              f" sid={'yes' if h.get('Mcp-Session-Id') else 'no'} acc={(h.get('Accept') or '-')[:40]}")
-                f.write(f"{time.strftime('%m-%d %H:%M:%S')} {self.command} {path[:120]} {code} m={getattr(self, '_rpc', '-')} ua={ua}{extra}\n")
+                hk = "local" if (h and (h.get("Host") or "").startswith(("127.", "localhost"))) else "public"
+                f.write(f"{time.strftime('%m-%d %H:%M:%S')} {self.command} {path[:120]} {code} m={getattr(self, '_rpc', '-')} host={hk} ua={ua}{extra}\n")
         except Exception:
             pass
 
