@@ -107,6 +107,30 @@ pub fn outline_mul(brush: Brush, width: f32, pts: &[(f32, f32, f32)], mul: &[f32
             ty /= l;
         }
         let r = point_width(brush, width, p) * 0.5 * m(i);
+        // زاوية حادة: وصلة دائرية بسمك كامل (المتوسط وحده يخنق الخط عند الزاوية)
+        if i > 0 && i + 1 < n {
+            let (ax, ay, bx, by) = (x - px, y - py, nx - x, ny - y);
+            let (la, lb) = (ax.hypot(ay), bx.hypot(by));
+            if la > 1e-4 && lb > 1e-4 {
+                let (ax, ay, bx, by) = (ax / la, ay / la, bx / lb, by / lb);
+                if ax * bx + ay * by < 0.906 {
+                    let turn = (ax * by - ay * bx).atan2(ax * bx + ay * by);
+                    // عمود اليسار = (-y, x)؛ الجهة الخارجية عكس جهة اللف
+                    let sg = if turn > 0.0 { -1.0 } else { 1.0 };
+                    let a0 = (sg * ax).atan2(-sg * ay);
+                    let steps = (turn.abs() / 0.5).ceil().max(1.0) as usize;
+                    let (outer, inner) = if turn > 0.0 { (&mut right, &mut left) } else { (&mut left, &mut right) };
+                    for k in 0..=steps {
+                        let a = a0 + turn * k as f32 / steps as f32;
+                        outer.push((x + r * a.cos(), y + r * a.sin()));
+                    }
+                    inner.push((x + sg * ay * r, y - sg * ax * r));
+                    inner.push((x, y));
+                    inner.push((x + sg * by * r, y - sg * bx * r));
+                    continue;
+                }
+            }
+        }
         left.push((x - ty * r, y + tx * r));
         right.push((x + ty * r, y - tx * r));
     }
@@ -176,4 +200,29 @@ pub fn erase_split(s: &Stroke, x: f32, y: f32, radius: f32) -> Option<Vec<Vec<us
         return None;
     }
     Some(runs.into_iter().filter(|r| r.len() >= 2).collect())
+}
+
+#[cfg(test)]
+mod join_tests {
+    use super::*;
+    #[test]
+    fn sharp_corner_keeps_full_width() {
+        // زاوية قائمة وزاوية راجعة تقريباً: كل نقطة على الخط لازم يكون حولها سمك كامل
+        for (cx, cy) in [(100.0f32, 80.0f32), (100.0, -80.0), (10.0, 12.0)] {
+            let pts = [(0.0, 0.0, 1.0), (100.0, 0.0, 1.0), (cx, cy, 1.0)];
+            let poly = outline(Brush::Marker, 20.0, &pts);
+            // الطرف الخارجي للزاوية: دائرة كاملة نصف قطرها 10 حول الزاوية
+            for k in 0..16 {
+                let a = k as f32 / 16.0 * std::f32::consts::TAU;
+                let (x, y) = (100.0 + 9.3 * a.cos(), 9.3 * a.sin());
+                let mut w = 0i32;
+                for i in 0..poly.len() {
+                    let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
+                    let c = (q.0 - p.0) * (y - p.1) - (x - p.0) * (q.1 - p.1);
+                    if p.1 <= y && q.1 > y && c > 0.0 { w += 1; } else if p.1 > y && q.1 <= y && c < 0.0 { w -= 1; }
+                }
+                assert!(w != 0, "فراغ بالزاوية {a} للشكل {cx},{cy}");
+            }
+        }
+    }
 }
