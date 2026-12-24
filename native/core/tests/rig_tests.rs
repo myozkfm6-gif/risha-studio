@@ -680,3 +680,55 @@ fn automatic_run_stays_on_the_canvas() {
     let x = |f: f32| render::frame_ctx(&e.doc, f).world[root].tx;
     assert!(x(47.0) > x(0.0) + 40.0 && x(47.0) < 780.0, "{} ← {}", x(0.0), x(47.0));
 }
+
+/// «نطّ كرتوني» ما يطلع راس الشخصية برا اللوحة.
+#[test]
+fn bounce_keeps_the_head_on_the_canvas() {
+    let head_top = |name: &str| {
+        let mut d = Document::new("b", 400, 300, 24, 48);
+        let mk = |d: &mut Document, n: &str, p: Option<Id>, x: f32, y: f32, rot: f32, len: f32| { let id = d.alloc();
+            d.bones.push(Bone { id, name: n.into(), parent: p, x, y, rot, sx: 1.0, sy: 1.0, length: len, color: 0, limit: None, locked: false, hidden: false, fixed_angle: false, squash: 0.0, solo_scale: false, group: None, part: None, owner: None }); id };
+        let up = -std::f32::consts::FRAC_PI_2; let down = std::f32::consts::PI;
+        let hip = mk(&mut d, "hips", None, 200.0, 170.0, up, 60.0);
+        mk(&mut d, "head", Some(hip), 60.0, 0.0, 0.0, 50.0);
+        for (s, y) in [("l", 10.0), ("r", -10.0)] {
+            let t = mk(&mut d, &format!("thigh_{s}"), Some(hip), 0.0, y, down, 60.0);
+            mk(&mut d, &format!("shin_{s}"), Some(t), 60.0, 0.0, 0.0, 60.0);
+        }
+        let mut e = Engine::new(d);
+        e.call("apply_preset", &serde_json::json!({"name": name, "from": 0, "to": 47})).unwrap();
+        (0..48).map(|f| { let l = risha_core::anim::evaluate(&e.doc, f as f32).locals; let w = risha_core::rig::world(&e.doc, &l); w[1].apply(50.0, 0.0).1 }).fold(f32::MAX, f32::min)
+    };
+    let y = head_top("bounce");
+    assert!(y > 0.0 && y < 55.0, "أعلى نقطة {y}");
+}
+
+/// النوم: القدم بهدف IK والعظمة بزاوية مستقلة يدورون ويا الجسم، والجذر مو قاعدة القدم حتى لو كانت أول عظمة.
+#[test]
+fn lying_down_turns_the_whole_body() {
+    let mut d = Document::new("b", 600, 400, 24, 48);
+    let mk = |d: &mut Document, n: &str, p: Option<Id>, x: f32, y: f32, rot: f32, len: f32, fixed: bool| { let id = d.alloc();
+        d.bones.push(Bone { id, name: n.into(), parent: p, x, y, rot, sx: 1.0, sy: 1.0, length: len, color: 0, limit: None, locked: false, hidden: false, fixed_angle: fixed, squash: 0.0, solo_scale: false, group: None, part: None, owner: None }); id };
+    let up = -std::f32::consts::FRAC_PI_2; let down = std::f32::consts::PI;
+    let base = mk(&mut d, "root foot", None, 300.0, 340.0, 0.0, 20.0, false);
+    let hip = mk(&mut d, "root", None, 300.0, 220.0, up, 80.0, false);
+    mk(&mut d, "head", Some(hip), 80.0, 0.0, 0.0, 50.0, false);
+    let t = mk(&mut d, "thigh_l", Some(hip), 0.0, 5.0, down, 60.0, false);
+    let s = mk(&mut d, "shin_l", Some(t), 60.0, 0.0, 0.0, 60.0, false);
+    let foot = mk(&mut d, "foot_l", Some(s), 60.0, 0.0, down / -2.0, 20.0, true);
+    let chain = d.alloc();
+    d.ik_chains.push(IkChain { id: chain, name: "leg".into(), bones: vec![t, s], bend: 1.0 });
+    let fx = d.alloc();
+    d.fx.push(risha_core::fx::Fx::IkPin { id: fx, chain, target: base });
+    let mut e = Engine::new(d);
+    let at = |e: &Engine, f: f32| { let l = risha_core::anim::evaluate(&e.doc, f).locals; risha_core::rig::world(&e.doc, &l) };
+    let ix = |e: &Engine, id: Id| e.doc.bone_index(id).unwrap();
+    let a = at(&e, 0.0);
+    e.call("pose_to", &serde_json::json!({"from": 0, "to": 12, "bones": [{"bone": "root", "rot": 90}]})).unwrap();
+    let b = at(&e, 12.0);
+    // كل جزء دار نفس الدورة: الرجل ممدودة ويا الجسم والقدم بنفس زاويتها ويا الساق
+    for id in [hip, t, s, foot] {
+        let turn = risha_core::geom::wrap_angle(b[ix(&e, id)].angle() - a[ix(&e, id)].angle());
+        assert!((turn - std::f32::consts::FRAC_PI_2).abs() < 0.05, "عظمة {id}: دارت {turn}");
+    }
+}

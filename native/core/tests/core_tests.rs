@@ -562,7 +562,8 @@ fn cpu_raster_fills_polygons_and_images() {
         if p.extension().map_or(true, |x| x != "risha") { continue; }
         let l = risha_core::io::decode(&std::fs::read(&p).unwrap()).unwrap();
         let assets = raster::decode_assets(&l.assets);
-        assert_eq!(assets.len(), l.doc.assets.len(), "{p:?} assets decode");
+        // ملف موهو الأصلي المحفوظ داخل المشروع مو صورة
+        assert_eq!(assets.len(), l.doc.assets.iter().filter(|a| a.mime != risha_core::import::moho_back::MIME).count(), "{p:?} assets decode");
         let a = raster::rasterize(&l.doc, &render::draw_list(&l.doc, 0.0, None), &assets, 0.25, true);
         let still = p.file_name().unwrap().to_string_lossy().starts_with("set_");
         if !still {

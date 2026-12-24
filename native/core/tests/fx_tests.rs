@@ -171,3 +171,17 @@ fn engine_commands_undo_and_auto_physics() {
     assert_eq!(back.doc.camera, e.doc.camera);
     let _ = t1;
 }
+
+/// نطّة قوية كلش بعظمة قصيرة (شعر): الانثناء يبقى بحدود معقولة وما ينقلب، بأي إطار.
+#[test]
+fn hard_jump_never_flips_hair() {
+    let mut d = Document::new("fx", 400, 900, 24, 60);
+    let head = bone(&mut d, "head", None, 100.0, 700.0, -1.57, 60.0);
+    let hair = bone(&mut d, "hair", Some(head), 60.0, 0.0, 0.0, 12.0);
+    for f in 0..60 { key(&mut d, Target::Bone(head), Channel::Y, f as f32, if (f / 5) % 2 == 0 { 700.0 } else { 200.0 }); }
+    d.fx.push(Fx::Spring { id: 0, bone: hair, stiffness: 0.2, damping: 0.2, gravity: 0.0, wind: 0.0, influence: 1.0 });
+    let hi = d.bones.iter().position(|b| b.id == hair).unwrap();
+    let mut most = 0.0f32;
+    for f in 0..60 { most = most.max(anim::evaluate(&d, f as f32).locals[hi].rot.abs()); }
+    assert!(most > 0.1 && most <= 0.4 + 1e-3, "أكبر انثناء {most}");
+}

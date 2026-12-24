@@ -113,7 +113,22 @@ fn roles(doc: &Document) -> Vec<Role> {
     }
     geometric_roles(doc, &drives, &mut r);
     tidy_roles(doc, &drives, &mut r);
+    // جذر واحد بس: قاعدة قدم أو ظل بدون أب مو جذر الشخصية
+    if r.contains(&Role::Root) {
+        let k = root_of(doc, &r);
+        for (i, x) in r.iter_mut().enumerate() { if *x == Role::Root && i != k { *x = Role::Other; } }
+    }
     r
+}
+
+/// جذر الشخصية: العظمة الي تحمل أكثر أعضاء (مو أول عظمة بدون أب، لأن أهداف القدم والظل همّ بدون أب).
+fn root_of(doc: &Document, rs: &[Role]) -> usize {
+    // الأعضاء المعروفة أولاً، وإذا تساوت (شخصية بدون رسم مربوط) فعدد العظام الي جوّاها
+    let mut load = vec![(0usize, 0usize); doc.bones.len()];
+    for i in 0..doc.bones.len() { let known = !matches!(rs[i], Role::Other | Role::Root) as usize; for a in ancestors(doc, i) { load[a].0 += known; load[a].1 += 1; } }
+    let named = rs.contains(&Role::Root);
+    (0..doc.bones.len()).filter(|&i| if named { rs[i] == Role::Root } else { doc.bones[i].parent.is_none() })
+        .max_by_key(|&i| (load[i], std::cmp::Reverse(i))).unwrap_or(0)
 }
 
 const LIMBS: [(Role, Role); 8] = [(Role::ThighL, Role::ShinL), (Role::ThighR, Role::ShinR), (Role::FThighL, Role::FShinL), (Role::FThighR, Role::FShinR),
@@ -477,7 +492,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     // اتجاه الوجه: الرأس قدام الجذر؟
     let rest = base_world(doc);
     let find = |r: Role| rs.iter().position(|x| *x == r);
-    let root_i = find(Role::Root).or_else(|| doc.bones.iter().position(|b| b.parent.is_none())).unwrap();
+    let root_i = root_of(doc, &rs);
     // اتجاه الوجه الأصلي (بالرسم) والحالي (بعد أي استدارة سابقة بمقياس الجذر السالب)
     let face = rest_facing(doc);
     hold_before(doc, from);
@@ -642,8 +657,8 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
     let root_rot_rest = doc.bones[root_i].rot;
     let name = a.name.as_str();
     // ارتفاع القفزة: واضح بس الراس يبقى داخل اللوحة (إلا إذا المكان فوگ ضيق كلش، فنخلي قفزة صغيرة تنشاف)
-    let jump_h = leg_len * 0.9;
-    let jump_max = if a.name == "jump" {
+    let jump_h = leg_len * if a.name == "bounce" { 0.8 } else { 0.9 };
+    let jump_max = if a.name == "jump" || a.name == "bounce" {
         let head = rs.iter().enumerate().filter(|(_, r)| **r != Role::Other).map(|(i, _)| { let (x, y) = rest[i].apply(doc.bones[i].length, 0.0); let _ = x; y.min(rest[i].ty) }).fold(f32::MAX, f32::min);
         let top = char_bounds(doc, from).map_or(head, |b| b[1]);
         ((top - 6.0) / jump_h).max(0.25)
@@ -674,7 +689,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                     let thigh = |ph: f32| if walk_wave { -dir * (aa.sin() * (wave(ph).0 * PI * 0.5).sin()).asin() } else { -dir * aa * wave(ph).0 };
                     let knee = |ph: f32| dir * kk * wave(ph).1;
                     match r {
-                        Role::Root if i == root_i => {
+                        _ if i == root_i => {
                             let x = if name == "walk_in_place" { x0 } else { x0 + want * distance * ease_curve(ease, u) };
                             put(doc, i, Channel::X, fr, x);
                             put(doc, i, Channel::Y, fr, y0 - bob * (2.0 * p).cos().mul_add(-0.5, 0.5));
@@ -706,7 +721,7 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                     let h = jump_h * st.min(jump_max);
                     let (dy, crouch) = if ph < 0.25 { (0.0, (ph / 0.25 * PI).sin()) } else if ph < 0.8 { let q = (ph - 0.25) / 0.55; (-h * (q * PI).sin(), 0.0) } else { (0.0, ((ph - 0.8) / 0.2 * PI).sin() * 0.7) };
                     match r {
-                        Role::Root if i == root_i => {
+                        _ if i == root_i => {
                             put(doc, i, Channel::Y, fr, y0 + dy + crouch * leg_len * 0.15);
                             put(doc, i, Channel::Sy, fr, b.sy * (1.0 - 0.12 * crouch + if dy < -1.0 { 0.06 } else { 0.0 }));
                             put(doc, i, Channel::Sx, fr, root_sx * (1.0 + 0.10 * crouch));
@@ -742,12 +757,12 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                 "tail_wag" => if let Role::Tail(k) = r { put(doc, i, Channel::Rot, fr, rot(0.45 * st * (p - *k as f32 * 0.8).sin())) },
                 "flap" => match r {
                     Role::WingL(k) | Role::WingR(k) => put(doc, i, Channel::Rot, fr, rot((if *k == 0 { 0.9 } else { 0.5 }) * st * (p - *k as f32 * 0.5).sin())),
-                    Role::Root if i == root_i => put(doc, i, Channel::Y, fr, y0 - leg_len * 0.2 * st * (p + PI * 0.5).sin().max(0.0)),
+                    _ if i == root_i => put(doc, i, Channel::Y, fr, y0 - leg_len * 0.2 * st * (p + PI * 0.5).sin().max(0.0)),
                     _ => {}
                 },
-                "bounce" => if *r == Role::Root && i == root_i {
+                "bounce" => if i == root_i {
                     let s = (p).sin();
-                    put(doc, i, Channel::Y, fr, y0 - leg_len * 0.8 * st * s.max(0.0));
+                    put(doc, i, Channel::Y, fr, y0 - jump_h * st.min(jump_max) * s.max(0.0));
                     let squash = if s < -0.6 { 0.18 } else { -0.08 * s.max(0.0) };
                     put(doc, i, Channel::Sy, fr, b.sy * (1.0 - squash * st));
                     put(doc, i, Channel::Sx, fr, root_sx * (1.0 + squash * st));
@@ -956,6 +971,20 @@ pub struct PoseArgs {
     #[serde(default)] pub ground: Option<bool>,
 }
 
+/// اسم دور مكتوب بمرادف ← الاسم المعتمد (thigh_l ← leg_l، fore_r ← forearm_r، torso ← body...).
+fn alias(q: &str) -> String {
+    let (part, side) = match q.rsplit_once('_') { Some((p, "l" | "left")) => (p, "_l"), Some((p, "r" | "right")) => (p, "_r"), _ => (q, "") };
+    let part = match part {
+        "thigh" | "upperleg" | "upper_leg" | "leg_upper" => "leg",
+        "calf" | "lowerleg" | "lower_leg" | "leg_lower" | "knee" => "shin",
+        "fore" | "lowerarm" | "lower_arm" | "arm_lower" | "elbow" => "forearm",
+        "upperarm" | "upper_arm" | "arm_upper" | "shoulder" => "arm",
+        "torso" | "spine" | "hips" | "hip" | "pelvis" => "body",
+        p => p,
+    };
+    format!("{part}{side}")
+}
+
 /// وضعية حرة: الشخصية تنتقل بسلاسة من وضعها الحالي (عند from) لوضعية الهدف (عند to) وتبقى عليها.
 /// هذا أداة «الخيال»: نايم، قاعد، يباوع فوك، رافع إيده، خايف... أي وضعية توصفها زوايا العظام.
 pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
@@ -967,13 +996,15 @@ pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
     let keys_of: Vec<String> = rs.iter().map(|r| role_key(*r)).collect();
     hold_before(doc, from);
     let cur = crate::anim::evaluate_keys(doc, (from - 1.0).max(0.0));
-    let root_i = rs.iter().position(|r| *r == Role::Root).or_else(|| doc.bones.iter().position(|b| b.parent.is_none())).unwrap();
+    let root_i = root_of(doc, &rs);
     let mut rep = Report { preset: "pose".into(), from, to, ..Default::default() };
     // أولاً نجمع الأهداف: (عظمة، قناة، بداية، هدف)
     let mut plan: Vec<(usize, Channel, f32, f32)> = vec![];
     let mut root_rot = false;
     for pb in &a.bones {
         let q = pb.bone.trim().to_lowercase();
+        // مرادفات أسماء الأدوار (الوكلاء يكتبونها بأكثر من شكل)؛ اسم العظمة نفسه إله الأولوية
+        let q = if doc.bones.iter().any(|b| b.name.to_lowercase() == q) || keys_of.contains(&q) { q } else { alias(&q) };
         let idxs: Vec<usize> = (0..doc.bones.len()).filter(|&i| {
             doc.bones[i].name.to_lowercase() == q || keys_of[i] == q || (q == "tail" && keys_of[i].starts_with("tail"))
                 || (q == "wing_l" && keys_of[i].starts_with("wing_l")) || (q == "wing_r" && keys_of[i].starts_with("wing_r"))
@@ -993,6 +1024,18 @@ pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
         }
     }
     plan.retain(|p| p.3.is_finite());
+    // الجسم كله ينقلب (نوم، وقوع): العظام بزاوية مستقلة (ورك، كاحل، رسغ) تدور وياه، وإلا تبقى واگفة وتلتوي
+    if let Some(d) = plan.iter().find(|p| p.0 == root_i && p.1 == Channel::Rot).map(|p| p.3 - p.2).filter(|d| d.abs() > 0.6) {
+        let w = crate::rig::world(doc, &cur.locals);
+        for i in 0..doc.bones.len() {
+            if !doc.bones[i].fixed_angle || !ancestors(doc, i).contains(&root_i) { continue; }
+            let d = d * crate::rig::turn_sign(doc, &w, i);
+            match plan.iter_mut().find(|p| p.0 == i && p.1 == Channel::Rot) {
+                Some(p) => p.3 += d,
+                None => plan.push((i, Channel::Rot, cur.locals[i].rot, cur.locals[i].rot + d)),
+            }
+        }
+    }
     if a.ground.unwrap_or(root_rot) && !plan.is_empty() {
         // أوطى نقطة (رؤوس وأطراف العظام) قبل وبعد؛ نرفع/ننزل الجذر بالفرق
         // أوطى نقطة بالرسم الفعلي (صور وخطوط الطبقات المربوطة بالعظام)
@@ -1006,7 +1049,8 @@ pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
             let (mut m, mut x0, mut x1) = (f32::MIN, f32::MAX, f32::MIN);
             for (li, l) in doc.layers.iter().enumerate() {
                 let rigged = l.bone.is_some() || l.cells.iter().any(|c| c.strokes.iter().any(|s| s.skin.is_some()));
-                if !rigged { continue; }
+                // المخفي (رسمات بديلة وأدوات تحكم) ما ينحسب، وإلا الشخصية تنام معلّقة بالهوا
+                if !rigged || !l.visible || ctx.pose.layer_opacity.get(li).map_or(false, |o| *o < 0.05) { continue; }
                 for sh in crate::render::layer_shapes(doc, &ctx, li, fi, None) {
                     for p in sh { m = m.max(p.1); x0 = x0.min(p.0); x1 = x1.max(p.0); }
                 }
@@ -1042,6 +1086,7 @@ pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
     }
     let mut touched = std::collections::BTreeSet::new();
     let mut keys = 0;
+    let spun: Vec<usize> = plan.iter().filter(|p| p.1 == Channel::Rot && (p.3 - p.2).abs() > 0.6).map(|p| p.0).collect();
     for (i, ch, start, target) in plan {
         let id = doc.bones[i].id;
         let t = match doc.tracks.iter_mut().position(|t| t.target == Target::Bone(id) && t.channel == ch) {
@@ -1062,13 +1107,14 @@ pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
         t.keys.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap());
         touched.insert(i);
     }
-    // رجل أو إيد عليها هدف IK: الهدف ينتقل وياها. وإذا بس الجسم تحرك تبقى القدم ثابتة بمكانها.
+    // رجل أو إيد عليها هدف IK: الهدف ينتقل وياها. وإذا بس الجسم تحرك تبقى القدم ثابتة بمكانها،
+    // إلا إذا الجسم كله انقلب (نوم، وقوع): القدم تدور وياه وإلا الرجلين تنطوي.
     let pins: Vec<Pin> = doc.fx.iter().filter_map(|f| match f {
         crate::fx::Fx::IkPin { chain, target, .. } => {
             let c = doc.ik_chains.iter().find(|c| c.id == *chain)?;
             let idx: Vec<usize> = c.bones.iter().filter_map(|b| doc.bone_index(*b)).collect();
             let t = doc.bone_index(*target)?;
-            (idx.iter().any(|i| touched.contains(i)) && !touched.contains(&t)).then_some((t, *idx.last()?, *chain))
+            ((idx.iter().any(|i| touched.contains(i)) || ancestors(doc, *idx.first()?).iter().any(|a| spun.contains(a))) && !touched.contains(&t)).then_some((t, *idx.last()?, *chain))
         }
         _ => None,
     }).collect();
@@ -1097,7 +1143,7 @@ pub fn rest_facing(doc: &Document) -> f32 {
     if doc.bones.is_empty() { return 1.0; }
     let rs = roles(doc);
     let rest = crate::rig::world(doc, &crate::rig::rest_locals(doc));
-    let root_i = rs.iter().position(|r| *r == Role::Root).or_else(|| doc.bones.iter().position(|b| b.parent.is_none())).unwrap_or(0);
+    let root_i = root_of(doc, &rs);
     // الذيل ورا الشخصية: أوضح علامة للاتجاه. بعدين الرأس قدام الجذر.
     let tail = rs.iter().position(|r| matches!(r, Role::Tail(_)));
     if let Some(t) = tail {

@@ -421,6 +421,12 @@ fn springs(doc: &Document) -> Vec<(usize, f32, f32, f32, f32, f32)> {
     v
 }
 
+/// زاوية بحد أعلى ناعم: لحد نص الحد تبقى نفسها، وبعدها تقترب من الحد وما تعبره.
+fn soft_limit(a: f32, max: f32) -> f32 {
+    let half = max * 0.5;
+    if a.abs() <= half { a } else { a.signum() * (half + half * ((a.abs() - half) / half).tanh()) }
+}
+
 /// خطوة نابض واحدة: تعدّل دوران العظام في `pose` وتحدّث الحالات.
 fn step_springs(doc: &Document, sp: &[(usize, f32, f32, f32, f32, f32)], frame: u32, pose: &mut Pose, st: &mut [SpringState], first: bool) {
     for (k, &(i, stiff, damp, grav, wind, infl)) in sp.iter().enumerate() {
@@ -445,10 +451,13 @@ fn step_springs(doc: &Document, sp: &[(usize, f32, f32, f32, f32, f32)], frame: 
         } else {
             p = t;
         }
-        s.p = p;
         let want = (p.1 - o.1).atan2(p.0 - o.0);
         let cur = (t.1 - o.1).atan2(t.0 - o.0);
-        pose.locals[i].rot += wrap_angle(want - cur) * infl * rig::turn_sign(doc, &w, i);
+        // حد ناعم للانثناء: النطّة القوية تهز الشعر والأذن بس ما تقلبهم (وما تكشف الراس). الجاذبية والريح يحتاجون مدى أوسع.
+        let swing = soft_limit(wrap_angle(want - cur), if grav == 0.0 && wind == 0.0 { 0.4 } else { 2.6 });
+        let (sn, cs) = (cur + swing).sin_cos();
+        s.p = (o.0 + cs * len, o.1 + sn * len);
+        pose.locals[i].rot += swing * infl * rig::turn_sign(doc, &w, i);
     }
 }
 
