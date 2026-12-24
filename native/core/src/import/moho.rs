@@ -1692,10 +1692,30 @@ pub fn is_moho_json(v: &Value) -> bool {
         || (v.get("project_data").is_some() && v.get("layers").is_some())
 }
 
+fn has_text(v: &Value) -> bool {
+    v.get("layers").and_then(|l| l.as_array()).map_or(false, |ls| ls.iter().any(|l| l.get("type").and_then(|t| t.as_str()) == Some("TextLayer") || has_text(l)))
+}
+
+fn text_to_mesh(v: &mut Value) {
+    let Some(ls) = v.get_mut("layers").and_then(|l| l.as_array_mut()) else { return };
+    for l in ls {
+        if l.get("type").and_then(|t| t.as_str()) == Some("TextLayer") {
+            if let Some(mesh) = l.get_mut("mesh_layer").and_then(|m| m.get_mut("mesh")).map(|m| m.take()) {
+                l["mesh"] = mesh;
+                l["type"] = "MeshLayer".into();
+            }
+        }
+        text_to_mesh(l);
+    }
+}
+
 pub fn import(title: &str, v: &Value) -> Result<Imported, String> { import_with(title, v, &HashMap::new()) }
 
 /// مثل import بس ويا ملفات الحزمة (صور وأصوات المشروع).
 pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> Result<Imported, String> {
+    // طبقة النص بموهو بيها حروفها كأشكال جاهزة: تصير طبقة رسم بمكانها، بنفس شكل الخط الأصلي
+    let expanded = has_text(v).then(|| { let mut d = v.clone(); text_to_mesh(&mut d); d });
+    let v = expanded.as_ref().unwrap_or(v);
     let pd = v.get("project_data").ok_or("مشروع موهو بدون project_data")?;
     let w = pd.get("width").and_then(|x| x.as_u64()).unwrap_or(1280) as u32;
     let h = pd.get("height").and_then(|x| x.as_u64()).unwrap_or(720) as u32;
@@ -1705,6 +1725,13 @@ pub fn import_with(title: &str, v: &Value, files: &HashMap<String, Vec<u8>>) -> 
     let end = pd.get("end_frame").and_then(|x| x.as_i64()).unwrap_or(start + 47);
     let frames = (end - start + 1).clamp(1, 10_000) as u32;
     let mut im = Imported::new("Moho", title, w, h, fps, frames);
+    if let Some(k) = pd.get("back_color") {
+        // قناة اللون: 0..255 بالمشروع، وبعض النسخ تكتبها كسور 0..1
+        let raw: Vec<f64> = ["r", "g", "b"].iter().map(|n| k.get(*n).and_then(|x| x.as_f64()).unwrap_or(255.0)).collect();
+        let frac = ["r", "g", "b"].iter().all(|n| k.get(*n).map_or(true, |x| x.is_f64())) && raw.iter().all(|x| *x <= 1.0);
+        let ch = |i: usize| (raw[i] * if frac { 255.0 } else { 1.0 }).round().clamp(0.0, 255.0) as u32;
+        im.doc.background = 0xFF00_0000 | ch(0) << 16 | ch(1) << 8 | ch(2);
+    }
     let styles: HashMap<String, Value> = v.get("styles").and_then(|s| s.as_array()).map(|a| a.iter()
         .flat_map(|s| {
             let mut v = Vec::new();
@@ -2312,5 +2339,23 @@ mod smart_tests {
             assert_eq!(at(&b, 100, 100), [0, 255, 0, 255]);
             for x in [143, 153] { assert_eq!(at(&b, x, 100), if ex { [0, 0, 0, 255] } else { [0, 255, 0, 255] }, "{x} exclude={ex}"); }
         }
+    }
+
+    #[test]
+    fn text_layer_becomes_its_letter_shapes() {
+        let val = |v: f64| json!({"when":[0],"val":[v]});
+        let p = [(-0.2, -0.2), (0.2, -0.2), (0.2, 0.2), (-0.2, 0.2)];
+        let pts: Vec<Value> = p.iter().map(|p| json!({"position":{"when":[0],"val":[{"x":p.0,"y":p.1}]},"width":val(1.0),"parent":-1})).collect();
+        let cps: Vec<Value> = (0..4).map(|i| json!({"point":i,"segments_on":true,"smoothness":val(0.0)})).collect();
+        let d = json!({"version":1040,"project_data":{"width":200,"height":200,"start_frame":1,"end_frame":2,"fps":24,"back_color":{"r":30,"g":31,"b":32,"a":255}},
+            "layers":[{"type":"GroupLayer","name":"g","visible":true,"parent_bone":-1,"layers":[{"type":"TextLayer","name":"مرحبا","text":"مرحبا","visible":true,"parent_bone":-1,
+                "transforms":{"translation":{"when":[0],"val":[{"x":0.5,"y":0.0,"z":0.0}]}},
+                "mesh_layer":{"type":"MeshLayer","mesh":{"points":pts,"curves":[{"closed":true,"points":cps}],
+                    "shapes":[{"id":1,"has_fill":true,"has_outline":false,"edges":{"curve":[0,0,0,0],"segment":[0,1,2,3]},"style":{"fill_color":{"when":[0],"val":[{"r":1.0,"g":0.0,"b":0.0,"a":1.0}]}}}]}}}]}]});
+        let doc = import("t", &d).unwrap().doc;
+        assert_eq!(doc.background, 0xFF1E_1F20);
+        assert_eq!(doc.layers.iter().filter(|l| l.name == "مرحبا").count(), 1);
+        let b = crate::raster::rasterize(&doc, &crate::render::draw_list(&doc, 1.0, None), &Default::default(), 1.0, false);
+        assert_eq!((at(&b, 150, 100), at(&b, 100, 100)[3]), ([255, 0, 0, 255], 0));
     }
 }

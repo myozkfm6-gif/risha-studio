@@ -1,8 +1,12 @@
+// نسخة السوق: ./gradlew :app:bundleRelease -Prisha.store=true
+// بدون الأمثلة الي ما عدنا إذن نشرها، وغير موقعة (صاحب التطبيق يوقعها بمفتاحه).
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val store = providers.gradleProperty("risha.store").orNull == "true"
 
 android {
     namespace = "com.risha.studio"
@@ -22,7 +26,7 @@ android {
         release {
             isMinifyEnabled = false
             // نسخ الاختبار تُوقَّع بمفتاح debug فقط؛ لا يوجد مفتاح نشر هنا.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (store) null else signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -102,6 +106,17 @@ val mohoExamples by tasks.registering(Exec::class) {
     commandLine("sh", "-c", "cd native && cargo build --release -p risha-cli -q && cd .. && python3 tools/build_moho_examples.py native/target/release/risha")
 }
 tasks.named("preBuild") { dependsOn(mohoExamples) }
+
+if (store) {
+    val storeAssets by tasks.registering(Exec::class) {
+        dependsOn(mohoExamples)
+        val out = layout.buildDirectory.dir("generated/store-assets").get().asFile
+        inputs.dir("src/main/assets"); inputs.file(rootProject.file("tools/store_assets.py")); outputs.dir(out)
+        commandLine("python3", rootProject.file("tools/store_assets.py").path, file("src/main/assets").path, out.path)
+    }
+    android.sourceSets["main"].assets.setSrcDirs(listOf(layout.buildDirectory.dir("generated/store-assets")))
+    tasks.named("preBuild") { dependsOn(storeAssets) }
+}
 
 val hostLib by tasks.registering(Exec::class) {
     inputs.dir(nativeDir.resolve("core/src")); inputs.dir(nativeDir.resolve("ffi/src"))
