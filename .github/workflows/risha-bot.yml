@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: check | deploy | status | logs | stop | send | agentstest
+        description: check | deploy | status | logs | stop | send | agentstest | mcp
         required: true
         default: deploy
 permissions:
@@ -44,18 +44,19 @@ jobs:
           RISHA_BOT_TOKEN: ${{ secrets.RISHA_BOT_TOKEN }}
         run: python3 bot/risha_bot.py --check
       - name: build engine cli
-        if: inputs.action == 'deploy'
+        if: inputs.action == 'deploy' || inputs.action == 'mcp'
         run: |
           # ثابت (musl) حتى يشتغل على سيرفر Ubuntu 22.04 مهما كان إصدار glibc بجهاز البناء
           sudo apt-get install -y -qq musl-tools >/dev/null 2>&1 || { sudo apt-get update -qq >/dev/null; sudo apt-get install -y -qq musl-tools >/dev/null; }
           rustup target add x86_64-unknown-linux-musl
           cd native && cargo build --release -p risha-cli --target x86_64-unknown-linux-musl
           mkdir -p target/release && cp target/x86_64-unknown-linux-musl/release/risha target/release/risha
-          mkdir -p ../dist/examples && cp target/release/risha ../dist/ && cp ../bot/risha_bot.py ../bot/risha_agents.py ../bot/agents_room.py ../dist/
+          mkdir -p ../dist/examples && cp target/release/risha ../dist/ && cp ../bot/risha_bot.py ../bot/risha_agents.py ../bot/agents_room.py ../bot/risha_mcp.py ../bot/engine_methods.json ../dist/
           cp ../app/src/main/assets/examples/*.risha ../app/src/main/assets/examples/index.json ../dist/examples/
           ../dist/risha png ../dist/examples/fox.risha /tmp/smoke.png --frame 5 --scale 0.25
           cd ..; pip install -q pillow >/dev/null 2>&1 || true
           python3 -m unittest bot/tests/test_agents.py bot/tests/test_room.py
+          (cd dist && python3 -I risha_mcp.py selftest)
       - name: ssh setup
         if: inputs.action != 'check'
         run: |
@@ -119,6 +120,44 @@ jobs:
           curl -s -m 5 http://127.0.0.1:8097/health; echo
           cd $D && sudo -u risha env $(cat env | grep LLM | xargs) python3 risha_agents.py llm-check 2>&1 | tail -1
           journalctl -u risha-bot -n 5 --no-pager -o cat
+          REMOTE
+            ;;
+          mcp)
+            tar -C dist -czf /tmp/rb.tgz .
+            sshpass -e scp -P "$P" /tmp/rb.tgz "$U@$H:/tmp/risha-bot.tgz"
+            DOM="$(echo "$H" | tr . -).sslip.io"
+            $S "DOM=$DOM bash -s" <<'REMOTE'
+          set -e
+          D=/opt/risha-bot
+          tar -C $D -xzf /tmp/risha-bot.tgz && rm -f /tmp/risha-bot.tgz
+          chmod 755 $D/risha
+          id risha >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin risha
+          mkdir -p $D/projects/inbox $D/mcp_files $D/outbox
+          [ -s $D/mcp_token ] || (umask 077; openssl rand -hex 24 > $D/mcp_token)
+          chown -R risha: $D; chmod 600 $D/mcp_token
+          busy=$(ss -ltnp | grep -E ':(80|443) ' | grep -v caddy || true)
+          if [ -n "$busy" ]; then echo "PORTS 80/443 BUSY:"; echo "$busy" | sed 's/users:.*//'; exit 1; fi
+          if ! command -v caddy >/dev/null; then
+            curl -fsSL -o /tmp/caddy.tgz https://github.com/caddyserver/caddy/releases/download/v2.8.4/caddy_2.8.4_linux_amd64.tar.gz
+            tar -C /usr/local/bin -xzf /tmp/caddy.tgz caddy && rm -f /tmp/caddy.tgz; chmod 755 /usr/local/bin/caddy
+          fi
+          id caddy >/dev/null 2>&1 || useradd --system --home /var/lib/caddy --create-home --shell /usr/sbin/nologin caddy
+          mkdir -p /etc/caddy
+          printf '%s {\n  encode gzip\n  reverse_proxy 127.0.0.1:8099\n}\n' "$DOM" > /etc/caddy/Caddyfile
+          printf '[Unit]\nDescription=Caddy HTTPS for risha-mcp\nAfter=network-online.target\n[Service]\nUser=caddy\nExecStart=/usr/local/bin/caddy run --config /etc/caddy/Caddyfile\nAmbientCapabilities=CAP_NET_BIND_SERVICE\nRestart=always\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/caddy.service
+          printf '[Unit]\nDescription=Risha MCP server\nAfter=network-online.target\n[Service]\nUser=risha\nWorkingDirectory=%s\nEnvironment=RISHA_MCP_PUBLIC=https://%s\nExecStart=/usr/bin/python3 -I %s/risha_mcp.py\nRestart=always\nRestartSec=3\nMemoryMax=2G\nCPUQuota=180%%\nNoNewPrivileges=true\nPrivateTmp=true\n[Install]\nWantedBy=multi-user.target\n' "$D" "$DOM" "$D" > /etc/systemd/system/risha-mcp.service
+          if command -v ufw >/dev/null && ufw status | grep -q active; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; fi
+          systemctl daemon-reload; systemctl enable -q caddy risha-mcp; systemctl restart risha-mcp caddy risha-bot
+          sleep 25; systemctl is-active caddy risha-mcp risha-bot || true
+          T=$(cat $D/mcp_token)
+          code=$(curl -s -o /tmp/init.json -w '%{http_code}' -m 30 -X POST "https://$DOM/$T/mcp" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' || true)
+          echo "https init: $code $(head -c 80 /tmp/init.json)"
+          echo "wrong token: $(curl -s -o /dev/null -w '%{http_code}' -m 20 -X POST "https://$DOM/xxxxxxxxxxxxxxxxxxxxxxxx/mcp" -d '{}')"
+          if [ "$code" = 200 ]; then
+            printf 'رابط موصل ريشة لـClaude (سري، لا تنشره):\n\nhttps://%s/%s/mcp\n\nبتطبيق Claude: الإعدادات ← الموصلات ← إضافة موصل مخصص ← الصق الرابط بخانة Server URL.' "$DOM" "$T" > $D/outbox/risha-mcp-link.txt
+            chown risha: $D/outbox/risha-mcp-link.txt; echo "link queued to owner"
+          fi
+          journalctl -u caddy -n 6 --no-pager -o cat | cut -c1-200
           REMOTE
             ;;
           send)

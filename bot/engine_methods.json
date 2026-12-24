@@ -1,0 +1,1383 @@
+{
+"add_audio": {
+"args": [
+"name",
+"start"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"add_bone_world": {
+"args": [
+"parent",
+"name"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"add_chain": {
+"args": [
+"parent",
+"points",
+"names"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"add_controller": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"add_frame_if_missing": {
+"args": [
+"copy"
+],
+"doc": "«إضافة إطار إذا مو موجود»: خلية رسم بهالإطار للطبقة؛ إذا موجودة ما يصير شي",
+"file": "lib.rs"
+},
+"add_image_layer": {
+"args": [
+"fit",
+"scale",
+"name",
+"x",
+"y",
+"index"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"add_strip": {
+"args": [
+"repeat",
+"additive"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"analyze_character": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"apply_action": {
+"args": [
+"repeat"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"apply_pose": {
+"args": [
+"blend"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"apply_preset": {
+"args": [
+"across",
+"turn",
+"from_edge"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"arm": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"arm_lower": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"arm_upper": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"audio": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"auto_bind_layers": {
+"args": [
+"force"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"auto_build_skeleton": {
+"args": [
+"replace"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"auto_name_bones": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"auto_physics": {
+"args": [],
+"doc": "يضيف نوابض تلقائية للذيل والأذن والشعر والملابس حسب أسماء العظام وأجزائها.",
+"file": "lib.rs"
+},
+"auto_rig": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"auto_weight": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"bake_expression": {
+"args": [
+"expr",
+"channel",
+"target",
+"from",
+"to"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"bbox": {
+"args": [
+"ids"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"beak": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"begin": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"bind_layer": {
+"args": [
+"auto"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"bind_layer_to": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"bird": {
+"args": [],
+"doc": "",
+"file": "character.rs"
+},
+"body": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"bone_roles": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"bone_set": {
+"args": [
+"parent",
+"locked",
+"hidden",
+"group",
+"color",
+"name",
+"length",
+"part",
+"limit"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"bone_world": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"bounce": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"bubbles": {
+"args": [],
+"doc": "",
+"file": "fx.rs"
+},
+"bucket_fill": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"calf": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"cat": {
+"args": [],
+"doc": "",
+"file": "character.rs"
+},
+"char_bounds": {
+"args": [
+"frames"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"character_profile": {
+"args": [],
+"doc": "ذكاء الشخصية للوكلاء: تحليل كامل للهيكل، وفحص الحركة بالأرقام",
+"file": "rig_api.rs"
+},
+"chest": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"cleanup_scan": {
+"args": [
+"color"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"clear_all_frames": {
+"args": [],
+"doc": "وكل طبقة تبقى برسمتها الأولى. خطوة وحدة، والتراجع يرجع كلشي (حتى لو 1000 إطار وأكثر).",
+"file": "lib.rs"
+},
+"clear_bone_tracks": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"clear_keys_at": {
+"args": [
+"bone"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"clear_layer": {
+"args": [
+"all"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"commit": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"confetti": {
+"args": [],
+"doc": "",
+"file": "fx.rs"
+},
+"controller_detail": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"controller_dial": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"controller_drag": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"controller_release": {
+"args": [
+"key"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"controller_remove": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"controller_set": {
+"args": [
+"visible",
+"locked",
+"ui",
+"rest",
+"bindings"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"controllers": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"cut_stroke": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"cycles": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"delete_frame": {
+"args": [],
+"doc": "زر −: يحذف الإطار الي واقف عليه؛ مفاتيحه تنحذف والي بعده يتقدم إطار",
+"file": "lib.rs"
+},
+"delete_library_item": {
+"args": [
+"kind"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"doc": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"dog": {
+"args": [],
+"doc": "",
+"file": "character.rs"
+},
+"draw_order": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"drawer_hide": {
+"args": [
+"hide"
+],
+"doc": "إخفاء/إظهار عظام درج على اللوحة",
+"file": "rig_api.rs"
+},
+"drawer_key": {
+"args": [
+"frame"
+],
+"doc": "زاوية عظمة بالدرجات ← مفتاح دوران بهالإطار",
+"file": "rig_api.rs"
+},
+"drawer_zero": {
+"args": [
+"frame"
+],
+"doc": "تصفير عظام الدرج: كل عظمة ترجع لزاوية راحتها بهالإطار (أمر واحد بالتراجع)",
+"file": "rig_api.rs"
+},
+"drawers_auto": {
+"args": [
+"smart_only"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"drawers_get": {
+"args": [
+"frame"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"drawers_set": {
+"args": [
+"sets"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"duplicate_bone": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"duplicate_symbol": {
+"args": [
+"kind",
+"count",
+"spacing",
+"frame"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"dust": {
+"args": [],
+"doc": "",
+"file": "fx.rs"
+},
+"ear": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"ears": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"ensure_pivot": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"erase": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"exec": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"eye": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"eyebrow": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"facing": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"flap": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"follow_path": {
+"args": [
+"orient",
+"stroke"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"foot": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"foot_points": {
+"args": [
+"frames"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"forearm": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"fx_presets": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"generate_bone_sticks": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"generate_controllers": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"hair": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"hand": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"head": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"hip": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"hips": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"hook_add": {
+"args": [
+"name"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"hook_attach": {
+"args": [
+"to_layer"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"hook_remove": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"hook_set": {
+"args": [
+"name"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"hooks": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"horn": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"horse": {
+"args": [],
+"doc": "",
+"file": "character.rs"
+},
+"human": {
+"args": [],
+"doc": "",
+"file": "character.rs"
+},
+"idle": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"ik": {
+"args": [
+"keying",
+"keying_whole"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"ik_chain": {
+"args": [
+"length",
+"bend"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"in": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"in_out": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"inbetween": {
+"args": [
+"step",
+"ease"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"insert_frame": {
+"args": [
+"count"
+],
+"doc": "زر +: إطار جديد بعد الإطار الحالي؛ كل شي بعده يتأخر إطار (الحركة ما تنقص)",
+"file": "lib.rs"
+},
+"intersect": {
+"args": [
+"ids"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"jaw": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"joint_test": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"jump": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"lasso": {
+"args": [
+"poly"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"lattice_add": {
+"args": [
+"cols",
+"rows"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"lattice_clear": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"lattice_move": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"lattice_points": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"lattice_reset_key": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"layer": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"layer_motion": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"layer_order_key": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"leaves": {
+"args": [],
+"doc": "",
+"file": "fx.rs"
+},
+"leg": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"leg_back": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"leg_back_lower": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"leg_front": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"leg_front_lower": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"leg_lower": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"leg_upper": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"library": {
+"args": [
+"kind",
+"name",
+"length"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"lipsync": {
+"args": [
+"amps",
+"start",
+"gate",
+"bone",
+"amount"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"magnet": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"markers": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"merge_down": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"mesh_bind": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"mesh_clear": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"mesh_rigid": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"mirror_bone": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"missing_audio": {
+"args": [],
+"doc": "الأدراج ويا زاوية كل عظمة (بالدرجات) بالإطار المطلوب",
+"file": "rig_api.rs"
+},
+"motion_check": {
+"args": [
+"reach_edge",
+"bones",
+"gait"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"mouth": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"move": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"move_strokes_to_layer": {
+"args": [
+"ids"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"neck": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"nod": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"nose": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"out": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"outline_stroke": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"paw_back": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"paw_front": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"pelvis": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"pick": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"pick_bone": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"ping_pong": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"pose": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"pose_to": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"presets": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"quadruped": {
+"args": [],
+"doc": "",
+"file": "character.rs"
+},
+"rain": {
+"args": [],
+"doc": "",
+"file": "fx.rs"
+},
+"recognize_shape": {
+"args": [
+"points"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"record_action": {
+"args": [
+"at"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"redo": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"remove_action": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"remove_bone_sticks": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"remove_strip": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"rename_bone": {
+"args": [
+"name"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"resolve_missing_audio": {
+"args": [
+"name"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"retime": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"robot": {
+"args": [],
+"doc": "",
+"file": "character.rs"
+},
+"rollback": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"root": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"run": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"save_action": {
+"args": [
+"name"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"save_pose": {
+"args": [
+"name"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"sculpt": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"set_audio": {
+"args": [
+"clips"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"set_character": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"set_effects": {
+"args": [
+"effects",
+"off"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"set_gradient": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"set_interp_at": {
+"args": [
+"bone",
+"interp"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"set_layer_meta": {
+"args": [
+"part",
+"view",
+"group",
+"pivot"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"set_line_mods": {
+"args": [
+"mods"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"set_marker": {
+"args": [
+"text"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"set_meta": {
+"args": [
+"key",
+"value"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"set_parents": {
+"args": [
+"parents"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"set_reveal": {
+"args": [
+"max"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"shape_boolean": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"shift_cells": {
+"args": [
+"by"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"shin": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"skeleton_tree": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"smart_list": {
+"args": [],
+"doc": "قائمة عظام التحكم الذكية وطبقات التبديل (للوحة بالتطبيق)",
+"file": "lib.rs"
+},
+"smart_set": {
+"args": [
+"index",
+"value",
+"frame"
+],
+"doc": "عظمة ذكية لقيمة معيّنة (0..1 من مداها): يدوّر العظمة المحركة ويحط مفتاح بهالإطار",
+"file": "lib.rs"
+},
+"smart_state": {
+"args": [
+"frame"
+],
+"doc": "قيمة كل عظمة ذكية الحالية (0..1) بإطار معيّن",
+"file": "lib.rs"
+},
+"smoke": {
+"args": [],
+"doc": "",
+"file": "fx.rs"
+},
+"smooth": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"snow": {
+"args": [],
+"doc": "",
+"file": "fx.rs"
+},
+"spacing_chart": {
+"args": [
+"step",
+"ease"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"sparks": {
+"args": [],
+"doc": "",
+"file": "fx.rs"
+},
+"speed_lines": {
+"args": [
+"kind",
+"count",
+"width",
+"color",
+"inner",
+"angle"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"spine": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"stars": {
+"args": [],
+"doc": "",
+"file": "fx.rs"
+},
+"strips": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"strokes": {
+"args": [
+"ids"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"summary": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"switch_set": {
+"args": [
+"id",
+"frame",
+"option"
+],
+"doc": "يختار خيار طبقة تبديل من هذا الإطار (مثل لوحة «تبديل الإيد» بموهو)",
+"file": "lib.rs"
+},
+"switch_state": {
+"args": [
+"frame"
+],
+"doc": "الخيار الظاهر بكل طبقة تبديل بإطار معيّن (يشمل أثر العظام الذكية)",
+"file": "lib.rs"
+},
+"symbol_instance": {
+"args": [
+"dx",
+"dy",
+"frame"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"symbol_unlink": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"tail": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+},
+"tail_wag": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"thicken": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"thigh": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"thin": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"timelapse_steps": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"torso": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"trim_stroke": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"unbind_layer": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"undo": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"union": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"update_strip": {
+"args": [
+"start",
+"repeat",
+"speed",
+"influence",
+"additive",
+"muted"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"upperarm": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"validate": {
+"args": [
+"cols",
+"rows"
+],
+"doc": "",
+"file": "lib.rs"
+},
+"view_sets": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"viewset_auto": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"viewset_remove_view": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"viewset_set_view": {
+"args": [
+"z"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"walk": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"walk_in_place": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"wave": {
+"args": [],
+"doc": "",
+"file": "presets.rs"
+},
+"weight_copy": {
+"args": [
+"mirror"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"weight_influence": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"weight_normalize": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"weight_paint": {
+"args": [],
+"doc": "",
+"file": "rig_api.rs"
+},
+"weight_smooth": {
+"args": [
+"iterations"
+],
+"doc": "",
+"file": "rig_api.rs"
+},
+"wing": {
+"args": [],
+"doc": "",
+"file": "autorig.rs"
+}
+}

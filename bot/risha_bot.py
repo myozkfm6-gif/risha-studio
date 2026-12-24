@@ -278,7 +278,20 @@ def handle(msg):
         doc = msg["document"]
         name = doc.get("file_name", "")
         if not name.lower().endswith(".risha"):
-            send(chat, "دزلي ملف ‎.risha‎ من تطبيق ريشة.")
+            # أي ملف ثاني (موهو، Lottie، صور، zip...) ينحفظ بصندوق الوارد حتى Claude يستورده عبر موصل ريشة
+            if chat != owner() or doc.get("file_size", 0) > MAX_FILE:
+                send(chat, "دزلي ملف ‎.risha‎ من تطبيق ريشة.")
+                return
+            try:
+                inbox = os.path.join(ROOT, "projects", "inbox")
+                os.makedirs(inbox, exist_ok=True)
+                fp = call("getFile", {"file_id": doc["file_id"]})["result"]["file_path"]
+                safe = os.path.basename(name).replace("/", "_") or "file"
+                with urllib.request.urlopen(f"{FILE_API}/{fp}", timeout=120) as r, open(os.path.join(inbox, safe), "wb") as f:
+                    f.write(r.read())
+                send(chat, f"حفظت «{safe}» بصندوق الوارد. كول لـClaude: استورد {safe}")
+            except Exception as err:
+                send(chat, "ما كدرت أحفظ الملف: " + type(err).__name__)
             return
         if doc.get("file_size", 0) > MAX_FILE:
             send(chat, "الملف أكبر من 20 ميغا.")
