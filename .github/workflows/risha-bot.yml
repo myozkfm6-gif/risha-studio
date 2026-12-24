@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: check | deploy | status | logs | stop | send | agentstest | mcp | mcpcheck | mcpcode | mcptunnel
+        description: check | deploy | status | logs | stop | send | agentstest | mcp | mcpcheck | mcpcode | mcptunnel | netcheck
         required: true
         default: deploy
 permissions:
@@ -155,6 +155,18 @@ jobs:
           echo "https init (401 = asks sign-in, correct): $code $(head -c 80 /tmp/init.json)"
           echo "wrong token: $(curl -s -o /dev/null -w '%{http_code}' -m 20 -X POST "$PUB/xxxxxxxxxxxxxxxxxxxxxxxx/mcp" -d '{}')"
           if ls $D/outbox | grep -q risha-mcp-link; then echo "link queued to owner"; else echo "link already sent by bot"; fi
+          REMOTE
+            ;;
+          netcheck)
+            $S 'bash -s' <<'REMOTE'
+          cd /tmp
+          for h in localhost.run:22 localhost.run:443 ssh.localhost.run:22 ssh.localhost.run:443 a.pinggy.io:443 github.com:22 localtunnel.me:443; do
+            b=$(timeout 6 bash -c "exec 3<>/dev/tcp/${h%:*}/${h#*:} && { timeout 3 head -c 30 <&3 | tr -d '\r\n'; echo ' open'; }" 2>/dev/null) || true
+            echo "NET $h ${b:-CLOSED}"
+          done
+          echo "NET node $(command -v node || echo none)"
+          sudo -u risha timeout 20 ssh -v -T -i /opt/risha-bot/tunnel_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/opt/risha-bot/tunnel_known_hosts -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -R 80:127.0.0.1:1 nokey@localhost.run </dev/null 2>&1 | sed -E 's#https?://[^ ]+#<URL>#g' | grep -iE 'error|denied|refused|timed|closed|bad|no such|forward|authenticated|perm|<URL>' | head -12 | sed 's/^/NET ssh: /'
+          ls -la /opt/risha-bot | grep -E 'tunnel' | sed 's/^/NET /'
           REMOTE
             ;;
           mcptunnel)
