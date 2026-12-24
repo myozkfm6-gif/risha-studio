@@ -367,6 +367,12 @@ pub struct Layer {
     pub clip_add: Vec<Id>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clip_sub: Vec<Id>,
+    /// لما تصير هالطبقة قناع: تعبئتها بس تقص، حتى خطها الخارجي يبقى ظاهر فوق المقنّع.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mask_no_lines: bool,
+    /// لما تصير قناع: يتوسع كم بكسل من كل جهة.
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub mask_grow: f32,
     /// رمز (Symbol): هذي الطبقة نسخة حيّة من رسمة طبقة ثانية؛ تعديل الأصل يبين بكل النسخ، وكل نسخة تتحرك لوحدها.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub symbol_of: Option<Id>,
@@ -1312,6 +1318,8 @@ impl Layer {
             clip_invert: false,
             clip_add: vec![],
             clip_sub: vec![],
+            mask_no_lines: false,
+            mask_grow: 0.0,
             symbol_of: None,
             parents: vec![],
             z3d: 0.0,

@@ -225,8 +225,32 @@ pub fn draw_order(pose: &Pose) -> Vec<usize> {
     idx
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Parts { Fills, Lines, Both }
+
+/// أشكال الطبقة لما تكون قناع: حسب إعدادها بدون خطوطها، أو موسعة شوية.
+fn mask_shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Option<Affine>) -> Vec<Vec<(f32, f32)>> {
+    let layer = &doc.layers[li];
+    let mut polys = if layer.mask_no_lines { shapes(doc, ctx, li, fi, view, Parts::Fills) } else { vec![] };
+    // طبقة خطوط بس (بدون تعبئة): قناعها خطوطها، وإلا يختفي كل المقنّع
+    if polys.is_empty() { polys = shapes(doc, ctx, li, fi, view, Parts::Both); }
+    if layer.mask_grow > 0.01 {
+        let rings: Vec<_> = polys.iter().filter(|p| p.len() >= 3).map(|p| {
+            let mut r: Vec<(f32, f32, f32)> = p.iter().map(|q| (q.0, q.1, 1.0)).collect();
+            r.push(r[0]);
+            stroke::outline_caps(Brush::Ink, layer.mask_grow * 2.0, &r, &[], false)
+        }).collect();
+        polys.extend(rings);
+    }
+    polys
+}
+
 /// مضلعات طبقة (تعبئات + حدود الخطوط) بإحداثيات المشهد، تُستعمل شكلاً للقناع.
 pub fn layer_shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Option<Affine>) -> Vec<Vec<(f32, f32)>> {
+    shapes(doc, ctx, li, fi, view, Parts::Both)
+}
+
+fn shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Option<Affine>, parts: Parts) -> Vec<Vec<(f32, f32)>> {
     let layer = &doc.layers[li];
     let mut out = vec![];
     if ctx.pose.layer_opacity[li] <= 0.0 {
@@ -243,10 +267,10 @@ pub fn layer_shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Op
                 let mut pts = posed_points(doc, ctx, src, s);
                 if let Some(m) = &lm { for p in pts.iter_mut() { let (x, y) = m.apply(p.0, p.1); p.0 = x; p.1 = y; } }
                 for p in pts.iter_mut() { p.0 += ho.0; p.1 += ho.1; }
-                if s.fill.is_some() && pts.len() >= 3 {
+                if parts != Parts::Lines && s.fill.is_some() && pts.len() >= 3 {
                     out.push(pts.iter().map(|p| tr(p.0, p.1)).collect());
                 }
-                if s.width > 0.05 && ((s.color >> 24) & 0xFF) > 0 {
+                if parts != Parts::Fills && s.width > 0.05 && ((s.color >> 24) & 0xFF) > 0 {
                     let mut pts = pts;
                     if s.closed && pts.len() > 2 {
                         pts.push(pts[0]);
@@ -408,18 +432,29 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
         while let Some(mi) = cur {
             if depth >= 4 || mi == li { break; }
             let mview = crate::fx::view_matrix_3d(doc, cam, cam_z, crate::fx::depth_of(doc, doc.layers[mi].id), doc.layers[mi].z3d);
-            let mut polys = layer_shapes(doc, &ctx, mi, fi, mview);
+            let mut polys = mask_shapes(doc, &ctx, mi, fi, mview);
             if depth == 0 {
                 for a in layer.clip_add.iter().filter_map(|a| doc.layer_index(*a)).filter(|a| *a != li && *a != mi) {
-                    polys.extend(layer_shapes(doc, &ctx, a, fi, mview));
+                    polys.extend(mask_shapes(doc, &ctx, a, fi, mview));
                 }
                 for sub in layer.clip_sub.iter().filter_map(|a| doc.layer_index(*a)).filter(|a| *a != li) {
-                    let holes = layer_shapes(doc, &ctx, sub, fi, mview);
+                    let holes = mask_shapes(doc, &ctx, sub, fi, mview);
                     if !holes.is_empty() { push_mask(&mut out, li, true, holes); count += 1; }
                 }
             }
             push_mask(&mut out, li, inv, polys);
             count += 1;
+            // خط القناع المستثنى يبقى كامل السماكة فوق المقنّع (مثل خط الحذاء حوالي النعل بموهو)
+            if !inv {
+                let adds = if depth == 0 { &layer.clip_add[..] } else { &[] };
+                let mut lines = vec![];
+                for m in std::iter::once(mi).chain(adds.iter().filter_map(|a| doc.layer_index(*a))).filter(|m| *m != li && doc.layers[*m].mask_no_lines) {
+                    let all = shapes(doc, &ctx, m, fi, mview, Parts::Lines);
+                    // طبقة خطوط بس قناعها خطوطها نفسها
+                    if !shapes(doc, &ctx, m, fi, mview, Parts::Fills).is_empty() { lines.extend(all); }
+                }
+                if !lines.is_empty() { push_mask(&mut out, li, true, lines); count += 1; }
+            }
             let m = &doc.layers[mi];
             cur = m.clip.and_then(|c| doc.layer_index(c));
             inv = m.clip_invert;

@@ -1488,6 +1488,8 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 layer.cells[0].strokes = strokes;
                 // شفافية الطبقة بموهو (layer_effects/alpha) مضروبة بشفافية كل المجاميع الي فوقها
                 let alpha = layer_alpha(l, chain, c);
+                layer.mask_no_lines = l.get("exclude_lines_from_mask").and_then(|b| b.as_bool()).unwrap_or(false);
+                if l.get("mask_expansion").and_then(|b| b.as_bool()).unwrap_or(false) { layer.mask_grow = 1.0; }
                 layer.opacity = alpha.first().copied().unwrap_or(1.0);
                 // نوع الدمج بموهو (الأكيدة بس): 1 ضرب، 2 شاشة (مثل توهج القمر)، 3 تراكب
                 layer.blend = match l.get("blend_mode").and_then(|b| b.as_i64()).unwrap_or(0) {
@@ -2287,5 +2289,28 @@ mod smart_tests {
             json!({"effect_scale":v(2.0),"effect_rotation":v(-std::f64::consts::FRAC_PI_2),"effect_offset":{"when":[0],"val":[{"x":-0.5,"y":0.0}]}}));
         let (t, m, d) = (at(&b, 100, 54), at(&b, 100, 100), at(&b, 100, 146));
         assert!(t[0] > 235 && t[2] < 20 && d[2] > 235 && d[0] < 20 && (m[0] as i32 - 127).abs() < 6, "{t:?} {m:?} {d:?}");
+    }
+
+    /// قناع بدون خطوطه: المقنّع ما يغطي الخط الخارجي للقناع، وبدون الخاصية يغطيه
+    #[test]
+    fn mask_can_leave_its_outline_visible() {
+        let val = |v: f64| json!({"when":[0],"val":[v]});
+        let sq = |name: &str, mode: i64, r: f64, ex: bool, w: f64, red: f64| {
+            let p = [(-r, -r), (r, -r), (r, r), (-r, r)];
+            let pts: Vec<Value> = p.iter().map(|p| json!({"position":{"when":[0],"val":[{"x":p.0,"y":p.1}]},"width":val(1.0),"parent":-1})).collect();
+            let cps: Vec<Value> = (0..4).map(|i| json!({"point":i,"segments_on":true,"smoothness":val(0.0)})).collect();
+            json!({"type":"MeshLayer","name":name,"visible":true,"masking":mode,"exclude_lines_from_mask":ex,"parent_bone":-1,"mesh":{"points":pts,"curves":[{"closed":true,"points":cps}],
+                "shapes":[{"id":1,"has_fill":true,"has_outline":w > 0.0,"edges":{"curve":[0,0,0,0],"segment":[0,1,2,3]},"style":{"line_width":w,
+                    "line_color":{"when":[0],"val":[{"r":0.0,"g":0.0,"b":0.0,"a":1.0}]},"fill_color":{"when":[0],"val":[{"r":red,"g":1.0 - red,"b":0.0,"a":1.0}]}}}]}})
+        };
+        for ex in [true, false] {
+            let kids = json!([sq("عين", 2, 0.5, ex, 0.1, 1.0), sq("بؤبؤ", 0, 0.9, false, 0.0, 0.0)]);
+            let d = json!({"version":1040,"project_data":{"width":200,"height":200,"start_frame":1,"end_frame":2,"fps":24},
+                "layers":[{"type":"GroupLayer","name":"كل","visible":true,"group_mask":2,"parent_bone":-1,"layers":kids}]});
+            let doc = import("t", &d).unwrap().doc;
+            let b = crate::raster::rasterize(&doc, &crate::render::draw_list(&doc, 1.0, None), &Default::default(), 1.0, false);
+            assert_eq!(at(&b, 100, 100), [0, 255, 0, 255]);
+            for x in [143, 153] { assert_eq!(at(&b, x, 100), if ex { [0, 0, 0, 255] } else { [0, 255, 0, 255] }, "{x} exclude={ex}"); }
+        }
     }
 }

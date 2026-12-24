@@ -631,8 +631,10 @@ class RishaTests {
 
     /** الظل الداخلي بالموبايل: يسار الشكل بلونه، ويمينه مظلل، وبرا الشكل فارغ (نفس اختبار المحرك). */
     @Test fun innerShadeDrawsOnPhone() {
-        fun hi(c: Int) = (c ushr 16).toFloat(); fun lo(c: Int) = (c and 0xFFFF).toFloat()
-        val white = -1; val half = 0x80000000.toInt()
+        fun hi(c: Int) = (c ushr 16).toFloat()
+        fun lo(c: Int) = (c and 0xFFFF).toFloat()
+        val white = -1
+        val half = 0x80000000.toInt()
         val list = floatArrayOf(3f, 2f, 0f, 1f, 0f, 9f, 0f, -20f, 0f, 0f, hi(half), lo(half),
             0f, 0f, 1f, hi(white), lo(white), 1f, 0f, 4f, 50f, 50f, 150f, 50f, 150f, 150f, 50f, 150f)
         val b = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
