@@ -1411,6 +1411,26 @@ fn a_limb_flipped_by_the_file_does_not_break_a_new_move() {
     assert!(risha_core::anim::evaluate_keys(&b.doc, 50.0).locals[i].sx < 0.0, "بعد الحركة ترجع مثل الملف");
 }
 
+/// الفخذ مقلوب من أول إطار والـIK بالملف هو الي يعوّض القلب (راعي البقر): الحركة الجديدة ما ترفع الرجل للسما.
+#[test]
+fn a_limb_flipped_from_the_start_under_ik_stays_down() {
+    let run = |flip: bool| {
+        let mut e = quick_bones(&[("الجذر", None, [400.0, 460.0, 400.0, 440.0]), ("الصدر", Some(0), [400.0, 440.0, 400.0, 250.0]), ("الراس", Some(1), [400.0, 250.0, 400.0, 120.0]),
+            ("فخذ يسار", Some(0), [380.0, 460.0, 370.0, 620.0]), ("ساق يسار", Some(3), [370.0, 620.0, 380.0, 780.0]),
+            ("فخذ يمين", Some(0), [420.0, 460.0, 430.0, 620.0]), ("ساق يمين", Some(5), [430.0, 620.0, 425.0, 780.0])]);
+        e.doc.frames = 60;
+        let id = |n: &str| e.doc.bones.iter().find(|b| b.name == n).unwrap().id;
+        let (t, s) = (id("فخذ يمين"), id("ساق يمين")); let c = e.doc.alloc();
+        e.doc.ik_chains.push(IkChain { id: c, name: "رجل".into(), bones: vec![t, s], bend: 0.0 });
+        if flip { e.doc.tracks.push(Track { target: Target::Bone(t), channel: Channel::Sx, keys: vec![Key { frame: 0.0, value: -1.0, interp: Interp::Linear }] }); }
+        e.call("apply_preset", &json!({"name": "walk_in_place", "from": 0, "to": 40})).unwrap();
+        e
+    };
+    let foot = |d: &Document, f: f32| { let i = d.bones.iter().position(|b| b.name == "ساق يمين").unwrap(); render::frame_ctx(d, f).world[i].apply(160.0, 0.0) };
+    let (a, b) = (run(false), run(true));
+    for f in 0..=40 { let (p, q) = (foot(&a.doc, f as f32), foot(&b.doc, f as f32)); assert!((p.0 - q.0).hypot(p.1 - q.1) < 1.0, "{f}: {p:?} {q:?}"); }
+}
+
 /// شخصية حركتها متكررة: حركة جديدة بنص المشهد ما تنعاد ويا التكرار، والي قبلها وبعدها يبقى نفسه.
 #[test]
 fn new_move_on_a_looping_character_stays_in_its_place() {

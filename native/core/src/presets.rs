@@ -754,7 +754,11 @@ fn base_locals(doc: &Document) -> Vec<crate::anim::Local> {
     let ev = crate::anim::evaluate_keys(doc, 0.0);
     for (i, b) in doc.bones.iter().enumerate() {
         let has = |ch: Channel| doc.tracks.iter().any(|t| t.target == Target::Bone(b.id) && t.channel == ch && !t.keys.is_empty());
-        if has(Channel::Sx) { l[i].sx = ev.locals[i].sx; }
+        if has(Channel::Sx) {
+            // عظمة مقلوبة بسلسلة IK: الـIK هو الي چان يعوّض القلب بالدوران. الوضع هنا دورانه الأصلي، فالقلب بدونه يرفع الرجل للسما
+            let undone = ev.locals[i].sx * b.sx < 0.0 && doc.ik_chains.iter().any(|c| c.bones.contains(&b.id));
+            l[i].sx = if undone { -ev.locals[i].sx } else { ev.locals[i].sx };
+        }
         if has(Channel::Sy) { l[i].sy = ev.locals[i].sy; }
     }
     l
