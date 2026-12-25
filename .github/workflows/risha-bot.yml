@@ -260,8 +260,8 @@ jobs:
           REMOTE
             ;;
           # معرّف محادثة المالك مشفّر بمفتاح البوت (السجل عام، فلا يظهر أبداً كنص)
-          chat) O=$($S 'cat /opt/risha-bot/owner' | tr -d '[:space:]'); [ -n "$O" ] || { echo no-owner; exit 1; }; echo "::add-mask::$O"
-            printf %s "$O" | RISHA_K="$RISHA_BOT_TOKEN" openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:RISHA_K -a -A | sed 's/^/ENC=/' ; echo ;;
+          chat) : "${TOK:?}"; O=$($S 'cat /opt/risha-bot/owner' | tr -d '[:space:]'); [ -n "$O" ] || { echo no-owner; exit 1; }; echo "::add-mask::$O"
+            printf %s "$O" | RISHA_K="${TOK:?}" openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:RISHA_K -a -A | sed 's/^/ENC=/' ; echo ;;
           status) $S 'systemctl is-active risha-bot risha-agents; test -s /opt/risha-bot/owner && echo owner-set || echo no-owner-yet; journalctl -u risha-bot -n 15 --no-pager -o cat' ;;
           logs) $S 'journalctl -u risha-bot -n 80 --no-pager -o cat; journalctl -u risha-agents -n 60 --no-pager -o cat' ;;
           stop) $S 'systemctl disable --now risha-bot; systemctl is-active risha-bot || true' ;;
