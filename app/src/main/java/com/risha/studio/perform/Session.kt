@@ -39,7 +39,9 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
     @Volatile var recording = false; private set
     private var bounds: FloatArray? = null
     private var head: FloatArray? = null
-    private val samples = List(2) { ArrayList<JSONObject>() }
+    /** القراءة نص مو كائن: دقيقتين بالجسم والأصابع كانت تاكل عشرات الميگات وتوگف الجهاز الضعيف. */
+    private class Sample(val t: Float, val text: String)
+    private val samples = List(2) { ArrayList<Sample>() }
     private var t0 = 0f
     private val born = SystemClock.elapsedRealtimeNanos()
     fun now() = (SystemClock.elapsedRealtimeNanos() - born) / 1e9f
@@ -115,19 +117,20 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
     private fun one(slot: Int, raw: JSONObject, t: Float, glide: Boolean): JSONObject? {
         val v = voice
         if (v != null && people == 1 && !raw.has("shapes") && !raw.has("voice")) raw.put("voice", JSONArray().put(v[0].toDouble()).put(v[1].toDouble()))
+        val rec = recording
+        val text = if (rec) raw.toString() else null
         // بعيد ومبيّن كلك: الوجه صغير وما ينقري، فالوقفة تكفي للمعايرة
         val face = raw.has("shapes") || body && legsSeen(raw)
         if (face && !set[slot]) {
             // عشر قراءات متتالية والوجه مبيّن = نثبت وجه الراحة
             if (++steady[slot] >= 10) { neutral[slot] = JSONObject(raw.toString()); raw.put("neutral", true); set[slot] = true; if (actors.all { set[it.second] }) ui.post { calibrated = true } }
         } else if (!face) steady[slot] = 0
-        val rec = recording
         val fr = if (rec) from + ((t - t0) * project.summary.fps).toInt() else from
         shownFrame = min(fr, project.summary.frames - 1).coerceAtLeast(0)
         raw.put("frame", shownFrame)
         raw.put("gain", gain.toDouble()).put("glide", glide).put("slot", slot)
         val r = runCatching { project.query("perform_frame", raw) as? JSONObject }.getOrNull()
-        if (rec) synchronized(samples) { if (recording) samples[slot].add(JSONObject(raw.toString()).apply { for (k in listOf("neutral", "frame", "glide", "gain", "slot")) remove(k) }) }
+        if (rec) synchronized(samples) { if (recording) samples[slot].add(Sample(t, text!!)) }
         return r
     }
 
@@ -143,23 +146,33 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
         recording = false
         val lists = synchronized(samples) { samples.map { l -> ArrayList(l).also { l.clear() } } }
         // «وحدي»: آخر ثانيتين انت ماشي للجوال حتى توگف التسجيل
-        for (list in lists) if (cutEnd > 0f && list.size > 2) { val end = list.last().getDouble("t") - cutEnd; if (end - list.first().getDouble("t") > 1.0) while (list.last().getDouble("t") > end) list.removeAt(list.size - 1) }
+        for (list in lists) if (cutEnd > 0f && list.size > 2) { val end = list.last().t - cutEnd; if (end - list.first().t > 1f) while (list.last().t > end) list.removeAt(list.size - 1) }
         // المحرك يرجع من المعاينة أول، والباقي أمر واحد
         val seen = actors.filter { lists[it.second].size >= 2 }.ifEmpty { listOf(actors[0]) }
         project.begin()
         return try {
             var r = JSONObject()
             for ((w, slot) in seen) {
-                val a = obj("from" to from, "body" to body, "gain" to gain, "start" to t0).put("samples", JSONArray(lists[slot]))
+                val a = obj("from" to from, "body" to body, "gain" to gain, "start" to t0)
                 neutral[slot]?.let { a.put("neutral", it) }
                 if (w != null) a.put("who", w)
                 if (only != null) a.put("only", JSONArray(only))
-                val one = project.call("perform_write", a) as JSONObject
+                val one = project.callText("perform_write", join(a, lists[slot])) as JSONObject
                 r = if (r.length() == 0) one else r.put("keys", r.optInt("keys") + one.optInt("keys")).put("to", max(r.optInt("to"), one.optInt("to")))
             }
             if (audio != null) AudioMix.add(project, "تسجيل الأداء", "audio/wav", audio, from.toFloat())
             project.commit(); r
         } catch (e: Exception) { runCatching { project.rollback() }; throw e }
+    }
+
+    /** {…, "samples":[…]} بنص واحد. القائمة تفرغ وهي تنكتب حتى الذاكرة ما تتضاعف. */
+    private fun join(a: JSONObject, list: ArrayList<Sample>): String {
+        val head = a.toString()
+        val b = StringBuilder(head.length + 16 + list.sumOf { it.text.length + 1 })
+        b.append(head, 0, head.length - 1).append(",\"samples\":[")
+        for (i in list.indices) { if (i > 0) b.append(','); b.append(list[i].text) }
+        list.clear()
+        return b.append("]}").toString()
     }
 
     fun cancelRecording() { recording = false; synchronized(samples) { samples.forEach { it.clear() } } }

@@ -124,6 +124,15 @@ class Project private constructor(private var handle: Long, var file: File?) {
     fun exec(cmd: JSONObject): Any? = call("exec", cmd)
     fun undo() = call("undo")
     fun redo() = call("redo")
+    /** [call] بنص جاهز: تسجيل الكاميرا الطويل ينكتب بدون ما ينبني ككائنات بالذاكرة. */
+    fun callText(method: String, args: String): Any? {
+        val r = using { Native.nCall(handle, method, args) }
+        if (r.startsWith("err:")) throw EngineError(r.substring(4))
+        recorder?.invoke(method, JSONObject(args))
+        refresh()
+        return r.removePrefix("ok:").let { if (it.startsWith("{")) JSONObject(it) else null }
+    }
+
     fun begin() = call("begin", touch = false)
     fun commit() = call("commit")
     fun rollback() = call("rollback")
