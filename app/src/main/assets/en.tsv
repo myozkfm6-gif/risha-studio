@@ -1945,6 +1945,261 @@ d MMM، HH:mm	d MMM, HH:mm
 لا، شكراً	No thanks
 ويا صوت الفيديو	With the video sound
 صوت الفيديو	Video sound
+CHANNELS برّا مفصل	CHANNELS outside a joint
+DragonBones بدون عظام	DragonBones file without bones
+DragonBones بدون هيكل	DragonBones file without an armature
+GIF بدون إطارات	GIF without frames
+JPG بدون معلومات	JPG without header information
+Lottie بدون طبقات	Lottie file without layers
+OFFSET برّا مفصل	OFFSET outside a joint
+OpenRaster بدون stack.xml	OpenRaster file without stack.xml
+PNG تالف	Damaged PNG
+SVG بدون مسارات مرسومة	SVG without drawn paths
+Spine بدون عظام	Spine file without bones
+WebP كبير	WebP is too large
+stack.xml بدون image	stack.xml without image
+إعادة توقيت التراكيب (tm) انحسبت إطاراً إطاراً	Time remapping (tm) was computed frame by frame
+ابدي الممثل الأول قبل	Start the first actor first
+الإطارات مو بنفس الحجم	The frames are not all the same size
+الجزء الأخير ‎.zip‎ مو كامل أو مو من نفس الملف	The last .zip part is incomplete or belongs to another file
+الرسم الجديد أو تعديل الرسومات والألوان الي سويته بريشة ما ينتقل بهذا التصدير (للرسم استعمل موهو العادي).	New drawings, or edits to drawings and colours made in Risha, are not carried by this export (for drawings use the regular Moho export).
+الشخصية بطبقة وحدة: لازم تفصل الأجزاء (رأس، جسم، أطراف) بطبقات قبل الهيكل التلقائي، أو تضيف العظام يدوياً.	The character is on a single layer: split the parts (head, body, limbs) into layers before the automatic rig, or add bones by hand.
+الشخصية جانت بوضعية ثانية؛ كامت خلال نص ثانية قبل الحركة	The character was in another pose; it gets up in half a second before the move
+المجسم ما بيه هيكل عظمي، فانفتح بعظمة وحدة. تكدر تبني عظامه من «استوديو العظام»	The model has no skeleton, so it opened with a single bone. You can build its bones in the Bone Studio
+المسافة انقصرت شوية حتى الرسمة كلها تبقى داخل اللوحة	The distance was shortened a little to keep the whole drawing inside the canvas
+المسافة تقصّرت حتى الشخصية تبقى داخل اللوحة	The distance was shortened to keep the character inside the canvas
+المسافة طويلة على المدة: صارت الخطوات أسرع (هرولة) حتى القدم تبقى ثابتة	The distance is long for the time: steps are faster (a jog) so the feet stay planted
+المشروع هيكل عظمي بس بدون رسم؛ ارسم على الطبقة وتنربط بالعظام	The project is only a skeleton with no drawing; draw on the layer and it will follow the bones
+المط بالعرض (مثل كبسة القفز) ما موجود بعظام موهو وما انتقل.	Sideways stretching (like the squash of a jump) does not exist in Moho bones and was not carried over.
+الملف بيه أكثر من جلد؛ استوردنا الجلد الافتراضي	The file has more than one skin; the default skin was imported
+الملف ليس مشروع ريشة صالحاً (ZIP تالف)	The file is not a valid Risha project (damaged ZIP)
+الملف ما بيه أي رسم أو طبقة نكدر نستوردها	The file has no drawing or layer that can be imported
+تثبيت القدم احتاج تصحيح كبير؛ راجع أطوال الرجلين	Planting the feet needed a large correction; check the leg lengths
+تحويل غير صالح	Invalid transform
+حدود الدوران مقلوبة	The rotation limits are reversed
+حركة العظام على الخط الزمني انستوردت بمفاتيحها	Bone animation on the timeline was imported with its keys
+حركة كاميرا موهو انستوردت (تحريك وتقريب ودوران)	Moho camera animation was imported (pan, zoom and rotation)
+حقل ناقص: bones	Missing field: bones
+حقل ناقص: joints	Missing field: joints
+حقل ناقص: name	Missing field: name
+حقل ناقص: points	Missing field: points
+دمية Character Animator رسمتها بصيغة Illustrator (‎.ai‎)، وريشة ما تقرا AI. افتح الرسمة بـIllustrator وصدّرها SVG أو PSD وافتحها هنا.	This Character Animator puppet uses Illustrator art (.ai), which Risha cannot read. Open the art in Illustrator, export it as SVG or PSD and open it here.
+رقم حركة غلط	Wrong move number
+رقم غلط	Wrong number
+رقم غلط بملف BVH	Wrong number in the BVH file
+صورة ألوان بصيغة ما نقراها (المدعوم PNG وJPG)؛ استعملنا لون المادة	A texture is in a format Risha cannot read (PNG and JPG are supported); the material colour was used
+صورة الألوان مو مدموجة بالملف (لازم تصدير FBX ويا Embed Media)؛ استعملنا لون المادة	The texture is not embedded in the file (export the FBX with Embed Media); the material colour was used
+صيغة JPG غير مدعومة	This kind of JPG is not supported
+صيغة صورة غير معروفة	Unknown image format
+طبقة PSD تالفة	Damaged PSD layer
+طبقة PSD مضغوطة بطريقة ZIP: احفظ الملف بدون ضغط (أو بالإعداد الافتراضي) وافتحه	A PSD layer uses ZIP compression: save the file without compression (or with default settings) and open it again
+طولها صفر	Its length is zero
+عظمة بدون اسم	Bone without a name
+فهرس الملف المقسوم تالف أو أكبر من 4 غيغا	The index of the split file is damaged or larger than 4 GB
+قراءة بلا وقت	A reading without a time
+قناع الإضاءة (luma) انحسب كقناع شكل	The luma mask was treated as a shape mask
+مؤثرات الطبقات (ضبابية، توهج...) ما تنتقل.	Layer effects (blur, glow…) are not carried over.
+ما بيه خط زمني	It has no timeline
+ما تحرك أي طبقة	It does not move any layer
+ما لقيت عظام رجلين: الشخصية راح تنزلق وتنطّ بدون خطوات	No leg bones were found: the character will glide and bounce without steps
+مشروع موهو بدون project_data	Moho project without project_data
+مشروع موهو بدون طبقات	Moho project without layers
+مشروع موهو ما بيه رسم ولا عظام نكدر نستوردها	The Moho project has no drawing or bones that can be imported
+مصفوفة FBX ناقصة	Incomplete FBX array
+مفاتيح الحركة ما كانت مرتبة وترتبت	The animation keys were out of order and were sorted
+مفاتيح حركة مايا مربوطة على أدوات سيطرة مايا (Rig) وما تنقرا. إذا تريد الحركة نفسها: من مايا سوّي Bake وصدّر FBX	The Maya animation keys belong to Maya rig controls and cannot be read. To get the motion, bake it in Maya and export FBX
+مقاس اللوحة أو عدد الإطارات كان غلط بالملف وتصلّح	The canvas size or frame count in the file was wrong and was repaired
+ملف 7z ما تفتحه ريشة. فكه بالموبايل، وافتح الملف الي بداخله أو اضغطه ZIP	Risha cannot open 7z files. Unpack it on your phone, then open the file inside or compress it as ZIP
+ملف Animate بدون DOMDocument.xml	Animate file without DOMDocument.xml
+ملف BVH بدون MOTION	BVH file without MOTION
+ملف BVH بدون مفاصل	BVH file without joints
+ملف BVH ما بيه إطارات حركة	The BVH file has no motion frames
+ملف BVH مقطوع	The BVH file is cut short
+ملف FBX بدون Connections	FBX file without Connections
+ملف FBX بدون Objects	FBX file without Objects
+ملف FBX بدون شبكة (جسم) نكدر نرسمها	FBX file without a mesh (body) that can be drawn
+ملف FBX بدون هيكل عظمي (عظام). المدعوم حالياً: شخصيات بعظام وجلد مثل Mixamo	FBX file without a skeleton. Supported now: skinned characters with bones, like Mixamo
+ملف FBX مقطوع	The FBX file is cut short
+ملف JSON ما تعرفنا على صيغته (المدعوم: Lottie، Spine، DragonBones)	Unknown JSON format (supported: Lottie, Spine, DragonBones)
+ملف PSB (فوتوشوب الكبير) مو مدعوم: احفظه PSD عادي	PSB files (large Photoshop) are not supported: save it as a regular PSD
+ملف PSD بدون طبقات	PSD file without layers
+ملف PSD بدون طبقات (صورة مسطحة): افتحه كـPNG	PSD file without layers (a flat picture): open it as PNG
+ملف PSD ما بيه طبقات صور نكدر نقراها (طبقات نص/أشكال لازم تتحول لنقطية: Layer ▸ Rasterize)	The PSD has no picture layers Risha can read (text and shape layers must be rasterized: Layer ▸ Rasterize)
+ملف PSD مقطوع	The PSD file is cut short
+ملف PSD مو RGB: حوّله لـRGB (Image ▸ Mode ▸ RGB Color) وافتحه	The PSD is not RGB: convert it (Image ▸ Mode ▸ RGB Color) and open it again
+ملف XML بس مو SVG ولا Synfig	An XML file, but neither SVG nor Synfig
+ملف سينفيغ بدون canvas	Synfig file without a canvas
+ملف سينفيغ ما بيه رسم متجهي نكدر نستورده	The Synfig file has no vector drawing that can be imported
+ملف سينفيغ: الاستيراد المباشر لسه تجريبي بريشة. من سينفيغ صدّر: File ▸ Export ▸ Lottie (.json) أو SVG وافتح الناتج هنا، يطلع بحركته.	Synfig file: direct import is still experimental. In Synfig choose File ▸ Export ▸ Lottie (.json) or SVG and open the result here; it keeps its motion.
+ملف مايا هذا ما بيه جسم (mesh) نكدر نرسمه. إذا هو إضاءة أو كامرة بس، افتح ملف الشخصية نفسه.	This Maya file has no mesh that can be drawn. If it only holds lights or a camera, open the character file itself.
+ملف مايا: الأجسام الي بيه فارغة	Maya file: the meshes in it are empty
+ملف ‎.puppet‎ ما بيه رسمة PSD نكدر نقراها	The .puppet file has no PSD art Risha can read
+منظر من الكدام: كل جزء صورة مسطحة تنثني بشبكة مع العظام؛ دوران الجسم بالعمق ما يبين كحجم	Front view: each part is a flat picture bent by a mesh with the bones; turning in depth does not show volume
+مو ملف BVH	Not a BVH file
+ناقص Frame Time:	Missing Frame Time:
+ناقص Frames:	Missing Frames:
+ناقص الجزء الأول ‎.rar‎. حدد كل الأجزاء سوية	The first .rar part is missing. Select all the parts together
+نسخة PSD غير معروفة	Unknown PSD version
+هذا جزء من ملف مقسوم. حدد كل الأجزاء سوية (‎.z01 ‎.z02 …‎ وآخرها ‎.zip‎) وافتحها مرة وحدة	This is one part of a split file. Select all the parts together (.z01, .z02 … ending with .zip) and open them at once
+هذا مشروع ريشة: افتحه من «فتح مشروع»	This is a Risha project: open it with “Open project”
+DOMDocument.xml تالف: {0}	Damaged DOMDocument.xml: {0}
+GIF تالف: {0}	Damaged GIF: {0}
+JPG تالف: {0}	Damaged JPG: {0}
+JSON غير صالح: {0}	Invalid JSON: {0}
+SVG ما انقرى: {0}	The SVG could not be read: {0}
+WebP تالف: {0}	Damaged WebP: {0}
+document.json تالف: {0}	Damaged document.json: {0}
+manifest تالف: {0}	Damaged manifest: {0}
+stack.xml تالف: {0}	Damaged stack.xml: {0}
+zip تالف: {0}	Damaged zip: {0}
+{0} إطار بتوقيتها الأصلي	{0} frames with their original timing
+{0} إطار بسرعة 12 إطار/ثانية	{0} frames at 12 fps
+{0} إطار حركة	{0} motion frames
+{0} تحويل أشكال (Shape tween) انحسب إطار بإطار	{0} shape tweens were computed frame by frame
+{0} رمز، {1} طبقة رسم، {2} شكل، {3} عقدة متحركة ({4} عظمة)، {5} إطار بـ{6} إطار/ثانية	{0} symbols, {1} drawing layers, {2} shapes, {3} animated nodes ({4} bones), {5} frames at {6} fps
+{0} صوت انستورد من الحزمة	{0} sounds imported from the package
+{0} صور انفتحت كلوحة مراجع: كل صورة طبقة وحدها (الملف بيه صور بس، ما بيه مشروع أو عظام)	{0} pictures opened as a reference board, one layer each (the file holds only pictures, no project or bones)
+{0} صورة انستوردت من الحزمة	{0} pictures imported from the package
+{0} طبقة Lottie بحركتها	{0} Lottie layers with their motion
+{0} طبقة رسم، {1} منحنى، {2} شكل، {3} عظمة{4}	{0} drawing layers, {1} curves, {2} shapes, {3} bones{4}
+{0} طبقة قناع اشتغلت كأقنعة	{0} mask layers work as masks
+{0} طبقة مقنّعة بقناع مجموعتها (مثل موهو)	{0} layers are masked by their group mask (as in Moho)
+{0} طبقة، {1} شكل متجهي	{0} layers, {1} vector shapes
+{0} عظمة بيها فيزياء (تتأرجح وترجع، مثل الشعر)	{0} bones have physics (they swing back, like hair)
+{0} عظمة تتبع زاوية عظمة ثانية	{0} bones follow the angle of another bone
+{0} عظمة تحركت	{0} bones moved
+{0} عظمة ذكية حية: دوّر العظمة وتتحرك الشخصية مثل موهو ({1} شكل يتغير بالنقاط)	{0} live smart bones: rotate the bone and the character moves as in Moho ({1} shapes change by points)
+{0} عظمة ضفتها بريشة ما موجودة بالملف الأصلي وما انتقلت.	{0} bones you added in Risha are not in the original file and were not carried over.
+{0} عظمة من الأصل انحذفت بريشة أو ما لقيناها، بقت مثل الأصل.	{0} original bones were deleted in Risha or not found; they stay as in the original.
+{0} عظمة، {1} قطعة، {2} حركة	{0} bones, {1} parts, {2} animations
+{0} عظمة، {1} مثلث، {2} جزء بصور{3}، {4}	{0} bones, {1} triangles, {2} textured parts{3}, {4}
+{0} فلتر (ضبابية/ظل/توهج/تلوين) صار مؤثر طبقة بريشة	{0} filters (blur/shadow/glow/tint) became Risha layer effects
+{0} قطعة شبكة (mesh) انستوردت كصورة مربوطة بأثقل عظمة؛ التشويه المرن داخل القطعة ما ينحسب	{0} mesh parts were imported as pictures on their strongest bone; soft bending inside the part is not computed
+{0} قطعة شبكة تالفة ما انستوردت	{0} damaged mesh parts were not imported
+{0} قطعة ما لكينا صورتها: {1}	The pictures of {0} parts were not found: {1}
+{0} قيد IK انحسب لكل إطار وانحفظ مفاتيح دوران	{0} IK constraints were computed for every frame and saved as rotation keys
+{0} مسار متجهي	{0} vector paths
+{0} مفصل، {1} إطار — منظر من الكدام (العمق ما يبين)	{0} joints, {1} frames — front view (depth is not shown)
+{0} نص صار أشكال بخط Cairo (عربي وإنجليزي)	{0} texts became shapes in the Cairo font (Arabic and English)
+{0} هدف IK تحرك ويا الرجل (مثل موهو) حتى القدم تمشي صح	{0} IK targets moved with the leg (as in Moho) so the feet walk correctly
+{0} هدف عظام (مثل تثبيت الرجل): حرّك عظمة الهدف وتنثني الرجل لها	{0} bone targets (like a planted leg): move the target bone and the leg bends towards it
+{0}: أكبر من 256 ميغا	{0}: larger than 256 MB
+{0}: ما بيه Project.mohoproj	{0}: has no Project.mohoproj
+{0}: مشروع موهو تالف: {1}	{0}: damaged Moho project: {1}
+«{0}» بعيد عن عظمته {1} — يمكن مربوط بعظمة غلط.	“{0}” is far from its bone {1} — it may be bound to the wrong bone.
+«{0}» ما انعرف؛ ربطته بأقرب عظمة ({1}) — راجعه.	“{0}” was not recognised; it was bound to the nearest bone ({1}) — please check it.
+«{0}» يتمدد ×{1} لما تلوي {2} — نعّم الأوزان أو حرّك المفصل.	“{0}” stretches ×{1} when {2} bends — smooth the weights or move the joint.
+«{0}»: أوزان غير مطبّعة أو ناقصة — شغّل التطبيع.	“{0}”: weights are missing or not normalized — run Normalize.
+«{0}»: شكل متغير، انحفظ إطاراً بإطار	“{0}”: changing shape, saved frame by frame
+«{0}»: صورة خارجية مو مضمّنة بالملف، ما انستوردت	“{0}”: an external picture not embedded in the file, not imported
+، {0} طبقة تبديل (كل خيار طبقة)	, {0} switch layers (each option is a layer)
+، وما انفتح {0}: {1}	, and {0} did not open: {1}
+أمر غير صالح: {0}	Invalid command: {0}
+أوضاع الدمج (ضرب، شاشة...) تصير عادية بـ{0}.	Blend modes (multiply, screen…) become normal in {0}.
+اختفت بـ{0} عينة	Disappeared in {0} samples
+الأقنعة ما تنتقل لـ{0}: الأجزاء المقصوصة تبين كاملة.	Masks are not carried to {0}: clipped parts show in full.
+الاسم يوحي بـ{0} لكن الأجزاء تشبه {1}؛ اعتمدت الأجزاء.	The name suggests {0} but the parts look like {1}; the parts were trusted.
+التدرجات تصير لون واحد بـ{0}.	Gradients become a single colour in {0}.
+الحركة طويلة ({0} ثانية): أخذنا أول دقيقة	The motion is long ({0} seconds): the first minute was taken
+الحركة مخبوزة: كل إطار ينكتب بشكله النهائي، فالحركة تطلع مطابقة لريشة، بس العظام وعصي التحكم ما تصير عظام قابلة للتحريك داخل {0}.	The motion is baked: every frame is written in its final shape, so it matches Risha, but bones and controllers do not become movable bones in {0}.
+الحزمة «{0}» ما بيها صيغة نعرفها	The package “{0}” has no known format
+الحزمة انفتحت بس ما بيها ملف تعرفه ريشة (الي بيها: {0})	The package opened but has no file Risha knows (it holds: {0})
+الحزمة بيها {0} ملف موهو: انفتح {1} كمشاريع منفصلة{2}	The package holds {0} Moho files: {1} opened as separate projects{2}
+الخط {0} غير موجود	Line {0} does not exist
+الرجل «{0}» انثنت {1}° عن وضعها (غير طبيعي للمشي)	Leg “{0}” bent {1}° from its rest (unnatural for walking)
+السرعة الأصلية {0} إطار/ثانية انحفظت على 30 بنفس المدة	The original {0} fps was saved at 30 with the same duration
+الصور الملصقة (مو فكتور) ما تنتقل لـ{0}.	Pasted pictures (not vector) are not carried to {0}.
+الصورة «{0}» مفقودة من المشروع	The picture “{0}” is missing from the project
+الطبقة «{0}» عظمتها مفقودة فانفكت	The bone of layer “{0}” is missing, so it was unbound
+الطبقة «{0}» قناعها مفقود فانشال	The mask of layer “{0}” is missing, so it was removed
+العظمة «{0}» أبوها مفقود فصارت مستقلة	The parent of bone “{0}” is missing, so it became independent
+العظمة «{0}» انمطت/انضغطت ×{1}	Bone “{0}” was stretched or squashed ×{1}
+العظمة «{0}» بيها وراثة تحويل خاصة؛ انحسبت وراثة عادية	Bone “{0}” has special transform inheritance; regular inheritance was used
+العظمة «{0}» كانت بحلقة فصارت مستقلة	Bone “{0}” was in a loop, so it became independent
+القدم تنزلق ({0}٪ من المسافة)	The foot slides ({0}% of the distance)
+القدم على الأرض {0}٪ من الوقت	The foot is on the ground {0}% of the time
+القيمة «{0}» كبيرة كلش ({1})	The value “{0}” is far too large ({1})
+المدة {0} ثانية (المطلوب {1})	Duration {0} seconds (requested {1})
+المسافة على المدة تحتاج سرعة {0} من الطبيعي: الخطوة راح تطول أو تقصر شوية	The distance needs a speed {0} than natural: steps will be a little longer or shorter
+الملف الأساسي تالف ({0})؛ فُتحت آخر نسخة احتياطية سليمة.	The main file is damaged ({0}); the last good backup was opened.
+الملف بيه {0} هياكل؛ استوردنا الرئيسي «{1}»	The file has {0} skeletons; the main one “{1}” was imported
+الملف مقسوم إلى {0} أجزاء ووصل منها {1}. حدد كل الأجزاء سوية	The file is split into {0} parts and {1} arrived. Select all the parts together
+الملف مقسوم وناقص منه: {0}. حدد كل الأجزاء سوية وافتحها مرة وحدة	The file is split and these are missing: {0}. Select all the parts together and open them at once
+الملف مقطوع: انقرت {0} إطار من {1}	The file is cut short: {0} of {1} frames were read
+انتقل {0} بكسل {1}	Moved {0} pixels {1}
+انزلاق القدم قليل ({0}٪)	Little foot sliding ({0}%)
+انفتحت {0} طبقة من فوتوشوب	{0} Photoshop layers opened
+بالإطار {0}: {1}	At frame {0}: {1}
+ترجمة غير صالحة: {0}	Invalid subtitles: {0}
+تسجيل غير صالح: {0}	Invalid recording: {0}
+تعبير غير صالح: {0}	Invalid expression: {0}
+تعذّر الكتابة: {0}	Could not write: {0}
+تعذّر تجهيز مجلد مؤقت: {0}	Could not prepare a temporary folder: {0}
+تعذّر فتح الملف: {0}	Could not open the file: {0}
+تعذّر فتح ملف RAR ({0})	Could not open the RAR file ({0})
+تعذّر قراءة الملف: {0}	Could not read the file: {0}
+تعذّر لصق أجزاء الملف: {0} (تأكد من المساحة الفارغة)	Could not join the file parts: {0} (check the free space)
+تقريب: {0} ×{1}	Approximated: {0} ×{1}
+تنعيم غير صالح: {0}	Invalid easing: {0}
+جمهور غير صالح: {0}	Invalid crowd: {0}
+حجم الشخصية تغير ×{0}	The character size changed ×{0}
+حركة غير صالحة: {0}	Invalid move: {0}
+حوار غير صالح: {0}	Invalid dialogue: {0}
+خطأ داخلي بالنواة: {0}	Internal engine error: {0}
+دمية Character Animator: انفتحت رسمتها ({0}) بكل طبقاتها ومجموعاتها	Character Animator puppet: its art ({0}) opened with all its layers and groups
+رقصة غير صالحة: {0}	Invalid dance: {0}
+رمز تالف: {0}	Damaged symbol: {0}
+روابط غير صالحة: {0}	Invalid bindings: {0}
+زوايا الرجلين طبيعية (أقصى {0}°)	Leg angles are natural (max {0}°)
+سطر {0}: كنا ننتظر رقم	Line {0}: a number was expected
+سطر {0}: مفتاح ناقص	Line {0}: a key is missing
+سطر {0}: منحني بدون عدد نقاط	Line {0}: a curve without a point count
+صور ألوان ناقصة من الحزمة ({0})؛ استعملنا لون المادة	Textures are missing from the package ({0}); the material colour was used
+طبقة سينفيغ «{0}» (مؤثر) ما مدعومة وانهملت	Synfig layer “{0}” (an effect) is not supported and was skipped
+طبقة ناقصة: {0}	Missing layer: {0}
+طلب كلام غير صالح: {0}	Invalid speech request: {0}
+طلعت برا اللوحة {0} بكسل	Went {0} pixels outside the canvas
+عدد الدرجات {0} حسب مكان اللوحة	{0} steps, depending on the canvas space
+قائمة الآباء غلط: {0}	Wrong parent list: {0}
+قراءة غير صالحة: {0}	Invalid reading: {0}
+قناة BVH مو معروفة: {0}	Unknown BVH channel: {0}
+قناة غير صالحة: {0}	Invalid channel: {0}
+كلمة مو متوقعة بملف BVH: {0}	Unexpected word in the BVH file: {0}
+لقطة غير صالحة: {0}	Invalid shot: {0}
+مؤثر شكل «{0}» بـLottie ما مدعوم وانهمل	Lottie shape effect “{0}” is not supported and was skipped
+مؤثر غير صحيح: {0}	Invalid effect: {0}
+ما انفتح: {0}	Did not open: {0}
+ما انقرت: {0}	Could not be read: {0}
+ما تحركت: {0}	Did not move: {0}
+ما تعرفنا على صيغة الملف «{0}». المدعوم: PSD، BVH، SVG، Lottie، Spine، DragonBones، OpenRaster (ora)، GIF، PNG، JPG، WebP، وملفات zip تجمعها.	Unknown file format “{0}”. Supported: PSD, BVH, SVG, Lottie, Spine, DragonBones, OpenRaster (ora), GIF, PNG, JPG, WebP, and zip files holding them.
+ما لقيت عظمة «{0}»	Bone “{0}” was not found
+مسك غير صالح: {0}	Invalid hold: {0}
+مشروع موهو تالف: {0}	Damaged Moho project: {0}
+مشهد غير صالح: {0}	Invalid scene: {0}
+مشية غير صالحة: {0}	Invalid gait: {0}
+مصفوفة FBX مضغوطة تالفة: {0}	Damaged compressed FBX array: {0}
+مقاطع صوت غير صالحة: {0}	Invalid sound clips: {0}
+ملف Anime Studio قديم (صيغة {0}) انقرا بعظامه وأفعاله	Old Anime Studio file (format {0}) read with its bones and actions
+ملف Anime Studio نصي (صيغة {0}) ما گدرنا نقراه: {1}. افتحه بموهو واحفظه من جديد ويفتح هنا.	This Anime Studio text file (format {0}) could not be read: {1}. Open it in Moho, save it again and it will open here.
+ملف PSD بعمق {0} بت: احفظه 8 بت (Image ▸ Mode ▸ 8 Bits/Channel) وافتحه	The PSD uses {0} bits: save it as 8 bits (Image ▸ Mode ▸ 8 Bits/Channel) and open it again
+ملف Spine نسخة {0}؛ المنحنيات البيزيه انحسبت خطية	Spine file version {0}; Bézier curves were treated as linear
+ملف {0} بصيغته الأصلية مغلق/ثنائي وما نكدر نقراه بدقة. {1}	The native {0} file is closed/binary and cannot be read accurately. {1}
+ملف {0}: لكينا الهيكل ({1} عظمة) بس ما لكينا صور القطع. حط ملف ‎.json‎ ويا الأطلس (‎.atlas‎ + ‎.png‎) أو مجلد الصور داخل ملف zip وافتحه.	{0} file: the skeleton was found ({1} bones) but not the part pictures. Put the .json with its atlas (.atlas + .png) or picture folder in a zip and open it.
+ملف سينفيغ تالف: {0}	Damaged Synfig file: {0}
+ملف مضغوط تالف: {0}	Damaged compressed file: {0}
+ملف موهو الأصلي بعظامه ورسوماته: {0} عظمة أخذت حركتها من ريشة، و{1} بقت بمفاتيحها الأصلية.	The original Moho file with its bones and drawings: {0} bones took their motion from Risha, and {1} kept their original keys.
+ملف ناقص داخل المشروع: {0}	A file is missing inside the project: {0}
+ملفات يشير إلها المشروع وما كانت ويا الملف: {0} — حطها ويا ملف موهو بنفس ملف zip وتنستورد	Files the project refers to were not with it: {0} — put them in the same zip as the Moho file and they will be imported
+من الحزمة: {0}	From the package: {0}
+نظرة غير صالحة: {0}	Invalid gaze: {0}
+نمط دمج «{0}» بطبقة «{1}» صار عادي	Blend mode “{0}” on layer “{1}” became normal
+نوع خاصية FBX مو معروف ({0})	Unknown FBX property type ({0})
+هدف غير صالح: {0}	Invalid target: {0}
+هذا آخر جزء من ملف مقسوم إلى {0} أجزاء. حدد كل الأجزاء سوية وافتحها مرة وحدة	This is the last part of a file split into {0} parts. Select all the parts together and open them at once
+وضع الربط بالملف يختلف شوي عن الهيكل المحسوب (فرق {0})؛ ممكن تبين حركة خفيفة بأول إطار	The bind pose in the file differs a little from the computed skeleton (by {0}); a slight move may show in the first frame
+وضعية غير صالحة: {0}	Invalid pose: {0}
+ولا صورة بالحزمة انقرت: {0}	No picture in the package could be read: {0}
+ولا ملف موهو بالحزمة انفتح: {0}	No Moho file in the package opened: {0}
 ⏎# بياناتك على جهازك⏎كل مشاريعك ورسوماتك تنحفظ بذاكرة التطبيق على جهازك. ريشة ما تطلب حساب ولا ترفع مشاريعك لأي مكان.⏎⏎# الصلاحيات⏎التطبيق ما يطلب الموقع ولا جهات الاتصال. الكاميرا والمايك ينطلبون بس لما تفتح ميزة تحتاجهم: تحريك الشخصية بوجهك وجسمك، لقطة الكاميرا، تصوير رسمتك، أو تسجيل الصوت. الصورة والصوت ينحسبون على جوالك وما ينرفعون لأي مكان.⏎الملفات الي تصدرها تنحفظ بمجلد Risha بالصور أو الأفلام أو التنزيلات، ولما تستورد ملف تختاره أنت بنفسك.⏎⏎# الإنترنت⏎المحرك يشتغل بدون إنترنت. قارئ الوجه والجسم والأصابع ينزل مرة وحدة أول ما تستعمله، وبعدها يشتغل بدون نت. الميزات الي تحتاج سيرفر (مثل بوت تيليجرام أو غرفة الوكلاء) تنذكر بوضوح قبل الاستعمال، وما ترسل إلا الي تختاره أنت.⏎⏎# الحذف⏎حذف المشروع من التطبيق يحذفه نهائياً من الجهاز. حذف التطبيق يحذف كل المشاريع الداخلية.⏎	⏎# Your data stays on your device⏎All your projects and drawings are saved in the app's storage on your device. Risha asks for no account and uploads your projects nowhere.⏎⏎# Permissions⏎The app does not ask for location or contacts. The camera and microphone are requested only when you open a feature that needs them: moving a character with your face and body, a camera shot, photographing your drawing, or recording sound. Pictures and sound are processed on your phone and are not uploaded anywhere.⏎Files you export are saved in the Risha folder in Pictures, Movies or Downloads, and you choose any file you import yourself.⏎⏎# Internet⏎The engine works without internet. The face, body and finger reader is downloaded once, the first time you use it, and then works offline. Features that need a server (such as the Telegram bot or the Agents Room) say so clearly before use, and send only what you choose.⏎⏎# Deletion⏎Deleting a project in the app permanently deletes it from the device. Uninstalling the app deletes all internal projects.⏎
 REPLACE_CONFIRM: المشروع بيه هيكل وربط موجود. أكّد الاستبدال حتى أبني هيكل جديد.	REPLACE_CONFIRM: the project already has a rig and binding. Confirm replacing it to build a new one.
 amps مطلوب	amps required

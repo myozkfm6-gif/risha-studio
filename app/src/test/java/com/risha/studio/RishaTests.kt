@@ -460,6 +460,9 @@ class RishaTests {
         assertEquals("تصدير", tr("تصدير"))
         try {
             com.risha.studio.ui.Lang.set(ctx, true)
+            // رسائل المحرك (أخطاء واستيراد) توصل إنكليزي هم، حتى الي بيها أرقام وأسماء
+            for ((ar, en) in listOf("الطبقة «Hat» قناعها مفقود فانشال" to "The mask of layer “Hat” is missing, so it was removed", "ملف PSD مقطوع" to "The PSD file is cut short",
+                "العظمة «arm» انمطت/انضغطت ×1.4" to "Bone “arm” was stretched or squashed ×1.4")) assertEquals(en, com.risha.studio.ui.Lang.tr(ar))
             assertEquals("Export", tr("تصدير")); assertEquals("Layer 3", tr("طبقة 3"))
             assertEquals("Now talks: 5 mouth shapes, from frame 2 to 40, and blinks and moves its head", tr("صارت تحچي: 5 شكل فم، من إطار 2 إلى 40، وترمش وتحرك راسها"))
             assertEquals("Export failed: The layer is empty", tr("فشل التصدير: الطبقة فارغة"))
