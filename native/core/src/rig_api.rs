@@ -809,6 +809,13 @@ impl Engine {
                 self.doc.assets.retain(|x| used.contains(&x.id));
                 Ok(json!({"layers": self.doc.layers.len(), "bones": self.doc.bones.len()}))
             })(),
+            // النقل الحي: طبقات الشخصية الأصل وحدودها، والنسخ كلها تنرسم من نفس الهيكل
+            "stage_cast" => (|| {
+                let ids = crate::stage::character_layers(&self.doc, who(a).as_deref())?;
+                let v = crate::render::draw_cast(&self.doc, f(a, "frame").unwrap_or(0.0), &ids);
+                let mut ids: Vec<Id> = ids.into_iter().collect(); ids.sort_unstable();
+                Ok(json!({"layers": ids, "bounds": crate::render::list_bounds(&v)}))
+            })(),
             "isolate" => { let w = who(a); self.edit(|d| crate::stage::isolate(d, w.as_deref())).map(|n| json!({"hidden": n})) }
             "camera_shot" => (|| {
                 let args: crate::stage::ShotArgs = serde_json::from_value(a.clone()).map_err(|e| format!("لقطة غير صالحة: {e}"))?;

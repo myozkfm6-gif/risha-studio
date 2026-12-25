@@ -111,7 +111,9 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     LaunchedEffect(st.mode) { if (st.mode != Mode.Draw) st.clearSelection() }
     LaunchedEffect(st.tool) { if (st.tool != Tool.Select) st.clearSelection() }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // النقل الحي ياخذ مكان اللوحة (نفس المشروع ونفس أدوات العظام)، فما ينرسم المشهد مرتين
+    if (st.liveStage) com.risha.studio.live.LiveStageScreen(st, ctl) { st.liveStage = false }
+    else BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth > maxHeight
     // بالعرضي: كثافة مضغوطة مثل OpenBone (أشرطة رفيعة وأزرار صغيرة) مهما كان حجم الخط بالجهاز
     val baseDensity = androidx.compose.ui.platform.LocalDensity.current
@@ -185,6 +187,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         ToolButton(Ic.Layers, "ورقة التعريض", panel == "xsheet") { panel = if (panel == "xsheet") null else "xsheet" }
                     }
                 }
+                if (st.mode != Mode.Draw && s.bones.isNotEmpty()) ToolButton(Ic.LiveStage, "نقل حي") { st.liveStage = true }
                 HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
                 ToolButton(Ic.Layers, "الطبقات", panel == "layers") { panel = if (panel == "layers") null else "layers" }
                 ToolButton(Ic.Palette, "الألوان", panel == "color") { panel = if (panel == "color") null else "color" }

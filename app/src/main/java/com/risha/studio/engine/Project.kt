@@ -60,7 +60,7 @@ class Project private constructor(private var handle: Long, var file: File?) {
 
     companion object {
         /** أوامر ما تنسجّل بالماكرو (تنقّل وتراجع وحفظ). */
-        val NOT_RECORDED = setOf("undo", "redo", "begin", "commit", "rollback", "set_reveal", "save", "autosave_snapshot")
+        val NOT_RECORDED = setOf("undo", "redo", "begin", "commit", "rollback", "set_reveal", "set_meta", "save", "autosave_snapshot")
         fun create(name: String, w: Int, h: Int, fps: Int, frames: Int, file: File?): Project {
             Native.load()
             val h0 = Native.nCreate(name, w, h, fps, frames)
@@ -158,6 +158,8 @@ class Project private constructor(private var handle: Long, var file: File?) {
     }
 
     fun drawList(frame: Float, onlyLayer: Long = 0): FloatArray = using { Native.nDrawList(handle, frame, onlyLayer) }
+    /** النقل الحي: [x0,y0,x1,y1] حدود الشخصية وبعدها قائمة رسم طبقاتها بس (بلا كاميرا المشهد). */
+    fun castList(frame: Float, layers: LongArray): FloatArray = using { Native.nCastList(handle, frame, layers) }
     fun bones(frame: Float): FloatArray = using { Native.nBones(handle, frame) }
 
     fun addImageAsset(name: String, bmp: Bitmap): Long {

@@ -19,6 +19,7 @@ object Native {
     @JvmStatic external fun nLastError(): String
     @JvmStatic external fun nCall(h: Long, method: String, args: String): String
     @JvmStatic external fun nDrawList(h: Long, frame: Float, onlyLayer: Long): FloatArray
+    @JvmStatic external fun nCastList(h: Long, frame: Float, layers: LongArray): FloatArray
     @JvmStatic external fun nBones(h: Long, frame: Float): FloatArray
     @JvmStatic external fun nAddAsset(h: Long, name: String, mime: String, w: Int, hh: Int, data: ByteArray): Long
     @JvmStatic external fun nAsset(h: Long, id: Long): ByteArray

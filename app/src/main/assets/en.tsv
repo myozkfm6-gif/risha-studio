@@ -2203,6 +2203,66 @@ zip تالف: {0}	Damaged zip: {0}
 المشهد ثقيل: مشروع موهو المخبوز صار {0} ميغا من الداخل، وممكن موهو يفتحه ببطء أو ما يفتحه. الأحسن تختار التصدير بالعظام والحركة.	Heavy scene: the baked Moho project is {0} MB inside, and Moho may open it slowly or not at all. Exporting with bones and motion is the better choice.
 المشروع الي داخل «{0}» كبير كلش ({1} ميغا بعد الفك) وما تتحمله ذاكرة الموبايل. قسّمه لملفات أصغر من برنامجه الأصلي.	The project inside "{0}" is very large ({1} MB unpacked) and will not fit in the phone's memory. Split it into smaller files in the app that made it.
 صار خطأ داخلي وانلغت العملية، ومشروعك سليم ({0})	Something went wrong inside and this step was cancelled. Your project is safe ({0})
+أشوف إيدك بس: ذراع الشخصية تتبعها. بيّن وجهك إذا تريده يتحرك هم	I only see your hand: the character's arm follows it. Show your face to move that too
+اختار فيديو بيه إنسان واحد (أو إيد بس). الأحسن جسمه كامل بالصورة والكاميرا ثابتة.	Choose a video with one person (or just a hand). Best with the whole body in frame and a still camera.
+ما لگيت وجه ولا جسم ولا إيد واضحة بهالجزء من الفيديو. جرب جزء ثاني أو إضاءة أقوى	No clear face, body or hand in this part of the video. Try another part or stronger light
+ما لگيت وجه ولا جسم واضح، وهالشخصية ما بيها ذراع حتى تتبع الإيد	No clear face or body, and this character has no arm to follow a hand
+الفيديو بيه إيد بس، فنقلت حركتها لذراع الشخصية. 	The video shows only a hand, so its motion went to the character's arm. 
+ (بـ{0} لقطة ما بيّن بيها شي)	 (nothing was visible in {0} shots)
+ما بدا التسجيل: {0}	Recording did not start: {0}
+ما انحفظ الفيديو: {0}	Video was not saved: {0}
+رجوع للمشروع	Back to project
+نقل حي	Live Stage
+إيقاف الحركة	Stop motion
+تشغيل الحركة	Play motion
+الشخصية الأصل	Master character
+إخفاء العظام	Hide bones
+إظهار العظام	Show bones
+عصي الوجه والحركة	Face and motion controls
+الشخصية بالوسط	Center character
+المس عظمة واسحبها	Touch a bone and drag it
+كاميرا حرة: لف بإصبع، وامشي بإصبعين	Free camera: look with one finger, move with two
+كاميرا المسرح	Stage camera
+نقّص شخصية	Remove a character
+زيد شخصية	Add a character
+سجّل فيديو	Record video
+كمّل التسجيل	Resume recording
+توقيف مؤقت	Pause
+كاميرا تدور حولهم	Orbit camera
+كاميرا حرة بينهم	Free fly camera
+رجّع الكاميرا	Reset camera
+المسافات والمسرح	Spacing and stage
+احفظ اللقطة	Save this view
+گدام	Front
+ورا	Back
+فوك	Top
+زاوية	Angle
+لگدام	Forward
+لورا	Backward
+توزيع الشخصيات والمسرح	Character layout and stage
+بكل صف	Per row
+المسافة	Spacing
+بين الصفوف	Between rows
+اتجاه الصف	Row direction
+يمين ويسار	Left and right
+گدام وورا	Front and back
+يباوعون على الكاميرا	Face the camera
+خطوط الأرض	Floor grid
+الظل	Shadow
+فيديو {0}	Video {0}
+رجّع التوزيع الأصلي	Reset layout
+الشخصية مخفية بهالإطار. روح لإطار تبيّن بيه	The character is hidden on this frame. Go to a frame where it is visible
+استوديو	Studio
+ليل	Night
+غروب	Sunset
+كروما خضرة	Green screen
+التسجيل كلش قصير، ما لحگ ياخذ ولا إطار	Recording was too short to capture a frame
+نقل حي: مسرح بنسخ من الشخصية وكاميرا 360	Live Stage: character copies with a 360 camera
+انحفظ الفيديو في الأفلام/Risha:⏎{0}	Video saved in Movies/Risha:⏎{0}
+تم التسجيل بس ما انحفظ بالمعرض: {0}	Recorded, but not saved to the gallery: {0}
+انحفظ الفيديو:⏎{0}	Video saved:⏎{0}
+متوقف مؤقتاً 	Paused 
+تسجيل 	Recording 
 ⏎# بياناتك على جهازك⏎كل مشاريعك ورسوماتك تنحفظ بذاكرة التطبيق على جهازك. ريشة ما تطلب حساب ولا ترفع مشاريعك لأي مكان.⏎⏎# الصلاحيات⏎التطبيق ما يطلب الموقع ولا جهات الاتصال. الكاميرا والمايك ينطلبون بس لما تفتح ميزة تحتاجهم: تحريك الشخصية بوجهك وجسمك، لقطة الكاميرا، تصوير رسمتك، أو تسجيل الصوت. الصورة والصوت ينحسبون على جوالك وما ينرفعون لأي مكان.⏎الملفات الي تصدرها تنحفظ بمجلد Risha بالصور أو الأفلام أو التنزيلات، ولما تستورد ملف تختاره أنت بنفسك.⏎⏎# الإنترنت⏎المحرك يشتغل بدون إنترنت. قارئ الوجه والجسم والأصابع ينزل مرة وحدة أول ما تستعمله، وبعدها يشتغل بدون نت. الميزات الي تحتاج سيرفر (مثل بوت تيليجرام أو غرفة الوكلاء) تنذكر بوضوح قبل الاستعمال، وما ترسل إلا الي تختاره أنت.⏎⏎# الحذف⏎حذف المشروع من التطبيق يحذفه نهائياً من الجهاز. حذف التطبيق يحذف كل المشاريع الداخلية.⏎	⏎# Your data stays on your device⏎All your projects and drawings are saved in the app's storage on your device. Risha asks for no account and uploads your projects nowhere.⏎⏎# Permissions⏎The app does not ask for location or contacts. The camera and microphone are requested only when you open a feature that needs them: moving a character with your face and body, a camera shot, photographing your drawing, or recording sound. Pictures and sound are processed on your phone and are not uploaded anywhere.⏎Files you export are saved in the Risha folder in Pictures, Movies or Downloads, and you choose any file you import yourself.⏎⏎# Internet⏎The engine works without internet. The face, body and finger reader is downloaded once, the first time you use it, and then works offline. Features that need a server (such as the Telegram bot or the Agents Room) say so clearly before use, and send only what you choose.⏎⏎# Deletion⏎Deleting a project in the app permanently deletes it from the device. Uninstalling the app deletes all internal projects.⏎
 REPLACE_CONFIRM: المشروع بيه هيكل وربط موجود. أكّد الاستبدال حتى أبني هيكل جديد.	REPLACE_CONFIRM: the project already has a rig and binding. Confirm replacing it to build a new one.
 amps مطلوب	amps required

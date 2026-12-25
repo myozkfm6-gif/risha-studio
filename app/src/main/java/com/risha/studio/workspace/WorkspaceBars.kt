@@ -138,6 +138,7 @@ fun WideBars(
         WBtn(Ic.Spark, "حركات جاهزة", text = true, selected = true, onClick = onPresets)
         WBtn(Ic.Film, "المخرج", text = true, selected = true, accent = Color(0xFFF08A24)) { st.stage = Stage.Move }
         if (s.bones.isNotEmpty()) WBtn(Ic.Bone, "مصلّح المفاصل", text = true) { st.jointsOpen = true }
+        if (s.bones.isNotEmpty()) WBtn(Ic.LiveStage, "نقل حي", text = true, selected = true, accent = Color(0xFF1E88E5)) { st.liveStage = true }
         if (s.bones.isNotEmpty()) WBtn(Ic.Camera, "حرّكها بوجهك وجسمك", text = true, selected = true, accent = Color(0xFFE0457B)) { st.perform = "cam" }
         if (s.bones.isNotEmpty()) WBtn(Ic.Video, "حركة من فيديو", text = true, selected = true, accent = Color(0xFF2E8B57)) { st.perform = "video" }
         if (s.bones.isNotEmpty()) WBtn(Ic.Mic, "حرّك فمها بصوتك", text = true, selected = true, accent = Color(0xFF8A5CF6)) { st.perform = "mic" }

@@ -19,6 +19,7 @@ class Mp4Writer(private val file: File, val width: Int, val height: Int, private
     private var videoTrack = -1
     private var started = false
     private var frames = 0
+    private var lastUs = 0L
     private val info = MediaCodec.BufferInfo()
     private val audioSamples = ArrayList<Pair<ByteArray, MediaCodec.BufferInfo>>()
     private var audioFormat: MediaFormat? = null
@@ -82,7 +83,7 @@ class Mp4Writer(private val file: File, val width: Int, val height: Int, private
     }
 
     /** يضيف إطاراً (مقاسه يجب أن يساوي مقاس الفيديو). */
-    fun frame(b: Bitmap) {
+    fun frame(b: Bitmap, us: Long = frames * 1_000_000L / fps) {
         val c = codec ?: error("الكاتب لم يبدأ")
         require(b.width == width && b.height == height) { "مقاس الإطار ${b.width}x${b.height} لا يطابق ${width}x$height" }
         b.getPixels(argb, 0, width, 0, 0, width, height)
@@ -96,14 +97,15 @@ class Mp4Writer(private val file: File, val width: Int, val height: Int, private
             if (plane.pixelStride == 1 && plane.rowStride == w) { buf.put(src, 0, w * h) }
             else for (row in 0 until h) { val ro = start + row * plane.rowStride; val so = row * w; for (x in 0 until w) buf.put(ro + x * plane.pixelStride, src[so + x]) }
         }
-        c.queueInputBuffer(idx, 0, width * height * 3 / 2, frames * 1_000_000L / fps, 0)
+        c.queueInputBuffer(idx, 0, width * height * 3 / 2, us, 0)
+        lastUs = us
         frames++
         drain(false)
     }
 
     fun finish() {
         val c = codec ?: return
-        c.queueInputBuffer(input(c), 0, 0, frames * 1_000_000L / fps, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+        c.queueInputBuffer(input(c), 0, 0, lastUs + 1_000_000L / fps, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         drain(true)
         check(started) { "المرمّز لم يخرج أي إطار" }
         muxer?.stop()

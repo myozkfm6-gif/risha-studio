@@ -173,6 +173,24 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nDrawList(mut env: JN
     floats(&mut env, &v)
 }
 
+/// النقل الحي: أول أربع أرقام حدود الشخصية، وبعدها قائمة رسمها بس.
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nCastList(mut env: JNIEnv, _c: JClass, h: jlong, frame: jfloat, layers: jni::objects::JLongArray) -> jfloatArray {
+    let n = env.get_array_length(&layers).unwrap_or(0).max(0) as usize;
+    let mut ids = vec![0i64; n];
+    let _ = env.get_long_array_region(&layers, 0, &mut ids);
+    let v = guard(vec![0.0; 5], || {
+        let Some(e) = engine(h) else { return vec![0.0; 5] };
+        let e = hold(e);
+        let set: std::collections::HashSet<u64> = ids.iter().map(|x| *x as u64).collect();
+        let list = risha_core::render::draw_cast(&e.doc, frame, &set);
+        let mut out = risha_core::render::list_bounds(&list).unwrap_or([0.0; 4]).to_vec();
+        out.extend(list);
+        out
+    });
+    floats(&mut env, &v)
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_risha_studio_engine_Native_nBones(mut env: JNIEnv, _c: JClass, h: jlong, frame: jfloat) -> jfloatArray {
     let v = guard(vec![0.0], || {

@@ -445,15 +445,62 @@ fn push_mask(out: &mut Vec<f32>, li: usize, inv: bool, polys: Vec<Vec<(f32, f32)
     }
 }
 
-pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32> {
+pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32> { draw_some(doc, frame, only_layer, None) }
+
+/// قائمة رسم الشخصية بس (النقل الحي): بلا باقي الطبقات وبلا كاميرا المشهد. المشروع نفسه ما ينلمس وما ينّسخ.
+pub fn draw_cast(doc: &Document, frame: f32, cast: &std::collections::HashSet<Id>) -> Vec<f32> { draw_some(doc, frame, None, Some(cast)) }
+
+/// حدود الي مبيّن من قائمة رسم. الشكل المقنّع ينحسب منه الجزء الي جوه قناعه بس.
+pub fn list_bounds(v: &[f32]) -> Option<[f32; 4]> {
+    const NONE: [f32; 4] = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    let pts = |at: usize, n: usize| v.get(at..at + n * 2).unwrap_or(&[]).chunks_exact(2).filter(|p| p[0].is_finite() && p[1].is_finite())
+        .fold(NONE, |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
+    let meet = |a: [f32; 4], b: [f32; 4]| [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
+    let mut all = NONE;
+    let mut clip: Option<[f32; 4]> = None;
+    let mut i = 1;
+    while i < v.len() {
+        let at = |k: usize| v.get(i + k).copied().unwrap_or(0.0);
+        let mut seen = NONE;
+        let kind = v[i];
+        i += if kind == ITEM_LAYER { clip = None; 4 }
+        else if kind == ITEM_POLY { let n = at(7) as usize; if at(5) > 0.0 { seen = pts(i + 8, n); } 8 + n * 2 }
+        else if kind == ITEM_IMAGE {
+            let (w, h) = (at(7), at(8));
+            let m = Affine::from_array([at(9), at(10), at(11), at(12), at(13), at(14)]);
+            for (x, y) in [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)] { let (x, y) = m.apply(x, y); seen = [seen[0].min(x), seen[1].min(y), seen[2].max(x), seen[3].max(y)]; }
+            15
+        }
+        else if kind == ITEM_MASK {
+            let (inv, n) = (at(2) > 0.5, at(3) as usize);
+            let mut j = i + 4; let mut b = NONE;
+            for _ in 0..n { let k = v.get(j).copied().unwrap_or(0.0) as usize; let q = pts(j + 1, k); b = [b[0].min(q[0]), b[1].min(q[1]), b[2].max(q[2]), b[3].max(q[3])]; j += 1 + k * 2; }
+            if !inv { clip = Some(clip.map_or(b, |c| meet(c, b))); }
+            j - i
+        }
+        else if kind == ITEM_FX { 2 + at(1) as usize * 7 }
+        else if kind == ITEM_GRAD { 8 }
+        else if kind == ITEM_MESH { let n = (at(9) as usize + 1) * (at(10) as usize + 1); seen = pts(i + 11, n); 11 + n * 2 }
+        else if kind == ITEM_STOPS { 2 + at(1) as usize * 3 }
+        else if kind == ITEM_TEX { 2 }
+        else if kind == ITEM_SHADE { 7 }
+        else { break };
+        if let Some(c) = clip { seen = meet(seen, c); }
+        if seen[2] >= seen[0] && seen[3] >= seen[1] { all = [all[0].min(seen[0]), all[1].min(seen[1]), all[2].max(seen[2]), all[3].max(seen[3])]; }
+    }
+    (all[2] >= all[0]).then_some(all)
+}
+
+fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&std::collections::HashSet<Id>>) -> Vec<f32> {
     let ctx = frame_ctx(doc, frame);
     let fi = frame.max(0.0).floor() as u32;
     let mut out = vec![0.0f32];
     let mut count = 0u32;
     // الكاميرا: إطار سالب (تحرير الهيكل) يعرض بدون كاميرا.
-    let cam = if frame >= 0.0 { crate::fx::camera_at(doc, &ctx.pose, frame) } else { [0.0, 0.0, 1.0, 0.0] };
+    let cam = if frame >= 0.0 && cast.is_none() { crate::fx::camera_at(doc, &ctx.pose, frame) } else { [0.0, 0.0, 1.0, 0.0] };
     let particles: Vec<&crate::fx::Particles> = if frame >= 0.0 && only_layer.is_none() {
-        doc.fx.iter().filter_map(|f| if let crate::fx::Fx::Particles(p) = f { Some(p) } else { None }).collect()
+        doc.fx.iter().filter_map(|f| if let crate::fx::Fx::Particles(p) = f { Some(p) } else { None })
+            .filter(|p| cast.map_or(true, |c| p.bone.is_some() && p.layer.map_or(true, |l| c.contains(&l)))).collect()
     } else {
         vec![]
     };
@@ -470,13 +517,13 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
             *count += 1;
         }
     };
-    let cam_z = if frame >= 0.0 { ctx.pose.camera_z } else { 0.0 };
+    let cam_z = if frame >= 0.0 && cast.is_none() { ctx.pose.camera_z } else { 0.0 };
     let mut order = draw_order(&ctx.pose);
     // بالعمق ثلاثي الأبعاد: الأبعد ينرسم أول (ترتيب ثابت للمتساوين)
     if doc.layers.iter().any(|l| l.z3d != 0.0) {
         order.sort_by(|a, b| doc.layers[*b].z3d.fcmp(&doc.layers[*a].z3d));
     }
-    let mut backs: Vec<&GroupBack> = if only_layer.is_none() { doc.backs.iter().collect() } else { vec![] };
+    let mut backs: Vec<&GroupBack> = if only_layer.is_none() { doc.backs.iter().filter(|b| cast.map_or(true, |c| b.layers.iter().any(|l| c.contains(l)))).collect() } else { vec![] };
     for li in order {
         let layer = &doc.layers[li];
         // خيال المجموعة ينرسم قبل أول طبقة ظاهرة منها
@@ -489,7 +536,7 @@ pub fn draw_list(doc: &Document, frame: f32, only_layer: Option<Id>) -> Vec<f32>
                 false
             });
         }
-        if !layer.visible || only_layer.map_or(false, |o| o != layer.id) || crate::fx::passed(doc, cam_z, crate::fx::depth_of(doc, layer.id), layer.z3d) {
+        if !layer.visible || only_layer.map_or(false, |o| o != layer.id) || cast.map_or(false, |c| !c.contains(&layer.id)) || crate::fx::passed(doc, cam_z, crate::fx::depth_of(doc, layer.id), layer.z3d) {
             continue;
         }
         let view = crate::fx::view_matrix_3d(doc, cam, cam_z, crate::fx::depth_of(doc, layer.id), layer.z3d);

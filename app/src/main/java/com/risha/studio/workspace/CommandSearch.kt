@@ -53,6 +53,7 @@ fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<C
     out += Cmd("مساعد المسافات (مخطط التوقيت)", "spacing chart تسهيل وسيط") { st.spacingOpen = true }
     out += Cmd("سوّي نسخة رمز", "symbol رمز") { st.symbolInstance(st.layerId) }
     out += Cmd("الخط الذكي (يعدّل الأشكال)", "smart شكل دائره مربع") { st.smartStroke = !st.smartStroke }
+    if (st.project.summary.bones.isNotEmpty()) out += Cmd("نقل حي: مسرح بنسخ من الشخصية وكاميرا 360", "live stage crowd clone camera 360 مسرح نسخ نقل حي كاميرا تصوير جمهور") { st.liveStage = true }
     out += Cmd("حرّك الشخصية بوجهك (كاميرا)", "camera face capture كامره كاميرا وجه اداء تصوير") { st.perform = "cam" }
     out += Cmd("انقل حركة إنسان من فيديو للشخصية", "video motion capture mocap فيديو حركة رقص نقل") { st.perform = "video" }
     out += Cmd("حرّك فم الشخصية بصوتك مباشر (مايك)", "mic voice live lipsync مايك صوت شفاه") { st.perform = "mic" }

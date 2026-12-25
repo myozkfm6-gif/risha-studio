@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** أيقونات ريشة المرسومة يدوياً (خطوط دائرية الأطراف على شبكة 24×24) — بلا مكتبات أيقونات خارجية. */
-enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export, Wind, Music, Bucket, Iron, Magnet, Thick, Thin, Scissors, Finger, Hook, Nodes, Track, Viewer, Flip, FlipV, Gray, Speed, Clock, Symbol, Wave, Dash, Speak, Face, Camera, Video, Mic, }
+enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export, Wind, Music, Bucket, Iron, Magnet, Thick, Thin, Scissors, Finger, Hook, Nodes, Track, Viewer, Flip, FlipV, Gray, Speed, Clock, Symbol, Wave, Dash, Speak, Face, Camera, Video, Mic, LiveStage, LiveDraw, Minus, }
 
 @Composable
 fun Icon(ic: Ic, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
@@ -52,6 +52,7 @@ fun DrawScope.drawIc(ic: Ic, c: Color) {
         Ic.Pause -> { drawRoundRect(c, o(6f, 5f), Size(4f * s, 14f * s), androidx.compose.ui.geometry.CornerRadius(1.5f * s)); drawRoundRect(c, o(14f, 5f), Size(4f * s, 14f * s), androidx.compose.ui.geometry.CornerRadius(1.5f * s)) }
         Ic.Stop -> drawRoundRect(c, o(6f, 6f), Size(12f * s, 12f * s), androidx.compose.ui.geometry.CornerRadius(2f * s))
         Ic.Bone -> { circle(6f, 6f, 2.3f); circle(18f, 18f, 2.3f); line(7.6f, 7.6f, 16.4f, 16.4f) }
+        Ic.Minus -> line(5f, 12f, 19f, 12f)
         Ic.Plus -> { line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f) }
         Ic.Back -> if (Lang.english) path { moveTo(14f, 5f); lineTo(7f, 12f); lineTo(14f, 19f) } else path { moveTo(10f, 5f); lineTo(17f, 12f); lineTo(10f, 19f) } // RTL: السهم للخلف يشير لليمين
         Ic.Arrow -> { line(5f, 12f, 19f, 12f); path { moveTo(13f, 6f); lineTo(19f, 12f); lineTo(13f, 18f) } }
@@ -72,6 +73,8 @@ fun DrawScope.drawIc(ic: Ic, c: Color) {
         Ic.Camera -> { path { moveTo(3f, 7.5f); lineTo(8f, 7.5f); lineTo(9.5f, 5f); lineTo(14.5f, 5f); lineTo(16f, 7.5f); lineTo(21f, 7.5f); lineTo(21f, 19f); lineTo(3f, 19f); close() }; circle(12f, 13f, 3.6f) }
         Ic.Mic -> { path { moveTo(9f, 6f); cubicTo(9f, 2.5f, 15f, 2.5f, 15f, 6f); lineTo(15f, 11.5f); cubicTo(15f, 15f, 9f, 15f, 9f, 11.5f); close() }; path { moveTo(6f, 11f); cubicTo(6f, 19f, 18f, 19f, 18f, 11f) }; line(12f, 17f, 12f, 21f); line(8.5f, 21f, 15.5f, 21f) }
         Ic.Face -> { circle(12f, 12f, 9f); circle(8.5f, 10f, 1.2f, true); circle(15.5f, 10f, 1.2f, true); path { moveTo(7.5f, 14.5f); cubicTo(9.5f, 18f, 14.5f, 18f, 16.5f, 14.5f) } }
+        Ic.LiveStage -> { listOf(5f, 12f, 19f).forEach { x -> val y = if (x == 12f) 8f else 9.5f; circle(x, y, 1.9f, true); line(x, y + 3f, x, 15f); line(x - 2f, y + 5f, x + 2f, y + 5f) }; drawOval(c, o(2f, 15f), Size(20f * s, 5.5f * s), style = st) }
+        Ic.LiveDraw -> { rect(3f, 4f, 13f, 13f); circle(9.5f, 9f, 2f); path { moveTo(5.5f, 15f); cubicTo(6f, 12f, 13f, 12f, 13.5f, 15f) }; path(true) { moveTo(21.5f, 9f); lineTo(14.5f, 17.5f); lineTo(13.5f, 21f); lineTo(16.8f, 19.6f); lineTo(23f, 11f); close() } }
         Ic.Joystick -> { circle(12f, 12f, 9f); circle(15f, 9f, 3f, true) }
         Ic.Tree -> { circle(12f, 4.5f, 2f); circle(5f, 19f, 2f); circle(12f, 19f, 2f); circle(19f, 19f, 2f); line(12f, 6.5f, 12f, 17f); line(12f, 11f, 5f, 17f); line(12f, 11f, 19f, 17f) }
         Ic.Turn -> { drawOval(c, o(3f, 8f), Size(18f * s, 8f * s), style = st); path { moveTo(16f, 5f); lineTo(19f, 8f); lineTo(16f, 11f) }; line(12f, 3f, 12f, 21f) }

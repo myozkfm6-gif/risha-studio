@@ -93,6 +93,8 @@ class WorkState(val project: Project) {
     var faceOpen by mutableStateOf(false)
     /** الأداء الحي: "cam" بالكاميرا، "mic" بالصوت. */
     var perform by mutableStateOf<String?>(null)
+    /** النقل الحي: مسرح بنسخ من الشخصية يمشون ويا عظامها. */
+    var liveStage by mutableStateOf(false)
     /** الكلام المكتوب يبقى حتى لو انسدت النافذة. */
     var speakText by mutableStateOf("")
     var ref3dOpen by mutableStateOf(false)

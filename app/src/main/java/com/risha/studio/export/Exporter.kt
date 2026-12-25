@@ -183,7 +183,7 @@ object Exporter {
     }
 
     /** ينسخ الملف إلى المعرض (صور/فيديو) أو التنزيلات عبر MediaStore. */
-    private fun publish(ctx: Context, file: File, f: Format): Uri? {
+    internal fun publish(ctx: Context, file: File, f: Format): Uri? {
         if (Build.VERSION.SDK_INT < 29) return null
         val (coll, dir) = when (f) {
             Format.Png, Format.Gif, Format.Sprite, Format.Sticker -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_PICTURES
