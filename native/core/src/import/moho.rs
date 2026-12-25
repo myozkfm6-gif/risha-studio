@@ -1589,6 +1589,12 @@ fn vis_track(c: &mut Ctx, id: Id, vis: &[bool]) {
     c.im.doc.tracks.push(Track { target: Target::Layer(id), channel: Channel::Opacity, keys });
 }
 
+/// وحدة من العظمتين فوگ الثانية بالشجرة.
+fn related(doc: &crate::model::Document, a: Id, b: Id) -> bool {
+    let up = |mut x: Id, y: Id| { for _ in 0..doc.bones.len() { if x == y { return true; } match doc.bone_index(x).and_then(|i| doc.bones[i].parent) { Some(p) => x = p, None => return false } } false };
+    up(a, b) || up(b, a)
+}
+
 fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: Option<Id>, styles: &HashMap<String, Value>, pvis: Option<Vec<bool>>, chain: &[&'a Value]) {
     for l in ls {
         let ty = l.get("type").and_then(|t| t.as_str()).unwrap_or("");
@@ -1599,6 +1605,12 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
         // الطبقة المربوطة بعظمة كلها تتبعها
         let pb = l.get("parent_bone").and_then(|v| v.as_i64()).unwrap_or(-1);
         let lbone = if pb >= 0 && (pb as usize) < c.bcount { Some(c.bones[c.bbase + pb as usize]) } else { parent_bone };
+        // المجموعة مربوطة بعظمة (حذاء على القدم) والطبقة الي بداخلها عليها رقم عظمة ثانية ما إلها علاقة بيها (الحنج): رقم قديم باقي من النسخ،
+        // والطبقة تمشي ويا مجموعتها. إذا العظمة بنت عظمة المجموعة أو فوگها (ساعد بمجموعة ذراع) يبقى رقم الطبقة
+        let lbone = match (lbone, parent_bone) {
+            (Some(own), Some(grp)) if own != grp && c.bones[c.bbase..c.bbase + c.bcount].contains(&grp) && !related(&c.im.doc, own, grp) => Some(grp),
+            _ => lbone,
+        };
         let path = match &group { Some(g) => format!("{g}/{name}"), None => name.clone() };
         match ty {
             "MeshLayer" => {
@@ -2379,6 +2391,23 @@ mod smart_tests {
         let d = import("t", &doc).unwrap().doc;
         let right = d.bones.iter().find(|b| b.name == "right").unwrap().id;
         assert!(d.layers[0].cells[0].strokes.iter().flat_map(|s| s.skin.iter().flatten()).all(|w| w.b0 == right && w.w1 == 0.0));
+    }
+    /// حذاء: مجموعته مربوطة بالقدم، والطبقة الي بداخلها عليها رقم الحنج (باقي من النسخ) => تمشي ويا القدم. وساعد بمجموعة الذراع يبقى على الساعد.
+    #[test]
+    fn a_group_on_a_bone_beats_an_unrelated_layer_bone() {
+        let v2 = |x: f64, y: f64| json!({"type":"Vec2","when":[0],"val":[{"x":x,"y":y}]});
+        let pts: Vec<Value> = [(0.4, 0.0), (0.6, 0.0), (0.5, 0.2)].iter().map(|p| json!({"position":v2(p.0, p.1),"parent":-2})).collect();
+        let cps: Vec<Value> = (0..3).map(|i| json!({"point":i,"segments_on":true,"smoothness":{"type":"Val","when":[0],"val":[0.0]}})).collect();
+        let bone = |n: &str, p: i64| json!({"name":n,"parent":p,"length":0.2,"anim_pos":v2(0.1, 0.0),"anim_angle":{"type":"Val","when":[0],"val":[0.0]}});
+        for (pb, want) in [(1, "foot"), (2, "toe"), (0, "foot")] {
+            let doc = json!({"project_data":{"width":200,"height":200,"fps":24,"start_frame":1,"end_frame":10},
+              "layers":[{"type":"BoneLayer","name":"rig","visible":true,"skeleton":{"bones":[bone("foot", -1), bone("jaw", -1), bone("toe", 0)]},
+                "layers":[{"type":"GroupLayer","name":"shoe","visible":true,"parent_bone":0,"layers":[{"type":"MeshLayer","name":"sole","visible":true,"parent_bone":pb,"mesh":{"points":pts,"curves":[{"closed":true,"points":cps}],
+                    "shapes":[{"id":0,"has_fill":true,"has_outline":false,"edges":{"curve":[0,0,0],"segment":[0,1,2]},"style":{"fill_color":{"r":1,"g":0,"b":0,"a":1}}}]}}]}]}]});
+            let d = import("t", &doc).unwrap().doc;
+            let id = d.bones.iter().find(|b| b.name == want).unwrap().id;
+            assert!(d.layers[0].cells[0].strokes.iter().flat_map(|s| s.skin.iter().flatten()).all(|w| w.b0 == id && w.w1 == 0.0), "{pb}");
+        }
     }
     #[test]
     fn smart_bone_drives_points_and_switch_live() {
