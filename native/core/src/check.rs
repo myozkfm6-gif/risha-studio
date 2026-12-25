@@ -16,7 +16,7 @@ const VISIBLE: f32 = 0.05;
 
 /// `span` من ≤ إطار < إلى: الواجهة تفحص على دفعات حتى تبين النسبة وما يعلق التطبيق.
 pub fn distortion(doc: &Document, step: u32, span: (u32, u32)) -> Checked {
-    let bind = |pose: crate::anim::Pose| { let world = crate::rig::world(doc, &crate::rig::rest_locals(doc)); let skin = crate::rig::skin_matrices(doc, &world); FrameCtx { pose, world, skin } };
+    let bind = |pose: crate::anim::Pose| { let world = crate::rig::world(doc, &crate::rig::rest_locals(doc)); let skin = crate::rig::skin_matrices(doc, &world); FrameCtx { pose, world, skin, warps: vec![], turned: vec![] } };
     let last = doc.frames.saturating_sub(1);
     let mut list: Vec<u32> = (0..=last).step_by(step.max(1) as usize).collect();
     let last_in = |f: &u32| *f >= span.0 && *f < span.1;

@@ -185,7 +185,7 @@ fn animals_walk_by_leg_count_without_sliding() {
     let mut e = engine(beast(2));
     e.call("gait", &json!({"kind": "walk", "from": 0, "to": 72, "direction": -1})).unwrap();
     let h = id(&e.doc, "head", 0); let r = id(&e.doc, "B1", 0);
-    let x = |f: f32, b: Id| { let i = e.doc.bone_index(b).unwrap(); rig::world(&e.doc, &anim::evaluate(&e.doc, f).locals)[i].tx };
+    let x = |f: f32, b: Id| { let i = e.doc.bone_index(b).unwrap(); risha_core::render::frame_ctx(&e.doc, f).world[i].tx };
     assert!(x(10.0, h) < x(10.0, r) && x(70.0, r) < x(0.0, r) - 80.0);
 }
 

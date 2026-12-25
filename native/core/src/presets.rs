@@ -1257,7 +1257,27 @@ fn tumble(doc: &mut Document, a: &Args, from: f32, to: f32) -> Result<Report, St
     Ok(rep)
 }
 
+/// (اتجاه الوجه بدون المراية، الاتجاه الي يبين على الشاشة)
+pub(crate) fn facing_at(doc: &Document, from: f32) -> (f32, f32) {
+    let ri = root_index(doc);
+    let sx = crate::anim::evaluate_keys(doc, (from - 1.0).max(0.0)).locals[ri].sx;
+    let now = if sx * doc.bones[ri].sx < 0.0 { -rest_facing(doc) } else { rest_facing(doc) };
+    (now, now * crate::facing::side(doc, (from - 1.0).max(0.0)))
+}
+
 pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
+    if doc.bones.is_empty() || !PRESETS.iter().any(|p| p.0 == a.name) { return apply_drawn(doc, a); }
+    let from = a.from.max(0.0).round();
+    if a.to.min(doc.frames as f32 - 1.0).round() <= from { return apply_drawn(doc, a); }
+    let (now, shown) = facing_at(doc, from);
+    let want = if a.turn { -shown } else if a.direction != 0.0 { a.direction.signum() } else { shown };
+    let mut r = crate::facing::directed(doc, from, now, want, |d, dir| apply_drawn(d, &Args { direction: dir, turn: false, ..a.clone() }))?;
+    r.direction = want;
+    Ok(r)
+}
+
+/// الحركة باتجاه الرسم (المراية تصير برا، شوف facing::directed).
+fn apply_drawn(doc: &mut Document, a: &Args) -> Result<Report, String> {
     if !PRESETS.iter().any(|p| p.0 == a.name) {
         return Err(format!("حركة غير معروفة: {}", a.name));
     }
@@ -2082,7 +2102,7 @@ pub fn pose(doc: &mut Document, a: &PoseArgs) -> Result<Report, String> {
             pose.locals = locals.to_vec();
             let world = crate::rig::world(doc, &pose.locals);
             let skin = crate::rig::skin_matrices(doc, &world);
-            let ctx = crate::render::FrameCtx { pose, world, skin };
+            let ctx = crate::render::FrameCtx { pose, world, skin, warps: vec![], turned: vec![] };
             let (mut m, mut x0, mut x1) = (f32::MIN, f32::MAX, f32::MIN);
             for (li, l) in doc.layers.iter().enumerate() {
                 let rigged = l.bone.is_some() || l.cells.iter().any(|c| c.strokes.iter().any(|s| s.skin.is_some()));

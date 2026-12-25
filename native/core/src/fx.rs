@@ -116,6 +116,16 @@ pub enum Fx {
         chain: Id,
         target: Id,
     },
+    /// استدارة الشخصية ولفة راسها (شوف facing.rs).
+    Facing {
+        #[serde(default)] id: Id,
+        pivot: Id,
+        /// قمم عظام الشخصية (كل قطعة منفصلة إلها قمة)
+        tops: Vec<Id>,
+        /// بُعد محور المراية عن عظمة المحور
+        #[serde(default)] dx: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")] head: Option<crate::facing::HeadShape>,
+    },
     /// العيون تتابع عظمة هدف: البؤبؤ يتحرك جوه بياض العين (شوف gaze.rs).
     Gaze {
         #[serde(default)] id: Id,
@@ -203,14 +213,14 @@ impl Fx {
     pub fn id(&self) -> Id {
         match self {
             Fx::Spring { id, .. } | Fx::Driver { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
-            | Fx::IkPin { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } | Fx::Wind { id, .. } => *id,
+            | Fx::IkPin { id, .. } | Fx::Facing { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } | Fx::Wind { id, .. } => *id,
             Fx::Particles(p) => p.id,
         }
     }
     pub fn set_id(&mut self, v: Id) {
         match self {
             Fx::Spring { id, .. } | Fx::Driver { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
-            | Fx::IkPin { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } | Fx::Wind { id, .. } => *id = v,
+            | Fx::IkPin { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } | Fx::Facing { id, .. } | Fx::Wind { id, .. } => *id = v,
             Fx::Particles(p) => p.id = v,
         }
     }
@@ -222,6 +232,7 @@ impl Fx {
             Fx::CopyLoc { bone, source, .. } | Fx::Driver { bone, source, .. } => vec![*bone, *source],
             Fx::CopyRot { bone, source, .. } => vec![*bone, *source],
             Fx::IkPin { target, .. } | Fx::Gaze { target, .. } => vec![*target],
+            Fx::Facing { pivot, tops, head, .. } => std::iter::once(*pivot).chain(tops.iter().copied()).chain(head.map(|h| h.bone)).collect(),
             Fx::Particles(p) => p.bone.into_iter().collect(),
             _ => vec![],
         }

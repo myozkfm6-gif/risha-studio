@@ -389,7 +389,7 @@ impl Target {
 pub struct Exported { pub bytes: Vec<u8>, pub ext: &'static str, pub notes: Vec<String>, pub frames: u32 }
 
 pub fn export(doc: &Document, raw_assets: &HashMap<u64, Vec<u8>>, target: Target, mut progress: impl FnMut(f32)) -> Result<Exported, String> {
-    if target == Target::MohoRig { let r = crate::import::moho_back::export(doc, raw_assets); progress(1.0); return r; }
+    if target == Target::MohoRig { let flat = crate::facing::baked(doc); let r = crate::import::moho_back::export(flat.as_ref().unwrap_or(doc), raw_assets); progress(1.0); return r; }
     let n = doc.frames.max(1);
     let mut frames = Vec::with_capacity(n as usize);
     for f in 0..n {

@@ -53,7 +53,7 @@ fn ctx_at(doc: &Document, base: &Pose, dial: Option<(Id, f32)>, sw: Option<(Id, 
     }
     let world = crate::rig::world(doc, &p.locals);
     let skin = crate::rig::skin_matrices(doc, &world);
-    FrameCtx { pose: p, world, skin }
+    FrameCtx { pose: p, world, skin, warps: vec![], turned: vec![] }
 }
 
 /// الطبقات والخطوط الي يأثر عليها قرص.

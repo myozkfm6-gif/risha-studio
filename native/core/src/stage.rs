@@ -314,6 +314,8 @@ pub fn hold(doc: &mut Document, a: &HoldArgs) -> Result<Held, String> {
     if doc.frames < to as u32 + 1 { doc.frames = to as u32 + 1; }
     // الإيد تروح للشي قبل المسك وترجع لحركتها بعده
     let arm = p.arms[side].unwrap();
+    // الشخصية المستديرة: الهدف بمكانه قبل المراية
+    let goal = ctx.turned.get(hb).and_then(|m| m.invert()).map_or(c, |m| m.apply(c.0, c.1));
     if let (Some(u), Some(f)) = (doc.bone_index(arm.upper), arm.fore.and_then(|f| doc.bone_index(f))) {
         let t = (fps * 0.4).round().max(3.0);
         let s = (from - t).max(0.0); let last_f = from + t;
@@ -327,11 +329,11 @@ pub fn hold(doc: &mut Document, a: &HoldArgs) -> Result<Held, String> {
             let pt = w[hb].apply(palm[side].unwrap().1 .0, palm[side].unwrap().1 .1);
             let e = w[f].invert().map_or((arm.tip, 0.0), |m| m.apply(pt.0, pt.1));
             let now = w[f].apply(e.0, e.1);
-            let tgt = (now.0 + (c.0 - now.0) * g, now.1 + (c.1 - now.1) * g);
+            let tgt = (now.0 + (goal.0 - now.0) * g, now.1 + (goal.1 - now.1) * g);
             two_bone(doc, &mut l, u, f, e, tgt, if tgt.0 > w[u].tx { 1.0 } else { -1.0 });
             let w = crate::rig::world(doc, &l);
             let end = w[f].apply(e.0, e.1);
-            if fr == from { out.reach = (end.0 - c.0).hypot(end.1 - c.1) < (bx[2] - bx[0]).max(bx[3] - bx[1]).max(12.0); }
+            if fr == from { out.reach = (end.0 - goal.0).hypot(end.1 - goal.1) < (bx[2] - bx[0]).max(bx[3] - bx[1]).max(12.0); }
             let mut live = Live { bones: vec![(arm.upper, Channel::Rot, l[u].rot), (doc.bones[f].id, Channel::Rot, l[f].rot)], ..Default::default() };
             p.attach(doc, &l, &crate::presets::base_world(doc), &[arm.upper, doc.bones[f].id], &mut live);
             lives.push(live); fr += 1.0;

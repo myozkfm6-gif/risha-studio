@@ -373,6 +373,8 @@ pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_
             Fx::CopyLoc { bone, source, dx, dy, .. } => { *bone = m(*bone); *source = m(*source); *dx *= sxw; *dy *= sc; }
             Fx::CopyRot { bone, source, .. } | Fx::Driver { bone, source, .. } => { *bone = m(*bone); *source = m(*source); }
             Fx::IkPin { chain, target, .. } => { *chain = m(*chain); *target = m(*target); }
+            // نقاط الشخصية المضافة: بعد دمجها محسوبة بمكانها الأصلي، فشكل الراس يبقى صح
+            Fx::Facing { pivot, tops, head, .. } => { *pivot = m(*pivot); for t in tops.iter_mut() { *t = m(*t); } if let Some(h) = head { h.bone = m(h.bone); } }
             Fx::Gaze { target, eyes, .. } => { *target = m(*target); for e in eyes { for p in e.white.iter_mut().chain(&mut e.pupil) { *p = m(*p); } } }
             // جسيمات طالعة من عظمة الشخصية تجي وياها؛ مؤثرات المشهد كله (مطر، اهتزاز كاميرا، عمق) تبقى مال الخلفية
             Fx::Particles(p) if p.bone.is_some() => { p.bone = p.bone.map(m); p.layer = p.layer.filter(|l| live(l)).map(m); p.size *= sc; p.speed *= sc; }

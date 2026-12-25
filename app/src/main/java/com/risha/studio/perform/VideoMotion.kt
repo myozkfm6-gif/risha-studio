@@ -73,7 +73,7 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
     var shot by remember { mutableStateOf<CamShot?>(null) }
     var progress by remember { mutableStateOf<Float?>(null) }
     var stage by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf(if (Tracker.supported) "اختار فيديو بيه إنسان واحد واضح، والأحسن جسمه كامل بالصورة والكاميرا ثابتة." else "هالجهاز ما يدعم قراءة الجسم (يحتاج أندرويد 9 وفوگ).") }
+    var note by remember { mutableStateOf(if (Tracker.supported) "اختار فيديو بيه إنسان واحد (أو إيد بس). الأحسن جسمه كامل بالصورة والكاميرا ثابتة." else "هالجهاز ما يدعم قراءة الجسم (يحتاج أندرويد 9 وفوگ).") }
     var job by remember { mutableStateOf<Job?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u ->
         if (u != null) scope.launch {
@@ -90,15 +90,15 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
         job = scope.launch {
             val out = withContext(Dispatchers.Default) {
                 runCatching {
-                    // الشخصية بيها رسمات إيد أو عظام أصابع؟ نقرا الأصابع هم
+                    // الشخصية إلها ذراع أو أصابع؟ نقرا الكف هم: فيديو بيه إيد بس يحرك الذراع
                     val hands = take != Take.Face && runCatching {
                         val r = st.project.query("perform_start", obj("frame" to from, "body" to true).apply { who?.let { put("who", it) } }) as JSONObject
-                        r.getJSONArray("parts").toString().contains("fingers")
+                        r.getJSONArray("parts").toString().let { "fingers" in it || "arms" in it }
                     }.getOrDefault(false).also { runCatching { st.project.query("perform_stop", JSONObject()) } }
                     val need = listOfNotNull(Model.Hand.takeIf { hands }, Model.Face.takeIf { take != Take.Body }, Model.Pose.takeIf { take != Take.Face }).filter { !it.ready(ctx) }
                     need.forEach { m -> stage = "أنزل ${m.label} (مرة وحدة)…"; m.download(ctx) { progress = it } }
                     stage = "أقرا الحركة من الفيديو…"
-                    val samples = JSONArray(); var seen = 0; var n = 0; val step = 1f / 15f
+                    val samples = JSONArray(); var seen = 0; var alone = 0; var n = 0; val step = 1f / 15f
                     Tracker(ctx, take != Take.Face, take != Take.Body, everyFrame = true, wantHands = hands).use { tr -> VideoFrames(ctx, u).use { v ->
                         var t = a
                         while (t <= b && isActive) {
@@ -106,7 +106,7 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
                             if (img != null) {
                                 val feed = if (mirror) img.copy(Bitmap.Config.ARGB_8888, false) else flip(img)
                                 val r = tr.read(feed, t - a, ((t - a) * 1000).toLong())
-                                n++; if (r.json.has("shapes") || r.json.has("pose")) { seen++; samples.put(r.json) }
+                                n++; if (r.json.has("shapes") || r.json.has("pose") || r.hands.isNotEmpty()) { seen++; if (!r.json.has("shapes") && !r.json.has("pose")) alone++; samples.put(r.json) }
                                 // العرض يقلب النقاط؛ إذا الصورة انقلبت للقراءة فالأصلية هي مرايتها
                                 shot = CamShot(if (mirror) flip(img) else img, r.face, r.body, r.hands)
                             }
@@ -114,7 +114,7 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
                         }
                     } }
                     if (!isActive) return@runCatching null
-                    if (seen < 4) error("ما لگيت إنسان واضح بهالجزء من الفيديو")
+                    if (seen < 4) error(if (hands || take == Take.Face) "ما لگيت وجه ولا جسم ولا إيد واضحة بهالجزء من الفيديو. جرب جزء ثاني أو إضاءة أقوى" else "ما لگيت وجه ولا جسم واضح، وهالشخصية ما بيها ذراع حتى تتبع الإيد")
                     stage = "أكتب الحركة على الشخصية…"
                     val args = obj("from" to from, "body" to (take != Take.Face), "gain" to gain).put("samples", samples)
                     who?.let { args.put("who", it) }; take.only?.let { args.put("only", JSONArray(it)) }
@@ -122,13 +122,14 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
                     val audio = if (sound) runCatching { com.risha.studio.export.AudioMix.decodePart(ctx, u, a, b) }.getOrNull()?.takeIf { it.any { x -> x > 200 || x < -200 } } else null
                     st.project.begin()
                     val r = try { (st.project.call("perform_write", args) as JSONObject).also { if (audio != null) com.risha.studio.export.AudioMix.add(st.project, "صوت الفيديو", "audio/wav", VoiceMeter.wav(audio, audio.size, com.risha.studio.export.AudioMix.RATE), from.toFloat()) }.also { st.project.commit() } } catch (e: Throwable) { runCatching { st.project.rollback() }; throw e }
+                    if (alone > seen / 2) r.put("hand", true)
                     Triple(r, seen, n)
                 }
             }
             progress = null
             out.onSuccess { o -> if (o != null) {
                 st.mode = Mode.Animate; st.frame = from; if (sound) st.audioRev++
-                st.message = "انتقلت الحركة: ${o.first.optInt("keys")} مفتاح من الإطار ${from + 1} إلى ${o.first.optInt("to") + 1}" + if (o.second < o.third * 0.8f) " (بـ${o.third - o.second} لقطة ما بيّن الإنسان)" else ""
+                st.message = (if (o.first.optBoolean("hand")) "الفيديو بيه إيد بس، فنقلت حركتها لذراع الشخصية. " else "") + "انتقلت الحركة: ${o.first.optInt("keys")} مفتاح من الإطار ${from + 1} إلى ${o.first.optInt("to") + 1}" + if (o.second < o.third * 0.8f) " (بـ${o.third - o.second} لقطة ما بيّن بيها شي)" else ""
                 onClose()
             } }.onFailure { note = "ما كملت: ${it.message}" }
         }

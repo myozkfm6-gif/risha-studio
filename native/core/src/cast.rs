@@ -158,6 +158,8 @@ pub fn on<R>(doc: &mut Document, who: Option<&str>, f: impl FnOnce(&mut Document
     // تكرار انفرد لمفاتيح عادية بالنسخة لازم ينفرد هنا هم
     doc.cycles.retain(|t| !matches!(t, Target::Bone(b) if a.bones.contains(b)) || d.cycles.contains(t));
     doc.tracks.extend(d.tracks.into_iter().filter(|t| mine(t)));
+    // استدارة الشخصية تنضاف للمشهد ويا حركتها
+    for f in d.fx { if matches!(f, crate::fx::Fx::Facing { .. }) { crate::facing::ensure(doc, f); } }
     Ok(r)
 }
 

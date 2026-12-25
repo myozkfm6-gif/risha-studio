@@ -213,7 +213,8 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
             if (w < 8 || h < 8) continue
             val t = SystemClock.elapsedRealtime()
             runCatching {
-                val u = if (every > 42f && fedAt > 0) (t - fedAt) / every else 2f
+                // نرسم المكان الي تكون بيه الشخصية من تطلع الصورة: الجهاز البطيء جان يبدي ورا القراءة مباشرة فتبقى الشخصية مكانها
+                val u = if (every > 42f && fedAt > 0) (t - fedAt + ms) / every else 2f
                 val glide = u < 1.4f
                 if (glide) project.query("perform_glide", obj("u" to min(1f, u), "t" to now()))
                 // جهاز بطيء: صورة أصغر بدل ما تتقطع

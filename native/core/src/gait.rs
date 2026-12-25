@@ -124,6 +124,24 @@ fn beat(kind: &str, l: &Limb, pairs: usize) -> (f32, f32) {
 }
 
 pub fn gait(doc: &mut Document, a: &GaitArgs) -> Result<Gaited, String> {
+    if doc.bones.is_empty() { return gait_drawn(doc, a); }
+    let from = a.from.max(0.0).round();
+    let now = facing_now(doc, from);
+    let shown = now * crate::facing::side(doc, from);
+    let want = if a.direction != 0.0 { a.direction.signum() } else { shown };
+    crate::facing::directed(doc, from, now, want, |d, dir| gait_drawn(d, &GaitArgs { direction: dir, kind: a.kind.clone(), ..*a }))
+}
+
+/// اتجاه الوجه بالمشهد بدون المراية: بعض الملفات تقلب الشخصية عن وضع رسمها.
+fn facing_now(doc: &Document, from: f32) -> f32 {
+    let face = crate::presets::rest_facing(doc);
+    let Some(root) = Puppet::build(doc, from, true).root.and_then(|r| doc.bone_index(r)) else { return face };
+    let w = crate::rig::world(doc, &stand_locals(doc, from, root));
+    let rest = crate::presets::base_world(doc);
+    if (0..w.len()).map(|i| (rest[i].tx - rest[root].tx) * (w[i].tx - w[root].tx)).sum::<f32>() < 0.0 { -face } else { face }
+}
+
+fn gait_drawn(doc: &mut Document, a: &GaitArgs) -> Result<Gaited, String> {
     if !GAITS.iter().any(|g| g.0 == a.kind) { return Err(format!("مشية غير معروفة: {}. الموجود: {}", a.kind, GAITS.iter().map(|g| g.0).collect::<Vec<_>>().join("، "))); }
     let from = a.from.max(0.0).round();
     let n = (a.to - from).round() as i64 + 1;

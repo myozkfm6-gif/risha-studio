@@ -46,6 +46,8 @@ fn best_fit(rest: &[crate::model::Pt], now: &[(f32, f32, f32)]) -> Affine {
 pub fn posed_mesh(doc: &Document, ctx: &FrameCtx, m: &ImageMesh) -> Vec<(f32, f32)> {
     m.rest.iter().enumerate().map(|(k, p)| {
         let w = m.skin.get(k);
+        let o = match w { Some(w) if !ctx.warps.is_empty() => crate::facing::shift(ctx, p[0], p[1], |on| crate::facing::held(doc, w, on)), _ => (0.0, 0.0) };
+        let p = &[p[0] + o.0, p[1] + o.1];
         let (mut x, mut y, mut tw) = (0.0, 0.0, 0.0);
         let (mut best, mut bw) = (None, 0.0f32);
         if let Some(w) = w {
@@ -98,6 +100,10 @@ pub struct FrameCtx {
     pub pose: Pose,
     pub world: Vec<Affine>,
     pub skin: Vec<Affine>,
+    /// لفة الراس (شوف facing.rs)
+    pub warps: Vec<crate::facing::Warp>,
+    /// مراية كل عظمة (فارغة = ماكو شخصية مستديرة)
+    pub turned: Vec<Affine>,
 }
 
 /// إطار سالب = وضع الراحة (لتحرير الهيكل بدون تأثير المفاتيح).
@@ -111,7 +117,8 @@ pub fn frame_ctx(doc: &Document, frame: f32) -> FrameCtx {
     };
     let world = rig::world(doc, &pose.locals);
     let skin = rig::skin_matrices(doc, &world);
-    let mut ctx = FrameCtx { pose, world, skin };
+    let mut ctx = FrameCtx { pose, world, skin, warps: vec![], turned: vec![] };
+    if frame >= 0.0 { crate::facing::apply(doc, &mut ctx); }
     if frame >= 0.0 { crate::gaze::apply(doc, &mut ctx, frame); }
     ctx
 }
@@ -128,6 +135,24 @@ fn painted(ctx: &FrameCtx, s: &Stroke) -> Option<Stroke> {
 
 /// نقاط الخط بعد التشويه.
 pub fn posed_points(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -> Vec<(f32, f32, f32)> {
+    if !ctx.warps.is_empty() && !layer.ground {
+        // لفة الراس: الملامح تمشي بمكان الراحة، وبعدها العظام تشيلها مثل العادة
+        let whole = ctx.warps.iter().map(|w| crate::facing::layer_held(doc, layer, &w.inside)).fold(0.0, f32::max);
+        let skin = s.skin.as_ref().filter(|w| w.len() == s.points.len());
+        if whole > 0.0 || skin.is_some_and(|w| w.iter().any(|w| ctx.warps.iter().any(|h| crate::facing::held(doc, w, &h.inside) > 0.0))) {
+            let mut t = s.clone();
+            if let Some(off) = ctx.pose.stroke_off.get(&s.id) { for (p, o) in t.points.iter_mut().zip(off) { p.x += o[0]; p.y += o[1]; } }
+            for (i, p) in t.points.iter_mut().enumerate() {
+                let o = crate::facing::shift(ctx, p.x, p.y, |on| match skin { Some(w) => crate::facing::held(doc, &w[i], on), None => crate::facing::layer_held(doc, layer, on) });
+                p.x += o.0; p.y += o.1;
+            }
+            return posed_points_raw(doc, ctx, layer, &t);
+        }
+    }
+    posed_points_off(doc, ctx, layer, s)
+}
+
+fn posed_points_off(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -> Vec<(f32, f32, f32)> {
     // العظام الذكية تغيّر شكل النقاط (فم، جفون) قبل التشويه بالعظام
     if let Some(off) = ctx.pose.stroke_off.get(&s.id) {
         let mut t = s.clone();
@@ -146,7 +171,9 @@ fn posed_points_raw(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -
             i
         }).filter(|&i| doc.bones[i].name.starts_with(crate::compose::CARRIER));
         let base = top.map(|i| ctx.skin[i]).unwrap_or_default();
-        let flat: Vec<(f32, f32)> = s.points.iter().map(|p| base.apply(p.x, p.y)).collect();
+        let turn = s.skin.as_ref().and_then(|w| w.first()).map(|w| w.b0).or(layer.bone).or_else(|| layer.parents.first().map(|p| p.0)).and_then(|b| doc.bone_index(b)).and_then(|i| ctx.turned.get(i)).copied().unwrap_or_default();
+        let still = turn.invert().unwrap_or_default().mul(&base);
+        let flat: Vec<(f32, f32)> = s.points.iter().map(|p| still.apply(p.x, p.y)).collect();
         // الإزاحة: معدل حركة العظام الي شايلته (القدمين مثلاً) من مواقعها، حتى دوران القدم ما يزيحه
         let ids: std::collections::BTreeSet<Id> = match &s.skin {
             Some(w) => w.iter().flat_map(|w| w.pairs().into_iter().filter(|p| p.1 > 0.0).map(|p| p.0).collect::<Vec<_>>()).collect(),
@@ -155,10 +182,12 @@ fn posed_points_raw(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -
         let moves: Vec<f32> = ids.iter().filter_map(|b| doc.bone_index(*b)).filter_map(|i| {
             let o = (ctx.world[i].tx, ctx.world[i].ty);
             let r = ctx.skin[i].invert()?.apply(o.0, o.1);
-            Some(o.0 - base.apply(r.0, r.1).0)
+            // المستديرة: الحركة قبل المراية، والظل ينعكس وياها بعدين
+            let o = ctx.turned.get(i).and_then(|t| t.invert()).map_or(o, |t| t.apply(o.0, o.1));
+            Some(o.0 - still.apply(r.0, r.1).0)
         }).collect();
         let dx = moves.iter().sum::<f32>() / moves.len().max(1) as f32;
-        for (o, r) in out.iter_mut().zip(&flat) { o.0 = r.0 + dx; o.1 = r.1; }
+        for (o, r) in out.iter_mut().zip(&flat) { let q = turn.apply(r.0 + dx, r.1); o.0 = q.0; o.1 = q.1; }
         return out;
     }
     if let Some(j) = s.joints.as_ref().filter(|j| s.skin.is_some() && j.n as usize == out.len()) { fix_joints(doc, ctx, j, &mut out); }
@@ -253,7 +282,14 @@ fn posed_points_skin(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) 
 /// مصفوفة رسم جزء صورة: من مستطيل المصدر (0,0,w,h) إلى المشهد.
 pub fn image_matrix(doc: &Document, ctx: &FrameCtx, layer: &Layer, img: &ImagePart, region: [f32; 4]) -> Affine {
     let base = layer.bone.and_then(|b| doc.bone_index(b)).map(|i| ctx.world[i]).unwrap_or_default();
-    base.mul(&Affine::trs(img.x, img.y, img.rot, img.sx, img.sy)).mul(&Affine::translate(-region[2] * 0.5, -region[3] * 0.5))
+    // صورة ملامح على الراس: تمشي كلها ويا اللفة
+    let o = if ctx.warps.is_empty() { None } else { layer.bone.and_then(|b| doc.bone_index(b)).and_then(|i| {
+        let rest = ctx.skin[i].invert()?.mul(&ctx.world[i]);
+        let c = rest.apply(img.x, img.y);
+        let s = crate::facing::shift(ctx, c.0, c.1, |on| crate::facing::layer_held(doc, layer, on));
+        let q = rest.invert()?.apply(c.0 + s.0, c.1 + s.1); Some((q.0 - img.x, q.1 - img.y))
+    }) }.unwrap_or((0.0, 0.0));
+    base.mul(&Affine::trs(img.x + o.0, img.y + o.1, img.rot, img.sx, img.sy)).mul(&Affine::translate(-region[2] * 0.5, -region[3] * 0.5))
 }
 
 pub fn region_of(img: &ImagePart, idx: Option<u32>) -> Option<[f32; 4]> {

@@ -125,7 +125,11 @@ pub fn apply(doc: &Document, ctx: &mut FrameCtx, frame: f32) {
     // (العيون، القوة، نقطة بالمشهد أو اتجاه من مكان البؤبؤ المرسوم)
     enum Aim { At(f32, f32), Turn(f32, f32) }
     let mut jobs: Vec<(&Vec<Eye>, f32, Aim)> = vec![];
-    for (eyes, x, y) in live.into_iter().flatten() { jobs.push((eyes, 1.0, Aim::Turn(*x, *y))); }
+    for (eyes, x, y) in live.into_iter().flatten() {
+        // النظرة محسوبة على وضع الرسم؛ الشخصية المستديرة نظرتها تنعكس وياها
+        let m = if ctx.turned.is_empty() { 1.0 } else { eyes.first().and_then(|e| at.get(e.pupil.first()?)).and_then(|(li, s)| s.skin.as_ref().and_then(|w| w.first()).map(|w| w.b0).or(doc.layers[*li].bone)).and_then(|b| doc.bone_index(b)).map_or(1.0, |i| ctx.turned[i].a.signum()) };
+        jobs.push((eyes, 1.0, Aim::Turn(*x * m, *y)));
+    }
     for f in doc.fx.iter().filter(|_| live.is_none()) {
         let Fx::Gaze { target, eyes, from, to, influence, parallel, .. } = f else { continue };
         let k = (((frame - from) / EASE + 1.0).min(to.map_or(1.0, |t| (t - frame) / EASE + 1.0))).clamp(0.0, 1.0);

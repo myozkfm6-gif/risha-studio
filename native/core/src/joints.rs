@@ -29,7 +29,7 @@ fn base(doc: &Document) -> Base { Base { pose: crate::render::frame_ctx(doc, 0.0
 fn bent(doc: &Document, b: &Base, bi: usize, angle: f32) -> FrameCtx {
     let mut l = b.locals.clone(); l[bi].rot += angle;
     let world = rig::world(doc, &l); let skin = rig::skin_matrices(doc, &world);
-    FrameCtx { pose: b.pose.clone(), world, skin }
+    FrameCtx { pose: b.pose.clone(), world, skin, warps: vec![], turned: vec![] }
 }
 
 /// مفصل حقيقي: عظمة إلها أب، والأب ينتهي عندها تقريباً (كوع، ركبة، كتف، كاحل).

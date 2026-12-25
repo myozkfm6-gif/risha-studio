@@ -18,6 +18,7 @@ pub mod io;
 pub mod import;
 pub mod intel;
 pub mod face;
+pub mod facing;
 pub mod gaze;
 pub mod perform;
 pub mod fx;
@@ -1721,7 +1722,11 @@ impl Engine {
         let (tx, ty) = (f(a, "x")?, f(a, "y")?);
         let mode = a.get("mode").and_then(|v| v.as_str()).unwrap_or("rotate");
         // اللمسة على الشاشة؛ إذا طبقة الشخصية ماشية نرجعها لمكان الهيكل
-        let (tx, ty) = match self.doc.bone_index(bone).and_then(|i| render::bone_carry(&self.doc, &render::frame_ctx(&self.doc, frame)).get(i).and_then(|m| m.invert())) { Some(m) => m.apply(tx, ty), None => (tx, ty) };
+        let (tx, ty) = match self.doc.bone_index(bone).and_then(|i| {
+            let c = render::frame_ctx(&self.doc, frame);
+            let m = render::bone_carry(&self.doc, &c).get(i).copied().unwrap_or_default();
+            c.turned.get(i).map_or(m, |t| m.mul(t)).invert()
+        }) { Some(m) => m.apply(tx, ty), None => (tx, ty) };
         let setup = a.get("setup").and_then(|v| v.as_bool()).unwrap_or(false);
         let bi = self.doc.bone_index(bone).ok_or("العظمة غير موجودة")?;
         let before = anim::evaluate(&self.doc, frame).locals;

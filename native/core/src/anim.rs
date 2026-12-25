@@ -130,6 +130,8 @@ pub struct Pose {
     pub stroke_paint: std::collections::HashMap<Id, Vec<u32>>,
     /// الخيار المختار بكل طبقة تبديل (نفس ترتيب doc.switches).
     pub switch_sel: Vec<u32>,
+    /// استدارة الشخصيات ولفة راسها (عظمة المحور، القناة، القيمة).
+    pub turns: Vec<(Id, Channel, f32)>,
 }
 
 impl Pose {
@@ -147,6 +149,7 @@ impl Pose {
             stroke_paint: Default::default(),
             stroke_grad: Default::default(),
             switch_sel: doc.switches.iter().map(|s| s.default).collect(),
+            turns: vec![],
         }
     }
 }
@@ -175,6 +178,7 @@ pub fn evaluate_keys(doc: &Document, frame0: f32) -> Pose {
                     Channel::Rot => l.rot = v,
                     Channel::Sx => l.sx = v,
                     Channel::Sy => l.sy = v,
+                    Channel::Turn | Channel::LookX | Channel::LookY => pose.turns.push((id, t.channel, v)),
                     _ => {}
                 }
             }

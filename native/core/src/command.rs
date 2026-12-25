@@ -519,6 +519,8 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
             doc.ik_chains.retain(|c| c.bones.len() >= 2);
             // المؤثرات المربوطة بالعظمة المحذوفة أو بسلسلة انحذفت تنشال (التراجع يرجعها من النسخة).
             let chains: Vec<Id> = doc.ik_chains.iter().map(|c| c.id).collect();
+            // قطعة من الشخصية انحذفت: الاستدارة تبقى للباقي
+            for f in doc.fx.iter_mut() { if let crate::fx::Fx::Facing { pivot, tops, head, .. } = f { if *pivot != id { tops.retain(|t| *t != id); if head.is_some_and(|h| h.bone == id) { *head = None; } } } }
             doc.fx.retain(|f| !f.bones().contains(&id) && !matches!(f, crate::fx::Fx::IkPin { chain, .. } if !chains.contains(chain)));
             for l in doc.layers.iter_mut() {
                 if l.bone == Some(id) {

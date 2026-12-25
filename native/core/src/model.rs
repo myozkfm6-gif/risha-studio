@@ -1170,6 +1170,11 @@ pub enum Channel {
     Opacity,
     /// إزاحة ترتيب رسم الطبقة (ترتيب طبقات متحرك).
     Z,
+    /// استدارة الشخصية: 1 مثل الرسم، -1 معكوسة (شوف facing.rs).
+    Turn,
+    /// لفة الراس يمين/يسار وفوگ/جوه (-1..1).
+    LookX,
+    LookY,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]

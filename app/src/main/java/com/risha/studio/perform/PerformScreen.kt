@@ -64,6 +64,9 @@ enum class Take(val label: String, val only: List<String>?) {
 }
 
 /** لقطة من الكاميرا جاهزة للعرض: معكوسة مثل المراية، ونقاط وجهك وجسمك فوگها. */
+/** نفس قاعدة المحرك: مبيّنة، أو جوه الصورة والقارئ شبه متأكد. الي ينرسم هو الي يحرك الشخصية. */
+fun seen(b: FloatArray, i: Int): Boolean { val v = b[i * 3 + 2]; return v > 0.5f || v > 0.2f && b[i * 3] in -0.03f..1.03f && b[i * 3 + 1] in -0.03f..1.03f }
+
 class CamShot(val bmp: Bitmap, val face: FloatArray?, val body: FloatArray?, val hands: List<FloatArray> = emptyList(), val face2: FloatArray? = null, val body2: FloatArray? = null)
 
 /**
@@ -75,7 +78,8 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
     val ctx = LocalContext.current; val owner = LocalLifecycleOwner.current; val scope = rememberCoroutineScope()
     val cast by produceState<List<Pair<String, String>>?>(null) { value = withContext(Dispatchers.Default) { sceneCharacters(st.project) } }
     var picked by remember { mutableStateOf<String?>(null) }
-    var body by remember { mutableStateOf(false) }
+    // الجسم شغال من البداية: ترفع إيدك فترتفع إيده بدون ما تدور على زر
+    var body by remember { mutableStateOf(true) }
     // شخصين قدام الكاميرا، كل واحد شخصيته
     var duo by remember { mutableStateOf(false) }
     var picked2 by remember { mutableStateOf<String?>(null) }
@@ -143,10 +147,13 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
 
     // الكاميرا
     // الشخصية بيها رسمات إيد أو عظام أصابع: نقرا أصابعك
-    val hands = body && fingers && session?.parts?.contains("fingers") == true
-    val models = listOfNotNull(Model.Face, Model.Pose.takeIf { body }, Model.Hand.takeIf { hands })
+    // شخصية بلا إيدين ولا رجلين (راس بس): ما نشغل قارئ الجسم بلا فايدة
+    val limbs = session?.parts?.any { it == "arms" || it == "legs" } ?: true
+    // نقاط الكف تفيد الذراع هم: تبيّن وين إيدك حتى لو كوعك برا الصورة
+    val hands = body && limbs && fingers
+    val models = listOfNotNull(Model.Face, Model.Pose.takeIf { body && limbs }, Model.Hand.takeIf { hands })
     val missing = remember(body, hands, modelsRev) { models.filter { !it.ready(ctx) } }
-    if (!voiceOnly && able) DisposableEffect(session, camOk, front, hands, missing.isEmpty()) {
+    if (!voiceOnly && able) DisposableEffect(session, camOk, front, hands, limbs, missing.isEmpty()) {
         val s = session
         val exec = Executors.newSingleThreadExecutor(); var tracker: Tracker? = null; var gone = false; var provider: ProcessCameraProvider? = null
         var eye: ImageAnalysis? = null
@@ -172,7 +179,7 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
                     an.setAnalyzer(exec) { img ->
                         // خطأ بصورة وحدة ما يوگف التطبيق
                         try {
-                            val tr = tracker ?: Tracker(ctx, body, wantHands = hands, people = s.people).also { tracker = it }
+                            val tr = tracker ?: Tracker(ctx, body && limbs, wantHands = hands, people = s.people).also { tracker = it }
                             // وقت التقاط الصورة، مو وقت وصولها: الشفايف تبقى ويا صوتك
                             val t = (s.now() - lagOf(img.imageInfo.timestamp, android.os.SystemClock.elapsedRealtimeNanos(), System.nanoTime())).coerceAtLeast(lastT + 0.001f); lastT = t
                             val up = pool.upright(img.toBitmap(), img.imageInfo.rotationDegrees)
@@ -238,6 +245,7 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
         voiceOnly -> if (mic?.meter?.works == true) "احچي، الفم يتبعك. من تجهز دوس تسجيل" else "احچي حتى أسمع صوتك"
         shot == null -> "أفتح الكاميرا…"
         !faceSeen && pair -> "أشوف واحد بس: وگفوا اثنينكم قدام الكاميرا، والي يسار الشاشة يحرك الشخصية الأولى"
+        !faceSeen && shot?.hands?.isNotEmpty() == true -> "أشوف إيدك بس: ذراع الشخصية تتبعها. بيّن وجهك إذا تريده يتحرك هم"
         !faceSeen -> "ما أشوف وجهك: قرب شوية وخلي الضوة گدامك"
         !s.calibrated -> "باوع گدامك وأنت مرتاح، أعاير على وجهك…"
         body && !legs && take != Take.Face -> "الوجه والإيدين تمام. ابتعد حتى تبين رجليك إذا تريد مشي ونط"
@@ -274,7 +282,7 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
             PerformSession.Zoom.entries.forEach { z -> FilterChip(s?.zoom == z, { s?.zoom = z; s?.kick() }, { Text(z.label, fontSize = 11.sp) }) }
             if (!voiceOnly) {
                 FilterChip(body, { if (!rec) { body = !body } }, { Text("جسمي كله", fontSize = 11.sp) })
-                if (body && s?.parts?.contains("fingers") == true) FilterChip(fingers, { if (!rec) fingers = !fingers }, { Text("أصابعي", fontSize = 11.sp) })
+                if (body && limbs) FilterChip(fingers, { if (!rec) fingers = !fingers }, { Text("أصابعي", fontSize = 11.sp) })
                 GAINS.forEach { (v, t) -> FilterChip(gain == v, { if (!rec) gain = v }, { Text(t, fontSize = 11.sp) }) }
                 FilterChip(alone, { if (!rec) alone = !alone }, { Text("وحدي (عد 10)", fontSize = 11.sp) })
                 Take.entries.forEach { t -> if (t == Take.All || body || t == Take.Face) FilterChip(take == t, { if (!rec) take = t }, { Text(t.label, fontSize = 11.sp) }) }
@@ -392,7 +400,7 @@ fun CameraStage(shot: CamShot?, fit: Boolean = false) {
             fun at(x: Float, y: Float) = Offset(ox + (1 - x) * iw * k, oy + y * ih * k)
             for ((face, tint) in listOf(c.face to TINT, c.face2 to TINT2)) face?.let { f -> LINES.forEachIndexed { n, l -> line(l, if (n == 6) 0x55 else 0xDD, 2.dp.toPx(), tint) { i -> if (i * 2 + 1 < f.size) at(f[i * 2], f[i * 2 + 1]) else null } } }
             c.hands.forEach { h -> FINGERS.forEach { l -> line(l, 0xDD, 2.dp.toPx()) { i -> if (i * 3 + 1 < h.size) at(h[i * 3], h[i * 3 + 1]) else null } } }
-            for ((body, tint) in listOf(c.body to TINT, c.body2 to TINT2)) body?.let { b -> ARMS.forEach { l -> line(l, 0xDD, 3.dp.toPx(), tint) { i -> if (i * 3 + 2 < b.size && b[i * 3 + 2] > 0.5f) at(b[i * 3], b[i * 3 + 1]) else null } } }
+            for ((body, tint) in listOf(c.body to TINT, c.body2 to TINT2)) body?.let { b -> ARMS.forEach { l -> line(l, 0xDD, 3.dp.toPx(), tint) { i -> if (i * 3 + 2 < b.size && seen(b, i)) at(b[i * 3], b[i * 3 + 1]) else null } } }
         }
     }
 }
