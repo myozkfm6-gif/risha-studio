@@ -72,6 +72,22 @@ fn u(v: &Value, k: &str) -> Result<u64, String> {
     v.get(k).and_then(|x| x.as_u64()).ok_or(format!("حقل ناقص: {k}"))
 }
 
+/// أرقام خيالية (إطار رقم مليار مثلاً) من ملف أو وكيل تحجز ذاكرة الجهاز كلها وتوگف التطبيق: تنرفض قبل ما نبدي.
+fn sane(a: &Value) -> Result<(), String> {
+    let Some(o) = a.as_object() else { return Ok(()) };
+    for (k, v) in o {
+        let Some(x) = v.as_f64() else { continue };
+        let top = match k.as_str() {
+            "from" | "to" | "frame" | "start" | "at" | "end" | "frames" | "len" | "samples" | "count" | "n" | "repeat" | "steps" | "copies" | "width" | "height" | "every" | "cycle" => 100_000.0,
+            "iterations" | "passes" | "cols" | "rows" | "segments" | "sides" | "parts" | "levels" | "size" | "secs" | "seconds" | "slot" | "index" | "step" => 10_000.0,
+            _ if v.is_f64() => 1e7,
+            _ => continue,
+        };
+        if x.abs() > top { return Err(format!("القيمة «{k}» كبيرة كلش ({x})")); }
+    }
+    Ok(())
+}
+
 impl Engine {
     /// قائمة الرسم ويا مراعاة التايم لابس.
     pub fn draw_list(&self, frame: f32, only: Option<Id>) -> Vec<f32> {
@@ -186,6 +202,7 @@ impl Engine {
 
     /// واجهة JSON عامة.
     pub fn call(&mut self, method: &str, a: &Value) -> Result<Value, String> {
+        sane(a)?;
         match method {
             "exec" => {
                 let cmd: Command = serde_json::from_value(a.clone()).map_err(|e| format!("أمر غير صالح: {e}"))?;

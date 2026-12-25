@@ -158,7 +158,7 @@ impl Engine {
             })(),
             "weight_smooth" => (|| {
                 let layer = u(a, "layer")?;
-                let it = a.get("iterations").and_then(|v| v.as_u64()).unwrap_or(2) as usize;
+                let it = a.get("iterations").and_then(|v| v.as_u64()).unwrap_or(2).min(200) as usize;
                 self.edit(|d| weights::smooth(d, layer, it)).map(|n| json!({"points": n}))
             })(),
             "weight_normalize" => (|| {
@@ -936,7 +936,7 @@ impl Engine {
                     bones: a.get("bones").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
                     seconds: f(a, "seconds").unwrap_or(0.0),
                     gait: a.get("gait").and_then(|v| v.as_bool()).unwrap_or(false),
-                    samples: f(a, "samples").unwrap_or(5.0) as usize,
+                    samples: f(a, "samples").unwrap_or(5.0).clamp(1.0, 200.0) as usize,
                 };
                 Ok(crate::intel::motion_check(&self.doc, &e))
             })(),

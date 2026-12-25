@@ -1870,3 +1870,12 @@ fn a_slightly_damaged_project_is_healed_on_open() {
     let l = io::decode(&io::encode(&d, &Default::default(), "t").unwrap()).unwrap();
     assert_eq!((l.doc.bones[0].parent, l.doc.bones[1].parent), (None, Some(a)));
 }
+
+/// رقم خيالي من وكيل أو ملف ينرفض برسالة، ما يحجز ذاكرة الجهاز ولا يعلّق.
+#[test]
+fn absurd_numbers_are_refused_not_executed() {
+    let mut e = Engine::new(Document::new("x", 320, 240, 24, 24));
+    for (m, a) in [("add_steps", json!({"from": 0, "to": 1e30})), ("steps", json!({"to": 1e12})), ("weight_smooth", json!({"layer": 1, "iterations": 4294967295u64})), ("apply_preset", json!({"name": "walk", "from": 0, "to": -1e30}))] {
+        assert!(e.call(m, &a).unwrap_err().contains("كبيرة كلش"), "{m}");
+    }
+}
