@@ -125,3 +125,37 @@ fn every_move_leaves_the_earlier_scene_alone() {
     assert!(bad.is_empty(), "{}: {}", bad.len(), bad.join("\n"));
     assert!(n.values().sum::<usize>() > 100, "{n:?}");
 }
+
+/// قطعة مقصوصة بقناع (رسمة الحذاء بقالبه، الحلگ بالوجه) تبقى بيه لما الشخصية تتحرك.
+#[test]
+fn masked_pieces_stay_inside_their_mask() {
+    use risha_core::render::{frame_ctx, layer_shapes, FrameCtx};
+    let boxed = |q: &risha_core::model::Document, c: &FrameCtx, li: usize, f: u32| { let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN]; for p in layer_shapes(q, c, li, f, None).into_iter().flatten() { b = [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]; } (b[0] < b[2]).then_some(b) };
+    let cover = |a: [f32; 4], b: [f32; 4]| (a[2].min(b[2]) - a[0].max(b[0])).max(0.0) * (a[3].min(b[3]) - a[1].max(b[1])).max(0.0) / ((a[2] - a[0]) * (a[3] - a[1])).max(1.0);
+    let (mut pairs, mut bad) = (0, vec![]);
+    for dir in [concat!(env!("CARGO_MANIFEST_DIR"), "/../../app/src/main/assets/examples").to_string(), std::env::var("RISHA_MORE").unwrap_or_default()] {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for p in rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "risha")) {
+            let d = risha_core::io::decode(&std::fs::read(&p).unwrap()).unwrap().doc;
+            if d.bones.is_empty() { continue; }
+            let (c0, to) = (frame_ctx(&d, 0.0), (d.frames as i64 - 1).min(47));
+            for mv in ["walk_in_place", "wave", "jump"] {
+                let mut e = Engine::new(d.clone());
+                if e.call("apply_preset", &json!({"name": mv, "from": 0, "to": to})).is_err() { continue; }
+                for (li, l) in d.layers.iter().enumerate() {
+                    let Some(ci) = l.clip.and_then(|c| d.layers.iter().position(|x| x.id == c)) else { continue };
+                    if l.clip_invert || !l.clip_add.is_empty() || c0.pose.layer_opacity[li] < 0.1 { continue; }
+                    let (Some(a), Some(m)) = (boxed(&d, &c0, li, 0), boxed(&d, &c0, ci, 0)) else { continue };
+                    let base = cover(a, m); if base < 0.3 { continue; }
+                    pairs += 1;
+                    for f in (0..=to).step_by(6) {
+                        let c = frame_ctx(&e.doc, f as f32);
+                        let (Some(a), Some(m)) = (boxed(&e.doc, &c, li, f as u32), boxed(&e.doc, &c, ci, f as u32)) else { continue };
+                        if cover(a, m) < 0.45 * base { bad.push(format!("{} {mv} f{f} «{}» / «{}»", p.file_name().unwrap().to_string_lossy(), l.name, d.layers[ci].name)); break; }
+                    }
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{pairs}: {bad:#?}");
+}

@@ -339,7 +339,24 @@ fn satellites(doc: &Document, rs: &[Role]) -> Vec<(usize, usize)> {
             if let Some((d, j, ul)) = best { if d < ul.max(20.0) { out.push((i, j)); } }
         }
     }
+    if !rs.iter().any(|r| !matches!(r, Role::Other | Role::Root)) { face_pieces(doc, root_of(doc, rs), &mut out); }
     out
+}
+
+/// ملف وجه بس: عظام الحلگ مستقلة (بلا أب) والوجه على الجذر. إذا رسمها بنفس طبقة رسم الجذر أو مقصوص بيه، تلحقه وإلا الحلگ يطلع من الوجه.
+fn face_pieces(doc: &Document, root: usize, out: &mut Vec<(usize, usize)>) {
+    let uses: Vec<std::collections::BTreeSet<usize>> = doc.layers.iter().map(|l| {
+        let mut b: std::collections::BTreeSet<usize> = l.cells.iter().flat_map(|c| &c.strokes).filter_map(|s| s.skin.as_ref()).flatten().filter_map(|w| doc.bone_index(w.b0)).collect();
+        b.extend(l.bone.and_then(|b| doc.bone_index(b))); b
+    }).collect();
+    let on_root = |k: usize| uses[k].iter().any(|&b| b == root || ancestors(doc, b).contains(&root));
+    for (k, l) in doc.layers.iter().enumerate() {
+        if !on_root(k) && !l.clip.and_then(|c| doc.layers.iter().position(|x| x.id == c)).is_some_and(on_root) { continue; }
+        for &b in &uses[k] {
+            let top = ancestors(doc, b).last().copied().unwrap_or(b);
+            if top != root && !ancestors(doc, root).contains(&top) && !out.iter().any(|o| o.0 == top) { out.push((top, root)); }
+        }
+    }
 }
 
 /// العظام الملحقة تتحرك ويا طرفها كأنها قطعة وحدة، حتى القدم ما تنفصل عن الرجل.
