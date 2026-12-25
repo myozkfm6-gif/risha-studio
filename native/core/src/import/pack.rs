@@ -202,6 +202,8 @@ fn open_one(name: &str, path: &Path, tmp: &Path, depth: usize) -> Result<Out, St
     }
     let nested: Vec<&(String, u64)> = a.names.iter().filter(|(n, _)| is_archive(n) || (depth < 3 && part_of(n).is_some())).collect();
     if !a.names.iter().any(|(n, _)| known(n)) {
+        // مشروع بلندر ويا صوره وأدواته: السبب الحقيقي هو صيغة ‎.blend‎، مو الصور الي وياه
+        if let Some((n, _)) = a.names.iter().find(|(n, _)| ext(n) == "blend") { return Err(format!("داخل الحزمة ملف {}. {}", n.rsplit('/').next().unwrap_or(n), unsupported(n, b"").unwrap_or_default())); }
         if !nested.is_empty() && depth < 3 {
             let dir = tmp.join(format!("n{depth}_{}", std::fs::read_dir(tmp).map(|d| d.count()).unwrap_or(0)));
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

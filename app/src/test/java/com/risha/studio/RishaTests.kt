@@ -1128,6 +1128,38 @@ class RishaTests {
     }
 
     /** مقارنة رسم التطبيق برسم المحرك لملفات مستوردة (يشتغل بس إذا RISHA_CMP مجلد ملفات .risha). */
+    /** التشغيل يعرض كل إطار بالدقة الكاملة نفسها مال الوقوف (بدون تشويش)، والضغط ما يغيّر ولا بكسل. */
+    @Test fun playbackIsAsSharpAsStandingStill() {
+        val f = System.getenv("RISHA_FILM")?.let { File(it) }?.takeIf { it.exists() }
+            ?: File(ctx.cacheDir, "film.risha").apply { writeBytes(rig("set_moho_milo.risha")) }
+        val (p, _) = Project.open(f)
+        val st = WorkState(p); val r = SceneRenderer(st)
+        val (w, h) = 1240 to 480
+        val s = p.summary; val k = minOf(w / s.width.toFloat(), h / s.height.toFloat())
+        val view = View(ox = 20f, scale = k)
+        fun want(fr: Int, play: Boolean) = SceneRenderer.Req(1, fr, view, w, h, emptyList(), listOf(0f, 0f, 0f), play)
+        fun wait(fr: Int): SceneRenderer.Shot? { val t0 = System.currentTimeMillis()
+            while (System.currentTimeMillis() - t0 < 20_000) { Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); r.shot?.takeIf { it.req.frame == fr }?.let { return it }; r.request(want(fr, true).copy(onion = emptyList())); Thread.sleep(5) }
+            return null }
+        var packed = 0L; var raw = 0L; var tOpen = 0L; var tPack = 0L
+        for (fr in listOf(0, 7, minOf(20, s.frames - 1))) {
+            val sh = wait(fr); assertNotNull("الإطار $fr", sh); sh!!
+            assertEquals(1f, sh.q); assertEquals(w, sh.bmp.width)
+            val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
+            c.concat(view.matrix()); c.clipRect(0f, 0f, s.width.toFloat(), s.height.toFloat())
+            Renderer().draw(c, p.drawList(fr.toFloat()), p::bitmap)
+            assertTrue("الإطار $fr نفسه", b.sameAs(sh.bmp))
+            val a = System.nanoTime(); val z = Packed.of(b); tPack += System.nanoTime() - a
+            val o = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val a2 = System.nanoTime(); z.into(o); tOpen += System.nanoTime() - a2
+            assertTrue(o.sameAs(b)); packed += z.bytes; raw += b.allocationByteCount
+        }
+        println("FILM ${f.name}: الضغط ${raw / packed}x، إطار ${packed / 3 / 1024}ك.ب، ضغط ${tPack / 3_000_000}م.ث، فتح ${tOpen / 3_000_000}م.ث")
+        // صورة عشوائية (أسوأ حالة) ترجع مثل ما هي
+        val rnd = java.util.Random(1); val nb = Bitmap.createBitmap(IntArray(64 * 40) { if (rnd.nextInt(3) == 0) -1 else (rnd.nextInt() or (0xFF shl 24)) }, 64, 40, Bitmap.Config.ARGB_8888).copy(Bitmap.Config.ARGB_8888, true)
+        val back = Bitmap.createBitmap(64, 40, Bitmap.Config.ARGB_8888); Packed.of(nb).into(back); assertTrue(back.sameAs(nb))
+        r.close(); p.close()
+    }
+
     @Test fun importedFilesRenderInApp() {
         val dir = System.getenv("RISHA_CMP")?.let { File(it) }?.takeIf { it.isDirectory } ?: return
         val out = File(dir, "app").apply { mkdirs() }

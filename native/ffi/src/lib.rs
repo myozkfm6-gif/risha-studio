@@ -25,7 +25,37 @@ fn engine<'a>(h: jlong) -> Option<&'a Handle> {
     }
 }
 
+/// قفل المشروع. إذا عملية سابقة صار بيها خطأ داخلي ما يبقى مقفول: الوثيقة تتبدل دفعة وحدة بنهاية كل أمر، فالموجود سليم.
+fn hold(m: &Handle) -> std::sync::MutexGuard<'_, Engine> {
+    m.lock().unwrap_or_else(|p| { m.clear_poison(); p.into_inner() })
+}
+
+/// أمر واحد: الخطأ الداخلي يلغي هالأمر بس، ويرجع رسالة بيها مكان الخطأ حتى ينحل.
+fn run_call(m: &Handle, method: &str, args: &serde_json::Value) -> String {
+    let mut e = hold(m);
+    match catch_unwind(AssertUnwindSafe(|| e.call(method, args))) {
+        Ok(Ok(r)) => format!("ok:{r}"),
+        Ok(Err(err)) => format!("err:{err}"),
+        Err(_) => format!("err:صار خطأ داخلي وانلغت العملية، ومشروعك سليم ({method} {})", panic_place()),
+    }
+}
+
+static PLACE: Mutex<String> = Mutex::new(String::new());
+fn panic_place() -> String { PLACE.lock().unwrap_or_else(|p| p.into_inner()).clone() }
+fn watch_panics() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let old = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |i| {
+            let at = i.location().map(|l| format!("{}:{}", l.file().rsplit('/').next().unwrap_or(""), l.line())).unwrap_or_default();
+            *PLACE.lock().unwrap_or_else(|p| p.into_inner()) = at;
+            old(i);
+        }));
+    });
+}
+
 fn boxed(e: Engine) -> jlong {
+    watch_panics();
     Box::into_raw(Box::new(Mutex::new(e))) as jlong
 }
 
@@ -122,17 +152,13 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nCall(mut env: JNIEnv
     let a = jstr(&mut env, &args);
     let out = guard("err:خطأ داخلي".to_string(), || {
         let Some(e) = engine(h) else { return "err:لا يوجد مشروع مفتوح".into() };
-        let Ok(mut e) = e.lock() else { return "err:المحرك مشغول".into() };
         let v: serde_json::Value = if a.is_empty() { serde_json::Value::Null } else {
             match serde_json::from_str(&a) {
                 Ok(v) => v,
                 Err(err) => return format!("err:JSON غير صالح: {err}"),
             }
         };
-        match e.call(&m, &v) {
-            Ok(r) => format!("ok:{r}"),
-            Err(err) => format!("err:{err}"),
-        }
+        run_call(e, &m, &v)
     });
     new_jstring(&mut env, &out)
 }
@@ -141,7 +167,7 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nCall(mut env: JNIEnv
 pub extern "system" fn Java_com_risha_studio_engine_Native_nDrawList(mut env: JNIEnv, _c: JClass, h: jlong, frame: jfloat, only_layer: jlong) -> jfloatArray {
     let v = guard(vec![0.0], || {
         let Some(e) = engine(h) else { return vec![0.0] };
-        let Ok(e) = e.lock() else { return vec![0.0] };
+        let e = hold(e);
         e.draw_list(frame, if only_layer > 0 { Some(only_layer as u64) } else { None })
     });
     floats(&mut env, &v)
@@ -151,7 +177,7 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nDrawList(mut env: JN
 pub extern "system" fn Java_com_risha_studio_engine_Native_nBones(mut env: JNIEnv, _c: JClass, h: jlong, frame: jfloat) -> jfloatArray {
     let v = guard(vec![0.0], || {
         let Some(e) = engine(h) else { return vec![0.0] };
-        let Ok(e) = e.lock() else { return vec![0.0] };
+        let e = hold(e);
         risha_core::render::bones_overlay(&e.doc, frame)
     });
     floats(&mut env, &v)
@@ -166,7 +192,7 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nAddAsset(
     let v = env.convert_byte_array(&data).unwrap_or_default();
     guard(0, || {
         let Some(e) = engine(h) else { return 0 };
-        let Ok(mut e) = e.lock() else { return 0 };
+        let mut e = hold(e);
         e.add_asset(&n, &m, w.max(1) as u32, hh.max(1) as u32, v) as jlong
     })
 }
@@ -175,7 +201,7 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nAddAsset(
 pub extern "system" fn Java_com_risha_studio_engine_Native_nAsset(mut env: JNIEnv, _c: JClass, h: jlong, id: jlong) -> jbyteArray {
     let v = guard(vec![], || {
         let Some(e) = engine(h) else { return vec![] };
-        let Ok(e) = e.lock() else { return vec![] };
+        let e = hold(e);
         e.assets.get(&(id as u64)).cloned().unwrap_or_default()
     });
     bytes(&mut env, &v)
@@ -186,10 +212,10 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nSave(mut env: JNIEnv
     let p = jstr(&mut env, &path);
     let out = guard("خطأ داخلي".to_string(), || {
         let Some(e) = engine(h) else { return "لا يوجد مشروع".into() };
-        let (doc, assets, rev) = { let Ok(mut e) = e.lock() else { return "المحرك مشغول".into() }; e.save_job() };
+        let (doc, assets, rev) = { let mut e = hold(e); e.save_job() };
         let done = risha_core::io::encode(&doc, &assets, risha_core::APP_VERSION).and_then(|b| risha_core::io::save_atomic(std::path::Path::new(&p), &b));
         match done {
-            Ok(()) => { if let Ok(mut e) = e.lock() { e.saved_revision = rev; } String::new() }
+            Ok(()) => { hold(e).saved_revision = rev; String::new() }
             Err(err) => err,
         }
     });
@@ -202,7 +228,7 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nDraft(mut env: JNIEn
     let p = jstr(&mut env, &path);
     let out = guard("خطأ داخلي".to_string(), || {
         let Some(e) = engine(h) else { return "لا يوجد مشروع".into() };
-        let (doc, assets) = { let Ok(e) = e.lock() else { return "المحرك مشغول".into() }; (e.doc.clone(), e.assets.clone()) };
+        let (doc, assets) = { let e = hold(e); (e.doc.clone(), e.assets.clone()) };
         let tmp = format!("{p}.tmp");
         match risha_core::io::encode(&doc, &assets, risha_core::APP_VERSION).and_then(|b| std::fs::write(&tmp, b).and_then(|_| std::fs::rename(&tmp, &p)).map_err(|e| e.to_string())) {
             Ok(()) => String::new(),
@@ -216,7 +242,7 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nDraft(mut env: JNIEn
 pub extern "system" fn Java_com_risha_studio_engine_Native_nSaveBytes(mut env: JNIEnv, _c: JClass, h: jlong) -> jbyteArray {
     let v = guard(vec![], || {
         let Some(e) = engine(h) else { return vec![] };
-        let Ok(mut e) = e.lock() else { return vec![] };
+        let mut e = hold(e);
         e.save_bytes().unwrap_or_else(|err| {
             set_err(err);
             vec![]
@@ -247,7 +273,7 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nAddCharacter(mut env
     let d = env.convert_byte_array(&data).unwrap_or_default();
     let out = guard("err:panic".to_string(), || {
         let Some(e) = engine(h) else { return "err:closed".into() };
-        let Ok(mut e) = e.lock() else { return "err:lock".into() };
+        let mut e = hold(e);
         match e.add_character(&d) { Ok(v) => format!("ok:{v}"), Err(x) => format!("err:{x}") }
     });
     new_jstring(&mut env, &out)
@@ -334,7 +360,7 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nExport(mut env: JNIE
         // ننسخ المشروع ونفك القفل حتى الرسم يبقى شغال أثناء التصدير
         let (doc, assets) = {
             let Some(e) = engine(h) else { return serde_json::json!({"error": "لا يوجد مشروع"}).to_string() };
-            let Ok(e) = e.lock() else { return serde_json::json!({"error": "المحرك مشغول"}).to_string() };
+            let e = hold(e);
             (e.doc.clone(), e.assets.clone())
         };
         EXPORT_PROGRESS.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -348,4 +374,22 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nExport(mut env: JNIE
         }
     });
     new_jstring(&mut env, &out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// خطأ داخلي بنص عملية ما يقفل المشروع: الي بعده يشتغل ويحفظ.
+    #[test]
+    fn a_panic_never_locks_the_project() {
+        watch_panics();
+        let m: Handle = Mutex::new(Engine::new(Document::new("t", 100, 100, 24, 9)));
+        let _ = catch_unwind(AssertUnwindSafe(|| { let _g = hold(&m); panic!("x") }));
+        assert!(m.is_poisoned());
+        assert!(panic_place().starts_with("lib.rs:"));
+        assert!(run_call(&m, "summary", &serde_json::Value::Null).starts_with("ok:"));
+        assert!(!m.is_poisoned());
+        assert_eq!(hold(&m).save_job().0.frames, 9);
+        assert!(run_call(&m, "ma_mawjood", &serde_json::Value::Null).starts_with("err:"));
+    }
 }

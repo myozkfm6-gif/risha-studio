@@ -718,6 +718,8 @@ pub fn talk_body(doc: &mut Document, from: f32, to: f32, beats: &[f32], hands: b
     if arms.is_empty() { return did; }
     let ik: Vec<Id> = doc.ik_chains.iter().flat_map(|c| c.bones.iter().copied()).collect();
     let arms: Vec<_> = arms.into_iter().filter(|(u, f)| !ik.contains(&doc.bones[*u].id) && !ik.contains(&doc.bones[*f].id)).collect();
+    // إيدين كلها على IK (مثل التمساح): يتحركون بأهدافهم، فماكو إشارة
+    if arms.is_empty() || beats.is_empty() { return did; }
     let mid = rs.iter().position(|r| *r == Role::Chest).or_else(|| rs.iter().position(|r| *r == Role::Body)).map(|i| rest[i].tx);
     let len = |u: usize, f: usize| (rest[f].tx - rest[u].tx).hypot(rest[f].ty - rest[u].ty).max(1.0);
     // وضعية الإشارة: (عضد، ساعد) لكل إيد، بزوايا حقيقية من الرسمة

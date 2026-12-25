@@ -182,7 +182,7 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
                             shot = CamShot(view, r.face, r.body, r.hands, all.getOrNull(1)?.face, all.getOrNull(1)?.body)
                         } catch (e: Throwable) {
                             android.util.Log.w("Risha", "track", e)
-                            if (tracker == null) { problem = if (e is LinkageError) "قارئ الوجه ما يدعم معالج هالجهاز. تكدر تستعمل المايك." else "ما اشتغل قارئ الوجه: ${e.message}"; an.clearAnalyzer() }
+                            if (tracker == null) { problem = "ما اشتغل قارئ الوجه: ${e.message?.take(140)}"; an.clearAnalyzer() }
                         } finally { img.close() }
                     }
                     eye = an

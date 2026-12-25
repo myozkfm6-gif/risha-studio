@@ -17,8 +17,8 @@ android {
         applicationId = "com.risha.studio"
         minSdk = 26
         targetSdk = 36
-        versionCode = 41
-        versionName = "3.0.0"
+        versionCode = 42
+        versionName = "3.0.1"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
@@ -35,7 +35,7 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     // قارئ الوجه لأجهزة ARM بس (x86 = المحاكي)، حتى ما يكبر التطبيق
-    packaging { jniLibs { useLegacyPackaging = false; excludes += (if (store) emptyList() else listOf("lib/x86_64/**")) + listOf("lib/x86_64/libmediapipe*", "lib/x86/**", "lib/**/libLiteRt*") } }
+    packaging { jniLibs { useLegacyPackaging = false; excludes += (if (store) emptyList() else listOf("lib/x86_64/**")) + listOf("lib/x86_64/libmediapipe*", "lib/x86/**", "lib/**/libLiteRtClGl*") } }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { t ->

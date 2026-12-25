@@ -91,3 +91,20 @@ fn nested_archive_and_rar_open() {
     assert!(e.contains("الحزمة انفتحت"), "{e}");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// حزمة بلندر ويا صور مختلفة الحجم: الرسالة تكول المشكلة بصيغة بلندر، مو «الصور مو بنفس الحجم».
+#[test]
+fn a_blender_bundle_says_blender() {
+    use std::io::Write;
+    let d = std::env::temp_dir().join(format!("risha_blend_{}", std::process::id())); std::fs::create_dir_all(&d).unwrap();
+    let p = d.join("a.zip");
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
+    let o = zip::write::SimpleFileOptions::default();
+    for (n, b) in [("x/char.blend", &b"BLENDER-v290"[..]), ("x/a.png", b"no"), ("x/tools.zip", b"PK")] { z.start_file(n, o).unwrap(); z.write_all(b).unwrap(); }
+    z.finish().unwrap();
+    let e = risha_core::import::pack::import_paths(&[("a.zip".into(), p.clone())], &d).err().unwrap();
+    assert!(e.contains("Blender") && e.contains("FBX"), "{e}");
+    let e = risha_core::import::import_any("a.zip", &std::fs::read(&p).unwrap()).err().unwrap();
+    assert!(e.contains("Blender") && e.contains("FBX"), "{e}");
+    std::fs::remove_dir_all(&d).ok();
+}

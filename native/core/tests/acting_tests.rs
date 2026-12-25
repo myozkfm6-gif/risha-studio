@@ -188,3 +188,26 @@ fn animals_walk_by_leg_count_without_sliding() {
     let x = |f: f32, b: Id| { let i = e.doc.bone_index(b).unwrap(); rig::world(&e.doc, &anim::evaluate(&e.doc, f).locals)[i].tx };
     assert!(x(10.0, h) < x(10.0, r) && x(70.0, r) < x(0.0, r) - 80.0);
 }
+
+/// شخصية إيدينها كلها على IK تحچي عادي (بدون إشارة إيد)، وما يطيح المحرك.
+#[test]
+fn talking_works_when_every_arm_is_on_ik() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../app/src/main/assets/examples");
+    let dir = if std::path::Path::new(dir).exists() { dir.to_string() } else { "/home/user/risha-studio/app/src/main/assets/examples".into() };
+    let (mut seen, mut hands) = (0, 0);
+    for e in std::fs::read_dir(dir).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "risha")) {
+        let Ok((mut e, _)) = risha_core::Engine::from_bytes(&std::fs::read(e.path()).unwrap()) else { continue };
+        let Some(jaw) = e.doc.bones.last().map(|b| b.id) else { continue };
+        let ask = serde_json::json!({"text": "هلو شباب شلونكم", "start": 0, "blink": true, "head": true, "hands": true, "bone": jaw});
+        let doc = e.doc.clone();
+        let had = e.call("speak", &ask).unwrap()["body"].as_array().is_some_and(|b| b.iter().any(|x| x == "hands"));
+        e.doc = doc;
+        if !had { continue; }
+        hands += 1;
+        for i in 0..e.doc.bones.len() { let id = e.doc.bones[i].id; if let Some(p) = e.doc.bones[i].parent { let n = e.doc.ik_chains.len() as u64 + 9000; e.doc.ik_chains.push(serde_json::from_value(serde_json::json!({"id": n, "name": "ik", "bones": [p, id], "target": id, "bend": 1, "mix": 1.0})).unwrap()); } }
+        let r = e.call("speak", &ask).unwrap();
+        assert!(!r["body"].as_array().unwrap().iter().any(|x| x == "hands"));
+        seen += 1;
+    }
+    assert!(seen > 0 && seen == hands, "{seen} {hands}");
+}

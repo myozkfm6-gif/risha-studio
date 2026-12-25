@@ -230,6 +230,8 @@ fn import_map(name: &str, title: &str, files: HashMap<String, Vec<u8>>) -> Resul
         moho_back::keep_source(&mut im, v, &files);
         return im.finish();
     }
+    let has = |e: &[&str]| files.keys().any(|k| { let k = k.to_lowercase(); e.iter().any(|x| k.ends_with(x)) });
+    if has(&[".blend"]) && !has(&[".moho", ".anime", ".anme", ".fbx", ".psd", ".json", ".svg"]) { return Err(unsupported("x.blend", b"").unwrap_or_default()); }
     // حزمة بيها ملفات موهو (‎.moho‎ مضغوطة بداخلها): ناخذ أول وحدة هنا، و import_many تفتحها كلها
     if let Some(k) = moho_entries(&files).first() {
         return import_moho_entry(k, &files);

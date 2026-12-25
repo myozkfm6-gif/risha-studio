@@ -21,7 +21,7 @@ fun View.matrix(): Matrix = Matrix().apply {
 
 /**
  * يرسم المشهد الثقيل (مئات الطبقات والعظام) بخيط ثاني ويعرض آخر صورة جاهزة، فالشاشة والأزرار تبقى تستجيب مهما ثقل المشهد.
- * إذا الجهاز بطيء ترتسم أول بنص الدقة، وبعدها كاملة من توقف الحركة. المشاهد الخفيفة ترتسم مباشرة مثل قبل.
+ * وقت التعديل على جهاز بطيء ترتسم أول بنص الدقة وبعدها كاملة؛ والتشغيل دائماً بالدقة الكاملة. المشاهد الخفيفة ترتسم مباشرة مثل قبل.
  */
 class SceneRenderer(private val st: WorkState) {
     /** قشر البصل: الإطار، اللون، الشفافية، وإزاحة التتبع. */
@@ -50,70 +50,116 @@ class SceneRenderer(private val st: WorkState) {
     private var fullMs = 0f
     init { com.risha.studio.engine.Mem.watch(this) { it.drop() } }
     /** ضغط ذاكرة: الإطارات الجاهزة تنشال (تنرسم من جديد). الصورة المعروضة تبقى. */
-    private fun drop() { synchronized(film) { film.clear() } }
-    // إطارات التشغيل الجاهزة: أول دورة ترسمهم والدورة الثانية تعرضهم بالسرعة الحقيقية
-    private val film = HashMap<Int, Shot>()
-    private var filmKey: Req? = null
-    private val filmMax get() = Runtime.getRuntime().maxMemory() / 5
+    private fun drop() { synchronized(film) { film.clear(); filmBytes = 0; film.notifyAllSafe() } }
+    /**
+     * فيلم التشغيل: كل إطار ينرسم مرة وحدة بالدقة الكاملة (بدون تشويش)، من كم نواة سوه، وينحفظ مضغوط بدون أي فقدان.
+     * إذا الذاكرة ما تكفي كل الإطارات، يبقى الي گدام مؤشر التشغيل والي وراه ينشال.
+     */
+    private val film = HashMap<Int, Packed>()
+    private var filmReq: Req? = null
+    private var filmBytes = 0L
+    private val busyFrames = HashSet<Int>()
+    private val filmMax = Runtime.getRuntime().maxMemory() / 4
+    private var crew = emptyList<Thread>()
+    private var shown = -1
 
     /** ينادى من رسم اللوحة: آخر طلب هو الي يتنفذ (القديم ينشال). */
     fun request(r: Req) {
         if (r == asked || closed) return
         asked = r
-        if (r.playing) synchronized(film) { film[r.frame]?.takeIf { filmKey == r.copy(frame = 0) } }?.let { s -> ui.post { shot = s }; synchronized(lock) { next = r; lock.notifyAll() }; return }
         synchronized(lock) {
             next = r; lock.notifyAll()
             if (worker == null) worker = Thread({ loop() }, "risha-scene").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1; start() }
         }
     }
 
-    fun close() { closed = true; synchronized(lock) { next = null; lock.notifyAll() } }
+    fun close() { closed = true; synchronized(lock) { next = null; lock.notifyAll() }; synchronized(film) { film.clear(); film.notifyAllSafe() } }
 
     private fun loop() {
-        var ahead: Req? = null
         while (!closed) {
             val r = synchronized(lock) {
-                if (next == null && ahead == null) lock.wait(30_000)
+                if (next == null) lock.wait(30_000)
                 next.also { next = null }
             }
             if (closed) break
+            if (r == null) continue
             runCatching {
-                if (r == null) { val a = ahead ?: return@runCatching; ahead = filmStep(a); return@runCatching }
-                ahead = null
-                if (r.playing) { playFrame(r); ahead = r; return@runCatching }
-                synchronized(film) { film.clear(); filmKey = null }
+                if (r.playing) { play(r); return@runCatching }
+                stopFilm()
                 val q = quick(r)
                 if (q < 1f) { show(render(r, q, take(r, q)) ?: return@runCatching); if (synchronized(lock) { next != null }) return@runCatching }
                 val t = System.nanoTime()
                 show(render(r, 1f, take(r, 1f)) ?: return@runCatching)
                 fullMs = (System.nanoTime() - t) / 1e6f
-            }.onFailure { android.util.Log.w("Risha", "scene render", it); ahead = null }
+            }.onFailure { android.util.Log.w("Risha", "scene render", it) }
         }
     }
 
     private fun quick(r: Req) = if (fullMs > 28f && r.w * r.h > 250_000) 0.5f else 1f
 
-    private fun playFrame(r: Req) {
-        val key = r.copy(frame = 0)
-        synchronized(film) { if (filmKey != key) { film.clear(); filmKey = key } }
-        val s = synchronized(film) { film[r.frame] } ?: render(r, filmQ(r), null)?.also { keep(it) } ?: return
-        show(s)
-    }
-    /** دقة الفيلم: تكفي كل الإطارات بالذاكرة، وما تنزل عن ربع. */
-    private fun filmQ(r: Req): Float {
-        val n = st.project.summary.frames.coerceIn(1, 400)
-        val fit = kotlin.math.sqrt(filmMax.toFloat() / (r.w.toFloat() * r.h * 4f * n))
-        return minOf(fit, if (fullMs > 28f) 0.6f else 1f).coerceIn(0.25f, 1f)
-    }
-    private fun keep(s: Shot) = synchronized(film) { if ((film.size + 1L) * s.bmp.allocationByteCount <= filmMax) film[s.req.frame] = s }
+    private fun Any.notifyAllSafe() { @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") (this as Object).notifyAll() }
+    private fun stopFilm() = synchronized(film) { film.clear(); filmBytes = 0; filmReq = null; shown = -1; film.notifyAllSafe() }
 
-    /** يجهز الإطار الجاي وقت الفراغ أثناء التشغيل. يرجع null إذا كلهم جاهزين. */
-    private fun filmStep(r: Req): Req? {
-        val n = st.project.summary.frames
-        val f = (1..n).map { (r.frame + it) % n }.firstOrNull { k -> synchronized(film) { k !in film } } ?: return null
-        val s = render(r.copy(frame = f), filmQ(r), null) ?: return null
-        val before = synchronized(film) { film.size }; keep(s)
-        return if (synchronized(film) { film.size } > before) r else null
+    /** إطار مطلوب أثناء التشغيل: نعرض أقرب إطار جاهز إله (نفسه، أو الي قبله بشوية إذا الجهاز بعده يرسم). */
+    private fun play(r: Req) {
+        val n = st.project.summary.frames.coerceAtLeast(1)
+        val best = synchronized(film) {
+            val same = filmReq?.let { it.copy(frame = 0) == r.copy(frame = 0) } == true
+            if (!same) { film.clear(); filmBytes = 0; busyFrames.clear(); shown = -1 }
+            filmReq = r
+            if (crew.none { it.isAlive }) crew = (0 until workers()).map { Thread({ paint() }, "risha-film$it").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1; start() } }
+            film.notifyAllSafe()
+            (0..minOf(BEHIND, n - 1)).map { (r.frame - it + n) % n }.firstOrNull { it in film }?.takeIf { it != shown }?.let { shown = it; it to film.getValue(it) }
+        } ?: return
+        val b = take(r, 1f)
+        best.second.into(b)
+        show(Shot(b, r.copy(frame = best.first), 1f))
+    }
+
+    /** نواتين للأقل، وثلاثة إذا الجهاز بيه ثمان نوى؛ نخلي نوى فارغة للشاشة والصوت. */
+    private fun workers() = (Runtime.getRuntime().availableProcessors() / 2 - 1).coerceIn(1, 3)
+
+    /** رسّام الفيلم: ياخذ أقرب إطار ناقص گدام المؤشر، يرسمه كامل ويحفظه. ينتهي من يوگف التشغيل. */
+    private fun paint() {
+        val own = Renderer(); var b: Bitmap? = null
+        while (!closed) {
+            var r: Req? = null; var f = -1
+            synchronized(film) {
+                val a = filmReq ?: return
+                val n = st.project.summary.frames.coerceAtLeast(1)
+                f = (0 until n).map { (a.frame + it) % n }.firstOrNull { it !in film && it !in busyFrames && room(a.frame, it, n) } ?: -1
+                if (f < 0) { @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") (film as Object).wait(500) } else { r = a; busyFrames += f }
+            }
+            val q = r ?: continue
+            val p = runCatching {
+                val m = b?.takeIf { it.width == q.w.coerceAtLeast(1) && it.height == q.h.coerceAtLeast(1) }?.also { it.eraseColor(0) } ?: Bitmap.createBitmap(q.w.coerceAtLeast(1), q.h.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                b = m
+                render(q.copy(frame = f), 1f, m, own)?.let { Packed.of(m) }
+            }.onFailure { android.util.Log.w("Risha", "film", it) }.getOrNull()
+            val poke = synchronized(film) {
+                busyFrames -= f
+                val a = filmReq ?: return
+                if (p == null) { filmReq = null; return }
+                // المشهد تغير أثناء الرسم: هالإطار قديم
+                if (a.copy(frame = 0) != q.copy(frame = 0)) return@synchronized null
+                film.put(f, p)?.let { filmBytes -= it.bytes }; filmBytes += p.bytes
+                a.takeIf { f == it.frame || shown < 0 }
+            }
+            // الإطار الي ينتظره المؤشر خلص: ينعرض هسه بدون ما ننتظر الإطار الجاي
+            if (poke != null) synchronized(lock) { if (next == null) { next = poke; lock.notifyAll() } }
+        }
+    }
+
+    /** أكو مكان لإطار [f]؟ إذا الذاكرة مليانة ينشال أبعد إطار عن المؤشر (الي مرّ قبل شوي)، بشرط يكون أبعد منه. */
+    private fun room(at: Int, f: Int, n: Int): Boolean {
+        if (film.isEmpty()) return true
+        val one = filmBytes / film.size
+        while (filmBytes + one * (busyFrames.size + 1) > filmMax) {
+            val far = film.keys.maxByOrNull { (it - at + n) % n } ?: return true
+            if ((far - at + n) % n <= (f - at + n) % n) return false
+            film.remove(far)?.let { filmBytes -= it.bytes }
+        }
+        return true
     }
 
     private fun show(s: Shot) { ui.post { if (!closed) { shot = s; st.ghost = null } } }
@@ -125,9 +171,9 @@ class SceneRenderer(private val st: WorkState) {
         return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { pool.addLast(it) }
     }
 
-    private fun render(r: Req, q: Float, into: Bitmap?): Shot? {
+    private fun render(r: Req, q: Float, into: Bitmap, renderer: Renderer = this.renderer): Shot? {
         if (!st.project.isOpen) return null
-        val b = into ?: Bitmap.createBitmap((r.w * q).toInt().coerceAtLeast(1), (r.h * q).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val b = into
         val s = st.project.summary
         val c = Canvas(b)
         c.scale(q, q); c.concat(r.view.matrix())
@@ -156,5 +202,51 @@ class SceneRenderer(private val st: WorkState) {
         return true
     }
 
-    companion object { const val HEAVY = 14_000 }
+    companion object { const val HEAVY = 14_000; private const val BEHIND = 48 }
+}
+
+/** إطار مضغوط بدون فقدان: كل سطر يا نفس الي فوگه، يا مقاطع لون واحد، يا بكسلات مثل ما هي. رسم الكارتون ينضغط هواي وينفتح بسرعة. */
+class Packed private constructor(private val w: Int, private val h: Int, private val data: IntArray) {
+    val bytes get() = data.size * 4L + 32
+    fun into(b: Bitmap) {
+        require(b.width == w && b.height == h)
+        val px = scratch(w * h); var i = 0; var o = 0
+        val end = w * h
+        while (o < end) {
+            val t = data[i++]; val n = t and 0x3FFFFFFF
+            when (t ushr 30) {
+                0 -> { System.arraycopy(data, i, px, o, n); i += n }
+                1 -> java.util.Arrays.fill(px, o, o + n, data[i++])
+                // نفس السطر الي فوگ (n بكسل)؛ ينسخ سطر سطر لأن المدى يتداخل
+                else -> { var k = 0; while (k < n) { val c = minOf(w, n - k); System.arraycopy(px, o + k - w, px, o + k, c); k += c } }
+            }
+            o += n
+        }
+        b.copyPixelsFromBuffer(java.nio.IntBuffer.wrap(px, 0, end))
+    }
+
+    companion object {
+        private val tmp = ThreadLocal<IntArray>()
+        private fun scratch(n: Int): IntArray = tmp.get()?.takeIf { it.size >= n } ?: IntArray(n).also { tmp.set(it) }
+        fun of(b: Bitmap): Packed {
+            val w = b.width; val h = b.height; val end = w * h
+            val px = scratch(end)
+            b.copyPixelsToBuffer(java.nio.IntBuffer.wrap(px, 0, end))
+            var out = IntArray(end / 8 + 64); var n = 0
+            fun need(k: Int) { if (n + k > out.size) out = out.copyOf(maxOf(out.size + out.size / 2, n + k)) }
+            var o = 0; var lit = 0
+            fun flush(at: Int) { if (at > lit) { val k = at - lit; need(k + 1); out[n++] = k; System.arraycopy(px, lit, out, n, k); n += k } }
+            while (o < end) {
+                var up = 0
+                if (o >= w) while (o + up < end && px[o + up] == px[o + up - w]) up++
+                if (up >= 4) { flush(o); need(1); out[n++] = up or (2 shl 30); o += up; lit = o; continue }
+                val c = px[o]; var run = 1
+                while (o + run < end && px[o + run] == c) run++
+                if (run >= 4) { flush(o); need(2); out[n++] = run or (1 shl 30); out[n++] = c; o += run; lit = o; continue }
+                o++
+            }
+            flush(end)
+            return Packed(w, h, out.copyOf(n))
+        }
+    }
 }
