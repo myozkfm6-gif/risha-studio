@@ -721,11 +721,11 @@ pub fn rasterize(doc: &Document, list: &[f32], assets: &HashMap<u64, Rgba>, scal
     Rgba { w: w as u32, h: h as u32, px }
 }
 
-/// فك صور الأصول (PNG) من حاوية المشروع.
+/// فك صور الأصول (PNG و JPG و WebP) من حاوية المشروع.
 pub fn decode_assets(raw: &HashMap<u64, Vec<u8>>) -> HashMap<u64, Rgba> {
     let mut out = HashMap::new();
     for (id, bytes) in raw {
-        if let Some(img) = decode_png(bytes) {
+        if let Ok(img) = crate::import::raster::decode_any(bytes) {
             out.insert(*id, img);
         }
     }

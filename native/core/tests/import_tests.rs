@@ -273,3 +273,16 @@ fn add_character_lands_beside_and_undoes() {
     assert_eq!(e.doc.layers.len(), before.layers.len());
     assert_eq!(e.doc.bones.len(), before.bones.len());
 }
+
+/// صورة JPG أو WebP داخل ملف المشروع لازم تنفك للتصدير (مو بس PNG)
+#[test]
+fn project_assets_decode_jpg_and_webp() {
+    let raw = std::collections::HashMap::from([
+        (1u64, include_bytes!("data/live_boy.jpg").to_vec()),
+        (2u64, include_bytes!("data/live_boy.webp").to_vec()),
+        (3u64, b"ID3 not an image".to_vec()),
+    ]);
+    let out = risha_core::raster::decode_assets(&raw);
+    assert_eq!(out.len(), 2, "الصوت مو صورة، والصورتين لازم تنفك");
+    for i in [1, 2] { assert!(out[&i].w > 10 && out[&i].px.len() == (out[&i].w * out[&i].h * 4) as usize); }
+}
