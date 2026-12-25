@@ -22,6 +22,8 @@ data class LayerInfo(
     val parents: List<Pair<Long, Float>> = emptyList(),
     /** العمق ثلاثي الأبعاد. */
     val z3d: Float = 0f,
+    /** أي جزء من الشخصية (رسم حي، موهو): head، arm_upper_l… */
+    val part: String? = null,
 )
 data class BoneInfo(val id: Long, val name: String, val parent: Long?, val length: Float, val color: Int)
 data class TrackInfo(val targetType: String, val targetId: Long, val channel: String, val keys: List<Float>)
@@ -235,7 +237,7 @@ class Project private constructor(private var handle: Long, var file: File?) {
                     l.getDouble("opacity").toFloat(), l.getString("blend"), l.optLongOrNull("bone"), cells, l.optLongOrNull("asset"),
                     l.optLongOrNull("clip"), l.optBoolean("clip_invert", false), l.optLongOrNull("symbol_of"),
                     l.optJSONArray("parents")?.let { p -> (0 until p.length()).map { k -> p.getJSONArray(k).let { it.getLong(0) to it.getDouble(1).toFloat() } } } ?: emptyList(),
-                    l.optDouble("z3d", 0.0).toFloat())
+                    l.optDouble("z3d", 0.0).toFloat(), if (l.isNull("part")) null else l.optString("part"))
             }
         }
         val bones = o.optJSONArray("bones").let { a -> if (a == null) old.bones else

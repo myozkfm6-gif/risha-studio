@@ -27,6 +27,16 @@ fn main() {
         println!("created {}", args[2]);
         return;
     }
+    if args[1] == "live-draw" {
+        // live-draw IMAGE OUT.risha [opts.json]
+        if args.len() < 4 { die("usage: risha live-draw IMAGE OUT.risha [OPTS_JSON]"); }
+        let b = std::fs::read(&args[2]).unwrap_or_else(|e| die(&e.to_string()));
+        let o = args.get(4).map_or(Default::default(), |t| serde_json::from_str(t).unwrap_or_else(|e| die(&e.to_string())));
+        let im = risha_core::live::run("رسم حي", &b, &o).unwrap_or_else(|e| die(&e));
+        println!("{}", im.doc.meta["live_draw"]);
+        std::fs::write(&args[3], io::encode(&im.doc, &im.assets, "cli").unwrap_or_else(|e| die(&e))).unwrap_or_else(|e| die(&e.to_string()));
+        return;
+    }
     if args[1] == "import-many" {
         // import-many IN DIR — حزمة بيها أكثر من مشروع (مثل ملفات موهو كثيرة)
         if args.len() < 4 { die("usage: risha import-many IN DIR"); }

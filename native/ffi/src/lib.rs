@@ -345,6 +345,21 @@ pub extern "system" fn Java_com_risha_studio_engine_Native_nImport(mut env: JNIE
     }
 }
 
+/// رسم حي: صورة ← مشروع .risha. الخيارات JSON (live::Opt). فاضي = فشل أو إلغاء (nLastError).
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nLiveDraw(mut env: JNIEnv, _c: JClass, name: JString, data: JByteArray, opts: JString) -> jbyteArray {
+    let n = jstr(&mut env, &name); let o: risha_core::live::Opt = serde_json::from_str(&jstr(&mut env, &opts)).unwrap_or_default();
+    let d = env.convert_byte_array(&data).unwrap_or_default(); risha_core::live::JOB.start();
+    let res = guard(Err("panic".to_string()), || { let im = risha_core::live::run(&n, &d, &o)?; drop(d); risha_core::io::encode(&im.doc, &im.assets, env!("CARGO_PKG_VERSION")) });
+    match res { Ok(b) => bytes(&mut env, &b), Err(e) => { set_err(e); bytes(&mut env, &[]) } }
+}
+/// المرحلة × 10000 + نسبتها بالألف.
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nLiveProgress(_env: JNIEnv, _c: JClass) -> jint { let (s, p) = risha_core::live::JOB.now(); (s * 10000 + p) as jint }
+/// 0 كمّل، 1 وگّف مؤقت، 2 ألغِ.
+#[no_mangle]
+pub extern "system" fn Java_com_risha_studio_engine_Native_nLiveControl(_env: JNIEnv, _c: JClass, order: jint) { risha_core::live::JOB.order(order.clamp(0, 2) as u32) }
+
 /// مربع ملمس الفرشاة (GRAIN_TILE²) كألوان ARGB بيضاء شفافيتها = كثافة الحبيبات. نفس دالة المحرك، فالمعاينة = التصدير.
 #[no_mangle]
 pub extern "system" fn Java_com_risha_studio_engine_Native_nGrainTile(env: JNIEnv, _c: JClass, kind: jint) -> jintArray {

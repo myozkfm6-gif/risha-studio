@@ -1,6 +1,7 @@
 //! نواة ريشة: نموذج المشروع، ناقل الأوامر والتراجع، الهيكل العظمي، الخط الزمني، الحفظ.
 //! الواجهة (Kotlin) تتعامل معها عبر واجهة ضيقة: `call(method, json)` + دوال قوائم الرسم.
 use crate::geom::Fcmp;
+pub mod live;
 pub mod acting;
 pub mod anim;
 pub mod autorig;
@@ -172,7 +173,7 @@ impl Engine {
         match part {
             "layers" => json!(d.layers.iter().map(|l| json!({
                 "id": l.id, "name": l.name, "kind": l.kind, "visible": l.visible, "locked": l.locked,
-                "opacity": l.opacity, "blend": l.blend, "bone": l.bone, "clip": l.clip, "clip_invert": l.clip_invert, "symbol_of": l.symbol_of, "parents": l.parents, "z3d": l.z3d,
+                "opacity": l.opacity, "blend": l.blend, "bone": l.bone, "clip": l.clip, "clip_invert": l.clip_invert, "symbol_of": l.symbol_of, "parents": l.parents, "z3d": l.z3d, "part": l.part,
                 "cells": l.cells.iter().map(|c| json!([c.frame, c.strokes.len()])).collect::<Vec<_>>(),
                 "asset": l.image.as_ref().map(|i| i.asset),
             })).collect::<Vec<_>>()),

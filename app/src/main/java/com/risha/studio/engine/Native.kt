@@ -38,6 +38,12 @@ object Native {
     /** تصدير بلغة محرك ثاني: moho | adobe | blender → ملف بالمسار. يرجع JSON بالملاحظات أو error. */
     @JvmStatic external fun nExport(h: Long, target: String, path: String): String
     @JvmStatic external fun nExportProgress(): Float
+    /** رسم حي: صورة (PNG/JPG/WebP) ← مشروع .risha. فاضي = فشل أو إلغاء. */
+    @JvmStatic external fun nLiveDraw(name: String, data: ByteArray, opts: String): ByteArray
+    /** المرحلة × 10000 + نسبتها بالألف. */
+    @JvmStatic external fun nLiveProgress(): Int
+    /** 0 كمّل، 1 وگّف مؤقت، 2 ألغِ. */
+    @JvmStatic external fun nLiveControl(order: Int)
     fun importMany(name: String, data: ByteArray): List<Pair<String, ByteArray>> = unpack(nImportMany(name, data))
     fun importPaths(files: List<Pair<String, java.io.File>>, tmp: java.io.File): List<Pair<String, ByteArray>> =
         unpack(nImportPaths(files.joinToString("\n") { it.first.replace('\n', ' ') }, files.joinToString("\n") { it.second.path }, tmp.path))

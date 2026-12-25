@@ -213,6 +213,18 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                 Icon(Ic.Arrow, Brand.DeepPurple, 20.dp)
             }
             if (montage) MontageScreen(store) { montage = false }
+            Spacer(Modifier.height(10.dp))
+            var liveDraw by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Brand.buttonGradient).clickable { liveDraw = true }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ic.LiveDraw, Color.White, 28.dp); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("رسم حي LIVE DRAW", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                    Text("صورة شخصية تنرسم من جديد بطبقات منفصلة وعظام", color = Color.White, fontSize = 11.sp)
+                }
+                Icon(Ic.Arrow, Color.White, 20.dp)
+            }
+            if (liveDraw) com.risha.studio.livedraw.LiveDrawScreen(store, onOpen = { p -> liveDraw = false; reload(); onOpen(p) }, onClose = { liveDraw = false })
             if (agentsRoom) com.risha.studio.agents.AgentsRoom(store, onOpen = { p -> agentsRoom = false; reload(); onOpen(p) }, onClose = { agentsRoom = false; reload() })
             Spacer(Modifier.height(14.dp))
             // بطاقة رئيسية

@@ -663,6 +663,17 @@ impl Engine {
                 let name = s(a, "name").unwrap_or_else(|| "رسمتي".into());
                 self.edit(|d| crate::drawing::build(d, id, &img, &j, &name))
             })(),
+            // رسم حي: عظام من المفاصل الي راجعها المستخدم
+            "live_rig" => (|| {
+                let mut j: std::collections::BTreeMap<String, (f32, f32)> = Default::default(); let mut put = |v: &Value| if let (Some(n), Some(x), Some(y)) = (v.get("name").and_then(|v| v.as_str()), v.get("x").and_then(|v| v.as_f64()), v.get("y").and_then(|v| v.as_f64())) { j.insert(n.into(), (x as f32, y as f32)); };
+                match a.get("joints").and_then(|v| v.as_array()) { Some(v) => v.iter().for_each(&mut put), None => { let r: Value = self.doc.meta.get("live_draw").and_then(|m| serde_json::from_str(m).ok()).ok_or("المشروع مو من الرسم الحي")?; if let Some(v) = r["joints"].as_array() { v.iter().for_each(&mut put); } } }
+                self.edit(|d| crate::live::rig::build(d, &j))
+            })(),
+            // المستخدم صحح نوع جزء (هذا كف مو قطعة): الاسم والمجموعة والربط يتبعون النوع
+            "live_part" => (|| {
+                let id = u(a, "layer")?; let part = s(a, "part").ok_or("حقل ناقص: part")?; let (name, group) = crate::live::parts::kind(&part).ok_or("نوع جزء ما نعرفه")?;
+                self.edit(|d| { let l = d.layers.iter_mut().find(|l| l.id == id && l.kind == LayerKind::Draw).ok_or("الطبقة مو موجودة")?; l.part = Some(part.clone()); l.name = name.clone(); l.group = Some(group.into()); Ok(Value::Null) })
+            })(),
             // لفّة 360 من رسمة أمام وجنب (وخلف)
             "turn_make" => (|| {
                 let (fr, sd, bk) = (ids(a, "front").unwrap_or_default(), ids(a, "side").unwrap_or_default(), ids(a, "back").unwrap_or_default());

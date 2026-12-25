@@ -60,6 +60,9 @@ class ProjectStore(ctx: Context) {
         return p
     }
 
+    /** مشروع مفتوح بالذاكرة (بدون ملف) ياخذ ملفه بالمخزن. */
+    fun adopt(p: Project, name: String): Project { p.file = uniqueFile(name); p.save(); writeThumb(p); return p }
+
     fun writeThumb(p: Project) {
         val f = p.file ?: return
         runCatching {
