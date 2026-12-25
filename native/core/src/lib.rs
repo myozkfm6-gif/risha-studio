@@ -73,7 +73,9 @@ fn u(v: &Value, k: &str) -> Result<u64, String> {
 }
 
 /// أرقام خيالية (إطار رقم مليار مثلاً) من ملف أو وكيل تحجز ذاكرة الجهاز كلها وتوگف التطبيق: تنرفض قبل ما نبدي.
-fn sane(a: &Value) -> Result<(), String> {
+fn sane(method: &str, a: &Value) -> Result<(), String> {
+    // هنا «من/إلى» ألوان أو أرقام عظام مو إطارات
+    if matches!(method, "swap_color" | "weight_copy") { return Ok(()); }
     let Some(o) = a.as_object() else { return Ok(()) };
     for (k, v) in o {
         let Some(x) = v.as_f64() else { continue };
@@ -202,7 +204,7 @@ impl Engine {
 
     /// واجهة JSON عامة.
     pub fn call(&mut self, method: &str, a: &Value) -> Result<Value, String> {
-        sane(a)?;
+        sane(method, a)?;
         match method {
             "exec" => {
                 let cmd: Command = serde_json::from_value(a.clone()).map_err(|e| format!("أمر غير صالح: {e}"))?;
