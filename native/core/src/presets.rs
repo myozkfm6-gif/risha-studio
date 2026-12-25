@@ -1559,14 +1559,18 @@ pub fn apply(doc: &mut Document, a: &Args) -> Result<Report, String> {
                     let ph = t.fract();
                     let h = jump_h * st.min(jump_max);
                     let (dy, crouch) = if ph < 0.25 { (0.0, (ph / 0.25 * PI).sin()) } else if ph < 0.8 { let q = (ph - 0.25) / 0.55; (-h * (q * PI).sin(), 0.0) } else { (0.0, ((ph - 0.8) / 0.2 * PI).sin() * 0.7) };
+                    // الإيدين ترتفع بأول الطيران وتنزل بآخره بنعومة، مو بإطار واحد
+                    let q = ((ph - 0.25) / 0.55).clamp(0.0, 1.0);
+                    let up = (q.min(1.0 - q) / 0.38).min(1.0);
+                    let up = up * up * (3.0 - 2.0 * up);
                     match r {
                         _ if i == root_i => {
                             put(doc, i, Channel::Y, fr, y0 + dy + crouch * leg_len * 0.15);
-                            squash_root(doc, &mut put, fr, 1.0 - 0.12 * crouch + if dy < -1.0 { 0.06 } else { 0.0 }, 1.0 + 0.10 * crouch);
+                            squash_root(doc, &mut put, fr, 1.0 - 0.12 * crouch + 0.06 * up, 1.0 + 0.10 * crouch);
                         }
                         Role::ThighL | Role::ThighR | Role::FThighL | Role::FThighR | Role::BThighL | Role::BThighR => put(doc, i, Channel::Rot, fr, rot(-dir * 0.5 * crouch)),
                         Role::ShinL | Role::ShinR | Role::FShinL | Role::FShinR | Role::BShinL | Role::BShinR => put(doc, i, Channel::Rot, fr, rot(dir * 0.9 * crouch)),
-                        Role::ArmL | Role::ArmR => put(doc, i, Channel::Rot, fr, rot(if dy < -1.0 { lift[i] * 1.4 } else { -lift[i] * 0.3 * crouch })),
+                        Role::ArmL | Role::ArmR => put(doc, i, Channel::Rot, fr, rot(lift[i] * (1.4 * up - 0.3 * crouch))),
                         Role::Tail(k) => put(doc, i, Channel::Rot, fr, rot(0.3 * (dy / h.max(1.0)) * (1.0 + *k as f32 * 0.3))),
                         Role::Ear | Role::Hair => put(doc, i, Channel::Rot, fr, rot(-0.2 * (dy / h.max(1.0)))),
                         _ => {}

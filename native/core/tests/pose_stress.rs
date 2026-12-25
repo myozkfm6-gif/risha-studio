@@ -186,3 +186,28 @@ fn a_fall_never_springs_back_up() {
     }
     assert!(seen > 5, "{seen}");
 }
+
+/// بالقفزة الإيد ترتفع وتنزل على كم إطار، مو تطفر من حالة لحالة.
+#[test]
+fn arms_flow_during_a_jump() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../app/src/main/assets/examples");
+    let mut seen = 0;
+    for e in std::fs::read_dir(dir).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "risha")) {
+        let Ok(l) = risha_core::io::decode(&std::fs::read(e.path()).unwrap()) else { continue };
+        let mut d = l.doc;
+        d.tracks.retain(|t| !matches!(t.target, risha_core::model::Target::Bone(_)));
+        let to = d.fps as f32 * 2.0;
+        if d.bones.is_empty() || to > d.frames as f32 - 1.0 { continue; }
+        let a = risha_core::presets::Args { name: "jump".into(), from: 0.0, to, cycle: 0.0, distance: -1.0, direction: 0.0, across: false, strength: 1.0, turn: false, ease: "linear".into(), from_edge: Default::default() };
+        if risha_core::presets::apply(&mut d, &a).is_err() { continue; }
+        let at = |f: i32| risha_core::anim::evaluate_keys(&d, f as f32).locals.iter().map(|l| l.rot).collect::<Vec<_>>();
+        let rows: Vec<Vec<f32>> = (0..=to as i32).map(at).collect();
+        for i in 0..d.bones.len() {
+            let (lo, hi) = rows.iter().fold((f32::MAX, f32::MIN), |m, r| (m.0.min(r[i]), m.1.max(r[i])));
+            if hi - lo < 0.6 { continue; }
+            seen += 1;
+            for (f, w) in rows.windows(2).enumerate() { assert!((w[1][i] - w[0][i]).abs() < 0.55 * (hi - lo), "{:?} {} إطار {f}: {} ← {}", e.file_name(), d.bones[i].name, w[0][i], w[1][i]); }
+        }
+    }
+    assert!(seen > 5, "{seen}");
+}
