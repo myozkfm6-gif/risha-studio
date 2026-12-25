@@ -1,17 +1,6 @@
 تعذّر تشغيل محرك ريشة: {0}	Risha engine could not start: {0}
-ما لگيت رمز ربط. اكتب /app ببوت ريشة وانسخ الرمز كامل	No pairing code found. Send /app to the Risha bot and paste the whole code
-رمز الربط ناقص	The pairing code is incomplete
-السيرفر ما رجع رمز	The server did not return a code
-التطبيق مو مربوط بفريق الوكلاء	The app is not linked to the agents team
-الاتصال لازم يكون آمن (https)	The connection must be secure (https)
-ماكو بصمة شهادة للسيرفر	No certificate fingerprint for the server
-انتهى الربط؛ اطلب رمز جديد بأمر /app بالبوت	Pairing expired. Ask the bot for a new code with /app
 السيرفر رد بخطأ {0}	Server error {0}
-شهادة السيرفر ما تطابق البصمة؛ لا تكمل وتأكد من رسالة البوت	The server certificate does not match the fingerprint. Stop and check the bot message
-السيرفر ما رد بالوقت	The server did not answer in time
 ما وصلت للسيرفر ({0})	Could not reach the server ({0})
-شخصية على رجلين	Two-legged character
-حيوان على أربع	Four-legged animal
 طير	Bird
 مخلوق	Creature
 جسم	Body
@@ -26,56 +15,34 @@
 أذن	Ear
 شعر	Hair
 {0} عظمة ما تحرك رسم (مساعدة أو أهداف)	{0} bones move no art (helpers or targets)
-ماكو هيكل صالح؛ الفريق يبني هيكل تلقائي	No usable rig. The team will build one automatically
-ما بانت رجلين: المشي يكون انتقال بدون خطوات	No legs found: walking will slide without steps
 شخصية	Character
 ، 	, 
 تحليل	Analyse
-تخطيط	Plan
 العظام	Bones
 تحريك	Animate
 فحص	Check
 تصحيح	Fix
-الفريق ما كمل	The team did not finish
 إنت	You
 مشروع رقم {0} «{1}»: {2}	Project {0} "{1}": {2}
-{0} (الوكلاء)	{0} (agents)
 غرفة الوكلاء	Agents Room
-محلل الشخصية • المخطط • خبير العظام • المحرّك • الفيزياء • الناقد • المصحّح — بمحرك ريشة	Character analyst • Planner • Rigger • Animator • Physics • Critic • Fixer, all on the Risha engine
-ربط التطبيق بالفريق	Link the app to the team
 ١. ببوت ريشة بتيليجرام اكتب ‎/app‎⏎٢. انسخ الرمز الي يبدي بـ risha-pair والصقه هنا.⏎التطبيق ما يحمل أي مفتاح؛ الفريق ونماذجه على سيرفرك.	1. In the Risha Telegram bot, type ‎/app‎⏎2. Copy the code that starts with risha-pair and paste it here.⏎The app holds no keys. The team and its models run on your server.
-دا أربط…	Linking…
 ربط	Link
 المشروع	Project
-ماكو مشاريع بعد؛ افتح مثال أو سوّي مشروع.	No projects yet. Open an example or create one.
 اكتب للفريق شنو تريد، مثلاً: «خلي الشخصية تمشي من بداية اللوحة لنهايتها 6 ثواني وبعدين تلوّح».⏎النتيجة تنحفظ كمشروع جديد، والأصلي يبقى مثل ما هو.	Tell the team what you want, e.g. "Make the character walk from one side to the other in 6 seconds, then wave".⏎The result is saved as a new project. The original stays untouched.
-الفريق موقوف مؤقتاً…	The team is paused…
-الفريق دا يشتغل…	The team is working…
 انحفظ مشروع جديد «{0}» — افتحه	New project saved "{0}". Open it
-طلبك للفريق…	Your request to the team…
 فك الربط	Unlink
 تحليل الشخصية: {0}	Character analysis: {0}
 جاهزة للتحريك	Ready to animate
-تحتاج هيكل	Needs a rig
 {0} عظمة ({1} صالحة)	{0} bones ({1} usable)
 {0} طبقة ({1} مربوطة)	{0} layers ({1} bound)
 {0} سلسلة IK	{0} IK chains
-عندها ثلاثة أرباع	Has a 3/4 view
-بدون منظر ثلاثة أرباع	No 3/4 view
 التفاف: {0}	Turn: {0}
 الأجزاء: {0}	Parts: {0}
 كمّل	Continue
-إيقاف مؤقت	Pause
 إلغاء	Cancel
-الخطة	Plan
-فحص المحرك	Engine check
-كل الفحوصات نجحت ✅	All checks passed ✅
-بيها ملاحظات	Has notes
-معاينة النتيجة	Preview result
 البداية	Start
 النص	Middle
 النهاية	End
-اعتماد وحفظ كمشروع جديد	Approve and save as a new project
 رفض	Reject
 فقاعة ريشة	Risha bubble
 ريشة شغالة	Risha is running
@@ -163,7 +130,6 @@ GIF متحرك	Animated GIF
 شخصية بالعظام	Rigged character
 إطار بإطار	Frame by frame
 استيراد	Import
-فريق يحرّك مشروعك: مخرج، خبير عظام، محرّك، ناقد	A team that animates your project: director, rigger, animator, critic
 محرّر الفيديو	Video editor
 اجمع مشاهدك بفيلم واحد: انتقالات ونصوص وموسيقى، لحد 4K	Join your scenes into one film: transitions, titles and music, up to 4K
 ربط العظام الذكي	Smart rigging
@@ -211,13 +177,7 @@ GIF متحرك	Animated GIF
 ريشة {0} — محرك رسم وتحريك ثنائي الأبعاد (نواة Rust + واجهة Compose).	Risha {0} — 2D drawing and animation engine (Rust core + Compose interface).
 مصادر الأمثلة والخطوط:	Example and font sources:
 عرض الشاشات التعريفية	Show the intro screens
-مساعد ريشة	Risha assistant
-مثال: حرك مشروع رقم 1 وخلي الشخصية تمشي للأمام مدة 10 ثواني	Example: animate project 1 and make the character walk forward for 10 seconds
-اكتب أمرك…	Type your command…
-ما فهمت الحركة المطلوبة. الحركات: مشي، ركض، مشي بمكانه، قفز، تلويح، تنفس، هز الراس، هز الذيل، رفرفة، نط، قعدة، درج، رقص، ياخذ غرض من الأرض، وقوع، گومة من الأرض.	I did not understand the motion. Motions: walk, run, walk in place, jump, wave, breathe, head shake, tail wag, flap, hop, sit, stairs, dance, pick something up, fall, get up.
-… جاري التنفيذ	… working
 خطأ: {0}	Error: {0}
-افتح المشروع وشوف الحركة	Open the project to see the motion
 d MMM، HH:mm	d MMM, HH:mm
 مشاركة	Share
 كل مثال مشروع حقيقي بطبقاته وحركته؛ يفتح كمشروع عادي تعدّله وتصدّره.	Every example is a real project with its layers and motion. It opens as a normal project you can edit and export.
@@ -297,10 +257,9 @@ d MMM، HH:mm	d MMM, HH:mm
 {0} · {1} مثال: 	{0} · {1} examples: 
 ⏎# ريشة⏎ريشة استوديو رسم وتحريك ثنائي الأبعاد للأندرويد. المحرك مكتوب من الصفر بلغة Rust، والواجهة بـJetpack Compose، وكل الرسم والتحريك يصير على جهازك.⏎⏎# شنو تكدر تسوي⏎ترسم بطبقات وفرش تحس بالضغط، وتبني هيكل عظمي تلقائياً لأي شخصية (إنسان، حيوان، طير…)، وتحركها بالعصي الدائرية أو بالمفاتيح أو بالحركات الجاهزة، وبعدين تصدر فيديو MP4 أو GIF أو صور.⏎⏎# الفكرة⏎أداة احترافية بالعربي، مصممة للمس والجوال من الأساس، وتحترم ملكية الفنان لشغله.⏎	⏎# Risha⏎Risha is a 2D drawing and animation studio for Android. The engine is written from scratch in Rust, the interface in Jetpack Compose, and all drawing and animation happens on your device.⏎⏎# What you can do⏎Draw with layers and pressure-sensitive brushes, build a skeleton automatically for any character (human, animal, bird…), animate with joysticks, keyframes or ready motions, then export MP4 video, GIF or images.⏎⏎# The idea⏎A professional tool in Arabic, designed for touch and mobile from the start, that respects the artist's ownership of their work.⏎
 ⏎# الاستخدام المسموح⏎تكدر تستعمل ريشة لإنشاء رسومات ومقاطع متحركة لنفسك أو لشغلك أو للنشر التجاري. الشغل الي تسويه ملكك أنت.⏎⏎# الأمثلة المرفقة⏎الأمثلة المرفقة بالتطبيق إلها تراخيصها الخاصة (مذكورة بصفحة التراخيص). التزم بشروط كل ترخيص إذا استعملتها بشغلك، مثل ذكر المصدر لما الترخيص يطلب.⏎⏎# الممنوع⏎ممنوع استعمال ريشة لإنتاج محتوى ينتهك حقوق الآخرين، أو يتضمن تشهير أو انتحال شخصية حقيقية، أو أي محتوى مخالف للقانون.⏎⏎# المسؤولية⏎ريشة تنقدم «كما هي». احتفظ بنسخ احتياطية من مشاريعك المهمة (التصدير بصيغة .risha يحفظ المشروع كامل).⏎	⏎# Allowed use⏎You can use Risha to create drawings and animations for yourself, your work, or commercial release. What you make is yours.⏎⏎# Included examples⏎The included examples have their own licences (listed on the licences page). Follow each licence if you use them in your work, such as crediting the source when required.⏎⏎# Not allowed⏎You may not use Risha to produce content that violates the rights of others, defames or impersonates a real person, or breaks the law.⏎⏎# Responsibility⏎Risha is provided "as is". Keep backups of your important projects (exporting as .risha saves the whole project).⏎
-⏎# بياناتك على جهازك⏎كل مشاريعك ورسوماتك تنحفظ بذاكرة التطبيق على جهازك. ريشة ما تطلب حساب ولا ترفع مشاريعك لأي مكان.⏎⏎# الصلاحيات⏎التطبيق ما يطلب الكاميرا ولا الموقع ولا جهات الاتصال. الملفات الي تصدرها تنحفظ بمجلد Risha بالصور أو الأفلام أو التنزيلات، ولما تستورد ملف تختاره أنت بنفسك.⏎⏎# الإنترنت⏎المحرك يشتغل بدون إنترنت. الميزات الي تحتاج سيرفر (مثل بوت تيليجرام أو غرفة الوكلاء) تنذكر بوضوح قبل الاستعمال، وما ترسل إلا الي تختاره أنت.⏎⏎# الحذف⏎حذف المشروع من التطبيق يحذفه نهائياً من الجهاز. حذف التطبيق يحذف كل المشاريع الداخلية.⏎	⏎# Your data stays on your device⏎All your projects and drawings are saved in the app's storage on your device. Risha asks for no account and uploads your projects nowhere.⏎⏎# Permissions⏎The app does not ask for camera, location or contacts. Files you export are saved in the Risha folder in Pictures, Movies or Downloads, and you choose any file you import yourself.⏎⏎# Internet⏎The engine works without internet. Features that need a server (such as the Telegram bot or the Agents Room) say so clearly before use, and send only what you choose.⏎⏎# Deletion⏎Deleting a project in the app permanently deletes it from the device. Uninstalling the app deletes all internal projects.⏎
 ⏎# المحرك والواجهة⏎محرك ريشة وواجهته مكتوبة من الصفر لهذا المشروع.⏎⏎# مصادر الأمثلة⏎	⏎# Engine and interface⏎The Risha engine and interface were written from scratch for this project.⏎⏎# Example sources⏎
 ⏎# الخطوط⏎خط Cairo وخط Poppins — رخصة SIL Open Font License 1.1.⏎⏎# مكتبات⏎Jetpack Compose وAndroidX (Apache 2.0)، serde وzip وpng وjni بلغة Rust (MIT/Apache 2.0).⏎⏎فك ملفات RAR يستعمل مصدر UnRAR من Alexander L. Roshal (مجاني لفك الأرشيف؛ ما ينستعمل لصنع برنامج ضغط RAR).⏎	⏎# Fonts⏎Cairo and Poppins — SIL Open Font License 1.1.⏎⏎# Libraries⏎Jetpack Compose and AndroidX (Apache 2.0); serde, zip, png and jni for Rust (MIT/Apache 2.0).⏎⏎RAR extraction uses the UnRAR source by Alexander L. Roshal (free for extracting archives; may not be used to create a RAR-compatible archiver).⏎
-⏎# الأوضاع⏎رسم: الفرش والأدوات والطبقات. عظام: بناء الهيكل وربط الطبقات والعصي. تحريك: تحريك العظام وتسجيل المفاتيح.⏎⏎# الإيماءات⏎إصبع واحد يرسم أو يحرك الأداة. إصبعين: تكبير وتحريك ودوران اللوحة. قلم ستايلس يحس بالضغط.⏎⏎# الحركات الجاهزة⏎من الشريط الثالث «حركات جاهزة»: اختار مشي أو ركض أو قفز… وحدد المدة، وريشة تكتب المفاتيح على العظام.⏎⏎# مساعد ريشة⏎من الصفحة الرئيسية اكتب أمر مثل: «حرك مشروع رقم 1 وخلي الشخصية تمشي للأمام مدة 10 ثواني».⏎⏎# العصي الدائرية⏎اسحب مقبض العصا بوضع التحريك: ينسجل مفتاح بالإطار الحالي. نقرتين ترجعها للوسط.⏎	⏎# Modes⏎Draw: brushes, tools and layers. Rig: build the skeleton, bind layers, joysticks. Animate: move bones and record keys.⏎⏎# Gestures⏎One finger draws or uses the tool. Two fingers zoom, pan and rotate the canvas. A stylus senses pressure.⏎⏎# Ready motions⏎From the third bar, "Ready motions": choose walk, run, jump… set the length, and Risha writes the keys on the bones.⏎⏎# Risha assistant⏎On the home page, type a command such as: "Animate project 1 and make the character walk forward for 10 seconds".⏎⏎# Joysticks⏎Drag the stick in Animate mode: a key is recorded on the current frame. Double-tap returns it to the centre.⏎
+⏎# الأوضاع⏎رسم: الفرش والأدوات والطبقات. عظام: بناء الهيكل وربط الطبقات والعصي. تحريك: تحريك العظام وتسجيل المفاتيح.⏎⏎# الإيماءات⏎إصبع واحد يرسم أو يحرك الأداة. إصبعين: تكبير وتحريك ودوران اللوحة. قلم ستايلس يحس بالضغط.⏎⏎# الحركات الجاهزة⏎من الشريط الثالث «حركات جاهزة»: اختار مشي أو ركض أو قفز… وحدد المدة، وريشة تكتب المفاتيح على العظام.⏎⏎# العصي الدائرية⏎اسحب مقبض العصا بوضع التحريك: ينسجل مفتاح بالإطار الحالي. نقرتين ترجعها للوسط.⏎	⏎# Modes⏎Draw: brushes, tools and layers. Rig: build the skeleton, bind layers, joysticks. Animate: move bones and record keys.⏎⏎# Gestures⏎One finger draws or uses the tool. Two fingers zoom, pan and rotate the canvas. A stylus senses pressure.⏎⏎# Ready motions⏎From the third bar, "Ready motions": choose walk, run, jump… set the length, and Risha writes the keys on the bones.⏎⏎# Joysticks⏎Drag the stick in Animate mode: a key is recorded on the current frame. Double-tap returns it to the centre.⏎
 يدعم Vulkan {0}.{1} (مستوى {2})	Supports Vulkan {0}.{1} (level {2})
 ما يدعم Vulkan	Vulkan not supported
 اللوحة تنرسم بكرت الشاشة (تسريع العتاد شغال).	The canvas is drawn on the GPU (hardware acceleration is on).
@@ -2266,7 +2225,7 @@ zip تالف: {0}	Damaged zip: {0}
 رسم حي LIVE DRAW	LIVE DRAW
 رسم حي	Live Draw
 صورة شخصية تنرسم من جديد بطبقات منفصلة وعظام	A character picture redrawn on separate layers with bones
-⏎# بياناتك على جهازك⏎كل مشاريعك ورسوماتك تنحفظ بذاكرة التطبيق على جهازك. ريشة ما تطلب حساب ولا ترفع مشاريعك لأي مكان.⏎⏎# الصلاحيات⏎التطبيق ما يطلب الموقع ولا جهات الاتصال. الكاميرا والمايك ينطلبون بس لما تفتح ميزة تحتاجهم: تحريك الشخصية بوجهك وجسمك، لقطة الكاميرا، تصوير رسمتك، أو تسجيل الصوت. الصورة والصوت ينحسبون على جوالك وما ينرفعون لأي مكان.⏎الملفات الي تصدرها تنحفظ بمجلد Risha بالصور أو الأفلام أو التنزيلات، ولما تستورد ملف تختاره أنت بنفسك.⏎⏎# الإنترنت⏎المحرك يشتغل بدون إنترنت. قارئ الوجه والجسم والأصابع ينزل مرة وحدة أول ما تستعمله، وبعدها يشتغل بدون نت. الميزات الي تحتاج سيرفر (مثل بوت تيليجرام أو غرفة الوكلاء) تنذكر بوضوح قبل الاستعمال، وما ترسل إلا الي تختاره أنت.⏎⏎# الحذف⏎حذف المشروع من التطبيق يحذفه نهائياً من الجهاز. حذف التطبيق يحذف كل المشاريع الداخلية.⏎	⏎# Your data stays on your device⏎All your projects and drawings are saved in the app's storage on your device. Risha asks for no account and uploads your projects nowhere.⏎⏎# Permissions⏎The app does not ask for location or contacts. The camera and microphone are requested only when you open a feature that needs them: moving a character with your face and body, a camera shot, photographing your drawing, or recording sound. Pictures and sound are processed on your phone and are not uploaded anywhere.⏎Files you export are saved in the Risha folder in Pictures, Movies or Downloads, and you choose any file you import yourself.⏎⏎# Internet⏎The engine works without internet. The face, body and finger reader is downloaded once, the first time you use it, and then works offline. Features that need a server (such as the Telegram bot or the Agents Room) say so clearly before use, and send only what you choose.⏎⏎# Deletion⏎Deleting a project in the app permanently deletes it from the device. Uninstalling the app deletes all internal projects.⏎
+⏎# بياناتك على جهازك⏎كل مشاريعك ورسوماتك تنحفظ بذاكرة التطبيق على جهازك. ريشة ما تطلب حساب ولا ترفع مشاريعك لأي مكان.⏎⏎# الصلاحيات⏎التطبيق ما يطلب الموقع ولا جهات الاتصال. الكاميرا والمايك ينطلبون بس لما تفتح ميزة تحتاجهم: تحريك الشخصية بوجهك وجسمك، لقطة الكاميرا، تصوير رسمتك، أو تسجيل الصوت. الصورة والصوت ينحسبون على جوالك وما ينرفعون لأي مكان.⏎الملفات الي تصدرها تنحفظ بمجلد Risha بالصور أو الأفلام أو التنزيلات، ولما تستورد ملف تختاره أنت بنفسك.⏎⏎# الإنترنت⏎المحرك يشتغل بدون إنترنت. قارئ الوجه والجسم والأصابع ينزل مرة وحدة أول ما تستعمله، وبعدها يشتغل بدون نت. الميزات الي تحتاج سيرفر (مثل بوت تيليجرام) تنذكر بوضوح قبل الاستعمال، وما ترسل إلا الي تختاره أنت.⏎⏎# الحذف⏎حذف المشروع من التطبيق يحذفه نهائياً من الجهاز. حذف التطبيق يحذف كل المشاريع الداخلية.⏎	⏎# Your data stays on your device⏎All your projects and drawings are saved in the app's storage on your device. Risha asks for no account and uploads your projects nowhere.⏎⏎# Permissions⏎The app does not ask for location or contacts. The camera and microphone are requested only when you open a feature that needs them: moving a character with your face and body, a camera shot, photographing your drawing, or recording sound. Pictures and sound are processed on your phone and are not uploaded anywhere.⏎Files you export are saved in the Risha folder in Pictures, Movies or Downloads, and you choose any file you import yourself.⏎⏎# Internet⏎The engine works without internet. The face, body and finger reader is downloaded once, the first time you use it, and then works offline. Features that need a server (such as the Telegram bot) say so clearly before use, and send only what you choose.⏎⏎# Deletion⏎Deleting a project in the app permanently deletes it from the device. Uninstalling the app deletes all internal projects.⏎
 REPLACE_CONFIRM: المشروع بيه هيكل وربط موجود. أكّد الاستبدال حتى أبني هيكل جديد.	REPLACE_CONFIRM: the project already has a rig and binding. Confirm replacing it to build a new one.
 amps مطلوب	amps required
 by مطلوب	by required

@@ -67,7 +67,6 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
     var about by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
     var exAll by remember { mutableStateOf<String?>(null) }
-    var agentsRoom by remember { mutableStateOf(false) }
     val examples = remember { Examples.items }
     fun reload() { entries = store.list() }
     fun openExample(e: Example) {
@@ -188,20 +187,6 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                 IconTile(Ic.Folder, Brand.SkyBlue, label = "استيراد") { importer.launch(arrayOf("*/*")) }
             }
             Spacer(Modifier.height(14.dp))
-            AssistantCard(store, onOpen = { p -> reload(); onOpen(p) }, onMessage = { reload() })
-            Spacer(Modifier.height(10.dp))
-            // غرفة الوكلاء: فريق على السيرفر (المخرج، خبير العظام، المحرّك، الناقد)
-            Row(Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
-                .background(Brush.horizontalGradient(listOf(Brand.DeepPurple, Brand.VividPurple))).clickable { agentsRoom = true }.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(Ic.Character, Color.White, 26.dp); Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("غرفة الوكلاء", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                    Text("فريق يحرّك مشروعك: مخرج، خبير عظام، محرّك، ناقد", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
-                }
-                Icon(Ic.Arrow, Color.White, 20.dp)
-            }
-            Spacer(Modifier.height(10.dp))
             var montage by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth().shadow(4.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Brand.Surface).clickable { montage = true }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -225,7 +210,6 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
                 Icon(Ic.Arrow, Color.White, 20.dp)
             }
             if (liveDraw) com.risha.studio.livedraw.LiveDrawScreen(store, onOpen = { p -> liveDraw = false; reload(); onOpen(p) }, onClose = { liveDraw = false })
-            if (agentsRoom) com.risha.studio.agents.AgentsRoom(store, onOpen = { p -> agentsRoom = false; reload(); onOpen(p) }, onClose = { agentsRoom = false; reload() })
             Spacer(Modifier.height(14.dp))
             // بطاقة رئيسية
             Box(Modifier.fillMaxWidth().height(178.dp).shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
@@ -454,44 +438,6 @@ private fun AboutDialog(onIntro: () -> Unit, onDismiss: () -> Unit) {
             TextButton(onIntro) { Text("عرض الشاشات التعريفية") }
         }
     })
-}
-
-/** مساعد ريشة: أوامر عربية تتنفذ بالمحرك (حرك مشروع رقم N، مشي، ركض، قفز...). */
-@Composable
-private fun AssistantCard(store: ProjectStore, onOpen: (Project) -> Unit, onMessage: (String) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var cmdText by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var last by remember { mutableStateOf<Project?>(null) }
-    var reply by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Brand.Surface).padding(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Ic.Spark, Brand.SunnyOrange, 20.dp); Spacer(Modifier.width(6.dp))
-            Text("مساعد ريشة", fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple)
-        }
-        Text("مثال: حرك مشروع رقم 1 وخلي الشخصية تمشي للأمام مدة 10 ثواني", fontSize = 11.sp, color = Brand.Muted)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(cmdText, { cmdText = it }, Modifier.weight(1f), placeholder = { Text("اكتب أمرك…", fontSize = 13.sp) }, maxLines = 3)
-            Spacer(Modifier.width(6.dp))
-            Box(Modifier.size(44.dp).clip(CircleShape).background(if (busy) Brand.Muted else Brand.SunnyOrange).clickable(enabled = !busy && cmdText.isNotBlank()) {
-                val plan = com.risha.studio.assistant.RishaAssistant.parse(cmdText)
-                if (plan == null) { reply = "ما فهمت الحركة المطلوبة. الحركات: مشي، ركض، مشي بمكانه، قفز، تلويح، تنفس، هز الراس، هز الذيل، رفرفة، نط، قعدة، درج، رقص، ياخذ غرض من الأرض، وقوع، گومة من الأرض."; return@clickable }
-                busy = true; reply = com.risha.studio.assistant.RishaAssistant.describe(plan) + "… جاري التنفيذ"
-                scope.launch {
-                    val r = withContext(Dispatchers.IO) { runCatching { com.risha.studio.assistant.RishaAssistant.run(plan, store, null) }.getOrElse { com.risha.studio.assistant.RishaAssistant.Result(false, "خطأ: ${it.message}") } }
-                    busy = false
-                    reply = com.risha.studio.assistant.RishaAssistant.describe(plan) + "\n" + r.text
-                    last?.takeIf { it !== r.project }?.close()
-                    last = r.project
-                    onMessage("")
-                }
-            }, contentAlignment = Alignment.Center) { Icon(Ic.Arrow, Color.White, 20.dp) }
-        }
-        reply?.let {
-            Text(it, fontSize = 12.sp, color = Brand.Charcoal, modifier = Modifier.padding(top = 6.dp))
-            last?.let { p -> TextButton({ last = null; onOpen(p) }) { Text("افتح المشروع وشوف الحركة") } }
-        }
-    }
 }
 
 private fun fmtDate(t: Long) = SimpleDateFormat("d MMM، HH:mm", Locale("ar")).format(Date(t))

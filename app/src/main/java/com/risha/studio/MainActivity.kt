@@ -63,6 +63,8 @@ class MainActivity : ComponentActivity() {
         highestRefreshRate()
         com.risha.studio.bubble.Bubble.restore(this)
         com.risha.studio.engine.Mem.init(this)
+        // غرفة الوكلاء انحذفت: نمسح رمز الربط القديم من الجهاز
+        deleteSharedPreferences("risha_agents")
         com.risha.studio.ui.ThemePrefs.load(this)
         com.risha.studio.ui.Lang.load(this)
         com.risha.studio.ui.Pro.light = getSharedPreferences("risha", 0).getBoolean("ws_light", false)
