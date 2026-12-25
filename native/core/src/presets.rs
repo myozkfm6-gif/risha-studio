@@ -132,6 +132,12 @@ fn roles(doc: &Document) -> Vec<Role> {
         if r.contains(&up) { continue; }
         if let Some(p) = r.iter().position(|x| *x == lo).and_then(|i| doc.bones[i].parent).and_then(|p| doc.bone_index(p)) { if r[p] == Role::Other && drives[p] && doc.bones[p].length > 2.0 { r[p] = up; } }
     }
+    // الي طالع من الراس (قرون قبعة، ضفاير) مو إيد ولا صدر مهما چان طوله
+    let head: Vec<usize> = (0..r.len()).filter(|&i| r[i] == Role::Head).collect();
+    for i in 0..r.len() {
+        if !matches!(r[i], Role::ArmL | Role::ArmR | Role::ForeL | Role::ForeR | Role::Chest) || !ancestors(doc, i).iter().any(|a| head.contains(a)) { continue; }
+        r[i] = if matches!(r[i], Role::ArmL | Role::ArmR) { Role::Hair } else { Role::Other };
+    }
     // جذر واحد بس: قاعدة قدم أو ظل بدون أب مو جذر الشخصية
     if r.contains(&Role::Root) {
         let k = root_of(doc, &r);
@@ -1020,7 +1026,9 @@ fn hold_before(doc: &mut Document, from: f32) {
         let Some(pi) = t.keys.iter().rposition(|k| k.frame <= at + 1e-3) else { continue };
         let p = t.keys[pi];
         if pi + 1 >= t.keys.len() || (p.frame - at).abs() <= 1e-3 { continue; }
-        if p.interp == Interp::Step || ours.iter().any(|m| p.frame > m[0] - 0.5 && p.frame < m[1] + 24.5) {
+        // المفتاح الي بعده جوه نفس حركتنا (الجديدة تبدي بنفس إطار نهايتها): الحركة لسه ماشية، فتنقص بمكانها وما توگف
+        let next = t.keys[pi + 1].frame;
+        if p.interp == Interp::Step || ours.iter().any(|m| p.frame > m[0] - 0.5 && p.frame < m[1] + 24.5) && !ours.iter().any(|m| p.frame > m[0] - 0.5 && next < m[1] + 0.5) {
             t.keys.push(Key { frame: at, value: p.value, interp: Interp::Linear });
         } else {
             cut_at(&mut t.keys, at, t.channel == Channel::Rot);
@@ -1212,6 +1220,19 @@ fn tumble(doc: &mut Document, a: &Args, from: f32, to: f32) -> Result<Report, St
     let unique = doc.bones.iter().filter(|b| b.name.to_lowercase() == root.to_lowercase()).count() == 1;
     let mut rep = Report { preset: a.name.clone(), from, to, direction: want, ..Default::default() };
     let marks: Vec<f32> = script.iter().map(|s| (from + s.0 * span).round()).chain([(from + span).round()]).collect();
+    // حركة الملف الأصلية لعظام الجسم توگف بهالمدة، وإلا ترجعه واگف بين مقاطع الوگوع
+    let mut body: std::collections::HashSet<Id> = roles(doc).iter().enumerate().filter(|(i, r)| *i == ri || **r != Role::Other).map(|(i, _)| doc.bones[i].id).collect();
+    // وأهداف أطرافها هم
+    body.extend(doc.fx.iter().filter_map(|f| match f { crate::fx::Fx::IkPin { chain, target, .. } => doc.ik_chains.iter().find(|c| c.id == *chain).and_then(|c| doc.bone_index(*c.bones.first()?)).filter(|&i| ancestors(doc, i).contains(&ri)).map(|_| *target), _ => None }).collect::<Vec<_>>());
+    let mine = |t: &Track| matches!(t.target, Target::Bone(b) if body.contains(&b));
+    for t in doc.tracks.iter_mut().filter(|t| mine(t)) {
+        if !t.keys.iter().any(|k| k.frame > from + 0.5 && k.frame < to + 0.5) { continue; }
+        let Some(v) = crate::anim::sample(&t.keys, from, t.channel == Channel::Rot) else { continue };
+        t.keys.retain(|k| k.frame < from - 0.5 || k.frame > to + 0.5);
+        t.keys.push(Key { frame: from, value: v, interp: Interp::Linear });
+        t.keys.push(Key { frame: to, value: v, interp: Interp::Linear });
+        t.keys.sort_by(|a, b| a.frame.fcmp(&b.frame));
+    }
     // الگومة ترجع الجذر لزاويته من أقرب لفة
     for (k, (_, ang, mut bones)) in script.into_iter().enumerate() {
         let (f0, f1) = (marks[k], marks[k + 1]);
@@ -1220,6 +1241,16 @@ fn tumble(doc: &mut Document, a: &Args, from: f32, to: f32) -> Result<Report, St
         bones.push(pb(if unique { &root } else { "root" }, ang * side));
         let r = pose(doc, &PoseArgs { from: f0, to: f1, bones, back: false, ground: Some(true) })?;
         rep.keys += r.keys; rep.bones = rep.bones.max(r.bones);
+        // تبقى على وضعها لحد نهاية المدة
+        for t in doc.tracks.iter_mut().filter(|t| mine(t)) {
+            if f1 >= to { break; }
+            let Some(v) = crate::anim::sample(&t.keys, f1, t.channel == Channel::Rot) else { continue };
+            if !t.keys.iter().any(|k| k.frame > f1 + 0.5 && k.frame < to + 0.5) { if t.keys.last().is_some_and(|k| k.frame > to) { t.keys.push(Key { frame: to, value: v, interp: Interp::Linear }); t.keys.sort_by(|a, b| a.frame.fcmp(&b.frame)); } continue; }
+            t.keys.retain(|k| k.frame < f1 + 0.5 || k.frame > to + 0.5);
+            if !t.keys.iter().any(|k| (k.frame - f1).abs() < 0.5) { t.keys.push(Key { frame: f1, value: v, interp: Interp::Linear }); }
+            t.keys.push(Key { frame: to, value: v, interp: Interp::Linear });
+            t.keys.sort_by(|a, b| a.frame.fcmp(&b.frame));
+        }
     }
     Ok(rep)
 }

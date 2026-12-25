@@ -159,3 +159,30 @@ fn masked_pieces_stay_inside_their_mask() {
     }
     assert!(bad.is_empty(), "{pairs}: {bad:#?}");
 }
+
+/// الوگوع والگومة يمشون بنعومة: الجسم يميل ويكمل، ما يرجع واگف بنص الحركة.
+#[test]
+fn a_fall_never_springs_back_up() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../app/src/main/assets/examples");
+    let mut seen = 0;
+    for e in std::fs::read_dir(dir).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "risha")) {
+        let Ok(l) = risha_core::io::decode(&std::fs::read(e.path()).unwrap()) else { continue };
+        let mut d = l.doc;
+        if d.bones.is_empty() || d.frames < 30 { continue; }
+        let to = (d.frames as f32 - 1.0).min(d.fps as f32 * 2.0);
+        let args = |name: &str| risha_core::presets::Args { name: name.into(), from: 0.0, to, cycle: 0.0, distance: -1.0, direction: 0.0, across: false, strength: 1.0, turn: false, ease: "linear".into(), from_edge: Default::default() };
+        if risha_core::presets::apply(&mut d, &args("fall")).is_err() { continue; }
+        // العظمة الي انقلبت أكثر شي هي الجذر
+        let at = |f: f32| risha_core::anim::evaluate_keys(&d, f);
+        let (a, b) = (at(0.0), at(to));
+        let Some(i) = (0..d.bones.len()).filter(|&i| d.bones[i].parent.is_none()).max_by(|&x, &y| (b.locals[x].rot - a.locals[x].rot).abs().total_cmp(&(b.locals[y].rot - a.locals[y].rot).abs())) else { continue };
+        let full = b.locals[i].rot - a.locals[i].rot;
+        if full.abs() < 1.0 { continue; }
+        seen += 1;
+        let part: Vec<f32> = (0..=to as i32).map(|f| (at(f as f32).locals[i].rot - a.locals[i].rot) / full).collect();
+        for (f, w) in part.windows(2).enumerate() { assert!((w[1] - w[0]).abs() < 0.4, "{:?}: طفرة بإطار {f}: {:?}", e.file_name(), w); }
+        let down = part.iter().position(|p| *p > 0.9).unwrap();
+        assert!(part[down..].iter().all(|p| *p > 0.75), "{:?}: گام بنص الوگوع {:?}", e.file_name(), part);
+    }
+    assert!(seen > 5, "{seen}");
+}
