@@ -186,6 +186,15 @@ pub fn import_any(name: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<Stri
 fn import_zip(name: &str, title: &str, bytes: &[u8]) -> Result<(Vec<u8>, String, Vec<String>), String> {
     use std::io::Read;
     let mut files: HashMap<String, Vec<u8>> = HashMap::new();
+    if let Ok(mut z) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) {
+        // مشروع أكبر من الي تتحمله ذاكرة الموبايل: رسالة واضحة بدل «ما نعرف الصيغة»
+        for i in 0..z.len() {
+            let Ok(f) = z.by_index_raw(i) else { continue };
+            if f.size() > 256 << 20 && f.name().ends_with("proj") {
+                return Err(format!("المشروع الي داخل «{name}» كبير كلش ({} ميغا بعد الفك) وما تتحمله ذاكرة الموبايل. قسّمه لملفات أصغر من برنامجه الأصلي.", f.size() >> 20));
+            }
+        }
+    }
     let read_all = |files: &mut HashMap<String, Vec<u8>>| -> Result<(), String> {
         let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("zip تالف: {e}"))?;
         for i in 0..z.len() {
