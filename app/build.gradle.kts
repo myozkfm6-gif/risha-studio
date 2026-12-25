@@ -39,6 +39,8 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { t ->
+            // كل ملف اختبارات ببرنامج مستقل: Compose يخلي حالة عامة مربوطة بخيط الشاشة مال الاختبار الي قبله
+            t.setForkEvery(1)
             System.getenv("ROBO_DIR")?.let { t.systemProperty("robolectric.offline", "true"); t.systemProperty("robolectric.dependency.dir", it) }
             System.getenv("SHOT_DIR")?.let { t.systemProperty("shot.dir", it) }
             // مكتبة النواة المبنية للحاسوب حتى تشتغل اختبارات الواجهة بنفس المحرك الحقيقي
