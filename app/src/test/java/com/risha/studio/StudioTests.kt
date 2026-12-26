@@ -139,7 +139,7 @@ class HomeTabsTest : UiKit() {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
 class HomeDarkTest : UiKit() {
-    @Test fun dark() { com.risha.studio.ui.Brand.dark = true; snap(screen { HomeScreen(ProjectStore(ctx), {}, {}) }, "n1_home_dark.png") }
+    @Test fun dark() { com.risha.studio.ui.ThemePrefs.mode = 2; snap(screen { HomeScreen(ProjectStore(ctx), {}, {}) }, "n1_home_dark.png") }
 }
 
 @RunWith(RobolectricTestRunner::class)

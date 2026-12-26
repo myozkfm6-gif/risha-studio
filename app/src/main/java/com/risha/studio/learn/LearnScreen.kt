@@ -93,7 +93,7 @@ fun LearnScreen(onTry: () -> Unit) {
         owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o); pl.release() }
     }
     if (full) { FullPlayer(pl) { full = false }; return }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().background(Brand.Cream).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text("تعلّم ريشة", style = MaterialTheme.typography.headlineLarge, color = Brand.DeepPurple)
         Text("درس كامل: ترسم راس ثعلب، تربط عظامه، وتخليه يتحرك", color = Brand.Muted, fontSize = 14.sp)
         Spacer(Modifier.height(12.dp))

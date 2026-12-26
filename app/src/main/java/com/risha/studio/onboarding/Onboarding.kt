@@ -74,7 +74,7 @@ val steps = listOf(
     Step(R.drawable.onboard_3, "تقنية التحريك", Ic.Rig, "ربط العظام", "الذكي", false,
         "شبكة العظام والمفاصل تمنح شخصيتك حركة سلسة وطبيعية في كل رسمة، لتتحرك وتقفز وترقص كما تتخيل!",
         listOf(Feature(Ic.Undo, "تحريك طبيعي", "قفز، مشي، رقص وأكثر", cool), Feature(Ic.Bone, "مفاصل ذكية", "حركة دقيقة في كل اتجاه", pink), Feature(Ic.Rig, "شبكة عظام متكاملة", "هيكل مرن لكل حركة", warm))),
-    Step(R.drawable.onboard_4, "خطوة 4 من 5", Ic.Film, "حرّك مثل", "موهو وأقوى", false,
+    Step(R.drawable.onboard_4, "خطوة 4 من 5", Ic.Film, "حرّك", "بعظام حقيقية", false,
         "حرّك شخصياتك ورسومك بسهولة! استخدم الخط الزمني Timeline والإطارات لتصنع حركات سلسة وممتعة كالمحترفين.",
         listOf(Feature(Ic.Frames, "الخط الزمني", "تحكّم بالحركة بسهولة", warm), Feature(Ic.Layers, "الإطارات", "حركة سلسة إطاراً بإطار", cool), Feature(Ic.Play, "معاينة فورية", "شاهد نتيجتك مباشرة", pink))),
     Step(R.drawable.onboard_5, "الخطوة الأخيرة", Ic.Brush, "ابدأ رحلتك", "الإبداعية", false,
@@ -100,7 +100,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             val dir = if (targetState > initialState) -1 else 1
             (slideInHorizontally(tween(380)) { it * dir / 3 } + fadeIn(tween(380))) togetherWith (slideOutHorizontally(tween(300)) { -it * dir / 3 } + fadeOut(tween(250)))
         }, label = "onboard") { p -> StepPage(steps[p], p, steps.size, onNext = next, onSkip = onDone) }
-        if (page == 0) Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 4.dp)) { com.risha.studio.ui.LangChooser(compact = true) }
+        if (page == 0) Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 4.dp).clip(RoundedCornerShape(16.dp)).background(Brand.Surface.copy(alpha = 0.82f)).padding(horizontal = 4.dp)) { com.risha.studio.ui.LangChooser(compact = true) }
     }
 }
 
@@ -160,10 +160,10 @@ private fun StepPage(step: Step, index: Int, count: Int, onNext: () -> Unit, onS
                     Image(painterResource(step.art), null, Modifier.fillMaxWidth().aspectRatio(808f / 720f), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, alpha = appear)
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${index + 1} / $count", color = Brand.DeepPurple, fontFamily = Poppins, fontSize = 13.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.7f)).padding(horizontal = 10.dp, vertical = 3.dp))
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Brand.Surface.copy(alpha = 0.82f)).padding(horizontal = 10.dp, vertical = 3.dp))
                         Spacer(Modifier.weight(1f))
                         if (!last) Text("تخطّي", color = Brand.VividPurple, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.7f)).clickable(onClick = onSkip).padding(horizontal = 14.dp, vertical = 4.dp))
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Brand.Surface.copy(alpha = 0.82f)).clickable(onClick = onSkip).padding(horizontal = 14.dp, vertical = 4.dp))
                     }
                 }
                 content(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp))

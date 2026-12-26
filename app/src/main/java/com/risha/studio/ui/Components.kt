@@ -86,7 +86,7 @@ fun PageDots(count: Int, current: Int, modifier: Modifier = Modifier) {
 @Composable
 fun Pill(text: String, icon: Ic? = null, modifier: Modifier = Modifier) {
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.75f))
+        modifier.clip(RoundedCornerShape(50)).background(Brand.Surface.copy(alpha = 0.75f))
             .border(1.dp, Brand.SunnyOrange.copy(alpha = 0.35f), RoundedCornerShape(50))
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -101,7 +101,7 @@ fun Pill(text: String, icon: Ic? = null, modifier: Modifier = Modifier) {
 fun FeatureCard(icon: Ic, title: String, sub: String, colors: List<Color>, modifier: Modifier = Modifier) {
     // عمودياً حتى يتسع النص كاملاً على الشاشات الضيقة
     Column(
-        modifier.shadow(4.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.9f)).padding(10.dp),
+        modifier.shadow(4.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Brand.Surface.copy(alpha = 0.9f)).padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(32.dp).clip(CircleShape).background(Brush.linearGradient(colors)), contentAlignment = Alignment.Center) { Icon(icon, Color.White, 17.dp) }

@@ -26,7 +26,7 @@ jobs:
         run: git checkout "$BASE" -- app/src/main/java native && git show "$BASE:app/build.gradle.kts" > /dev/null && rm -f app/src/main/baseline-prof.txt
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
-      - run: rustup target add x86_64-linux-android
+      - run: rustup target add x86_64-linux-android && pip install --break-system-packages pillow numpy
       - name: NDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865" "platforms;android-36" > /dev/null
       - uses: gradle/actions/setup-gradle@v4

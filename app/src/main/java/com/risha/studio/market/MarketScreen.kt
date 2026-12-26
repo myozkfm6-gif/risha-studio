@@ -46,6 +46,7 @@ import com.risha.studio.ui.*
 import com.risha.studio.ui.AlertDialog
 import com.risha.studio.ui.Icon
 import com.risha.studio.ui.Text
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,7 +96,7 @@ private class Flight(val item: Item, val from: Rect, val key: Long)
 @Composable
 fun MarketScreen(store: ProjectStore, onClose: (() -> Unit)? = null) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Market.load(ctx) } }
+    remember { Market.load(ctx) } // ملف صغير: القائمة جاهزة من أول رسمة، بلا وميض «فارغ»
     val tick = rememberTick()
     var kind by remember { mutableStateOf("") }
     var open by remember { mutableStateOf<Pair<Item, Rect>?>(null) }
@@ -129,7 +130,7 @@ fun MarketScreen(store: ProjectStore, onClose: (() -> Unit)? = null) {
                     }
                 }
             }
-            items(list, key = { it.id }) { i -> ItemCard(i, tick, Modifier.animateItem(), hidden = open?.first?.id == i.id, onOpen = { open = i to it }) { buy(i, it) } }
+            itemsIndexed(list, key = { _, i -> "$kind:${i.id}" }) { n, i -> ItemCard(i, tick, Modifier.arrive(n), hidden = open?.first?.id == i.id, onOpen = { open = i to it }) { buy(i, it) } }
             if (Market.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("ماكو شخصيات معروضة بهالنسخة. تكدر تعرض شخصيتك إنت.", color = Brand.Muted, modifier = Modifier.padding(top = 40.dp)) }
         }
 
@@ -156,6 +157,14 @@ fun MarketScreen(store: ProjectStore, onClose: (() -> Unit)? = null) {
         AnimatedVisibility(cart, enter = slideInVertically(spring(0.86f, 380f)) { it } + fadeIn(), exit = slideOutVertically(tween(240)) { it } + fadeOut()) { CartPage(tick) { cart = false } }
     }
     if (sell) SellDialog(store) { sell = false }
+}
+
+/** دخول البطاقات وحدة ورا وحدة: ترتفع وتكبر خفيف، بأول فتح وبكل تبديل قسم. */
+@Composable
+private fun Modifier.arrive(n: Int): Modifier {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { delay((n % 6) * 55L); p.animateTo(1f, spring(0.72f, 300f)) }
+    return graphicsLayer { val v = p.value; alpha = v.coerceIn(0f, 1f); translationY = (1f - v) * 46.dp.toPx(); val k = 0.93f + 0.07f * v; scaleX = k; scaleY = k }
 }
 
 @Composable

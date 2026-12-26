@@ -69,9 +69,10 @@ class RecordingCanvasHost(private val a: android.app.Activity) {
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
 class DarkScreensTest : LabKit() {
     @Test fun go() {
-        com.risha.studio.ui.Brand.dark = true; val st = ProjectStore(ctx)
+        com.risha.studio.ui.ThemePrefs.mode = 2; val st = ProjectStore(ctx)
         snap(screen { com.risha.studio.learn.LearnScreen {} }, "d_learn.png")
-        snap(screen { com.risha.studio.market.MarketScreen(st) }, "d_market.png")
+        screen { com.risha.studio.market.MarketScreen(st) }.let { fun live() = repeat(40) { _ -> spin(32); snap(it, "d_x.png") }
+            live(); snap(it, "d_market.png"); tap(it, 200f * 2, 114f * 2); live(); snap(it, "d_people.png") }
         snap(screen { com.risha.studio.onboarding.OnboardingScreen {} }, "d_intro.png")
     }
 }
