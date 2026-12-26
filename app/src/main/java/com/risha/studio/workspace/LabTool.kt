@@ -215,7 +215,7 @@ fun WorkState.runBodies() = run {
     val last = project.summary.frames - 1
     if (last - frame < 2) throw com.risha.studio.engine.EngineError("ارجع لإطار أبكر: الفيزياء تبدي من الإطار الحالي")
     val b = JSONArray(labBodies.map { (id, v) -> obj("layer" to id, "fixed" to v.fixed, "round" to v.round, "mass" to v.mass, "vx" to v.vx, "vy" to v.vy) })
-    val a = obj("bodies" to b, "from" to frame, "to" to last, "gravity" to labGravity, "walls" to labWalls)
+    val a = obj("bodies" to b, "from" to frame, "to" to last, "gravity" to labGravity * 1400f, "walls" to labWalls)
     project.call("bodies_run", a)
     message = "انحسبت الفيزياء على ${labBodies.size} جسم. اضغط تشغيل وشوفها، وكل حركة صارت مفاتيح تكدر تعدلها"
 }

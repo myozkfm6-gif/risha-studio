@@ -133,6 +133,10 @@ if (!store && rootProject.file("examples-src/private/list.json").isFile) {
     tasks.named("preBuild") { dependsOn(privateExamples) }
 }
 
+// صور شخصيات قسم الفنانين (صور عرض بس، ملفات الشخصيات نفسها مو بالتطبيق ولا بالمستودع).
+val marketAssets = file("market-assets")
+if (!store && marketAssets.isDirectory) android.sourceSets["main"].assets.srcDir(marketAssets)
+
 if (store) {
     val storeAssets by tasks.registering(Exec::class) {
         dependsOn(mohoExamples)
@@ -140,7 +144,7 @@ if (store) {
         inputs.dir("src/main/assets"); inputs.file(rootProject.file("tools/store_assets.py")); outputs.dir(out)
         commandLine("python3", rootProject.file("tools/store_assets.py").path, file("src/main/assets").path, out.path)
     }
-    android.sourceSets["main"].assets.setSrcDirs(listOf(layout.buildDirectory.dir("generated/store-assets")))
+    android.sourceSets["main"].assets.setSrcDirs(listOfNotNull(layout.buildDirectory.dir("generated/store-assets"), marketAssets.takeIf { it.isDirectory }))
     tasks.named("preBuild") { dependsOn(storeAssets) }
 }
 

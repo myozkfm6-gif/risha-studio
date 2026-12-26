@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.risha.studio.R
 
@@ -25,28 +26,32 @@ object Brand {
     /** وضع الألوان الحالي (فاتح أو غامق): يتغير من الإعدادات وكل الشاشات تتلون من جديد. */
     var dark by androidx.compose.runtime.mutableStateOf(false)
 
-    val SunnyOrange = Color(0xFFFF8A1E)
-    val RoosterRed = Color(0xFFF43D4E)
-    val DeepPurple get() = if (dark) Color(0xFFE6A6D6) else Color(0xFF5B124F)
-    val VividPurple get() = if (dark) Color(0xFFC75BA8) else Color(0xFF9B2C7A)
-    val SkyBlue = Color(0xFF2EA8E6)
-    val SoftPeach get() = if (dark) Color(0xFF3A2C36) else Color(0xFFFFE8D6)
-    val Charcoal get() = if (dark) Color(0xFFF1E9EF) else Color(0xFF2B2333)
+    // الهوية: ورق رسم + حبر + ثلاثة ألوان من الديك (العرف، المنقار، الذيل) وأزرق قلم المسودة. ألوان صريحة بدون تدرجات.
+    val SunnyOrange = Color(0xFFDC3A30)
+    val RoosterRed = Color(0xFFD3273E)
+    val Yolk = Color(0xFFFFB52E)
+    val DeepPurple get() = if (dark) Color(0xFFF2F4F5) else Color(0xFF1B2430)
+    val VividPurple get() = if (dark) Color(0xFFE58BA6) else Color(0xFF8E1B4A)
+    val SkyBlue = Color(0xFF2B7FC4)
+    val SoftPeach get() = if (dark) Color(0xFF26303B) else Color(0xFFE2EAE9)
+    val Charcoal get() = if (dark) Color(0xFFE8ECEF) else Color(0xFF222C38)
 
-    val Cream get() = if (dark) Color(0xFF17141A) else Color(0xFFFDF3EA)
-    val Card get() = if (dark) Color(0xFF242029) else Color(0xFFFFFBF7)
+    val Cream get() = if (dark) Color(0xFF11161D) else Color(0xFFF1F5F4)
+    val Card get() = if (dark) Color(0xFF1A212A) else Color(0xFFFBFDFC)
     /** خلفية العناصر البيضاء (أزرار وبطاقات صغيرة). */
-    val Surface get() = if (dark) Color(0xFF2C2731) else Color.White
-    val Line get() = if (dark) Color(0x33FFFFFF) else Color(0x1F5B124F)
-    val Muted get() = if (dark) Color(0xFFB3A3B0) else Color(0xFF7A6478)
+    val Surface get() = if (dark) Color(0xFF212A35) else Color.White
+    val Line get() = if (dark) Color(0x2EFFFFFF) else Color(0x1F1B2430)
+    val Muted get() = if (dark) Color(0xFF9AA7B4) else Color(0xFF5E6B78)
+    /** لوح الحبر: بطاقة غامقة بالوضعين. */
+    val Ink = Color(0xFF1B2430)
 
-    val buttonGradient = Brush.horizontalGradient(listOf(Color(0xFFFF9A2E), Color(0xFFFF5F3C)))
-    val titleGradient get() = Brush.horizontalGradient(listOf(SunnyOrange, RoosterRed, VividPurple))
-    val logoGradient get() = Brush.horizontalGradient(listOf(DeepPurple, RoosterRed, SunnyOrange))
-    val bgGradient get() = if (dark) Brush.verticalGradient(listOf(Color(0xFF1C1820), Color(0xFF141116))) else Brush.verticalGradient(listOf(Color(0xFFFFF6EE), Color(0xFFFDEBDD)))
+    val buttonGradient: Brush = androidx.compose.ui.graphics.SolidColor(SunnyOrange)
+    val titleGradient: Brush get() = androidx.compose.ui.graphics.SolidColor(SunnyOrange)
+    val logoGradient: Brush get() = androidx.compose.ui.graphics.SolidColor(DeepPurple)
+    val bgGradient: Brush get() = androidx.compose.ui.graphics.SolidColor(Cream)
 
     /** ألوان الأيقونات في لوحة الهوية (مربعات ملوّنة). */
-    val iconTiles = listOf(SunnyOrange, VividPurple, RoosterRed, Color(0xFFFF6F91), SkyBlue, SunnyOrange, VividPurple, SkyBlue)
+    val iconTiles = listOf(SunnyOrange, SkyBlue, VividPurple, Color(0xFF2F8F6B), Yolk, SunnyOrange, SkyBlue, VividPurple)
 
     /** لوحة ألوان الرسم الافتراضية. */
     val paintPalette = listOf(
@@ -56,23 +61,24 @@ object Brand {
 }
 
 private val cairo = FontFamily(
-    Font(R.font.cairo, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(R.font.cairo, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(R.font.cairo, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.cairo, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
-    Font(R.font.cairo, FontWeight.ExtraBold, variationSettings = FontVariation.Settings(FontVariation.weight(800))),
-    Font(R.font.cairo, FontWeight.Black, variationSettings = FontVariation.Settings(FontVariation.weight(900))),
+    Font(R.font.plex_regular, FontWeight.Normal), Font(R.font.plex_regular, FontWeight.Medium), Font(R.font.plex_semibold, FontWeight.SemiBold),
+    Font(R.font.plex_bold, FontWeight.Bold), Font(R.font.plex_bold, FontWeight.ExtraBold), Font(R.font.plex_bold, FontWeight.Black),
 )
+/** خط العناوين: عريض ومرح مثل بوسترات أفلام الكارتون. */
+val Display = FontFamily(Font(R.font.lalezar, FontWeight.Normal))
+/** زوايا «ريشة»: ثلاث زوايا دائرية وزاوية حادة مثل سن الريشة. */
+fun feather(r: Int = 22) = androidx.compose.foundation.shape.RoundedCornerShape(topStart = r.dp, topEnd = r.dp, bottomEnd = r.dp, bottomStart = 4.dp)
 val Poppins = FontFamily(Font(R.font.poppins_semibold, FontWeight.SemiBold), Font(R.font.poppins_bold, FontWeight.Bold))
 val Cairo = cairo
 
 private val typography = Typography().let { t ->
     fun TextStyle.c() = copy(fontFamily = cairo)
+    fun TextStyle.d() = copy(fontFamily = Display, fontWeight = FontWeight.Normal)
     Typography(
         displayLarge = t.displayLarge.c(), displayMedium = t.displayMedium.c(), displaySmall = t.displaySmall.c(),
-        headlineLarge = t.headlineLarge.c().copy(fontWeight = FontWeight.ExtraBold), headlineMedium = t.headlineMedium.c().copy(fontWeight = FontWeight.ExtraBold),
+        headlineLarge = t.headlineLarge.d(), headlineMedium = t.headlineMedium.d(),
         headlineSmall = t.headlineSmall.c().copy(fontWeight = FontWeight.Bold),
-        titleLarge = t.titleLarge.c().copy(fontWeight = FontWeight.Bold), titleMedium = t.titleMedium.c().copy(fontWeight = FontWeight.Bold),
+        titleLarge = t.titleLarge.d(), titleMedium = t.titleMedium.c().copy(fontWeight = FontWeight.Bold),
         titleSmall = t.titleSmall.c().copy(fontWeight = FontWeight.Bold),
         bodyLarge = t.bodyLarge.c(), bodyMedium = t.bodyMedium.c(), bodySmall = t.bodySmall.c(),
         labelLarge = t.labelLarge.c().copy(fontWeight = FontWeight.Bold), labelMedium = t.labelMedium.c().copy(fontWeight = FontWeight.SemiBold),

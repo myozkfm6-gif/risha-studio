@@ -576,7 +576,7 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
             s.layers.withIndex().reversed().forEach { (idx, l) ->
                 val sel = l.id == st.layerId
                 Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (sel) Color(0x22FF8A1E) else Color.White).border(1.dp, if (sel) Brand.SunnyOrange else Brand.Line, RoundedCornerShape(14.dp))
+                    .background(if (sel) Color(0x22DC3A30) else Color.White).border(1.dp, if (sel) Brand.SunnyOrange else Brand.Line, RoundedCornerShape(14.dp))
                     .clickable { st.layerId = l.id; st.clearSelection() }.padding(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (l.kind == "image") Ic.Image else Ic.Brush, Brand.VividPurple, 16.dp)

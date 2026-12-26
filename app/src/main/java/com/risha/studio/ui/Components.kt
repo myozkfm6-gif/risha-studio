@@ -11,6 +11,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -148,17 +150,17 @@ fun ToolButton(icon: Ic, label: String, selected: Boolean = false, enabled: Bool
 @Composable
 fun BrandWordmark(size: Int = 26, withArabic: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Roosha", style = TextStyle(brush = Brand.logoGradient, fontFamily = Poppins, fontWeight = FontWeight.Bold, fontSize = size.sp))
+        Text("Roosha", style = TextStyle(brush = Brand.logoGradient, fontFamily = Display, fontSize = (size * 1.12f).sp))
         if (withArabic && !Lang.english) {
             Spacer(Modifier.width(6.dp))
-            Text("ريشة", style = TextStyle(brush = Brand.titleGradient, fontWeight = FontWeight.Black, fontSize = (size * 0.9f).sp))
+            Text("ريشة", style = TextStyle(brush = Brand.titleGradient, fontFamily = Display, fontSize = (size * 1.12f).sp))
         }
     }
 }
 
 @Composable
 fun Card(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(14.dp), content: @Composable () -> Unit) {
-    Surface(modifier, shape = RoundedCornerShape(22.dp), color = Brand.Card, shadowElevation = 3.dp, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(modifier, shape = feather(20), color = Brand.Card, shadowElevation = 0.dp, border = BorderStroke(1.dp, Brand.Line)) {
         Box(Modifier.padding(padding)) { content() }
     }
 }
@@ -230,4 +232,22 @@ fun Dialog(onDismissRequest: () -> Unit, properties: androidx.compose.ui.window.
     androidx.compose.ui.window.Dialog(onDismissRequest, properties) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides dir, content = content)
     }
+}
+
+/** ضغطة حيّة: الزر ينكبس ويرجع بنابض. */
+@Composable
+fun Modifier.press(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val down by src.collectIsPressedAsState()
+    val k by androidx.compose.animation.core.animateFloatAsState(if (down) 0.95f else 1f, androidx.compose.animation.core.spring(0.45f, 700f), label = "press")
+    return this.graphicsLayer { scaleX = k; scaleY = k }.clickable(src, null, enabled, role = Role.Button, onClick = onClick)
+}
+
+/** شريط ثقوب ورق التحريك: العلامة المتكررة بهوية ريشة. */
+@Composable
+fun PegStrip(modifier: Modifier = Modifier, color: Color = Brand.Line) = androidx.compose.foundation.Canvas(modifier.size(96.dp, 10.dp)) {
+    val h = size.height; val r = androidx.compose.ui.geometry.CornerRadius(h / 2)
+    drawRoundRect(color, androidx.compose.ui.geometry.Offset(0f, h * 0.15f), androidx.compose.ui.geometry.Size(h * 2.6f, h * 0.7f), r)
+    drawCircle(color, h / 2, androidx.compose.ui.geometry.Offset(size.width / 2, h / 2))
+    drawRoundRect(color, androidx.compose.ui.geometry.Offset(size.width - h * 2.6f, h * 0.15f), androidx.compose.ui.geometry.Size(h * 2.6f, h * 0.7f), r)
 }

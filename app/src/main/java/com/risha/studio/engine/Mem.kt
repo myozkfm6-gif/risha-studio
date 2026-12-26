@@ -20,5 +20,5 @@ object Mem {
     fun <T : Any> watch(o: T, drop: (T) -> Unit) = synchronized(watched) { watched[o] = drop as (Any) -> Unit }
 
     /** أندرويد طلب ذاكرة (أو خلصت): كل المخازن المؤقتة تنشال وتنبني من جديد وقت الحاجة. المشروع نفسه ما ينمس. */
-    fun trim() { val l = synchronized(watched) { watched.entries.map { it.key to it.value } }; l.forEach { (o, f) -> runCatching { f(o) } } }
+    fun trim() { com.risha.studio.market.Market.trim(); val l = synchronized(watched) { watched.entries.map { it.key to it.value } }; l.forEach { (o, f) -> runCatching { f(o) } } }
 }

@@ -210,7 +210,7 @@ private const val LICENSES_HEAD = """
 
 private const val LICENSES_TAIL = """
 # الخطوط
-خط Cairo وخط Poppins — رخصة SIL Open Font License 1.1.
+خطوط Lalezar وIBM Plex Sans Arabic وCairo وPoppins — رخصة SIL Open Font License 1.1.
 
 # مكتبات
 Jetpack Compose وAndroidX (Apache 2.0)، serde وzip وpng وjni بلغة Rust (MIT/Apache 2.0).

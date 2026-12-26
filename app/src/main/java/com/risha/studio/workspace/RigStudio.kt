@@ -192,7 +192,7 @@ fun SkeletonPanel(st: WorkState, onClose: () -> Unit) {
                 tree.bones.forEach { b ->
                     val sel = b.id == st.selBone
                     Row(Modifier.fillMaxWidth().padding(start = (b.depth * 12).coerceAtMost(96).dp, top = 2.dp).clip(RoundedCornerShape(10.dp))
-                        .background(if (sel) Color(0x22FF8A1E) else Color.White).border(1.dp, if (sel) Brand.SunnyOrange else Brand.Line, RoundedCornerShape(10.dp))
+                        .background(if (sel) Color(0x22DC3A30) else Color.White).border(1.dp, if (sel) Brand.SunnyOrange else Brand.Line, RoundedCornerShape(10.dp))
                         .clickable { st.selBone = b.id }.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Ic.Bone, if (b.hidden) Brand.Muted else Brand.VividPurple, 14.dp)
                         Spacer(Modifier.width(4.dp))

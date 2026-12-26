@@ -29,7 +29,7 @@ fun SplashScreen(progress: Float, error: String?) {
         Image(painterResource(R.drawable.splash_art), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 48.dp, vertical = 56.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(Color(0x33FF8A1E))) {
+            Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(Color(0x33DC3A30))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(p.coerceIn(0.04f, 1f)).clip(RoundedCornerShape(50)).background(Brand.buttonGradient))
                 Box(Modifier.fillMaxHeight().width(36.dp).offset(x = (shimmer.value * 260).dp).background(Color(0x33FFFFFF)))
             }

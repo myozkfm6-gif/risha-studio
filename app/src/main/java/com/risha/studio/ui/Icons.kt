@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** أيقونات ريشة المرسومة يدوياً (خطوط دائرية الأطراف على شبكة 24×24) — بلا مكتبات أيقونات خارجية. */
-enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export, Wind, Music, Bucket, Iron, Magnet, Thick, Thin, Scissors, Finger, Hook, Nodes, Track, Viewer, Flip, FlipV, Gray, Speed, Clock, Symbol, Wave, Dash, Speak, Face, Camera, Video, Mic, LiveStage, LiveDraw, Minus, }
+enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export, Wind, Music, Bucket, Iron, Magnet, Thick, Thin, Scissors, Finger, Hook, Nodes, Track, Viewer, Flip, FlipV, Gray, Speed, Clock, Symbol, Wave, Dash, Speak, Face, Camera, Video, Mic, LiveStage, LiveDraw, Minus, Basket, Home, Store, Learn, Card3, FlipStart, FlipEnd }
 
 @Composable
 fun Icon(ic: Ic, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
@@ -52,6 +52,13 @@ fun DrawScope.drawIc(ic: Ic, c: Color) {
         Ic.Pause -> { drawRoundRect(c, o(6f, 5f), Size(4f * s, 14f * s), androidx.compose.ui.geometry.CornerRadius(1.5f * s)); drawRoundRect(c, o(14f, 5f), Size(4f * s, 14f * s), androidx.compose.ui.geometry.CornerRadius(1.5f * s)) }
         Ic.Stop -> drawRoundRect(c, o(6f, 6f), Size(12f * s, 12f * s), androidx.compose.ui.geometry.CornerRadius(2f * s))
         Ic.Bone -> { circle(6f, 6f, 2.3f); circle(18f, 18f, 2.3f); line(7.6f, 7.6f, 16.4f, 16.4f) }
+        Ic.Basket -> { path { moveTo(3.5f, 10f); lineTo(20.5f, 10f); lineTo(18.6f, 20f); lineTo(5.4f, 20f); close() }; path { moveTo(8f, 10f); lineTo(11f, 3.5f); moveTo(16f, 10f); lineTo(13f, 3.5f) }; line(9.5f, 13.5f, 9.8f, 16.8f); line(14.5f, 13.5f, 14.2f, 16.8f) }
+        Ic.Home -> { path { moveTo(4f, 11f); lineTo(12f, 4f); lineTo(20f, 11f); moveTo(6f, 9.5f); lineTo(6f, 20f); lineTo(18f, 20f); lineTo(18f, 9.5f) }; circle(12f, 14f, 1.8f) }
+        Ic.Store -> { path { moveTo(4f, 9f); lineTo(5.5f, 4f); lineTo(18.5f, 4f); lineTo(20f, 9f); cubicTo(20f, 12f, 16f, 12f, 16f, 9f); cubicTo(16f, 12f, 12f, 12f, 12f, 9f); cubicTo(12f, 12f, 8f, 12f, 8f, 9f); cubicTo(8f, 12f, 4f, 12f, 4f, 9f); moveTo(5.5f, 12f); lineTo(5.5f, 20f); lineTo(18.5f, 20f); lineTo(18.5f, 12f) } }
+        Ic.Learn -> { rect(3f, 5f, 18f, 13f); path(true) { moveTo(10f, 8.5f); lineTo(15f, 11.5f); lineTo(10f, 14.5f); close() }; line(9f, 21f, 15f, 21f) }
+        Ic.Card3 -> { rect(3f, 7f, 11f, 13f); path { moveTo(8f, 4f); lineTo(20f, 4f); lineTo(20f, 16f) } }
+        Ic.FlipStart -> { line(6f, 6f, 6f, 18f); path { moveTo(17f, 6f); lineTo(10f, 12f); lineTo(17f, 18f) } }
+        Ic.FlipEnd -> { line(18f, 6f, 18f, 18f); path { moveTo(7f, 6f); lineTo(14f, 12f); lineTo(7f, 18f) } }
         Ic.Minus -> line(5f, 12f, 19f, 12f)
         Ic.Plus -> { line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f) }
         Ic.Back -> if (Lang.english) path { moveTo(14f, 5f); lineTo(7f, 12f); lineTo(14f, 19f) } else path { moveTo(10f, 5f); lineTo(17f, 12f); lineTo(10f, 19f) } // RTL: السهم للخلف يشير لليمين

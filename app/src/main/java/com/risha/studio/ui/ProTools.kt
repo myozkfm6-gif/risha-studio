@@ -40,16 +40,16 @@ object Pro {
     private val d get() = Brand.dark || light.not()
     /** المستخدم يكدر يخلي مساحة العمل غامقة دائماً حتى لو التطبيق فاتح (مثل برامج الرسم). */
     var light by androidx.compose.runtime.mutableStateOf(false)
-    val Bg get() = if (d) Color(0xFF1E1F22) else Color(0xFFECEBEF)
-    val Bar get() = if (d) Color(0xFF26272B) else Color(0xFFF6F5F8)
-    val Bar2 get() = if (d) Color(0xFF2B2C30) else Color(0xFFEFEEF2)
-    val Stage get() = if (d) Color(0xFF17181A) else Color(0xFFDCDAE0)
-    val Hover get() = if (d) Color(0xFF34353A) else Color(0xFFE2E0E6)
-    val Selected get() = if (d) Color(0xFF3B3C42) else Color(0xFFD6D3DC)
-    val Line get() = if (d) Color(0xFF3A3B40) else Color(0xFFCFCCD5)
-    val Text get() = if (d) Color(0xFFE6E6E8) else Color(0xFF26222B)
-    val Dim get() = if (d) Color(0xFF9A9BA1) else Color(0xFF6E6977)
-    val Accent = Color(0xFFE8933A) // برتقالي هادئ من هوية ريشة
+    val Bg get() = if (d) Color(0xFF141A21) else Color(0xFFE9EEEE)
+    val Bar get() = if (d) Color(0xFF1C242D) else Color(0xFFF7FAF9)
+    val Bar2 get() = if (d) Color(0xFF222B35) else Color(0xFFEEF3F2)
+    val Stage get() = if (d) Color(0xFF0E1318) else Color(0xFFD5DDDD)
+    val Hover get() = if (d) Color(0xFF2B3541) else Color(0xFFE0E8E7)
+    val Selected get() = if (d) Color(0xFF34404D) else Color(0xFFCFDAD9)
+    val Line get() = if (d) Color(0xFF313C48) else Color(0xFFC6D1D0)
+    val Text get() = if (d) Color(0xFFE6E6E8) else Color(0xFF1B2430)
+    val Dim get() = if (d) Color(0xFF95A2AF) else Color(0xFF5E6B78)
+    val Accent = Color(0xFFF0594F) // أحمر عرف الديك
     val ToolW = 54.dp
     val ToolH = 46.dp
 }
