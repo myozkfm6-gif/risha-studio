@@ -153,14 +153,14 @@ fun DocCanvas(
             if (st.view.flippedV) { c.translate(0f, st.view.flipH); c.scale(1f, -1f) }
             // العرض الرمادي: يبين الضوء والظل بدون ألوان (للعرض بس)
             val grayLayer = if (st.grayView) c.saveLayer(null, grayPaint) else -1
-            c.drawRect(6f / st.view.scale, 8f / st.view.scale, s.width + 6f / st.view.scale, s.height + 8f / st.view.scale, shadow)
-            bg.color = s.background
+            if (!st.clean) c.drawRect(6f / st.view.scale, 8f / st.view.scale, s.width + 6f / st.view.scale, s.height + 8f / st.view.scale, shadow)
+            bg.color = if (st.clean && st.cleanBg != 0) st.cleanBg else s.background
             c.drawRect(0f, 0f, s.width.toFloat(), s.height.toFloat(), bg)
             c.save(); c.clipRect(0f, 0f, s.width.toFloat(), s.height.toFloat())
             val fr = st.frame.toFloat()
             // قبل = أحمر، بعد = أزرق، والأبعد أخف
-            val ghosts = if (st.onion && !st.playing) st.onionFrames().map { (sf, a) ->
-                SceneRenderer.Ghost(kotlin.math.abs(sf) - 1, if (sf < 0) 0xFFF43D4E.toInt() else 0xFF2EA8E6.toInt(), a, sf < 0 && (st.traceDx != 0f || st.traceDy != 0f || st.traceRot != 0f))
+            val ghosts = if (st.onion && !st.playing && !st.clean) st.onionFrames().map { (sf, a) ->
+                SceneRenderer.Ghost(kotlin.math.abs(sf) - 1, if (sf < 0) st.onionPast else st.onionNext, a, sf < 0 && (st.traceDx != 0f || st.traceDy != 0f || st.traceRot != 0f))
             } else emptyList()
             // المشهد الثقيل: ينرسم بخيط ثاني، وهنا نعرض آخر صورة جاهزة بس
             val far = st.scene.heavy && size.width > 0f && run {
@@ -178,7 +178,7 @@ fun DocCanvas(
                     .onFailure { android.util.Log.w("Risha", "draw failed", it) }
             }
             if (grayLayer >= 0) c.restoreToCount(grayLayer)
-            if (st.showGrid) {
+            if (st.showGrid && !st.clean) {
                 line.color = 0x405B124F; line.alpha = 70; line.strokeWidth = 1f / st.view.scale
                 var gx = 0f; while (gx <= s.width) { c.drawLine(gx, 0f, gx, s.height.toFloat(), line); gx += 50f }
                 var gy = 0f; while (gy <= s.height) { c.drawLine(0f, gy, s.width.toFloat(), gy, line); gy += 50f }
@@ -275,8 +275,9 @@ fun DocCanvas(
                     for (i in 0 until a.length()) { c.drawCircle(px(i), py(i), 7f / st.view.scale, fillP); c.drawCircle(px(i), py(i), 7f / st.view.scale, line) }
                 }
             }
+            if (st.lab != null) runCatching { LabOverlay.draw(c, st, fillP, line) }
             // العظام
-            if (st.mode != Mode.Draw && st.showBones) {
+            if ((st.mode != Mode.Draw || st.lab == Lab.Swing) && st.showBones && !st.clean) {
                 BoneOverlay.draw(c, st.cachedBones(st.frame), st.selBone, st.view.scale, st.smartLabels(), fillP, line, labelP)
             }
             c.restore()

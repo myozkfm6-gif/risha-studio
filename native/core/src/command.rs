@@ -40,6 +40,8 @@ pub enum Command {
     /// يبدّل مفاتيح طبقة تبديل (اختيار خيار بإطار) — ينرجع بالتراجع.
     SetSwitchKeys { id: Id, keys: Vec<[u32; 2]> },
     ReplaceLayer { layer: Layer },
+    /// الأنماط الموحدة ومجموعات العظام البديلة.
+    SetPlus { plus: Option<Box<crate::plus::DocPlus>> },
     SetLayer {
         id: Id,
         #[serde(default)]
@@ -233,6 +235,10 @@ pub fn apply(doc: &mut Document, cmd: Command) -> Result<Outcome, String> {
             keys.dedup_by_key(|k| k[0]);
             let old = std::mem::replace(&mut sw.keys, keys);
             Ok(Outcome { inverse: SetSwitchKeys { id, keys: old }, result: Value::Null })
+        }
+        SetPlus { plus } => {
+            let old = std::mem::replace(&mut doc.plus, plus.filter(|p| **p != Default::default()));
+            Ok(Outcome { inverse: SetPlus { plus: old }, result: Value::Null })
         }
         SetStrips { strips } => {
             let old = std::mem::replace(&mut doc.strips, strips);

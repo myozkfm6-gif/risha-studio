@@ -21,7 +21,9 @@ class ToolController(private val st: WorkState) : CanvasInput {
     private var latIdx = 0
     private var hookId = 0L
 
-    private enum class Action { None, Sculpt, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose, MeshRigid, Lattice, Hook, Pen }
+    private enum class Action { None, Sculpt, Stroke, Erase, Lasso, Shape, MoveSel, SelectLasso, BoneAdd, BonePose, MeshRigid, Lattice, Hook, Pen, Lab }
+    private val lab = LabInput(st)
+
 
     /** نقطة اللمس بإحداثيات المشهد، محصورة داخل الورقة: الرسم والسحب ما يطلعون برا الخلفية أبداً. */
     private fun doc(x: Float, y: Float): Pair<Float, Float> {
@@ -70,6 +72,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
         sx = dx; sy = dy; lx = dx; ly = dy
         pts.clear()
         action = Action.None
+        st.lab?.let { l -> if (lab.down(l, rx, ry)) { action = Action.Lab; return true }; return false }
         if (st.latticeEdit) {
             val o = st.project.call("lattice_points", obj("layer" to st.layerId, "frame" to st.frame), touch = false) as? JSONObject
             val a = o?.optJSONArray("points")
@@ -187,6 +190,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
             Action.Hook -> st.run { st.project.call("hook_set", obj("layer" to st.layerId, "hook" to hookId, "frame" to st.frame, "x" to dx, "y" to dy), touch = false); st.live() }
             Action.Lattice -> st.run { st.project.call("lattice_move", obj("layer" to st.layerId, "frame" to st.frame, "index" to latIdx, "dx" to dx - lx, "dy" to dy - ly), touch = false); st.live() }
             Action.Pen -> { if (st.penPts.isNotEmpty()) { st.penPts[st.penPts.size - 1] = dx to dy; st.penPreview() } }
+            Action.Lab -> { val (rx, ry) = st.view.toDoc(x, y); st.lab?.let { lab.move(it, rx, ry) } }
             Action.None -> {}
         }
         lx = dx; ly = dy
@@ -261,6 +265,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
             }
             Action.BonePose, Action.MeshRigid, Action.Lattice, Action.Hook -> commit()
             Action.Pen -> { pts.clear(); st.penPreview(); return }
+            Action.Lab -> { st.lab?.let { lab.up(it) }; pts.clear(); return }
             Action.None -> {}
         }
         if (a == Action.Stroke || a == Action.Lasso || a == Action.Shape) st.ghost = st.preview
@@ -268,6 +273,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
     }
 
     override fun cancel() {
+        if (action == Action.Lab) lab.cancel()
         if (txn) { st.run { st.project.rollback() }; txn = false }
         action = Action.None; pts.clear(); st.preview = null; st.dragDx = 0f; st.dragDy = 0f
     }

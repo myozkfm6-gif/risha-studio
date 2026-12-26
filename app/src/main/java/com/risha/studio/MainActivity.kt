@@ -71,6 +71,9 @@ class MainActivity : ComponentActivity() {
         setContent { RishaTheme { RishaApp() } }
     }
 
+    override fun dispatchGenericMotionEvent(e: android.view.MotionEvent) = com.risha.studio.engine.Pad.motion(e) || super.dispatchGenericMotionEvent(e)
+    override fun dispatchKeyEvent(e: android.view.KeyEvent) = com.risha.studio.engine.Pad.key(e) || super.dispatchKeyEvent(e)
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         // الجهاز ضايق بالذاكرة (أو التطبيق راح للخلفية): نفضي المخازن المؤقتة قبل ما أندرويد يسد التطبيق

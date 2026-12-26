@@ -98,6 +98,26 @@ class WorkState(val project: Project) {
     /** الكلام المكتوب يبقى حتى لو انسدت النافذة. */
     var speakText by mutableStateOf("")
     var ref3dOpen by mutableStateOf(false)
+    /** أداة «ميزات ريشة» الشغالة على اللوحة (null = الأدوات العادية). */
+    var lab by mutableStateOf<Lab?>(null)
+    /** لوحة يطلبها البحث عن الأوامر. */
+    var askPanel by mutableStateOf<String?>(null)
+    var labSel by mutableStateOf<Set<Int>>(emptySet())
+    var labLoops: List<JSONArray> = emptyList()
+    var labSize by mutableFloatStateOf(60f)
+    /** السحب الحي يسجّل على الخط الزمني. */
+    var labRecord by mutableStateOf(false)
+    /** طبقات مختارة سوه (للّفّة المجسمة والأجسام). */
+    var labPicked by mutableStateOf<Set<Long>>(emptySet())
+    var labBodies by mutableStateOf<Map<Long, LabBody>>(emptyMap())
+    var labGravity by mutableFloatStateOf(1f)
+    var labWalls by mutableStateOf(true)
+    /** وضع البث: اللوحة وحدها على الشاشة، ولون الخلفية (0 = خلفية المشروع). */
+    var clean by mutableStateOf(false)
+    var cleanBg by mutableIntStateOf(0)
+    /** ألوان قشر البصل: قبل وبعد. */
+    var onionPast by mutableIntStateOf(0xFFF43D4E.toInt())
+    var onionNext by mutableIntStateOf(0xFF2EA8E6.toInt())
     var searchOpen by mutableStateOf(false)
     /** زر القائمة الدائرية فوق اللوحة. */
     var pieOn by mutableStateOf(true)

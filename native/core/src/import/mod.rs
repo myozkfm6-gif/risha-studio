@@ -402,7 +402,7 @@ pub fn stroke(id: Id, pts: &[(f32, f32)], color: u32, width: f32, fill: Option<u
         skin: None,
         joints: None,
         flat_caps: false,
-        gradient: None, shade: None,
+        gradient: None, shade: None, plus: None,
     }
 }
 

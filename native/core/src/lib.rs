@@ -5,7 +5,10 @@ pub mod live;
 pub mod acting;
 pub mod anim;
 pub mod autorig;
+pub mod bodies;
 pub mod cleanup;
+pub mod plus;
+mod plus_api;
 pub mod cast;
 pub mod character;
 pub mod check;
@@ -438,7 +441,7 @@ impl Engine {
                 };
                 let scale = (k as f32) * (img.sx.abs() + img.sy.abs()) / 2.0;
                 let strokes: Vec<Stroke> = paths.iter().map(|(p, wd)| Stroke { id: 0, color, width: (wd * scale).max(1.0), brush: Brush::Marker, opacity: 1.0,
-                    points: p.iter().map(|&(x, y)| { let (dx, dy) = to_doc(x, y); Pt { x: dx, y: dy, p: 1.0 } }).collect(), fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None, shade: None }).collect();
+                    points: p.iter().map(|&(x, y)| { let (dx, dy) = to_doc(x, y); Pt { x: dx, y: dy, p: 1.0 } }).collect(), fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None }).collect();
                 let n = strokes.len();
                 let idx = self.doc.layer_index(src).map(|i| i + 1).unwrap_or(self.doc.layers.len());
                 let id = self.doc.alloc();
@@ -550,7 +553,7 @@ impl Engine {
                     // ضغط ينزل للطرف حتى الخط يرفع (مدبّب)
                     let n = 12;
                     let points: Vec<Pt> = (0..=n).map(|k| { let t = k as f32 / n as f32; Pt { x: pts[0].0 + (pts[1].0 - pts[0].0) * t, y: pts[0].1 + (pts[1].1 - pts[0].1) * t, p: (1.0 - t).max(0.05) } }).collect();
-                    strokes.push(Stroke { id: 0, color, width: wd, brush: Brush::Pen, opacity: 1.0, points, fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None, shade: None });
+                    strokes.push(Stroke { id: 0, color, width: wd, brush: Brush::Pen, opacity: 1.0, points, fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None });
                 }
                 let n = strokes.len();
                 let (cf, _) = self.edit_cell(layer, fr)?;
@@ -1400,7 +1403,7 @@ impl Engine {
             }
             _ => match self.rig_call(method, a) {
                 Some(r) => r,
-                None => Err(format!("دالة غير معروفة: {method}")),
+                None => self.plus_call(method, a).unwrap_or_else(|| Err(format!("دالة غير معروفة: {method}"))),
             },
         }
     }
@@ -1708,7 +1711,7 @@ impl Engine {
         let poly = strokeops::smart_fill(&[], &lines, self.doc.width as f32, self.doc.height as f32, (f(a, "x")?, f(a, "y")?), gap)?;
         let color = a.get("color").and_then(|v| v.as_u64()).map(|v| v as u32).ok_or("اللون مطلوب")?;
         let id = self.doc.alloc();
-        let st = Stroke { id, color, width: 1.0, brush: Brush::Marker, opacity: 1.0, points: poly.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(), fill: Some(color), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None };
+        let st = Stroke { id, color, width: 1.0, brush: Brush::Marker, opacity: 1.0, points: poly.iter().map(|&(x, y)| Pt { x, y, p: 1.0 }).collect(), fill: Some(color), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None };
         // فوق التعبئات السابقة (حتى العين تبين فوق الوجه) وتحت كل الخطوط
         let at = strokes.iter().take_while(|s| s.fill.is_some() && s.width <= 1.5).count();
         self.exec(Command::RestoreStrokes { layer, items: vec![(cf, at, st)] })?;

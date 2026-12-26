@@ -245,6 +245,7 @@ pub fn evaluate_keys(doc: &Document, frame0: f32) -> Pose {
         }
     }
     crate::smart::apply(doc, frame0, &mut pose);
+    if doc.plus.is_some() { crate::plus::hide_off(doc, frame0, &mut pose.layer_opacity); }
     pose
 }
 

@@ -20,6 +20,7 @@ enum class Format(val label: String, val ext: String, val mime: String) {
     Timelapse("فيديو مسرّع لطريقة الرسم (MP4)", "mp4", "video/mp4"),
     Gif("GIF متحرك", "gif", "image/gif"),
     Mp4("فيديو MP4", "mp4", "video/mp4"),
+    Game("حزمة ألعاب: صورة وحدة + JSON وGodot (ZIP شفاف)", "zip", "application/zip"),
     Sticker("ملصق تيليجرام ثابت (WebP شفاف 512)", "webp", "image/webp"),
     StickerVideo("ملصق تيليجرام متحرك (WebM شفاف، 3 ثواني)", "webm", "video/webm"),
     Risha("ملف مشروع .risha", "risha", "application/octet-stream"),
@@ -83,7 +84,7 @@ object Exporter {
         val s = p.summary
         val out = File(ctx.cacheDir, "export").apply { mkdirs() }
         val base = s.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "risha" }
-        val file = File(out, when (f) { Format.Sprite -> "${base}_sheet.png"; Format.Timelapse -> "${base}_timelapse.mp4"; Format.Adobe -> "${base}_adobe.zip"; Format.Blender -> "${base}_blender.py"; else -> "$base.${f.ext}" })
+        val file = File(out, when (f) { Format.Sprite -> "${base}_sheet.png"; Format.Timelapse -> "${base}_timelapse.mp4"; Format.Adobe -> "${base}_adobe.zip"; Format.Game -> "${base}_game.zip"; Format.Blender -> "${base}_blender.py"; else -> "$base.${f.ext}" })
         val r = Renderer()
         lastNote = null
         when (f) {
@@ -118,6 +119,7 @@ object Exporter {
                 sheet.recycle()
                 lastNote = "الورقة: $n إطار بشبكة ${cols}×$rows، كل إطار ${cw}×$ch بكسل، بسرعة ${s.fps} إطار بالثانية"
             }
+            Format.Game -> lastNote = GamePack.write(p, base, file, scale, progress)
             Format.Gif -> {
                 val g = GifWriter(file, (100 / s.fps).coerceAtLeast(2))
                 try {

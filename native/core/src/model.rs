@@ -71,6 +71,9 @@ pub struct Document {
     /// ظل أو تحديد ورا مجموعة طبقات كاملة (كأنها قطعة وحدة).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub backs: Vec<GroupBack>,
+    /// أنماط موحدة ومجموعات عظام بديلة وإعداد فيزياء الأجسام.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plus: Option<Box<crate::plus::DocPlus>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -434,6 +437,9 @@ pub struct Layer {
     /// ظل أرضي: يمشي ويا الشخصية يمين ويسار ويبقى مسطح على الأرض (ما ينعوج ويا القدم ولا يطير بالقفز).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ground: bool,
+    /// تشويه ورقعة وسائل وعمق ومجسم (شوف plus.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plus: Option<Box<crate::plus::LayerPlus>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -958,6 +964,9 @@ pub struct Stroke {
     /// تظليل داخلي وحافة ناعمة للتعبئة (مثل موهو).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shade: Option<Shade>,
+    /// ميزات إضافية (نمط موحد، كشف، سُمك متحرك، نقاط لون، تنقيط).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plus: Option<Box<crate::plus::StrokePlus>>,
 }
 
 impl Stroke {
@@ -1257,6 +1266,7 @@ impl Document {
             strips: vec![],
             drawers: vec![],
             backs: vec![],
+            plus: None,
         };
         let id = d.alloc();
         d.layers.push(Layer::new_draw(id, "طبقة 1"));
@@ -1392,6 +1402,7 @@ impl Layer {
             effects_off: vec![],
             hooks: vec![],
             hook_to: None,
+            plus: None,
         }
     }
 }

@@ -16,7 +16,7 @@ fn tube(d: &mut Document, name: &str, x0: f32, x1: f32) -> Id {
     let n = ((x1 - x0) / 6.0) as usize;
     let mut points: Vec<Pt> = (0..=n).map(|i| Pt { x: x0 + (x1 - x0) * i as f32 / n as f32, y: 170.0, p: 1.0 }).collect();
     points.extend((0..=n).rev().map(|i| Pt { x: x0 + (x1 - x0) * i as f32 / n as f32, y: 230.0, p: 1.0 }));
-    l.cells[0].strokes.push(Stroke { id: sid, color: 0xFF000000, width: 4.0, brush: Brush::Pen, opacity: 1.0, points, fill: Some(0xFFE0A070), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None });
+    l.cells[0].strokes.push(Stroke { id: sid, color: 0xFF000000, width: 4.0, brush: Brush::Pen, opacity: 1.0, points, fill: Some(0xFFE0A070), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None });
     d.layers.push(l); id
 }
 /// أقل سمك للذراع حول المفصل وهو ملوي 80 درجة

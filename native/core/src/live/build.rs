@@ -36,7 +36,7 @@ pub fn make(m: &Work, s: &Seg, f: &Figure, o: &Opt, img: &Rgba, name: &str, src:
     let mut order = vec![-1i32; s.regions.len()]; let mut n = 0; for p in &f.parts { for r in &p.regions { order[*r as usize] = n; n += 1; } }
     let mut px: Vec<Vec<u32>> = vec![vec![]; s.regions.len()]; for (i, r) in s.lab.iter().enumerate() { if order[*r as usize] >= 0 { px[*r as usize].push(i as u32); } }
     let ink = argb(s.ink_color); let total = f.parts.len().max(1);
-    let stroke = |doc: &mut Document, color: u32, width: f32, pts: Vec<Pt>, fill: Option<u32>, closed: bool| Stroke { id: doc.alloc(), color, width, brush: Brush::Pen, opacity: 1.0, points: pts, fill, closed, skin: None, joints: None, flat_caps: false, gradient: None, shade: None };
+    let stroke = |doc: &mut Document, color: u32, width: f32, pts: Vec<Pt>, fill: Option<u32>, closed: bool| Stroke { id: doc.alloc(), color, width, brush: Brush::Pen, opacity: 1.0, points: pts, fill, closed, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None };
     let poly = |p: &[P]| p.iter().map(|q| { let q = to(q.0, q.1); Pt { x: q.0, y: q.1, p: 1.0 } }).collect::<Vec<_>>();
     for (pi, p) in f.parts.iter().enumerate() {
         JOB.at(4, pi as f32 / total as f32)?; let mut st = vec![];
@@ -67,7 +67,7 @@ pub fn make(m: &Work, s: &Seg, f: &Figure, o: &Opt, img: &Rgba, name: &str, src:
 fn line(doc: &mut Document, l: &Line, ink: u32, to: &dyn Fn(f32, f32) -> P, k: f32) -> Stroke {
     let wide = l.pts.iter().map(|p| p[2]).fold(0.2f32, f32::max); // قلم ريشة: السمك = العرض × (0.25 + 0.75 × الضغط)
     let pts = l.pts.iter().map(|p| { let q = to(p[0], p[1]); Pt { x: q.0, y: q.1, p: ((p[2] / wide - 0.25) / 0.75).clamp(0.0, 1.0) } }).collect();
-    Stroke { id: doc.alloc(), color: l.color.map_or(ink, argb), width: wide * k, brush: Brush::Pen, opacity: 1.0, points: pts, fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None, shade: None }
+    Stroke { id: doc.alloc(), color: l.color.map_or(ink, argb), width: wide * k, brush: Brush::Pen, opacity: 1.0, points: pts, fill: None, closed: false, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None }
 }
 
 /// مناطق النتيجة بيها غلط بلونها (لمعة عين صغيرة، ظل منطقة ضاعت): كل وحدة شكل بلونها الأصلي.

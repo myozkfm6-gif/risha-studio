@@ -1190,7 +1190,7 @@ pub fn draw_stairs(doc: &mut Document, edge: &[[f32; 2]]) {
     let (id, sid) = (doc.alloc(), doc.alloc());
     let mut l = Layer::new_draw(id, "درج");
     l.cells[0].strokes.push(Stroke { id: sid, color: 0xFF4A3B32, width: 3.0, brush: Brush::Pen, opacity: 1.0, points: edge.iter().map(|p| Pt { x: p[0], y: p[1], p: 1.0 }).collect(),
-        fill: Some(0xFFB08968), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None });
+        fill: Some(0xFFB08968), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None });
     // تحت أول طبقة مربوطة بالعظام وفوق الخلفية
     let at = doc.layers.iter().position(|l| l.bone.is_some() || l.cells.iter().any(|c| c.strokes.iter().any(|s| s.skin.is_some()))).unwrap_or(doc.layers.len());
     doc.layers.insert(at, l);

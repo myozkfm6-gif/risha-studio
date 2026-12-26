@@ -135,6 +135,7 @@ fun WideBars(
     }
     // ── الشريط 3: العرض ──
     Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        WBtn(Ic.Spark, "ميزات ريشة", panel == "plus", text = true) { toggle("plus") }
         WBtn(Ic.Spark, "حركات جاهزة", text = true, selected = true, onClick = onPresets)
         WBtn(Ic.Film, "المخرج", text = true, selected = true, accent = Color(0xFFF08A24)) { st.stage = Stage.Move }
         if (s.bones.isNotEmpty()) WBtn(Ic.Bone, "مصلّح المفاصل", text = true) { st.jointsOpen = true }

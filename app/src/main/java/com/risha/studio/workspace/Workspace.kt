@@ -111,8 +111,19 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     LaunchedEffect(st.mode) { if (st.mode != Mode.Draw) st.clearSelection() }
     LaunchedEffect(st.tool) { if (st.tool != Tool.Select) st.clearSelection() }
 
+    PadLink(st)
+    LaunchedEffect(st.askPanel) { st.askPanel?.let { panel = it; st.askPanel = null } }
+    LaunchedEffect(st.mode, st.tool) { if (st.lab != Lab.Swing) st.lab = null }
     // النقل الحي ياخذ مكان اللوحة (نفس المشروع ونفس أدوات العظام)، فما ينرسم المشهد مرتين
     if (st.liveStage) com.risha.studio.live.LiveStageScreen(st, ctl) { st.liveStage = false }
+    else if (st.clean) {
+        CleanScreen(st)
+        Box(Modifier.fillMaxSize().background(if (st.cleanBg != 0) Color(st.cleanBg) else Color(s.background)).onSizeChanged { if (it.width > 0) st.fit(it.width.toFloat(), it.height.toFloat()) }
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { st.clean = false; st.viewInit = false }) }) {
+            Box(Modifier.fillMaxSize().clipToBounds()) { DocCanvas(st, NoInput, { }) }
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { st.clean = false; st.viewInit = false }) })
+        }
+    }
     else BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth > maxHeight
     // بالعرضي: كثافة مضغوطة مثل OpenBone (أشرطة رفيعة وأزرار صغيرة) مهما كان حجم الخط بالجهاز
@@ -189,6 +200,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                 }
                 if (st.mode != Mode.Draw && s.bones.isNotEmpty()) ToolButton(Ic.LiveStage, "نقل حي") { st.liveStage = true }
                 HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
+                ToolButton(Ic.Spark, "ميزات ريشة", panel == "plus") { panel = if (panel == "plus") null else "plus" }
                 ToolButton(Ic.Layers, "الطبقات", panel == "layers") { panel = if (panel == "layers") null else "layers" }
                 ToolButton(Ic.Palette, "الألوان", panel == "color") { panel = if (panel == "color") null else "color" }
                 ToolButton(Ic.Settings, "إعدادات", panel == "settings") { panel = if (panel == "settings") null else "settings" }
@@ -241,6 +253,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                     "fx" -> FxPanel(st) { panel = null }
                     "audio" -> PanelBox("الصوت", { panel = null }) { AudioPanelContent(st) }
                     "xsheet" -> PanelBox("ورقة التعريض (X-Sheet)", { panel = null }) { XSheetContent(st) }
+                    "plus" -> PanelBox("ميزات ريشة", { panel = null; st.lab = null }) { LabPanelContent(st) }
                     "library" -> PanelBox("مكتبة الوضعيات والحركات", { panel = null }) { PoseLibraryContent(st) }
                 }
                 if (st.brushLibrary) BrushLibrary(st) { st.brushLibrary = false }
@@ -763,6 +776,7 @@ private fun SettingsPanel(st: WorkState, onClose: () -> Unit) {
         if (st.onion) {
             LabeledSlider("إطارات قبل", st.onionBefore.toFloat(), 0f..5f, "${st.onionBefore}") { st.onionBefore = it.toInt() }
             LabeledSlider("إطارات بعد", st.onionAfter.toFloat(), 0f..5f, "${st.onionAfter}") { st.onionAfter = it.toInt() }
+            OnionColors(st)
             SwitchRow("بس الرسمات المفتاحية", st.onionKeysOnly) { st.onionKeysOnly = it }
             Text("التتبّع بالإزاحة (يحرك رسمة البصل السابقة حتى ترسم فوقها بمكان جديد):", fontSize = 12.sp, color = Brand.Muted)
             val sw = st.project.summary.width.toFloat(); val sh = st.project.summary.height.toFloat()
@@ -865,10 +879,10 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                     }
                     Text("الصيغة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                     // الفيديو أول شي
-                    val order = listOf(Format.Mp4, Format.Gif, Format.Png, Format.PngSeq, Format.Sprite, Format.Timelapse, Format.Sticker, Format.StickerVideo, Format.Risha)
+                    val order = listOf(Format.Mp4, Format.Gif, Format.Png, Format.PngSeq, Format.Sprite, Format.Game, Format.Timelapse, Format.Sticker, Format.StickerVideo, Format.Risha)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         order.forEach { f ->
-                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Sticker -> "ملصق ثابت"; Format.StickerVideo -> "ملصق متحرك"; Format.Sprite -> "ورقة إطارات للألعاب"; Format.Timelapse -> "🎞 فيديو طريقة الرسم"; Format.Risha -> "ملف المشروع"; else -> f.label }
+                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Game -> "حزمة ألعاب"; Format.Sticker -> "ملصق ثابت"; Format.StickerVideo -> "ملصق متحرك"; Format.Sprite -> "ورقة إطارات للألعاب"; Format.Timelapse -> "🎞 فيديو طريقة الرسم"; Format.Risha -> "ملف المشروع"; else -> f.label }
                             FilterChip(fmt == f, { fmt = f }, { Text(l, fontSize = 13.sp) }, enabled = progress == null)
                         }
                     }

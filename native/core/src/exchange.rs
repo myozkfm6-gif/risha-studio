@@ -827,7 +827,7 @@ mod tests {
         let sid = d.alloc();
         let pts: Vec<Pt> = [(50.0, 20.0), (150.0, 20.0), (150.0, 80.0), (50.0, 80.0)].iter().map(|(x, y)| Pt { x: *x, y: *y, p: 1.0 }).collect();
         let mut layer = Layer::new_draw(lid, "مربع");
-        layer.cells = vec![Cell { frame: 0, strokes: vec![Stroke { id: sid, color: 0xFFFF0000, width: 2.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: Some(0xFF00FF00), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None }] }];
+        layer.cells = vec![Cell { frame: 0, strokes: vec![Stroke { id: sid, color: 0xFFFF0000, width: 2.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: Some(0xFF00FF00), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None }] }];
         d.layers.push(layer);
         d
     }

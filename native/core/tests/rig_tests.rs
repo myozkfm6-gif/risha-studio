@@ -12,7 +12,7 @@ fn rect_stroke(id: Id, x0: f32, y0: f32, x1: f32, y1: f32) -> Stroke {
     for i in 0..n { pts.push(Pt { x: x1, y: y0 + (y1 - y0) * i as f32 / n as f32, p: 1.0 }); }
     for i in 0..n { pts.push(Pt { x: x1 - (x1 - x0) * i as f32 / n as f32, y: y1, p: 1.0 }); }
     for i in 0..n { pts.push(Pt { x: x0, y: y1 - (y1 - y0) * i as f32 / n as f32, p: 1.0 }); }
-    Stroke { id, color: 0xFF222222, width: 2.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: Some(0xFFE0A060), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None }
+    Stroke { id, color: 0xFF222222, width: 2.0, brush: Brush::Pen, opacity: 1.0, points: pts, fill: Some(0xFFE0A060), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None }
 }
 
 fn add(doc: &mut Document, name: &str, r: [f32; 4]) -> Id {
@@ -758,7 +758,7 @@ fn preset_moves_only_the_chosen_character() {
             let n = d.bones[k].length;
             let points = [(0.0, -8.0), (n, -8.0), (n, 8.0), (0.0, 8.0)].iter().map(|&(x, y)| { let (x, y) = w[k].apply(x, y); Pt { x, y, p: 1.0 } }).collect();
             let mut l = Layer::new_draw(id, "p"); l.bone = Some(b);
-            l.cells[0].strokes.push(Stroke { id: sid, color: 0xFF000000, width: 2.0, brush: Brush::Pen, opacity: 1.0, points, fill: Some(0xFF112233), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None });
+            l.cells[0].strokes.push(Stroke { id: sid, color: 0xFF000000, width: 2.0, brush: Brush::Pen, opacity: 1.0, points, fill: Some(0xFF112233), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None });
             d.layers.push(l);
         }
         v
@@ -771,7 +771,7 @@ fn preset_moves_only_the_chosen_character() {
     for x in [300.0f32, 800.0] {
         let sid = d.alloc();
         let points = [(-60.0, 0.0), (0.0, -8.0), (60.0, 0.0), (0.0, 8.0)].iter().map(|&(a, b)| Pt { x: x + a, y: 422.0 + b, p: 1.0 }).collect();
-        l.cells[0].strokes.push(Stroke { id: sid, color: 0, width: 0.0, brush: Brush::Pen, opacity: 1.0, points, fill: Some(0x47000000), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None });
+        l.cells[0].strokes.push(Stroke { id: sid, color: 0, width: 0.0, brush: Brush::Pen, opacity: 1.0, points, fill: Some(0x47000000), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None });
     }
     d.layers.insert(0, l);
     let mut e = Engine::new(d);

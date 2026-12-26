@@ -39,6 +39,9 @@ fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<C
     out += Cmd("العرض الرمادي", "gray رمادي ابيض اسود قيم") { st.grayView = !st.grayView }
     out += Cmd("الشبكة", "grid") { st.showGrid = !st.showGrid }
     out += Cmd("قشر البصل", "onion شفاف الاطار السابق") { st.onion = !st.onion }
+    Lab.entries.forEach { l -> out += Cmd("ميزات ريشة: ${l.label}", l.name + " " + l.hint) { st.askPanel = "plus"; st.lab = l } }
+    out += Cmd("ميزات ريشة (الكل)", "منحني تنقيط ظل نمط مجسم obj سائل كرة فيزياء اجسام يرسم نفسه") { st.askPanel = "plus" }
+    out += Cmd("شاشة نظيفة للبث", "stream بث تيك توك يوتيوب شاشه خضراء") { st.clean = true }
     out += Cmd("طبقة جديدة", "layer اضافه طبقه") { st.addLayer() }
     out += Cmd("تكرار الطبقة", "duplicate نسخ") { st.duplicateLayer(st.layerId) }
     out += Cmd("ادمج الطبقة ويا الي تحت", "merge دمج") { st.mergeDown(st.layerId) }

@@ -26,6 +26,17 @@ class Macro(val name: String, val layer: Long, val frame: Int, val steps: JSONAr
 }
 
 object MacroStore {
+    /** أداة سوّاها المستخدم، بملف واحد يندز لأي واحد عنده ريشة. */
+    fun file(ctx: Context, m: Macro) = java.io.File(java.io.File(ctx.cacheDir, "export").apply { mkdirs() }, m.name.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".rishatool")
+        .apply { writeText(JSONObject().put("risha_tool", 1).put("tool", m.toJson()).toString()) }
+    fun read(b: ByteArray): Macro {
+        if (b.size > 8_000_000) throw EngineError("الملف كبير")
+        val o = JSONObject(String(b)); if (o.optInt("risha_tool") < 1) throw EngineError("صيغة غير معروفة")
+        val m = Macro.from(o.getJSONObject("tool")); val n = m.steps.length(); if (n !in 1..5000) throw EngineError("خطوات غير صالحة")
+        // الأداة أوامر محرك بس (ما بيها وصول للملفات ولا للنت)
+        for (i in 0 until n) { val c = m.steps.getJSONObject(i).getString("m"); if (!c.matches(Regex("[a-z0-9_]{2,40}"))) throw EngineError("خطوة ممنوعة: $c") }
+        return m
+    }
     private const val KEY = "macros"
     fun load(ctx: Context): List<Macro> = runCatching {
         val a = JSONArray(ctx.getSharedPreferences("risha_macros", Context.MODE_PRIVATE).getString(KEY, "[]"))
@@ -98,7 +109,14 @@ fun MacroDialog(st: WorkState, onDismiss: () -> Unit) {
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!recording) {
                 Text("اضغط «سجّل»، سوّي خطواتك (رسم، طبقات، مفاتيح...)، وارجع اضغط «وكّف». بعدين تكدر تعيدها على أي طبقة وإطار.", fontSize = 12.sp)
-                Button({ st.startMacro(); onDismiss() }) { Text("● سجّل") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button({ st.startMacro(); onDismiss() }) { Text("● سجّل") }
+                    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u ->
+                        if (u != null) runCatching { MacroStore.read(ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() }) }
+                            .onSuccess { list = list + it; MacroStore.save(ctx, list) }.onFailure { st.message = "هذا مو ملف أداة ريشة: ${it.message}" }
+                    }
+                    OutlinedButton({ pick.launch(arrayOf("*/*")) }) { Text("استورد أداة") }
+                }
             } else {
                 Text("جاري التسجيل: ${st.macroSteps?.length() ?: 0} خطوة", fontSize = 13.sp)
                 OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("اسم الماكرو") })
@@ -110,6 +128,7 @@ fun MacroDialog(st: WorkState, onDismiss: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${m.name} · ${m.steps.length()} خطوة", Modifier.weight(1f), fontSize = 14.sp)
                         TextButton({ onDismiss(); st.playMacro(m) }, enabled = !recording) { Text("أعِد") }
+                        TextButton({ runCatching { com.risha.studio.home.shareFile(ctx, MacroStore.file(ctx, m), "application/json") }.onFailure { st.message = it.message } }) { Text("شارك") }
                         TextButton({ list = list - m; MacroStore.save(ctx, list) }) { Text("احذف") }
                     }
                 }

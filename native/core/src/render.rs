@@ -29,7 +29,7 @@ pub const ITEM_TEX: f32 = 8.0;
 pub const ITEM_SHADE: f32 = 9.0;
 
 /// أقرب تحويل تشابه (دوران وتكبير وإزاحة) من نقاط الراحة للنقاط المتحركة: يخلي التدرج يتبع الشكل.
-fn best_fit(rest: &[crate::model::Pt], now: &[(f32, f32, f32)]) -> Affine {
+pub(crate) fn best_fit(rest: &[crate::model::Pt], now: &[(f32, f32, f32)]) -> Affine {
     let n = rest.len().min(now.len()).max(1) as f32;
     let (mut a, mut b) = ((0.0f32, 0.0f32), (0.0f32, 0.0f32));
     for (p, q) in rest.iter().zip(now) { a.0 += p.x / n; a.1 += p.y / n; b.0 += q.0 / n; b.1 += q.1 / n; }
@@ -131,6 +131,14 @@ fn painted(ctx: &FrameCtx, s: &Stroke) -> Option<Stroke> {
     if let Some(p) = p { t.set_paint(p); }
     if let (Some(g), Some(gr)) = (g, t.gradient.as_mut()) { gr.line = Some(*g); }
     Some(t)
+}
+
+/// الخط جاهز للرسم: ألوان العظام الذكية، النمط الموحد والسُمك المتحرك، وتشويه الطبقة بوضع الراحة (فالعظام تشيله وياها).
+fn prepared(doc: &Document, ctx: &FrameCtx, s: &Stroke, frame: f32, d: Option<&crate::plus::Deform>) -> Option<Stroke> {
+    let mut t = painted(ctx, s);
+    if s.plus.is_some() { if let Some(n) = crate::plus::styled(doc, t.as_ref().unwrap_or(s), frame) { t = Some(n); } }
+    if let Some(d) = d { for p in t.get_or_insert_with(|| s.clone()).points.iter_mut() { let q = d.apply(p.x, p.y); p.x = q.0; p.y = q.1; } }
+    t
 }
 
 /// نقاط الخط بعد التشويه.
@@ -346,8 +354,9 @@ fn shapes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32, view: Option<Affin
             let Some(ci) = Document::cell_index_at(src, fi) else { return out };
             let ho = if layer.hook_to.is_some() { doc.hook_offset(layer, fi as f32) } else { (0.0, 0.0) };
             let lm = layer_motion(layer, ctx.pose.layer_move[li]);
+            let bent = crate::plus::deform(doc, ctx, layer, fi as f32);
             for s in &src.cells[ci].strokes {
-                let tint = painted(ctx, s); let s = tint.as_ref().unwrap_or(s);
+                let tint = prepared(doc, ctx, s, fi as f32, bent.as_ref()); let s = tint.as_ref().unwrap_or(s);
                 let mut pts = posed_points(doc, ctx, src, s);
                 if let Some(m) = &lm { for p in pts.iter_mut() { let (x, y) = m.apply(p.0, p.1); p.0 = x; p.1 = y; } }
                 for p in pts.iter_mut() { p.0 += ho.0; p.1 += ho.1; }
@@ -491,6 +500,165 @@ pub fn list_bounds(v: &[f32]) -> Option<[f32; 4]> {
     (all[2] >= all[0]).then_some(all)
 }
 
+/// كلشي تحتاجه خطوط طبقة حتى تنرسم بمكانها.
+struct Emit<'a> { li: usize, layer: &'a Layer, frame: f32, fi: u32, view: Option<Affine>, lmove: Option<Affine>, hook_off: (f32, f32), blend: f32 }
+impl Emit<'_> {
+    fn put(&self, x: f32, y: f32) -> (f32, f32) {
+        let (x, y) = self.lmove.map_or((x, y), |m| m.apply(x, y));
+        let (x, y) = (x + self.hook_off.0, y + self.hook_off.1);
+        self.view.map_or((x, y), |v| v.apply(x, y))
+    }
+}
+
+fn push_poly(out: &mut Vec<f32>, li: usize, id: Id, color: u32, alpha: f32, blend: f32, pts: &[(f32, f32)]) {
+    out.extend_from_slice(&[ITEM_POLY, li as f32, id as f32]);
+    push_color(out, color);
+    out.extend_from_slice(&[alpha, blend, pts.len() as f32]);
+    for p in pts { out.push(p.0); out.push(p.1); }
+}
+
+/// أشكال الطبقة ملتحمة مثل السائل، بلون وخط أول شكل من كل لون.
+fn emit_liquid(doc: &Document, ctx: &FrameCtx, how: &Emit, strokes: &[Stroke], src: &Layer, gap: f32, out: &mut Vec<f32>, count: &mut u32) {
+    let bent = crate::plus::deform(doc, ctx, how.layer, how.frame);
+    let mut sets: Vec<(Stroke, Vec<Vec<(f32, f32)>>)> = vec![];
+    for s in strokes {
+        let tint = prepared(doc, ctx, s, how.frame.max(0.0), bent.as_ref()); let s = tint.as_ref().unwrap_or(s);
+        if s.fill.is_none() || s.points.len() < 3 { continue; }
+        let p: Vec<(f32, f32)> = posed_points(doc, ctx, src, s).iter().map(|p| how.put(p.0, p.1)).collect();
+        match sets.iter_mut().find(|x| x.0.fill == s.fill) { Some(x) => x.1.push(p), None => sets.push((s.clone(), vec![p])) }
+    }
+    let zoom = how.view.map_or(1.0, |v| { let (o, k) = (v.apply(0.0, 0.0), v.apply(1.0, 0.0)); (k.0 - o.0).hypot(k.1 - o.1) });
+    for (s, polys) in sets {
+        for p in crate::plus::melt(&polys, gap * zoom) {
+            push_poly(out, how.li, s.id, s.fill.unwrap_or(0), s.opacity, how.blend, &p); *count += 1;
+            if s.width > 0.05 && s.color >> 24 > 0 {
+                let mut r: Vec<(f32, f32, f32)> = p.iter().map(|q| (q.0, q.1, 1.0)).collect(); r.push(r[0]);
+                push_poly(out, how.li, s.id, s.color, s.opacity, how.blend, &stroke::outline_caps(s.brush, s.width * zoom, &r, &[], false)); *count += 1;
+            }
+        }
+    }
+}
+
+fn emit_strokes(doc: &Document, ctx: &FrameCtx, how: &Emit, strokes: &[Stroke], src: &Layer, parts: Parts, out: &mut Vec<f32>, count: &mut u32) {
+    let Emit { li, layer, frame, fi, view, lmove, hook_off, blend } = how; let frame = *frame;
+    let bent = crate::plus::deform(doc, ctx, layer, frame);
+    for s in strokes {
+        let tint = prepared(doc, ctx, s, frame.max(0.0), bent.as_ref()); let s = tint.as_ref().unwrap_or(s);
+        let mut pts = posed_points(doc, ctx, src, s);
+        if let Some(lt) = &layer.lattice {
+            let offs = lt.offsets_at(frame.max(0.0));
+            for p in pts.iter_mut() { let (x, y) = lt.deform(&offs, p.0, p.1); p.0 = x; p.1 = y; }
+        }
+        if let Some(m) = lmove { for p in pts.iter_mut() { let (x, y) = m.apply(p.0, p.1); p.0 = x; p.1 = y; } }
+        if *hook_off != (0.0, 0.0) { for p in pts.iter_mut() { p.0 += hook_off.0; p.1 += hook_off.1; } }
+        let alpha = s.opacity;
+        let part = crate::plus::reveal_at(s, frame.max(0.0));
+        // الخط يرسم نفسه: التعبئة تطلع بهدوء بآخر الرسم
+        let drawn = part.map_or(1.0, |r| ((r.1 - r.0 - 0.85) / 0.15).clamp(0.0, 1.0));
+        if let Some(fill) = s.fill.filter(|_| drawn > 0.0) {
+            let alpha = alpha * drawn;
+            if pts.len() >= 3 {
+                if let Some(g) = s.gradient {
+                    let vp: Vec<(f32, f32)> = pts.iter().map(|(x, y, _)| view.map_or((*x, *y), |v| v.apply(*x, *y))).collect();
+                    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+                    for (x, y) in &vp { x0 = x0.min(*x); y0 = y0.min(*y); x1 = x1.max(*x); y1 = y1.max(*y); }
+                    let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+                    let (a, b) = if g.pattern > 0 {
+                        let (dx, dy) = (g.angle.to_radians().cos(), g.angle.to_radians().sin());
+                        let o = pts[0];
+                        let o2 = (o.0 + dx * g.size.max(1.0), o.1 + dy * g.size.max(1.0));
+                        let m = |q: (f32, f32)| view.map_or(q, |v| v.apply(q.0, q.1));
+                        (m((o.0, o.1)), m(o2))
+                    } else if let Some(l) = g.line {
+                        let f = best_fit(&s.points, &pts);
+                        let m = |q: (f32, f32)| view.map_or(q, |v| v.apply(q.0, q.1));
+                        (m(f.apply(l[0], l[1])), m(f.apply(l[2], l[3])))
+                    } else if g.radial { ((cx, cy), (cx + ((x1 - x0).max(y1 - y0)) / 2.0, cy)) } else {
+                        let (dx, dy) = (g.angle.to_radians().cos(), g.angle.to_radians().sin());
+                        let r = ((x1 - x0) * dx.abs() + (y1 - y0) * dy.abs()) / 2.0;
+                        ((cx - dx * r, cy - dy * r), (cx + dx * r, cy + dy * r))
+                    };
+                    if g.mid_n > 0 && g.pattern == 0 {
+                        out.push(ITEM_STOPS); out.push(g.mid_n as f32);
+                        for m in g.mid.iter().take(g.mid_n as usize) { out.push(m.0); push_color(out, m.1); }
+                        *count += 1;
+                    }
+                    out.push(ITEM_GRAD); out.push(if g.pattern > 0 { 1.0 + g.pattern as f32 } else if g.radial { 1.0 } else { 0.0 });
+                    push_color(out, g.color2);
+                    out.extend_from_slice(&[a.0, a.1, b.0, b.1]);
+                    *count += 1;
+                }
+                if let Some(h) = s.shade {
+                    let (z, d) = view.map_or((1.0, (h.dx, h.dy)), |v| {
+                        let (o, e, k) = (v.apply(0.0, 0.0), v.apply(h.dx, h.dy), v.apply(1.0, 0.0));
+                        ((k.0 - o.0).hypot(k.1 - o.1), (e.0 - o.0, e.1 - o.1))
+                    });
+                    out.extend_from_slice(&[ITEM_SHADE, h.soft * z, d.0, d.1, h.blur * z]);
+                    push_color(out, h.color);
+                    *count += 1;
+                }
+                out.extend_from_slice(&[ITEM_POLY, *li as f32, s.id as f32]);
+                push_color(out, fill);
+                out.extend_from_slice(&[alpha, *blend, pts.len() as f32]);
+                for (x, y, _) in &pts {
+                    let (x, y) = view.map_or((*x, *y), |v| v.apply(*x, *y));
+                    out.push(x);
+                    out.push(y);
+                }
+                *count += 1;
+            }
+        }
+        if let Some(x) = s.plus.as_deref().filter(|x| s.fill.is_some() && drawn > 0.0 && pts.len() >= 3 && (!x.dots.is_empty() || x.halftone.is_some())) {
+            let flat: Vec<(f32, f32)> = pts.iter().map(|p| view.map_or((p.0, p.1), |v| v.apply(p.0, p.1))).collect();
+            if !x.dots.is_empty() {
+                let f = best_fit(&s.points, &pts); let f = view.map_or(f, |v| v.mul(&f));
+                for d in &x.dots {
+                    let (a, b) = (f.apply(d.x, d.y), f.apply(d.x + d.r.max(1.0), d.y));
+                    out.extend_from_slice(&[ITEM_GRAD, 1.0]); push_color(out, d.color & 0x00FF_FFFF);
+                    out.extend_from_slice(&[a.0, a.1, b.0, b.1]); *count += 1;
+                    push_poly(out, *li, s.id, d.color, alpha * drawn, *blend, &flat); *count += 1;
+                }
+            }
+            if let Some(h) = &x.halftone {
+                let zoom = view.map_or(1.0, |v| { let (o, k) = (v.apply(0.0, 0.0), v.apply(1.0, 0.0)); (k.0 - o.0).hypot(k.1 - o.1) });
+                for (c, r) in crate::plus::halftone(h, &flat, zoom) {
+                    let n = if r < 2.0 { 6 } else { 12 };
+                    let dot: Vec<(f32, f32)> = (0..n).map(|i| { let (s, k) = (i as f32 / n as f32 * std::f32::consts::TAU).sin_cos(); (c.0 + k * r, c.1 + s * r) }).collect();
+                    push_poly(out, *li, s.id, h.color, alpha * drawn, *blend, &dot); *count += 1;
+                }
+            }
+        }
+        if parts != Parts::Fills && s.width > 0.05 && ((s.color >> 24) & 0xFF) > 0 {
+            let mut pts = pts;
+            if s.closed && pts.len() > 2 {
+                pts.push(pts[0]);
+            }
+            if let Some((a, b)) = part { pts = crate::plus::cut_line(&pts, a, b); if pts.len() < 2 { continue; } }
+            let mut width = s.width;
+            let mut mul = vec![];
+            if !layer.line_mods.is_empty() { crate::model::apply_line_mods(&layer.line_mods, *fi, s.id, &mut pts, &mut width, &mut mul); }
+            // نمط متقطع/منقّط: الخط يطلع قطع، كل قطعة مضلع لوحدها
+            let pieces = if layer.line_mods.is_empty() { None } else { crate::model::dash_split(&layer.line_mods, &pts, width) };
+            let pieces = pieces.unwrap_or_else(|| vec![pts]);
+            let one = pieces.len() == 1;
+            for piece in pieces {
+                let poly = stroke::outline_caps(s.brush, width, &piece, if one { &mul } else { &[] }, s.flat_caps && (!s.closed || part.is_some()));
+                let tex = s.brush.texture();
+                if tex > 0 { out.extend_from_slice(&[ITEM_TEX, tex as f32]); *count += 1; }
+                out.extend_from_slice(&[ITEM_POLY, *li as f32, s.id as f32]);
+                push_color(out, s.color);
+                out.extend_from_slice(&[alpha, *blend, poly.len() as f32]);
+                for (x, y) in poly {
+                    let (x, y) = view.map_or((x, y), |v| v.apply(x, y));
+                    out.push(x);
+                    out.push(y);
+                }
+                *count += 1;
+            }
+        }
+    }
+}
+
 fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&std::collections::HashSet<Id>>) -> Vec<f32> {
     let ctx = frame_ctx(doc, frame);
     let fi = frame.max(0.0).floor() as u32;
@@ -522,6 +690,13 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
     // بالعمق ثلاثي الأبعاد: الأبعد ينرسم أول (ترتيب ثابت للمتساوين)
     if doc.layers.iter().any(|l| l.z3d != 0.0) {
         order.sort_by(|a, b| doc.layers[*b].z3d.fcmp(&doc.layers[*a].z3d));
+    }
+    // عمق متحرك: الطبقة الي تقرب تصير قدام لوحدها، وتبدل أماكنها ويا الطبقات الي إلها عمق بس
+    let near: Vec<(usize, f32)> = order.iter().enumerate().filter_map(|(k, &li)| Some((k, crate::plus::depth_at(&doc.layers[li], frame.max(0.0))?))).collect();
+    if near.len() > 1 {
+        let mut by: Vec<(usize, f32)> = near.iter().map(|&(k, d)| (order[k], d)).collect();
+        by.sort_by(|a, b| a.1.fcmp(&b.1));
+        for (&(k, _), (li, _)) in near.iter().zip(by) { order[k] = li; }
     }
     let mut backs: Vec<&GroupBack> = if only_layer.is_none() { doc.backs.iter().filter(|b| cast.map_or(true, |c| b.layers.iter().any(|l| c.contains(l)))).collect() } else { vec![] };
     for li in order {
@@ -595,94 +770,31 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
             LayerKind::Draw => {
                 let src = cell_source(doc, layer);
                 let Some(ci) = Document::cell_index_at(src, fi) else { continue };
-                for s in &src.cells[ci].strokes {
-                    let tint = painted(&ctx, s); let s = tint.as_ref().unwrap_or(s);
-                    let mut pts = posed_points(doc, &ctx, src, s);
-                    if let Some(lt) = &layer.lattice {
-                        let offs = lt.offsets_at(frame.max(0.0));
-                        for p in pts.iter_mut() { let (x, y) = lt.deform(&offs, p.0, p.1); p.0 = x; p.1 = y; }
+                let how = Emit { li, layer, frame, fi, view, lmove, hook_off, blend };
+                let plus = layer.plus.as_deref();
+                if let Some(t) = plus.filter(|p| p.patch != 0 && p.patch != layer.id).and_then(|p| doc.layer_index(p.patch)) {
+                    // رقعة المفصل: تعبئة الطبقة الهدف فقط، مقصوصة على شكل الرقعة، فتغطي خط الحد بين القطعتين
+                    let own = shapes(doc, &ctx, li, fi, view, Parts::Fills);
+                    let tl = &doc.layers[t]; let ts = cell_source(doc, tl);
+                    if let (false, Some(tc)) = (own.is_empty(), Document::cell_index_at(ts, fi)) {
+                        push_mask(&mut out, li, false, own); count += 1;
+                        let tv = crate::fx::view_matrix_3d(doc, cam, cam_z, crate::fx::depth_of(doc, tl.id), tl.z3d);
+                        let to = if tl.hook_to.is_some() { doc.hook_offset(tl, frame.max(0.0)) } else { (0.0, 0.0) };
+                        let how = Emit { li, layer: tl, frame, fi, view: tv, lmove: layer_motion(tl, ctx.pose.layer_move[t]), hook_off: to, blend };
+                        emit_strokes(doc, &ctx, &how, &ts.cells[tc].strokes, ts, Parts::Fills, &mut out, &mut count);
                     }
-                    if let Some(m) = &lmove { for p in pts.iter_mut() { let (x, y) = m.apply(p.0, p.1); p.0 = x; p.1 = y; } }
-                    if hook_off != (0.0, 0.0) { for p in pts.iter_mut() { p.0 += hook_off.0; p.1 += hook_off.1; } }
-                    let alpha = s.opacity;
-                    if let Some(fill) = s.fill {
-                        if pts.len() >= 3 {
-                            if let Some(g) = s.gradient {
-                                let vp: Vec<(f32, f32)> = pts.iter().map(|(x, y, _)| view.map_or((*x, *y), |v| v.apply(*x, *y))).collect();
-                                let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-                                for (x, y) in &vp { x0 = x0.min(*x); y0 = y0.min(*y); x1 = x1.max(*x); y1 = y1.max(*y); }
-                                let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-                                let (a, b) = if g.pattern > 0 {
-                                    let (dx, dy) = (g.angle.to_radians().cos(), g.angle.to_radians().sin());
-                                    let o = pts[0];
-                                    let o2 = (o.0 + dx * g.size.max(1.0), o.1 + dy * g.size.max(1.0));
-                                    let m = |q: (f32, f32)| view.map_or(q, |v| v.apply(q.0, q.1));
-                                    (m((o.0, o.1)), m(o2))
-                                } else if let Some(l) = g.line {
-                                    let f = best_fit(&s.points, &pts);
-                                    let m = |q: (f32, f32)| view.map_or(q, |v| v.apply(q.0, q.1));
-                                    (m(f.apply(l[0], l[1])), m(f.apply(l[2], l[3])))
-                                } else if g.radial { ((cx, cy), (cx + ((x1 - x0).max(y1 - y0)) / 2.0, cy)) } else {
-                                    let (dx, dy) = (g.angle.to_radians().cos(), g.angle.to_radians().sin());
-                                    let r = ((x1 - x0) * dx.abs() + (y1 - y0) * dy.abs()) / 2.0;
-                                    ((cx - dx * r, cy - dy * r), (cx + dx * r, cy + dy * r))
-                                };
-                                if g.mid_n > 0 && g.pattern == 0 {
-                                    out.push(ITEM_STOPS); out.push(g.mid_n as f32);
-                                    for m in g.mid.iter().take(g.mid_n as usize) { out.push(m.0); push_color(&mut out, m.1); }
-                                    count += 1;
-                                }
-                                out.push(ITEM_GRAD); out.push(if g.pattern > 0 { 1.0 + g.pattern as f32 } else if g.radial { 1.0 } else { 0.0 });
-                                push_color(&mut out, g.color2);
-                                out.extend_from_slice(&[a.0, a.1, b.0, b.1]);
-                                count += 1;
-                            }
-                            if let Some(h) = s.shade {
-                                let (z, d) = view.map_or((1.0, (h.dx, h.dy)), |v| {
-                                    let (o, e, k) = (v.apply(0.0, 0.0), v.apply(h.dx, h.dy), v.apply(1.0, 0.0));
-                                    ((k.0 - o.0).hypot(k.1 - o.1), (e.0 - o.0, e.1 - o.1))
-                                });
-                                out.extend_from_slice(&[ITEM_SHADE, h.soft * z, d.0, d.1, h.blur * z]);
-                                push_color(&mut out, h.color);
-                                count += 1;
-                            }
-                            out.extend_from_slice(&[ITEM_POLY, li as f32, s.id as f32]);
-                            push_color(&mut out, fill);
-                            out.extend_from_slice(&[alpha, blend, pts.len() as f32]);
-                            for (x, y, _) in &pts {
-                                let (x, y) = view.map_or((*x, *y), |v| v.apply(*x, *y));
-                                out.push(x);
-                                out.push(y);
-                            }
-                            count += 1;
-                        }
-                    }
-                    if s.width > 0.05 && ((s.color >> 24) & 0xFF) > 0 {
-                        let mut pts = pts;
-                        if s.closed && pts.len() > 2 {
-                            pts.push(pts[0]);
-                        }
-                        let mut width = s.width;
-                        let mut mul = vec![];
-                        if !layer.line_mods.is_empty() { crate::model::apply_line_mods(&layer.line_mods, fi, s.id, &mut pts, &mut width, &mut mul); }
-                        // نمط متقطع/منقّط: الخط يطلع قطع، كل قطعة مضلع لوحدها
-                        let pieces = if layer.line_mods.is_empty() { None } else { crate::model::dash_split(&layer.line_mods, &pts, width) };
-                        let pieces = pieces.unwrap_or_else(|| vec![pts]);
-                        let one = pieces.len() == 1;
-                        for piece in pieces {
-                            let poly = stroke::outline_caps(s.brush, width, &piece, if one { &mul } else { &[] }, s.flat_caps && !s.closed);
-                            let tex = s.brush.texture();
-                            if tex > 0 { out.extend_from_slice(&[ITEM_TEX, tex as f32]); count += 1; }
-                            out.extend_from_slice(&[ITEM_POLY, li as f32, s.id as f32]);
-                            push_color(&mut out, s.color);
-                            out.extend_from_slice(&[alpha, blend, poly.len() as f32]);
-                            for (x, y) in poly {
-                                let (x, y) = view.map_or((x, y), |v| v.apply(x, y));
-                                out.push(x);
-                                out.push(y);
-                            }
-                            count += 1;
-                        }
+                } else if let Some(gap) = plus.map(|p| p.liquid).filter(|g| *g > 0.0) {
+                    emit_liquid(doc, &ctx, &how, &src.cells[ci].strokes, src, gap, &mut out, &mut count);
+                } else {
+                    emit_strokes(doc, &ctx, &how, &src.cells[ci].strokes, src, Parts::Both, &mut out, &mut count);
+                }
+                if let Some(o) = plus.and_then(|p| p.solid.as_ref()) {
+                    for (c, pts) in crate::plus::solid_faces(o, frame.max(0.0)) {
+                        let pts: Vec<(f32, f32)> = pts.iter().map(|p| how.put(p.0, p.1)).collect();
+                        // حافة رفيعة بنفس اللون تسد الفراغ الشعري بين الأوجه
+                        let (k, w) = if o.outline > 0.0 { (0xFF1E1A22, o.outline) } else { (c, 0.8) };
+                        let mut ring: Vec<(f32, f32, f32)> = pts.iter().map(|p| (p.0, p.1, 1.0)).collect(); ring.push(ring[0]);
+                        for (c, p) in [(c, pts), (k, stroke::outline_caps(Brush::Ink, w, &ring, &[], false))] { push_poly(&mut out, li, 0, c, 1.0, blend, &p); count += 1; }
                     }
                 }
                 for p in particles.iter().filter(|p| p.layer == Some(layer.id)) {
@@ -692,7 +804,21 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
             LayerKind::Image => {
                 let Some(img) = &layer.image else { continue };
                 let Some(r) = region_of(img, ctx.pose.layer_region[li]) else { continue };
-                if let Some(mesh) = &img.mesh {
+                let bent = crate::plus::deform(doc, &ctx, layer, frame);
+                let soft = bent.as_ref().map(|d| {
+                    // صورة بشبكة حرة أو منحني: شبكة كثيفة بوضع الراحة، تنسحب وبعدها العظام تشيلها
+                    let mut m = img.mesh.clone().unwrap_or_else(|| {
+                        let bi = layer.bone.and_then(|b| doc.bone_index(b));
+                        let im = image_matrix(doc, &ctx, layer, img, r); let im = bi.and_then(|i| ctx.skin[i].invert()).map_or(im, |v| v.mul(&im));
+                        const N: u32 = 20;
+                        let rest = (0..=N).flat_map(|j| (0..=N).map(move |i| (i, j))).map(|(i, j)| { let q = im.apply(r[2] * i as f32 / N as f32, r[3] * j as f32 / N as f32); [q.0, q.1] }).collect::<Vec<_>>();
+                        let skin = layer.bone.map_or(vec![], |b| vec![SkinW::two(b, 1.0, 0, 0.0); rest.len()]);
+                        ImageMesh { cols: N, rows: N, rest, skin, rigid: vec![] }
+                    });
+                    for p in m.rest.iter_mut() { let q = d.apply(p[0], p[1]); *p = [q.0, q.1]; }
+                    m
+                });
+                if let Some(mesh) = soft.as_ref().or(img.mesh.as_ref()) {
                     out.extend_from_slice(&[ITEM_MESH, li as f32, img.asset as f32, 1.0, blend, r[0], r[1], r[2], r[3], mesh.cols as f32, mesh.rows as f32]);
                     for (x, y) in posed_mesh(doc, &ctx, mesh) {
                         let (x, y) = view.map_or((x, y), |v| v.apply(x, y));

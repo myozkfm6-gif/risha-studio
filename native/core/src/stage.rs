@@ -469,7 +469,7 @@ pub fn subtitles(doc: &mut Document, lines: &[Line], size: f32, y: f32, hot: u32
 }
 
 fn ink(id: Id, color: u32, width: f32, points: Vec<Pt>) -> Stroke {
-    Stroke { id, color, width, brush: Brush::Ink, opacity: 1.0, points, fill: None, closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None }
+    Stroke { id, color, width, brush: Brush::Ink, opacity: 1.0, points, fill: None, closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None }
 }
 
 // ---------------------------------------------------------------- مخرج الحوار

@@ -243,7 +243,7 @@ fn patch(doc: &mut Document, b: &Base, j: &Joint2) {
     let low = *j.layers.iter().min().unwrap();
     l.group = doc.layers[low].group.clone();
     l.clip = doc.layers[low].clip;
-    l.cells[0].strokes.push(Stroke { id: sid, color, width, brush, opacity: 1.0, points, fill: Some(fill), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None });
+    l.cells[0].strokes.push(Stroke { id: sid, color, width, brush, opacity: 1.0, points, fill: Some(fill), closed: true, skin: None, joints: None, flat_caps: false, gradient: None, shade: None, plus: None });
     // تختفي ويا قطعتها إذا القطعة خيار بتبديل
     let piece = doc.layers[low].id;
     for o in doc.switches.iter_mut().flat_map(|s| s.options.iter_mut()) { if o.layers.contains(&piece) { o.layers.push(id); } }

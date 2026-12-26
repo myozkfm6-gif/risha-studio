@@ -53,6 +53,8 @@ fn refps(d: &mut Document, fps: u32) {
         for h in l.hooks.iter_mut() { for q in h.keys.iter_mut() { q[0] *= k; } }
         if let Some(h) = l.hook_to.as_mut() { h.ref_frame *= k; }
         if let Some(g) = l.lattice.as_mut() { for q in g.keys.iter_mut() { q.frame *= k; } }
+        if let Some(p) = l.plus.as_mut() { p.retime(k); }
+        for s in l.cells.iter_mut().flat_map(|c| &mut c.strokes) { if let Some(p) = s.plus.as_mut() { p.retime(k); } }
     }
     for s in d.switches.iter_mut() { for q in s.keys.iter_mut() { q[0] = u(q[0]); } s.keys.reverse(); s.keys.dedup_by_key(|q| q[0]); s.keys.reverse(); }
     for v in d.meta.iter_mut().filter(|(n, _)| n.starts_with("anim.")).map(|x| x.1) {
@@ -234,6 +236,7 @@ pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_
         if nl.pivot.is_none() && ch.doc.tracks.iter().any(|t| t.target == Target::Layer(l.id) && matches!(t.channel, Channel::X | Channel::Y | Channel::Rot | Channel::Sx)) { nl.pivot = Some([0.0, 0.0]); }
         if let Some(p) = nl.pivot.as_mut() { let q = pt(p[0], p[1]); *p = [q.0, q.1]; }
         nl.mask_grow *= sc;
+        if let Some(p) = nl.plus.as_mut() { if ch_removed.contains(&p.patch) { p.patch = 0; } p.moved(&m, &pt); }
         if let Some(g) = nl.lattice.as_mut() {
             let q = pt(g.x, g.y); g.x = q.0; g.y = q.1; g.w *= sxw; g.h *= sc;
             for k in g.keys.iter_mut() { for o in k.offs.iter_mut() { o[0] *= sxw; o[1] *= sc; } }
@@ -257,6 +260,7 @@ pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_
                 // نقاط الخطوط مخزونة بإحداثيات المشهد بوضع الراحة: ننقلها لمكان الشخصية الجديد وحجمها
                 for p in s.points.iter_mut() { let q = pt(p.x, p.y); p.x = q.0; p.y = q.1; }
                 s.width *= sc;
+                if let Some(p) = s.plus.as_mut() { p.moved(&m, &pt); }
                 if let Some(j) = s.joints.as_mut() {
                     j.map(pt);
                     for q in j.list.iter_mut() { for b in [&mut q.b, &mut q.pb, &mut q.nb] { *b = m(*b); } }
@@ -344,6 +348,15 @@ pub fn compose_docs(bg_doc: &Document, bg_assets: &Assets, ch_doc: Document, ch_
         for (k, _) in n.grad.iter_mut() { *k = m(*k); }
         n.alpha.retain(|a| live(&a.0)); for (k, _) in n.alpha.iter_mut() { *k = m(*k); }
         out.smart_bones.push(n);
+    }
+    if let Some(p) = &ch.doc.plus {
+        let q = out.plus.get_or_insert_with(Default::default);
+        for s in &p.styles { let mut s = s.clone(); s.id = bump(m(s.id)); s.width = s.width.map(|w| w * sc); q.styles.push(s); }
+        for s in &p.bone_sets {
+            let mut s = s.clone(); s.id = bump(m(s.id));
+            for o in &mut s.options { for b in &mut o.bones { *b = m(*b); } }
+            q.bone_sets.push(s);
+        }
     }
     for s in &ch.doc.switches {
         let mut n = s.clone();
