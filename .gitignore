@@ -10,3 +10,4 @@ __pycache__/
 examples-src/private/
 app/private-assets/
 app/market-assets/
+.kotlin/
