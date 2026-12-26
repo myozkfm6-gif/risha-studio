@@ -2,6 +2,7 @@ package com.risha.studio
 
 import com.risha.studio.engine.Project
 import com.risha.studio.engine.cmd
+import androidx.compose.ui.semantics.getOrNull
 import com.risha.studio.workspace.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -26,5 +27,22 @@ class MacroShareTest : LabKit() {
     @Test fun badFilesAreRefused() {
         for (t in listOf("{}", "مو جيسن", """{"risha_tool":1,"tool":{"name":"x","layer":1,"frame":0,"steps":[]}}""", """{"risha_tool":1,"tool":{"name":"x","layer":1,"frame":0,"steps":[{"m":"../etc","a":{}}]}}"""))
             assertTrue(t, runCatching { MacroStore.read(t.toByteArray()) }.isFailure)
+    }
+}
+
+/** أدراج العظام من الواجهة: ترتيب، زاوية، تصفير، إخفاء. */
+@RunWith(RobolectricTestRunner::class) @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) @Config(sdk = [35], qualifiers = "w960dp-h465dp-land-xhdpi")
+class DrawersTest : LabKit() {
+    @Test fun drawersWork() {
+        val p = fox(); val st = WorkState(p); val a = screen { MohoControlsDialog(st) {} }; spin(300)
+        fun press(label: String) { val n = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView.let { d -> roots(d).flatMap { all(it.semanticsOwner.rootSemanticsNode) } }
+            .firstOrNull { x -> x.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) != null && all(x).any { t -> t.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().any { it.text == label } } && (label !in listOf("إخفاء", "إظهار", "تصفير") || all(x).size <= 2) }
+            assertNotNull("ماكو «$label»", n); n!!.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke(); spin(300) }
+        press("الأدراج"); press("رتّب كل العظام بأدراج"); assertTrue("${st.message}", "انرتبت" in st.message.orEmpty())
+        fun state() = p.query("drawers_get", org.json.JSONObject("{\"frame\":0}")) as org.json.JSONObject
+        val n = state().getJSONArray("sets").let { s -> (0 until s.length()).sumOf { i -> s.getJSONObject(i).getJSONArray("drawers").let { d -> (0 until d.length()).sumOf { d.getJSONObject(it).getJSONArray("bones").length() } } } }
+        assertEquals(p.summary.bones.size, n)
+        press("إخفاء"); val b = state().getJSONObject("bones"); assertTrue(b.keys().asSequence().any { b.getJSONObject(it).getBoolean("hidden") })
+        press("إظهار"); press("تصفير"); val c = state().getJSONObject("bones"); assertTrue(c.keys().asSequence().any { c.getJSONObject(it).getBoolean("keyed") })
     }
 }

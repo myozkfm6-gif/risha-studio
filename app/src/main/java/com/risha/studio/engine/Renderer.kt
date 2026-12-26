@@ -39,7 +39,7 @@ class ShapeCache(private val maxPoints: Int = Mem.shapePoints) {
     }
 
     fun get(l: FloatArray, at: Int, n: Int): Path {
-        if (n < 3) return build(scratch, l, at, n)
+        if (n < 3 || !on) return build(scratch, l, at, n)
         var h = -0x61c8864680b583ebL * n
         for (k in at until at + n * 2) { h = (h xor l[k].toRawBits().toLong()) * -0x4b47d0c55f0b6d4bL; h = h xor (h ushr 29) }
         val c = kept[h]
@@ -56,6 +56,9 @@ class ShapeCache(private val maxPoints: Int = Mem.shapePoints) {
     }
 
     fun clear() { kept.clear(); points = 0 }
+
+    /** تنطفي وقت القياس حتى نعرف فائدتها الحقيقية على الجهاز. */
+    companion object { @Volatile var on = true }
 }
 
 /**

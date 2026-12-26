@@ -477,7 +477,7 @@ fun ControllerBar(st: WorkState) {
     val twins = remember(st.tick) { st.hasTwins() }
     Column(Modifier.fillMaxWidth().background(panelBg()).padding(horizontal = 8.dp, vertical = 2.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!rig.isEmpty) AssistChip({ moho = true }, { Text("عظام التحكم (${rig.smart.size + rig.switches.size})", color = Color(0xFF16B8C8), fontWeight = FontWeight.Bold) })
+            if (!rig.isEmpty || st.project.summary.bones.isNotEmpty()) AssistChip({ moho = true }, { Text(if (rig.isEmpty) "أدراج العظام" else "عظام التحكم (${rig.smart.size + rig.switches.size})", color = Color(0xFF16B8C8), fontWeight = FontWeight.Bold) })
             AssistChip({ st.speakOpen = true }, { Text("خلّيها تحچي") })
             AssistChip({ st.faceOpen = true }, { Text("تعابير") })
             if (twins) AssistChip({ st.copyToTwins() }, { Text("وزّع الحركة على كل الزوايا") })

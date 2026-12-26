@@ -215,3 +215,21 @@ fn selection_follows_a_moved_layer() {
     assert_eq!(render::lasso(&e.doc, 47.0, l, &[(0.0, 300.0), (120.0, 300.0), (120.0, 420.0), (0.0, 420.0)]), vec![id]);
     assert!(render::lasso(&e.doc, 47.0, l, &[(0.0, 0.0), (120.0, 0.0), (120.0, 80.0), (0.0, 80.0)]).is_empty());
 }
+
+#[test]
+fn pictures_bend_like_drawings() {
+    // صورة (بلا خطوط): المنحني وخطوط السحب يثنون شبكتها، والإطار الأول يبقى مثل ما هو
+    let mesh = |v: &[f32]| { let mut i = 1; while i < v.len() { let k = v[i]; if k == 6.0 { let n = ((v[i + 9] + 1.0) * (v[i + 10] + 1.0)) as usize; return Some((0..n).map(|j| (v[i + 11 + j * 2], v[i + 12 + j * 2])).collect::<Vec<_>>()); } i += if k == 2.0 { 4 } else if k == 5.0 { 8 } else if k == 1.0 { 15 } else { return None } } None };
+    let mut e = eng(); e.doc.assets.push(serde_json::from_value(json!({"id":77,"name":"صورة","mime":"image/png","width":200,"height":200})).unwrap());
+    let l = e.call("add_image_layer", &json!({"asset":77,"scale":1.0})).unwrap()["id"].as_u64().unwrap();
+    e.call("warp_add", &json!({"layer":l,"loops":[[[100,100],[300,100]],[[100,300],[300,300]]]})).unwrap();
+    let r = e.call("shape_points", &json!({"layer":l,"frame":0})).unwrap(); let mut p: Vec<[f32; 2]> = serde_json::from_value(r["warp"].clone()).unwrap();
+    assert!(mesh(&render::draw_list(&e.doc, 0.0, None)).is_none(), "بلا سحب تبقى صورة عادية");
+    let n = p.len(); for q in &mut p[n / 2..] { q[1] += 30.0; }
+    e.call("shape_key", &json!({"layer":l,"what":"warp","at":20,"pts":p})).unwrap();
+    if let Some(m) = mesh(&render::draw_list(&e.doc, 0.0, None)) { let b = bb(&m); assert!((b[1] - 100.0).abs() < 0.5 && (b[3] - 300.0).abs() < 0.5, "{b:?}"); }
+    let b = bb(&mesh(&render::draw_list(&e.doc, 20.0, None)).unwrap()); assert!((b[1] - 100.0).abs() < 2.0 && (b[3] - 330.0).abs() < 3.0, "{b:?}");
+    // وحركة الطبقة نفسها تشيل الصورة المثنية وياها
+    e.call("exec", &json!({"op":"set_key","target":{"type":"layer","id":l},"channel":"x","frame":20,"value":50.0})).unwrap();
+    let m = bb(&mesh(&render::draw_list(&e.doc, 20.0, None)).unwrap()); assert!((m[0] - b[0] - 50.0).abs() < 1.0, "{b:?} {m:?}");
+}

@@ -2748,3 +2748,11 @@ target مطلوب	target required
 اعرضها	List it
 حرّك	Animate
 بعظام حقيقية	with real bones
+الأدراج	Drawers
+كل العظام مرتبة بأدراج: افتح الدرج وحرّك أي عظمة برقمها، ويتسجل مفتاح بهالإطار.	All bones sorted in drawers: open one and move any bone by its number; a key is saved on this frame.
+انرتبت {0} عظمة بأدراج	{0} bones sorted into drawers
+رتّب كل العظام بأدراج	Sort all bones into drawers
+رتّبها من جديد	Sort again
+الذكية بس	Smart bones only
+ماكو أدراج بعد.	No drawers yet.
+أدراج العظام	Bone drawers

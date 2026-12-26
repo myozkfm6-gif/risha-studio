@@ -2,6 +2,7 @@ package com.risha.studio.workspace
 
 import com.risha.studio.ui.AlertDialog
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -58,7 +59,7 @@ private fun floats(a: Any?): List<Float> = (a as? JSONArray)?.let { j -> (0 unti
 @Composable
 fun MohoControlsDialog(st: WorkState, onDismiss: () -> Unit) {
     val rig = remember(st.tick) { st.mohoRig() }
-    var tab by remember { mutableIntStateOf(if (rig.smart.isEmpty()) 1 else 0) }
+    var tab by remember { mutableIntStateOf(if (rig.smart.isNotEmpty()) 0 else if (rig.switches.isNotEmpty()) 1 else 2) }
     var query by remember { mutableStateOf("") }
     val values = remember(st.tick, st.panelFrame) { floats(runCatching { st.project.query("smart_state", obj("frame" to st.frame)) }.getOrNull()) }
     val sel = remember(st.tick, st.panelFrame) { floats(runCatching { st.project.query("switch_state", obj("frame" to st.frame)) }.getOrNull()).map { it.toInt() } }
@@ -71,11 +72,14 @@ fun MohoControlsDialog(st: WorkState, onDismiss: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(tab == 0, { tab = 0 }, { Text("العظام الذكية (${rig.smart.size})") })
                     FilterChip(tab == 1, { tab = 1 }, { Text("التبديل (${rig.switches.size})") })
+                    FilterChip(tab == 2, { tab = 2 }, { Text("الأدراج") })
                 }
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 4.dp), singleLine = true, placeholder = { Text("بحث بالاسم") })
-                Text(if (tab == 0) "حرّك المؤشر: العظمة تدور والشخصية تتغير حيّ (عيون، فم، لفة راس...) ويتسجل مفتاح بهالإطار."
+                Text(if (tab == 2) "كل العظام مرتبة بأدراج: افتح الدرج وحرّك أي عظمة برقمها، ويتسجل مفتاح بهالإطار."
+                     else if (tab == 0) "حرّك المؤشر: العظمة تدور والشخصية تتغير حيّ (عيون، فم، لفة راس...) ويتسجل مفتاح بهالإطار."
                      else "اختار خيار: يظهر من هالإطار وينخفى الباقي (مثل تبديل الإيد بموهو).", fontSize = 11.sp, color = panelMuted())
-                if (tab == 0) {
+                if (tab == 2) Drawers(st, query)
+                else if (tab == 0) {
                     val list = rig.smart.filter { query.isBlank() || (it.name.contains(query, true) || ArNames.ar(it.name).contains(query)) }
                     if (list.isEmpty()) Text("ماكو عظام ذكية بهالمشروع.", Modifier.padding(8.dp))
                     LazyColumn {
@@ -117,4 +121,47 @@ fun MohoControlsDialog(st: WorkState, onDismiss: () -> Unit) {
             }
         },
     )
+}
+
+/** أدراج العظام: شخصيات ← أدراج ← عظام بمؤشر درجات، وتصفير وإخفاء لكل درج. */
+@Composable
+private fun Drawers(st: WorkState, query: String) {
+    val data = remember(st.tick, st.panelFrame) { runCatching { st.project.query("drawers_get", obj("frame" to st.frame)) as JSONObject }.getOrNull() }
+    val sets = data?.optJSONArray("sets") ?: JSONArray(); val bones = data?.optJSONObject("bones") ?: JSONObject()
+    fun ids(d: JSONObject) = d.getJSONArray("bones").let { a -> (0 until a.length()).map { a.getLong(it) } }
+    fun make(smart: Boolean) = st.run { val n = st.project.call("drawers_auto", obj("smart_only" to smart)); st.message = "انرتبت $n عظمة بأدراج" }
+    var shut by remember { mutableStateOf(setOf<String>()) }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        AssistChip({ make(false) }, { Text(if (sets.length() == 0) "رتّب كل العظام بأدراج" else "رتّبها من جديد") })
+        if (st.mohoRig().smart.isNotEmpty()) AssistChip({ make(true) }, { Text("الذكية بس") })
+    }
+    if (sets.length() == 0) { Text("ماكو أدراج بعد.", Modifier.padding(8.dp)); return }
+    LazyColumn {
+        for (si in 0 until sets.length()) { val set = sets.getJSONObject(si); val ds = set.getJSONArray("drawers")
+            if (sets.length() > 1) item("s$si") { Text(ArNames.ar(set.getString("name")), fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp)) }
+            for (di in 0 until ds.length()) { val d = ds.getJSONObject(di); val key = "$si/$di"; val list = ids(d)
+                val shown = list.filter { b -> val n = bones.optJSONObject("$b")?.optString("name") ?: return@filter false; query.isBlank() || n.contains(query, true) || ArNames.ar(n).contains(query) }
+                if (shown.isEmpty()) continue
+                val open = query.isNotBlank() || key !in shut; val hidden = list.all { bones.optJSONObject("$it")?.optBoolean("hidden") == true }
+                item("d$key") {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(Brand.SoftPeach, RoundedCornerShape(10.dp)).clickable { shut = if (key in shut) shut - key else shut + key }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${if (open) "▾" else "◂"} ${ArNames.ar(d.getString("name"))} (${list.size})", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        TextButton({ st.run { st.project.call("drawer_zero", obj("bones" to JSONArray(list), "frame" to st.frame)) } }) { Text("تصفير", fontSize = 12.sp) }
+                        TextButton({ st.run { st.project.call("drawer_hide", obj("bones" to JSONArray(list), "hide" to !hidden)) } }) { Text(if (hidden) "إظهار" else "إخفاء", fontSize = 12.sp) }
+                    }
+                }
+                if (open) items(shown.size, key = { "b$key/${shown[it]}" }) { k ->
+                    val id = shown[k]; val b = bones.getJSONObject("$id"); val rest = b.getDouble("rest").toFloat()
+                    var v by remember(data, id) { mutableFloatStateOf((b.getDouble("deg").toFloat() - rest).coerceIn(-180f, 180f)) }
+                    var started by remember { mutableStateOf(false) }
+                    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text((if (b.optBoolean("keyed")) "● " else "") + ArNames.ar(b.getString("name")), Modifier.width(96.dp).clickable { st.selBone = id }, fontSize = 12.sp, maxLines = 1, color = if (b.isNull("smart")) Brand.Charcoal else Color(0xFF16B8C8))
+                        Slider(v, { nv -> if (!started) { runCatching { st.project.begin() }; started = true }; v = nv
+                            st.run { st.project.call("drawer_key", obj("bone" to id, "deg" to nv + rest, "frame" to st.frame)) } }, Modifier.weight(1f), valueRange = -180f..180f,
+                            onValueChangeFinished = { if (started) { runCatching { st.project.commit() }; started = false } })
+                        Text("${v.roundToInt()}°", Modifier.width(38.dp), fontSize = 11.sp)
+                    }
+                }
+            } }
+    }
 }

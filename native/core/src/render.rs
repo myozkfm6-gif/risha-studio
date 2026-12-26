@@ -821,6 +821,8 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
                 if let Some(mesh) = soft.as_ref().or(img.mesh.as_ref()) {
                     out.extend_from_slice(&[ITEM_MESH, li as f32, img.asset as f32, 1.0, blend, r[0], r[1], r[2], r[3], mesh.cols as f32, mesh.rows as f32]);
                     for (x, y) in posed_mesh(doc, &ctx, mesh) {
+                        // حركة الطبقة والخطاف تشيل الصورة المثنية مثل ما تشيل الصورة العادية
+                        let (x, y) = if soft.is_some() { let (x, y) = lmove.as_ref().map_or((x, y), |m| m.apply(x, y)); (x + hook_off.0, y + hook_off.1) } else { (x, y) };
                         let (x, y) = view.map_or((x, y), |v| v.apply(x, y));
                         out.push(x); out.push(y);
                     }

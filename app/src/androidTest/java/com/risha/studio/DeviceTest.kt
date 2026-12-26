@@ -68,6 +68,9 @@ class DeviceTest {
 
     /** أرقام النظام (FrameMetrics) وقت تشغيل الشخصية ٦ ثواني بمساحة العمل. */
     @Test fun playbackSmoothness() {
+        val args = InstrumentationRegistry.getArguments(); val tag = args.getString("tag", "")
+        // بالانعكاس: نسخة «قبل» ما بيها هالمفتاح
+        if (args.getString("shapes") == "off") Class.forName("com.risha.studio.engine.ShapeCache").getDeclaredField("on").apply { isAccessible = true }.setBoolean(null, false)
         for (name in listOf("fox.risha", "set_moho_mannequin.risha")) {
             val p = example(name); val th = HandlerThread("m").apply { start() }; val ui = ArrayList<Long>(); val all = ArrayList<Long>(); var on = false; lateinit var st: WorkState
             ActivityScenario.launch(MainActivity::class.java).use { a ->
@@ -78,7 +81,8 @@ class DeviceTest {
                 a.onActivity { st.playing = false }
             }
             th.quitSafely(); fun q(l: List<Long>, k: Double) = l.sorted().let { if (it.isEmpty()) 0L else it[((it.size - 1) * k).toInt()] / 1000 }
-            say("تشغيل $name ${p.summary.frames} إطار: صور ${ui.size} بـ٦ ثواني (المطلوب ${p.summary.fps * 6})، شغل الواجهة نص ${q(ui, .5)} و٩٠٪ ${q(ui, .9)} و٩٩٪ ${q(ui, .99)} مايكرو، الكل نص ${q(all, .5)} و٩٠٪ ${q(all, .9)}")
+            val late = synchronized(ui) { all.count { it > 25_000_000 } }
+            say("$tag شغل الواجهة كله ${ui.sum() / 1_000_000} ملي بـ٦ ثواني، متأخرة $late، أبطأ ${all.maxOrNull()?.div(1_000_000)} ملي — $name ${p.summary.frames} إطار: صور ${ui.size} بـ٦ ثواني (المطلوب ${p.summary.fps * 6})، شغل الواجهة نص ${q(ui, .5)} و٩٠٪ ${q(ui, .9)} و٩٩٪ ${q(ui, .99)} مايكرو، الكل نص ${q(all, .5)} و٩٠٪ ${q(all, .9)}")
             assertTrue("صور ${ui.size}", ui.size > 20)
         }
     }

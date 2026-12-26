@@ -22,8 +22,8 @@ android {
         applicationId = "com.risha.studio"
         minSdk = 26
         targetSdk = 36
-        versionCode = 44
-        versionName = "3.1.1"
+        versionCode = 45
+        versionName = "3.2.0"
         ndk { abiFilters += if (device) listOf("x86_64") else listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -31,7 +31,9 @@ android {
     if (device) testBuildType = "release"
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = providers.gradleProperty("risha.r8").orNull != "false"
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (device) proguardFiles("device-rules.pro")
             // نسخ الاختبار تُوقَّع بمفتاح debug فقط؛ لا يوجد مفتاح نشر هنا.
             signingConfig = if (store) null else signingConfigs.getByName("debug")
         }
