@@ -155,7 +155,13 @@ class WorkState(val project: Project) {
     var sculptStrength by mutableFloatStateOf(0.5f)
     var layerId by mutableLongStateOf(project.summary.layers.lastOrNull { it.kind == "draw" }?.id ?: project.summary.layers.lastOrNull()?.id ?: 0L)
     var onion by mutableStateOf(false)
-    var playing by mutableStateOf(false)
+    private var playState by mutableStateOf(false)
+    private var held by mutableIntStateOf(0)
+    var playing: Boolean
+        get() = playState
+        set(v) { if (v && !playState) held = frame; playState = v }
+    /** الإطار الي تعتمد عليه اللوحات والأزرار: واگف وقت التشغيل، فالقوائم ما تنبني من جديد ٢٤ مرة بالثانية. */
+    val panelFrame: Int get() = if (playState) held else frame
     var audioRev by mutableStateOf(0)
     var palmReject by mutableStateOf(false)
     var allowRotate by mutableStateOf(true)
@@ -186,13 +192,20 @@ class WorkState(val project: Project) {
     val tick get() = project.revision + localTick * 100003
 
     // ذاكرة قوائم الرسم: التكبير والتحريك والبصل ما يعيدون حساب الرسمة من المحرك إلا إذا تغيّر المشروع
-    private val drawCache = HashMap<Int, FloatArray>()
+    // كل إطارات اللوب تبقى محفوظة (حسب ذاكرة الجهاز): التشغيل من ثاني دورة ما يحتاج المحرك أصلاً
+    private val drawCache = LinkedHashMap<Int, FloatArray>(64, 0.75f, true)
     private var drawCacheTick = Int.MIN_VALUE
+    private var drawCacheSize = 0
     fun cachedDrawList(frame: Int): FloatArray {
         val t = tick + liveTick * 7919
-        if (t != drawCacheTick) { drawCache.clear(); drawCacheTick = t }
-        if (drawCache.size > 24) drawCache.clear()
-        return drawCache.getOrPut(frame) { project.drawList(frame.toFloat()).also { scene.weigh(it.size) } }
+        if (t != drawCacheTick) { drawCache.clear(); drawCacheSize = 0; drawCacheTick = t }
+        drawCache[frame]?.let { return it }
+        val l = project.drawList(frame.toFloat()).also { scene.weigh(it.size) }
+        drawCacheSize += l.size
+        val it = drawCache.values.iterator()
+        while (drawCacheSize > com.risha.studio.engine.Mem.listFloats && it.hasNext()) { drawCacheSize -= it.next().size; it.remove() }
+        drawCache[frame] = l
+        return l
     }
     /** رسم المشاهد الثقيلة بخيط ثاني (الشاشة ما تتجمد). */
     val scene = SceneRenderer(this)

@@ -2452,3 +2452,297 @@ target مطلوب	target required
 هذي مو نسخة رمز	This is not a symbol copy
 وحدة التحكم غير موجودة	The controller does not exist
 وحدة من الطبقتين بيها حركة طبقة؛ الدمج يغيّر الحركة، فما سويناه	One of the layers has layer motion; merging would change it, so nothing was done
+موسيقى	Music
+المسار مقفول	The track is locked
+الصورة ما انقرت	The picture could not be read
+ما انضاف الملف: {0}	The file was not added: {0}
+الملف مو موجود	The file does not exist
+الفيلم فارغ: ضيف مقطع أول	The film is empty: add a clip first
+جهازك ما يدعم {0}×{1}، فطلع بأعلى دقة يقدر عليها: {2}×{3}	Your device cannot encode {0}×{1}, so it was exported at the best it can do: {2}×{3}
+انلغى التصدير	Export cancelled
+ريلز وتيك توك	Reels and TikTok
+مربع	Square
+تعتيم	Fade to dark
+انزلاق	Slide
+فيلم {0}	Film {0}
+مسارات، قص، انتقالات، ألوان وصوت. وشخصياتك تدخل بخلفية أو بدونها.	Tracks, cuts, transitions, colour and sound. Your characters come in with or without a background.
+فيلم جديد	New film
+أفلامي	My films
+{0} · {1} مقطع · {2}×{3}	{0} · {1} clips · {2}×{3}
+حذف الفيلم	Delete the film
+حذف «{0}»؟	Delete “{0}”?
+ينحذف ترتيب الفيلم بس. مشاريعك وفيديوهاتك تبقى.	Only the film timeline is deleted. Your projects and videos stay.
+معاينة الفيلم	Film preview
+ضيف أول مقطع من الأزرار تحت	Add your first clip with the buttons below
+لأول قص	To the previous cut
+تشغيل وإيقاف	Play and stop
+للقص الجاي	To the next cut
+فيديو	Video
+صورة	Picture
+نص	Text
+اكتب هنا	Write here
+ترجمة	Subtitle
+نص تحت	Lower text
+مسار صورة	Picture track
+مسار صوت	Sound track
+قص	Cut
+حذف ولَم	Delete and close the gap
+اللون	Colour
+الخلفية	Background
+الحركة	Motion
+الانتقال	Transition
+الدمج	Blend
+تجميد	Freeze
+خط العنوان	Title font
+خط نظيف	Clean font
+خط كايرو	Cairo font
+ينط	Bounce
+يصعد	Rise
+يظهر	Fade in
+ينكتب	Typewriter
+يتموج	Wave
+لون الكتابة	Text colour
+الحدود	Outline
+خلف الكتابة	Behind the text
+بدون خلفية (شفافة)	No background (transparent)
+الطبقات الي تبين:	Visible layers:
+معكوس	Reversed
+يتكرر بدون نهاية	Loops forever
+شيل المفتاح	Remove the key
+حط مفتاح هنا	Add a key here
+  حط مفتاح، امشي بالوقت، وحرّك المقطع	  Add a key, move in time, then move the clip
+أفقي	Horizontal
+عمودي	Vertical
+الدوران	Rotation
+ثابت السرعة	Constant speed
+يتعدى ويرجع	Overshoot
+يوكف	Hold
+بمقاس الشاشة	Fit the screen
+يملي الشاشة	Fill the screen
+مراية	Mirror
+الأصلي	Original
+كارتون	Cartoon
+أبيض وأسود	Black and white
+الإضاءة	Brightness
+دافئ/بارد	Warm/cool
+أخضر/وردي	Green/pink
+لف الألوان	Hue shift
+باهت	Faded
+تعتيم الحواف	Vignette
+من «{0}» لهذا المقطع	From “{0}” to this clip
+دخول المقطع	Clip entrance
+يختفي	Disappears
+طريقة الدمج	Blend mode
+ضوء	Light
+شكل القص	Crop shape
+كامل	Full
+زوايا ناعمة	Rounded corners
+شيل لون الخلفية (كروما)	Remove the background colour (chroma key)
+المستوى	Level
+شيل مفتاح الصوت	Remove the sound key
+مفتاح صوت هنا	Sound key here
+يبدي هادي	Fade in
+ينتهي هادي	Fade out
+ينزل وقت الكلام	Lower under speech
+يتكرر	Loop
+اختار شخصية أو مشهد	Choose a character or a scene
+بدون خلفية	Without background
+ويا الخلفية	With background
+ماكو مشاريع بعد. ارسم شخصية أو افتح مثال من قسم الأمثلة.	No projects yet. Draw a character or open one from Examples.
+تصدير الفيلم	Export the film
+{0}×{1} · {2} إطار بالثانية · {3}	{0}×{1} · {2} fps · {3}
+انحفظ بالأفلام/Risha	Saved in Movies/Risha
+جاهز: {0}	Ready: {0}
+ما كمل: {0}	Did not finish: {0}
+ابدأ	Start
+أوكف	Stop
+{0} إطار {1}×{2} بخلفية شفافة. بالملف: {3}.png و{4}.json و{5}.tres وشرح بالعربي	{0} frames {1}×{2} with a transparent background. Inside: {3}.png, {4}.json, {5}.tres and a guide
+حزمة ألعاب: صورة وحدة + JSON وGodot (ZIP شفاف)	Game pack: one sheet + JSON and Godot (transparent ZIP)
+الطبقة: {0} · الإطار {1}	Layer: {0} · Frame {1}
+ · على {0} خط محدد	 · on {0} selected lines
+خلصت	Done
+الخطوط والألوان	Lines and colours
+خط يرسم نفسه، سُمك متحرك، نقاط لون، تنقيط	Lines that draw themselves, moving width, colour points, halftone
+الخط يرسم نفسه	The line draws itself
+خط ورا خط	One line after another
+ارسم من هنا	Draw from here
+صار {0} خط يرسم نفسه من هالإطار	{0} lines now draw themselves from this frame
+امسح من هنا	Erase from here
+{0} خط ينمسح لوحده من هالإطار	{0} lines erase themselves from this frame
+سُمك الخط يتحرك	Animated line width
+السُمك	Width
+مفتاح بهالإطار	Key on this frame
+نقاط لون تذوب	Melting colour points
+شيل النقاط	Remove the points
+تنقيط مجلات	Magazine halftone
+الاتجاه	Direction
+نقّط باللون الحالي	Halftone with the current colour
+شيل التنقيط	Remove the halftone
+ظل تلقائي	Automatic shading
+جهة ضوء وحدة لكل الرسم	One light direction for the whole drawing
+جهة الضوء	Light direction
+النعومة	Softness
+هالطبقة	This layer
+تظلل {0} شكل	{0} shapes shaded
+كل المشهد	Whole scene
+شيل الظل	Remove the shading
+الأنماط الموحدة	Shared styles
+غيّر اللون مرة وحدة ويتغير بكل مكان	Change a colour once and it changes everywhere
+مثال: سوّي نمط «جلد» وطبّقه على الوجه والإيدين. من تغيّر النمط يتغيرون سوه.	Example: make a “skin” style and use it on the face and hands. Change the style and they all change.
+انحط النمط على {0} خط	The style was applied to {0} lines
+لوّن	Paint
+نمط تعبئة باللون الحالي	Fill style from the current colour
+تعبئة {0}	Fill {0}
+نمط خط باللون والحجم	Line style from colour and size
+خط {0}	Line {0}
+فك النمط	Unlink the style
+ثني وسحب بدون عظام	Bend and pull without bones
+منحني، وخطوط حول الوجه (للصور والرسم)	A curve, and lines around the face (pictures and drawings)
+منحني (ذيل، حبل، شعر)	Curve (tail, rope, hair)
+النقاط	Points
+حط منحني على الطبقة	Put a curve on the layer
+شبكة من خطوطك	Mesh from your lines
+كبّر	Bigger
+صغّر	Smaller
+لف يمين	Turn right
+لف يسار	Turn left
+لفّة راس مجسمة	3D head turn
+الرسمة المسطحة تلف كأنها كرة	The flat drawing turns like a ball
+اختار طبقات الراس (الوجه، العيون، الخشم). الي فوگ يبرز أكثر.	Choose the head layers (face, eyes, nose). Upper layers stick out more.
+أقصى لفّة	Maximum turn
+البروز	Depth
+بعصا تحكم	With a control stick
+انضافت عصا «لفة مجسمة»: حركها بوضع التحريك	A “3D turn” stick was added: move it in Animate mode
+بالإصبع	With a finger
+سحب حي بفيزياء، رقعة مفصل، عظام بديلة	Live physics drag, joint patch, alternate bones
+اسحبها حيّة	Drag it live
+سجّل وأنا أسحب	Record while I drag
+ضيف اهتزاز للشعر والذيل	Add wobble to hair and tail
+انضاف الاهتزاز: {0}	Wobble added: {0}
+العظمة: {0}	Bone: {0}
+حجم الرقعة	Patch size
+رقعة على المفصل من هالطبقة	Joint patch from this layer
+انحطت الرقعة: خط الحد عند المفصل يختفي	Patch placed: the line at the joint disappears
+تحافظ على زاويتها	Keeps its angle
+عظام بديلة (إيد أمام / إيد جنب)	Alternate bones (front hand / side hand)
+الأولى: العظمة المختارة	First: the selected bone
+الثانية: العظمة المختارة	Second: the selected bone
+صارت مجموعة: وحدة تظهر والثانية تختفي ويا رسمها	They are a set now: one shows while the other hides with its drawing
+سائل يلتحم	Merging liquid
+قطرات تقرب من بعض وتصير وحدة	Drops that come close become one
+مسافة الالتحام	Merging distance
+حدّث	Update
+شغّل على الطبقة	Turn on for the layer
+قدام وورا تلقائي	Automatic front and back
+الطبقة تروح ورا وترجع قدام لوحدها	The layer goes behind and returns by itself
+شيل العمق	Remove the depth
+تفتر حول طبقة ثانية (قمر حول كوكب، فراشة حول شخصية). اختار الي بالنص:	Orbit another layer (moon around a planet, butterfly around a character). Choose the centre:
+مدة اللفّة	Orbit time
+صارت تفتر حول «{0}»	Now orbiting “{0}”
+مجسم ثلاثي الأبعاد	3D model
+ملف OBJ من بلندر أو غيره	An OBJ file from Blender or others
+استورد OBJ (وملف الألوان MTL)	Import OBJ (and its MTL colours)
+لون قبل	Colour before
+لون بعد	Colour after
+الملف كبير	The file is too big
+صيغة غير معروفة	Unknown format
+خطوات غير صالحة	Invalid steps
+خطوة ممنوعة: {0}	Step not allowed: {0}
+هذا مو ملف أداة ريشة: {0}	This is not a Risha tool file: {0}
+استورد أداة	Import a tool
+شارك	Share
+لوحة الرسم	Drawing canvas
+ميزات ريشة	Risha features
+اللون الحالي	Current colour
+تم الحفظ في {0}/Risha:⏎{1}	Saved in {0}/Risha:⏎{1}
+⏎شوف العظام على اللوحة، تعتمدها؟	⏎Look at the bones on the canvas. Accept them?
+إخفاء الخيارات	Hide the options
+كل خيارات الطبقة	All layer options
+حزمة ألعاب	Game pack
+النوع: {0}⏎	Type: {0}⏎
+العظام: {0} · طبقات مربوطة: {1} · عصي: {2}⏎	Bones: {0} · bound layers: {1} · sticks: {2}⏎
+طبقات بدون ربط: {0}⏎	Unbound layers: {0}⏎
+فحص المفاصل: {0} ملاحظة⏎	Joint check: {0} notes⏎
+الشخصية ما بيها عصي تحكم: سوّيها من لوحة العظام	This character has no control sticks: make them in the bones panel
+ميزات ريشة: {0}	Risha features: {0}
+ميزات ريشة (الكل)	Risha features (all)
+شاشة نظيفة للبث	Clean screen for streaming
+تم إنشاء {0} عظمة وربط الخطوط تلقائياً.⏎الثقة: {1}٪⏎{2}	{0} bones were created and the lines were bound.⏎Confidence: {1}%⏎{2}
+نقطة لون	Colour point
+المس داخل أي شكل ملوّن: تنحط نقطة باللون الحالي وتذوب ويا لونه	Touch inside any coloured shape: a point in the current colour melts into it
+خطوط حول الوجه	Lines around the face
+ارسم خط حول العين أو الفم أو الوجه. كل خط يصير نقاط تسحبها	Draw a line around the eye, mouth or face. Each line becomes points you can pull
+سحب النقاط	Pull the points
+اسحب نقطة، أو حوّط كم نقطة وحركهم سوه. ينحفظ مفتاح بهالإطار	Pull a point, or circle several and move them together. A key is saved on this frame
+سحب المنحني	Pull the curve
+اسحب نقاط المنحني: الرسم كله ينثني وياه. ينحفظ مفتاح بهالإطار	Pull the curve points: the whole drawing bends with it. A key is saved on this frame
+لفّة مجسمة	3D turn
+اسحب يمين ويسار وفوگ وجوه: الرسمة تلف كأنها كرة	Drag left, right, up and down: the drawing turns like a ball
+تدوير المجسم	Turn the model
+اسحب حتى تدوّر المجسم. ينحفظ مفتاح بهالإطار	Drag to turn the model. A key is saved on this frame
+اسحب الشخصية حيّة	Drag the character live
+المس عظمة واسحب: الشعر والذيل والملابس يتهزون وياك	Touch a bone and drag: hair, tail and clothes shake with you
+ارمي الجسم	Throw the body
+اسحب من الجسم لجهة الرمية: كل ما تطول السحبة تقوى	Drag from the body towards the throw: a longer drag is stronger
+ارسم خط حول الجزء أول	Draw a line around the part first
+حط منحني على الطبقة أول	Put a curve on the layer first
+شغّل «لفّة مجسمة» على الطبقة أول	Turn on “3D turn” for the layer first
+اختار طبقة مجسم أول	Choose a model layer first
+اختار الأجسام من اللوحة أول	Choose the bodies in the panel first
+خلص الخط الزمني: زيد إطارات حتى تسجّل أطول	The timeline ended: add frames to record longer
+اختار الأجسام أول	Choose the bodies first
+ارجع لإطار أبكر: الفيزياء تبدي من الإطار الحالي	Go back to an earlier frame: physics starts at the current frame
+انحسبت الفيزياء على {0} جسم. اضغط تشغيل وشوفها، وكل حركة صارت مفاتيح تكدر تعدلها	Physics was calculated for {0} bodies. Press play to watch; every motion is now keys you can edit
+قسم {0}	{0} section
+شنو ترسم اليوم؟	What will you draw today?
+شوف الدرس: راس الثعلب	Watch the lesson: fox head
+من أول خط لحد ما يرمش ويلتفت	From the first line until it blinks and turns
+ابدأ من اللوح فوگ، أو افتح مثالاً من قسم الأمثلة.	Start from the board above, or open one from Examples.
+• خطوط Lalezar وIBM Plex Sans Arabic وCairo وPoppins — SIL OFL 1.1	• Lalezar, IBM Plex Sans Arabic, Cairo and Poppins fonts — SIL OFL 1.1
+قسم الأمثلة	Examples
+مجاني كله. كل مثال مشروع حقيقي بطبقاته وحركته؛ يفتح كمشروع عادي تعدّله وتصدّره.	All free. Every example is a real project with its layers and motion; it opens as a normal project you can edit and export.
+ما اشتغل الفيديو ({0}/{1})	The video did not play ({0}/{1})
+فيديو الدرس مو موجود بهالنسخة	The lesson video is not in this version
+تعلّم ريشة	Learn Risha
+درس كامل: ترسم راس ثعلب، تربط عظامه، وتخليه يتحرك	A full lesson: draw a fox head, bind its bones and make it move
+جرّب بإيدك هسه	Try it yourself now
+ملء الشاشة	Full screen
+عالمك مليء بالألوان والإبداع!⏎ارسم، صمّم، وشارك أعمالك الجميلة الآن.	Your world is full of colour and creativity!⏎Draw, design and share your work now.
+انحفظ الفيديو في الأفلام/Risha:⏎{0}	Video saved in Movies/Risha:⏎{0}
+انحفظ الفيديو:⏎{0}	Video saved:⏎{0}
+ ث	 s
+الاسم بالإنكليزي، من حرفين لـ٢٨ حرف	The name in English, 2 to 28 letters
+المشروع فارغ: ماكو رسم يبين	The project is empty: nothing to show
+قسم الفنانين	Artists
+بيع شخصيتك	Sell your character
+شخصيات بعظام جاهزة للتحريك. القسم تجريبي: ماكو دفع حقيقي هسه.	Characters with bones, ready to animate. This section is a trial: there is no real payment yet.
+حيوانات	Animals
+مخلوقات	Creatures
+ماكو شخصيات معروضة بهالنسخة. تكدر تعرض شخصيتك إنت.	No characters in this version. You can list your own.
+السلة	Basket
+ضيف {0} للسلة	Add {0} to the basket
+اسحب على الشخصية حتى تلفها ٣٦٠ درجة	Drag on the character to turn it 360 degrees
+معروضة على جهازك بس، ما انرسلت لأي مكان	Listed on your device only; nothing was sent anywhere
+مرسومة من جهة وحدة	Drawn from one side
+اتجاه	directions
+ضيف للسلة	Add to basket
+شيلها من العرض	Remove the listing
+سلتي	My basket
+ناقص	Minus
+زايد	Plus
+عدد الشخصيات	Number of characters
+المجموع	Total
+أكّد الطلب التجريبي	Confirm the trial order
+تجريبي: ما ينسحب أي مبلغ، والطلب ينحفظ على جهازك بس.	Trial: no money is taken, and the order is saved on your device only.
+طلباتك السابقة	Your previous orders
+السلة فارغة	The basket is empty
+اضغط + على أي شخصية وشوفها تنط بيها	Tap + on any character and watch it jump in
+رجوع للشخصيات	Back to characters
+انحفظ الطلب رقم {0}	Order {0} was saved
+المجموع ${0}. هذا طلب تجريبي: ما انسحب أي مبلغ وما انفتح أي ملف.	Total ${0}. This is a trial order: no money was taken and no file was opened.
+تنعرض على جهازك بس لحد ما ينفتح البيع الحقيقي. ملف الشخصية يبقى عندك.	Shown on your device only until real sales open. The character file stays with you.
+ماكو مشاريع بعد: ارسم شخصيتك أول.	No projects yet: draw your character first.
+الاسم بالإنكليزي	Name in English
+السعر بالدولار	Price in dollars
+ما گدرت أعرضها	It could not be listed
+اعرضها	List it

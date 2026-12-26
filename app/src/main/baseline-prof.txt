@@ -1,0 +1,2 @@
+HSPLcom/risha/studio/**->**(**)**
+Lcom/risha/studio/**;

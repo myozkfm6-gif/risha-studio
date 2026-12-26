@@ -372,7 +372,7 @@ fun MissingAudioCard(st: WorkState, m: Pair<String, Float>) {
     val pick = rememberAudioPicker(st, m)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFFFFE9D6)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("صوت ناقص: ${m.first}", fontWeight = FontWeight.Bold, color = Brand.DeepPurple, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("الملف المستورد يحتاج هالصوت بس الصوت ما كان داخل الملف (كان بحاسبة صاحب المشروع). اختاره من جوالك ويتحط بمكانه (إطار ${m.second.roundToInt() + 1}).", fontSize = 12.sp, color = Color(0xFF6B6470))
+        Text("الملف المستورد يحتاج هالصوت بس الصوت ما كان داخل الملف (كان بحاسبة صاحب المشروع). اختاره من جوالك ويتحط بمكانه (إطار ${m.second.roundToInt() + 1}).", fontSize = 12.sp, color = Brand.Muted)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AssistChip({ pick() }, { Text("اختار الصوت") })
             AssistChip({ st.run { st.project.call("resolve_missing_audio", org.json.JSONObject().put("name", m.first)) }; st.audioRev++ }, { Text("تجاهل") })
@@ -399,11 +399,11 @@ fun AudioPanelContent(st: WorkState) {
             (st.project.query("missing_audio", org.json.JSONObject()) as? org.json.JSONArray)?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getString("name") to o.optDouble("start", 0.0).toFloat() } } } ?: emptyList()
         }
         missing.forEach { m -> MissingAudioCard(st, m) }
-        if (clips.isEmpty()) Text("ماكو صوت بالمشروع. الصوت ينحفظ داخل ملف المشروع ويطلع ويا تصدير MP4.", fontSize = 12.sp, color = Color(0xFF6B6470))
+        if (clips.isEmpty()) Text("ماكو صوت بالمشروع. الصوت ينحفظ داخل ملف المشروع ويطلع ويا تصدير MP4.", fontSize = 12.sp, color = Brand.Muted)
         clips.forEach { c ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Brand.Cream).padding(8.dp)) {
                 Text(c.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Brand.DeepPurple)
-                Text("يبدي: إطار ${c.start.roundToInt() + 1} (${"%.2f".format(c.start / fps)} ث)", fontSize = 12.sp, color = Color(0xFF6B6470))
+                Text("يبدي: إطار ${c.start.roundToInt() + 1} (${"%.2f".format(c.start / fps)} ث)", fontSize = 12.sp, color = Brand.Muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AssistChip({ update(c.copy(start = st.frame.toFloat())) }, { Text("يبدي من هنا") })
                     AssistChip({ update(c.copy(muted = !c.muted)) }, { Text(if (c.muted) "شغّل" else "كتم") })
@@ -425,10 +425,10 @@ fun AudioPanelContent(st: WorkState) {
                     else st.run { val n = com.risha.studio.export.AudioMix.lipsync(ctx, st.project, c, bone, layer); st.message = "انعملت مزامنة الفم: $n مفتاح" }
                 }, { Text("مزامنة الفم ويا هالصوت") })
                 AssistChip({ st.speakOpen = true }, { Text("مزامنة أدق: اكتب الكلام المسجل") })
-                Text("مستوى الصوت ${(c.volume * 100).roundToInt()}٪", fontSize = 12.sp, color = Color(0xFF6B6470))
+                Text("مستوى الصوت ${(c.volume * 100).roundToInt()}٪", fontSize = 12.sp, color = Brand.Muted)
                 var v by remember(c.id, c.volume) { mutableStateOf(c.volume) }
                 Slider(v, { v = it }, valueRange = 0f..2f, onValueChangeFinished = { update(c.copy(volume = v)) })
-                Text("قصّ البداية ${"%.1f".format(c.trim)} ث", fontSize = 12.sp, color = Color(0xFF6B6470))
+                Text("قصّ البداية ${"%.1f".format(c.trim)} ث", fontSize = 12.sp, color = Brand.Muted)
                 var t by remember(c.id, c.trim) { mutableStateOf(c.trim) }
                 Slider(t, { t = it }, valueRange = 0f..30f, onValueChangeFinished = { update(c.copy(trim = t)) })
             }

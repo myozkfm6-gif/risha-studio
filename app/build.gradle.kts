@@ -7,6 +7,8 @@ plugins {
 }
 
 val store = providers.gradleProperty("risha.store").orNull == "true"
+// فحص المحاكي (device-check.yml): معمارية x86_64 بس، والاختبار على نسخة release الحقيقية
+val device = providers.gradleProperty("risha.device").orNull == "true"
 
 // اختبارات سريعة (RISHA_HOSTLIB): بدون مكتبات الموبايل وبدون إعادة توليد الأمثلة. أي بناء تطبيق يسوي الكل دائماً
 val fastTests = System.getenv("RISHA_HOSTLIB") != null && gradle.startParameter.taskNames.let { t -> t.isNotEmpty() && t.all { "UnitTest" in it || "--tests" in it || "*" in it } }
@@ -22,9 +24,11 @@ android {
         targetSdk = 36
         versionCode = 44
         versionName = "3.1.1"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        ndk { abiFilters += if (device) listOf("x86_64") else listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    if (device) testBuildType = "release"
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -38,7 +42,7 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     // قارئ الوجه لأجهزة ARM بس (x86 = المحاكي)، حتى ما يكبر التطبيق
-    packaging { jniLibs { useLegacyPackaging = false; excludes += (if (store) emptyList() else listOf("lib/x86_64/**")) + listOf("lib/x86_64/libmediapipe*", "lib/x86/**", "lib/**/libLiteRtClGl*") } }
+    packaging { jniLibs { useLegacyPackaging = false; excludes += (if (store || device) emptyList() else listOf("lib/x86_64/**")) + listOf("lib/x86_64/libmediapipe*", "lib/x86/**", "lib/**/libLiteRtClGl*") } }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { t ->
@@ -77,10 +81,11 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.5.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    if (device) { androidTestImplementation("androidx.test:runner:1.6.2"); androidTestImplementation("androidx.test:core:1.6.1"); androidTestImplementation("androidx.test.ext:junit:1.2.1") }
 }
 
 // ───── نواة ريشة (Rust) لكل معمارية، تُبنى بـ cargo وتُضاف كمكتبات أصلية ─────
-val abis = mapOf("arm64-v8a" to "aarch64-linux-android", "armeabi-v7a" to "armv7-linux-androideabi", "x86_64" to "x86_64-linux-android")
+val abis = if (device) mapOf("x86_64" to "x86_64-linux-android") else mapOf("arm64-v8a" to "aarch64-linux-android", "armeabi-v7a" to "armv7-linux-androideabi", "x86_64" to "x86_64-linux-android")
 val nativeDir = rootProject.file("native")
 val jniOut = layout.buildDirectory.dir("generated/risha-jni")
 val rustAndroid by tasks.registering(Exec::class) {

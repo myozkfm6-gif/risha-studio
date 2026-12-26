@@ -330,7 +330,7 @@ impl Engine {
             }
             "bbox" => {
                 let ids: Vec<Id> = serde_json::from_value(a.get("ids").cloned().unwrap_or(json!([]))).unwrap_or_default();
-                Ok(match render::strokes_bbox(&self.doc, f(a, "frame")?, u(a, "layer")?, &ids) {
+                Ok(match render::shown_bbox(&self.doc, f(a, "frame")?, u(a, "layer")?, &ids) {
                     Some(b) => json!([b.0, b.1, b.2, b.3]),
                     None => Value::Null,
                 })

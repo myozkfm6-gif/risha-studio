@@ -60,12 +60,12 @@ fun MohoControlsDialog(st: WorkState, onDismiss: () -> Unit) {
     val rig = remember(st.tick) { st.mohoRig() }
     var tab by remember { mutableIntStateOf(if (rig.smart.isEmpty()) 1 else 0) }
     var query by remember { mutableStateOf("") }
-    val values = remember(st.tick, st.frame) { floats(runCatching { st.project.query("smart_state", obj("frame" to st.frame)) }.getOrNull()) }
-    val sel = remember(st.tick, st.frame) { floats(runCatching { st.project.query("switch_state", obj("frame" to st.frame)) }.getOrNull()).map { it.toInt() } }
+    val values = remember(st.tick, st.panelFrame) { floats(runCatching { st.project.query("smart_state", obj("frame" to st.frame)) }.getOrNull()) }
+    val sel = remember(st.tick, st.panelFrame) { floats(runCatching { st.project.query("switch_state", obj("frame" to st.frame)) }.getOrNull()).map { it.toInt() } }
     AlertDialog(properties = WritingDialog, modifier = Modifier.tapHidesKeyboard(), 
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onDismiss) { Text("تم") } },
-        title = { Text("عظام التحكم — الإطار ${st.frame + 1}", fontWeight = FontWeight.Bold) },
+        title = { Text("عظام التحكم — الإطار ${st.panelFrame + 1}", fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

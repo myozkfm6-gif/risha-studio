@@ -117,6 +117,7 @@ fun RishaTheme(content: @Composable () -> Unit) {
         outline = Brand.Line,
     )
     MaterialTheme(colorScheme = scheme, typography = typography) {
-        CompositionLocalProvider(LocalLayoutDirection provides if (Lang.english) LayoutDirection.Ltr else LayoutDirection.Rtl) { content() }
+        CompositionLocalProvider(LocalLayoutDirection provides if (Lang.english) LayoutDirection.Ltr else LayoutDirection.Rtl,
+            androidx.compose.material3.LocalContentColor provides Brand.Charcoal) { content() } // نص بلا لون محدد: يبين بالغامق والفاتح
     }
 }

@@ -8,6 +8,9 @@ object Mem {
     /** صورة انرسمت خلال هالمدة (ملي ثانية) ما تنشال. */
     const val FRESH = 1500L
     @Volatile var imageBudget = 192L shl 20
+    /** نقاط الأشكال المحفوظة لكل رسّام، وأرقام قوائم رسم الإطارات (حتى الإعادة ما تحسب من جديد). */
+    val shapePoints get() = (imageBudget / 1024).toInt().coerceIn(60_000, 500_000)
+    val listFloats get() = (imageBudget / 40).toInt().coerceIn(1_500_000, 12_000_000)
     private val watched = java.util.WeakHashMap<Any, (Any) -> Unit>()
 
     fun init(ctx: Context) {

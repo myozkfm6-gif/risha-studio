@@ -3,12 +3,20 @@ package com.risha.studio.workspace
 import com.risha.studio.ui.AlertDialog
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.*
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +51,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** ساعة التشغيل. مسجّل الدروس يبدلها بساعة الفيديو حتى كل إطار ينتصور بوقته. */
+object PlayClock { @Volatile var now: () -> Long = System::nanoTime }
 
 @Composable
 fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = Mode.Draw, initialPanel: String? = null, onClose: () -> Unit) {
@@ -97,13 +108,13 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         if (st.playing) runCatching { audioPreview.play(st.frame.toFloat()) } else audioPreview.stop()
         var last = st.frame
         // الوقت الحقيقي هو الي يحدد الإطار: إذا الجهاز تأخر يقفز إطار وما تصير الحركة بطيئة ولا تطلع برا الصوت
-        val f0 = st.frame; val t0 = System.nanoTime()
+        val f0 = st.frame; val t0 = PlayClock.now()
         while (st.playing) {
             val fps = project.summary.fps.coerceAtLeast(1)
-            val step = ((System.nanoTime() - t0) / 1e9 * fps).toLong()
-            delay((((step + 1) * 1000.0 / fps) - (System.nanoTime() - t0) / 1e6).toLong().coerceAtLeast(1))
+            val step = ((PlayClock.now() - t0) / 1e9 * fps).toLong()
+            delay((((step + 1) * 1000.0 / fps) - (PlayClock.now() - t0) / 1e6).toLong().coerceAtLeast(1))
             if (!st.playing) break
-            st.frame = ((f0 + ((System.nanoTime() - t0) / 1e9 * fps + 0.05).toLong()) % project.summary.frames.coerceAtLeast(1)).toInt()
+            st.frame = ((f0 + ((PlayClock.now() - t0) / 1e9 * fps + 0.05).toLong()) % project.summary.frames.coerceAtLeast(1)).toInt()
             if (st.frame < last) runCatching { audioPreview.play(0f) } // رجع للبداية: الصوت يرجع وياه
             last = st.frame
         }
@@ -150,7 +161,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         if (!wide) ModeBar(st)
         // ───── اللوحة ─────
         Row(Modifier.weight(1f).fillMaxWidth()) {
-        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().background(if (wide) Ws.Stage else Color(0xFFEDE3DA)).onSizeChanged {
+        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().background(if (wide) Ws.Stage else if (Brand.dark) Brand.Cream else Color(0xFFEDE3DA)).semantics { contentDescription = com.risha.studio.ui.tr("لوحة الرسم") }.onSizeChanged {
             if (!st.viewInit && it.width > 0) { st.fit(it.width.toFloat(), it.height.toFloat()); st.viewInit = true }
         }) {
             DocCanvas(st, ctl, { st.view = it })
@@ -208,7 +219,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             // لون حالي + زر ملاءمة
             Row(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(36.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Color(st.color)).border(3.dp, Color.White, CircleShape)
-                    .clickable { panel = if (panel == "color") null else "color" })
+                    .semantics { contentDescription = com.risha.studio.ui.tr("اللون الحالي") }.clickable { panel = if (panel == "color") null else "color" })
                 Spacer(Modifier.width(8.dp))
                 Text("${(st.view.scale * 100).toInt()}٪", fontSize = 12.sp, color = Brand.DeepPurple, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Brand.Surface).clickable { st.viewInit = false; st.touch() }.padding(horizontal = 10.dp, vertical = 6.dp))
@@ -337,13 +348,13 @@ private fun ModeBar(st: WorkState) {
 private fun BrushBar(st: WorkState) {
     Column(Modifier.fillMaxWidth().background(panelBg()).padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("مسطرة:", fontSize = 12.sp, color = Color(0xFF6B6470))
+            Text("مسطرة:", fontSize = 12.sp, color = Brand.Muted)
             listOf(0 to "بدون", 1 to "متوازي", 2 to "منظور نقطة", 3 to "منظور نقطتين", 4 to "منحنية").forEach { (m, l) ->
                 FilterChip(st.ruler == m, { st.ruler = m }, { Text(l, fontSize = 12.sp) })
             }
         }
         if (st.ruler == 4) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (st.curveRuler == null) "ماكو مسطرة بعد" else "المسطرة جاهزة", fontSize = 12.sp, color = Color(0xFF6B6470))
+            Text(if (st.curveRuler == null) "ماكو مسطرة بعد" else "المسطرة جاهزة", fontSize = 12.sp, color = Brand.Muted)
             FilterChip(st.rulerCapture, { st.rulerCapture = !st.rulerCapture; if (st.rulerCapture) st.message = "ارسم شكل المسطرة هسه (ما ينحسب رسم)" }, { Text("ارسم المسطرة", fontSize = 12.sp) })
             listOf("قوس" to 0, "موجة" to 1, "دائرة" to 2).forEach { (n, k) -> AssistChip({ st.presetCurveRuler(k) }, { Text(n, fontSize = 12.sp) }) }
             if (st.curveRuler != null) AssistChip({ st.curveRuler = null }, { Text("شيلها", fontSize = 12.sp) })
@@ -355,7 +366,7 @@ private fun BrushBar(st: WorkState) {
             if (st.ruler == 3) LabeledSlider("نقطة التلاشي 2", st.vp2x, -1f..2f, "${(st.vp2x * 100).toInt()}") { st.vp2x = it }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("تناظر:", fontSize = 12.sp, color = Color(0xFF6B6470))
+            Text("تناظر:", fontSize = 12.sp, color = Brand.Muted)
             listOf(0 to "بدون", 1 to "↔", 2 to "↕", 3 to "✚", 6 to "✲ 6", 8 to "✲ 8").forEach { (m, l) ->
                 FilterChip(st.symmetry == m, { st.symmetry = m }, { Text(l, fontSize = 12.sp) })
             }
@@ -364,13 +375,13 @@ private fun BrushBar(st: WorkState) {
             FilterChip(st.smartStroke, { st.smartStroke = !st.smartStroke }, { Text("الخط الذكي (يعدّل الخط والدائرة والمربع)", fontSize = 12.sp) })
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("ارسم على:", fontSize = 12.sp, color = Color(0xFF6B6470))
+            Text("ارسم على:", fontSize = 12.sp, color = Brand.Muted)
             listOf(1 to "هذا الإطار", 2 to "إطارين", 4 to "4 إطارات", 8 to "8", 24 to "24").forEach { (n, l) ->
                 FilterChip(st.multiFrames == n, { st.multiFrames = n }, { Text(l, fontSize = 12.sp) })
             }
         }
         if (st.tool == Tool.Fill || st.tool == Tool.Rect || st.tool == Tool.Ellipse) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("تدرّج للأشكال:", fontSize = 12.sp, color = Color(0xFF6B6470))
+            Text("تدرّج للأشكال:", fontSize = 12.sp, color = Brand.Muted)
             Box(Modifier.size(22.dp).clip(CircleShape).background(Color(st.color)).border(1.dp, Color(0x33000000), CircleShape))
             AssistChip({ st.setGradient(false, st.color, 0f) }, { Text("← خطي", fontSize = 12.sp) })
             AssistChip({ st.setGradient(false, st.color, 90f) }, { Text("↓ خطي", fontSize = 12.sp) })
@@ -378,7 +389,7 @@ private fun BrushBar(st: WorkState) {
             AssistChip({ st.setGradient(null, 0) }, { Text("بدون", fontSize = 12.sp) })
         }
         if (st.tool == Tool.Fill || st.tool == Tool.Rect || st.tool == Tool.Ellipse) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("نقش:", fontSize = 12.sp, color = Color(0xFF6B6470))
+            Text("نقش:", fontSize = 12.sp, color = Brand.Muted)
             listOf(1 to "خطوط", 2 to "نقاط", 3 to "شطرنج", 4 to "تشبيك").forEach { (k, n) -> AssistChip({ st.setPattern(k, st.color, st.patternSize, st.patternAngle) }, { Text(n, fontSize = 12.sp) }) }
         }
         if (st.tool == Tool.Fill || st.tool == Tool.Rect || st.tool == Tool.Ellipse) {
@@ -438,7 +449,7 @@ private fun RigHint(st: WorkState, modifier: Modifier) {
     val t = when {
         st.mode == Mode.Rig && st.rigTool == RigTool.Add -> "اسحب لرسم عظمة. ابدأ من طرف عظمة لتصبح ابنتها."
         st.mode == Mode.Rig -> "اسحب عظمة لتعديل وضع الراحة (بدون مفاتيح)."
-        else -> "اسحب عظمة: يُسجَّل مفتاح تلقائياً عند الإطار ${st.frame + 1} (${st.poseMode.label})."
+        else -> "اسحب عظمة: يُسجَّل مفتاح تلقائياً عند الإطار ${st.panelFrame + 1} (${st.poseMode.label})."
     }
     Text(t, fontSize = 12.sp, color = Color.White, modifier = modifier.clip(RoundedCornerShape(3.dp)).background(if (LocalPanelDark.current) Pro.Bg else Color(0xCC5B124F)).padding(horizontal = 10.dp, vertical = 6.dp))
 }
@@ -455,6 +466,17 @@ private fun FrameStepButtons(st: WorkState) {
             }
         }
     }
+}
+
+/** رقم الإطار لوحده: وقت التشغيل يتجدد هو بس. */
+@Composable
+private fun FrameCounter(st: WorkState, frames: Int, compact: Boolean, onClick: () -> Unit) =
+    Text("${st.frame + 1} / $frames", fontWeight = FontWeight.Bold, color = if (compact) Ws.Text else Brand.DeepPurple, fontSize = 13.sp, softWrap = false, maxLines = 1,
+        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 6.dp))
+
+@Composable
+private fun MarkerNow(st: WorkState, markers: Map<Int, String>, onClick: () -> Unit) {
+    markers[st.frame]?.let { Text("⚑ $it", fontSize = 11.sp, color = Brand.RoosterRed, maxLines = 1, modifier = Modifier.padding(start = 6.dp).widthIn(max = 140.dp).clickable(onClick = onClick)) }
 }
 
 @Composable
@@ -476,12 +498,11 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
             }
         }.getOrNull() }
     }
-    Column(Modifier.fillMaxWidth().background(if (compact) Ws.Bar else Color.White).padding(bottom = 4.dp)) {
+    Column(Modifier.fillMaxWidth().background(if (compact) Ws.Bar else Brand.Surface).padding(bottom = 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).then(if (compact) Modifier.height(34.dp) else Modifier.horizontalScroll(rememberScrollState())), verticalAlignment = Alignment.CenterVertically) {
             FrameStepButtons(st)
             ToolButton(if (st.playing) Ic.Pause else Ic.Play, if (st.playing) "إيقاف" else "تشغيل") { st.playing = !st.playing }
-            Text("${st.frame + 1} / ${s.frames}", fontWeight = FontWeight.Bold, color = if (compact) Ws.Text else Brand.DeepPurple, fontSize = 13.sp, softWrap = false, maxLines = 1,
-                modifier = Modifier.clickable { timing = true }.padding(horizontal = 6.dp))
+            FrameCounter(st, s.frames, compact) { timing = true }
             Text("${s.fps} إ/ث", fontSize = 11.sp, color = Brand.Muted, softWrap = false, maxLines = 1, modifier = Modifier.clickable { timing = true })
             ToolButton(Ic.Onion, "قشر البصل", st.onion) { st.onion = !st.onion }
             var quick by remember { mutableStateOf(false) }
@@ -491,9 +512,9 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
             ToolButton(Ic.Gray, "عرض رمادي (فحص الضوء والظل)", st.grayView) { st.grayView = !st.grayView }
             if (!compact) FlipStrip(st)
             if (quick) QuickViewer(st) { quick = false }
-            markers[st.frame]?.let { Text("⚑ $it", fontSize = 11.sp, color = Brand.RoosterRed, maxLines = 1, modifier = Modifier.padding(start = 6.dp).widthIn(max = 140.dp).clickable { markEdit = true }) }
+            MarkerNow(st, markers) { markEdit = true }
             if (compact) Spacer(Modifier.weight(1f))
-            ToolButton(Ic.Key, "علامة على هالإطار", markers.containsKey(st.frame), tint = Brand.RoosterRed) { markEdit = true }
+            ToolButton(Ic.Key, "علامة على هالإطار", remember(markers) { androidx.compose.runtime.derivedStateOf { markers.containsKey(st.frame) } }.value, tint = Brand.RoosterRed) { markEdit = true }
             if (st.mode == Mode.Draw) {
                 ToolButton(Ic.Plus, "خلية رسم جديدة") { st.newCell(false) }
                 ToolButton(Ic.Copy, "نسخ الخلية") { st.newCell(true) }
@@ -509,20 +530,23 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
             }
         }
         val state = androidx.compose.foundation.lazy.rememberLazyListState()
-        LaunchedEffect(st.frame) { if (st.playing) state.scrollToItem((st.frame - 4).coerceAtLeast(0)) }
+        // يتحرك الشريط بس من يطلع المؤشر برّه الظاهر، مو كل إطار
+        LaunchedEffect(state) { androidx.compose.runtime.snapshotFlow { st.frame }.collect { f -> if (st.playing) { val v = state.layoutInfo.visibleItemsInfo; if (v.isEmpty() || f <= v.first().index || f >= v.last().index - 1) state.scrollToItem((f - 4).coerceAtLeast(0)) } } }
+        val tm = androidx.compose.ui.text.rememberTextMeasurer(256)
+        val num = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 9.sp)
         LazyRow(state = state, modifier = Modifier.fillMaxWidth().height(if (compact) 30.dp else 40.dp).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            itemsIndexed(List(s.frames) { it }) { _, i ->
-                val sel = i == st.frame
-                Box(Modifier.width(26.dp).fillMaxHeight().clip(RoundedCornerShape(6.dp))
-                    .background(if (sel) Brand.SunnyOrange else if (compact) (if (i in cells) Ws.Btn.copy(alpha = 0.9f) else Ws.Bar2) else if (i in cells) Brand.SoftPeach else Color(0xFFF6F0EA))
-                    .clickable { st.playing = false; st.frame = i }, contentAlignment = Alignment.Center) {
-                    wave?.getOrNull(i)?.takeIf { it > 0.03f }?.let { a -> Box(Modifier.align(Alignment.Center).width(14.dp).fillMaxHeight(a * 0.75f).clip(RoundedCornerShape(2.dp)).background(Brand.SkyBlue.copy(alpha = 0.55f))) }
-                    Text("${i + 1}", fontSize = 9.sp, color = if (sel) Color.White else Brand.Muted, modifier = Modifier.align(Alignment.TopCenter))
-                    if (i in keys) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(8.dp).clip(RoundedCornerShape(2.dp))
-                        .background(if (sel) Color.White else Brand.VividPurple))
-                    if (i in cells) Box(Modifier.align(Alignment.CenterStart).width(3.dp).fillMaxHeight(0.5f).background(Brand.RoosterRed))
-                    if (i in markers) Text("⚑", fontSize = 9.sp, color = Brand.RoosterRed, modifier = Modifier.align(Alignment.TopEnd))
-                }
+            items(s.frames) { i ->
+                // كل خلية عنصر واحد مرسوم رسم، والمؤشر ينقرا وقت الرسم بس: حركته ما تبني الواجهة من جديد
+                Box(Modifier.width(26.dp).fillMaxHeight().clip(RoundedCornerShape(6.dp)).drawBehind {
+                    val sel = st.frame == i; val w = size.width; val h = size.height
+                    drawRect(if (sel) Brand.SunnyOrange else if (compact) (if (i in cells) Ws.Btn.copy(alpha = 0.9f) else Ws.Bar2) else if (i in cells) Brand.SoftPeach else Brand.Cream)
+                    wave?.getOrNull(i)?.takeIf { it > 0.03f }?.let { a -> val hh = h * a * 0.75f
+                        drawRoundRect(Brand.SkyBlue.copy(alpha = 0.55f), Offset(w / 2 - 7.dp.toPx(), (h - hh) / 2), Size(14.dp.toPx(), hh), CornerRadius(2.dp.toPx())) }
+                    val t = tm.measure("${i + 1}", num); drawText(t, if (sel) Color.White else Brand.Muted, Offset((w - t.size.width) / 2, 0f))
+                    if (i in keys) drawRoundRect(if (sel) Color.White else Brand.VividPurple, Offset(w / 2 - 4.dp.toPx(), h - 12.dp.toPx()), Size(8.dp.toPx(), 8.dp.toPx()), CornerRadius(2.dp.toPx()))
+                    if (i in cells) drawRect(Brand.RoosterRed, Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) w - 3.dp.toPx() else 0f, h / 4), Size(3.dp.toPx(), h / 2))
+                    if (i in markers) { val f = tm.measure("⚑", num); drawText(f, Brand.RoosterRed, Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 0f else w - f.size.width, 0f)) }
+                }.semantics { text = androidx.compose.ui.text.AnnotatedString("${i + 1}"); selected = st.frame == i }.clickable { st.playing = false; st.frame = i })
             }
         }
     }
@@ -562,6 +586,7 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
     val s = st.project.summary
     var del by remember { mutableStateOf<Long?>(null) }
     var rename by remember { mutableStateOf<Long?>(null) }
+    var more by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     PanelBox("الطبقات", onClose) {
         val pickImage = rememberImageLayerPicker(st)
         val pickRef = rememberImageLayerPicker(st, 0.5f)
@@ -576,7 +601,7 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
             s.layers.withIndex().reversed().forEach { (idx, l) ->
                 val sel = l.id == st.layerId
                 Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (sel) Color(0x22DC3A30) else Color.White).border(1.dp, if (sel) Brand.SunnyOrange else Brand.Line, RoundedCornerShape(14.dp))
+                    .background(if (sel) Color(0x22DC3A30) else Brand.Surface).border(1.dp, if (sel) Brand.SunnyOrange else Brand.Line, RoundedCornerShape(14.dp))
                     .clickable { st.layerId = l.id; st.clearSelection() }.padding(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (l.kind == "image") Ic.Image else Ic.Brush, Brand.VividPurple, 16.dp)
@@ -591,6 +616,12 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                     }
                     if (sel) {
                         LabeledSlider("الشفافية", l.opacity, 0f..1f, "${(l.opacity * 100).toInt()}٪") { st.setLayer(l.id, "opacity" to it.toDouble()) }
+                        // الخيارات الباقية مطوية: الطبقات تبقى قريبة من الإصبع
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { more = !more }.padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (more) "إخفاء الخيارات" else "كل خيارات الطبقة", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Brand.SunnyOrange, modifier = Modifier.weight(1f))
+                            Icon(if (more) Ic.Up else Ic.Down, Brand.SunnyOrange, 16.dp)
+                        }
+                        if (more) {
                         Text("نمط الدمج", fontSize = 12.sp, color = Brand.Muted)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             BLEND_MODES.forEach { (k, v) ->
@@ -618,7 +649,7 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                                 }
                             }
                             // حركة الطبقة كلها بهذا الإطار (تنحفظ مفتاح)
-                            val mv = remember(st.tick, l.id, st.frame) { st.layerMotion(l.id) }
+                            val mv = remember(st.tick, l.id, st.panelFrame) { st.layerMotion(l.id) }
                             LabeledSlider("تحريك يمين/يسار", mv[0], -st.project.summary.width.toFloat()..st.project.summary.width.toFloat(), "${mv[0].toInt()}") { st.setLayerMotion(l.id, "x", it) }
                             LabeledSlider("تحريك فوق/جوه", mv[1], -st.project.summary.height.toFloat()..st.project.summary.height.toFloat(), "${mv[1].toInt()}") { st.setLayerMotion(l.id, "y", it) }
                             LabeledSlider("لف", mv[2], -180f..180f, "${mv[2].toInt()}°") { st.setLayerMotion(l.id, "rot", it) }
@@ -715,6 +746,7 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
                             TextButton({ st.layerOrderKey(l.id, -1.5f) }) { Text("أخّر", fontSize = 11.sp) }
                             TextButton({ st.layerOrderKey(l.id, 0f) }) { Text("عادي", fontSize = 11.sp) }
                         }
+                    }
                     }
                 }
             }
@@ -931,7 +963,7 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
 
 /** اللوحات الجانبية الداكنة بالعرضي: نفس عناصر الخصائص بألوان فحمية (ثيم داكن لعناصر Material). */
 val LocalPanelDark = androidx.compose.runtime.staticCompositionLocalOf { false }
-@Composable fun panelBg() = if (LocalPanelDark.current) Pro.Bar else Color.White
+@Composable fun panelBg() = if (LocalPanelDark.current) Pro.Bar else Brand.Surface
 @Composable fun panelTitle() = if (LocalPanelDark.current) Pro.Text else Brand.DeepPurple
 @Composable fun panelMuted() = if (LocalPanelDark.current) Pro.Dim else Brand.Muted
 
@@ -950,7 +982,7 @@ fun LineToolBar(st: WorkState) {
     Column(Modifier.fillMaxWidth().background(Brand.Surface).padding(horizontal = 12.dp, vertical = 4.dp)) {
         when (st.tool) {
             Tool.Pen -> Column {
-                Text("المس لتحط نقطة (اسحب حتى تعدّلها)، الخط يمر ناعم بكل النقاط. المس أول نقطة حتى تسكّر الشكل.", fontSize = 12.sp, color = Color(0xFF6B6470))
+                Text("المس لتحط نقطة (اسحب حتى تعدّلها)، الخط يمر ناعم بكل النقاط. المس أول نقطة حتى تسكّر الشكل.", fontSize = 12.sp, color = Brand.Muted)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     AssistChip({ st.penCommit(closed = false, filled = false) }, { Text("خلّص الخط (${st.penPts.size} نقطة)", fontSize = 12.sp) })
                     AssistChip({ st.penCommit(closed = true, filled = st.penFill) }, { Text("سكّر الشكل", fontSize = 12.sp) })
@@ -967,7 +999,7 @@ fun LineToolBar(st: WorkState) {
                 FilterChip(!st.trimMode, { st.trimMode = false }, { Text("قص بنقطة", fontSize = 12.sp) })
                 FilterChip(st.trimMode, { st.trimMode = true }, { Text("امسح الزايد بين التقاطعات", fontSize = 12.sp) })
             }
-            Tool.Hook -> Text("المس حتى تحط خطاف (مثل اليد)، وبكل إطار اسحبه لمكانه. بعدين من الطبقات اربط بيه طبقة ثانية (مثل الكوب) فتمشي وياه.", fontSize = 12.sp, color = Color(0xFF6B6470))
+            Tool.Hook -> Text("المس حتى تحط خطاف (مثل اليد)، وبكل إطار اسحبه لمكانه. بعدين من الطبقات اربط بيه طبقة ثانية (مثل الكوب) فتمشي وياه.", fontSize = 12.sp, color = Brand.Muted)
             else -> {
                 LabeledSlider("حجم الفرشاة", st.size, 2f..120f, "${st.size.toInt()}") { st.size = it }
                 if (st.tool != Tool.Magnet) LabeledSlider("القوة", st.sculptStrength, 0.05f..1f, "${(st.sculptStrength * 100).toInt()}٪") { st.sculptStrength = it }
@@ -992,7 +1024,7 @@ fun TextDialog(onDismiss: () -> Unit, onOk: (String, Float, Boolean, Int, Int) -
                 listOf("ثابت", "يطلع حرف حرف", "كلمة كلمة").forEachIndexed { i, n -> FilterChip(anim == i, { anim = i }, { Text(n, fontSize = 12.sp) }) }
             }
             if (anim != 0) LabeledSlider("كل خطوة تبقى", hold.toFloat(), 1f..12f, "$hold إطار") { hold = it.toInt() }
-            Text("النص يصير رسمة تكدر تلوّنها وتحركها وتربطها بعظمة.", fontSize = 12.sp, color = Color(0xFF6B6470))
+            Text("النص يصير رسمة تكدر تلوّنها وتحركها وتربطها بعظمة.", fontSize = 12.sp, color = Brand.Muted)
         } },
         confirmButton = { TextButton({ onOk(t, size, bold, anim, hold) }, enabled = t.isNotBlank()) { Text("إضافة") } },
         dismissButton = { TextButton(onDismiss) { Text("إلغاء") } })
@@ -1136,7 +1168,7 @@ fun PoseLibraryContent(st: WorkState) {
         HorizontalDivider(color = Brand.Line)
         Text("طبقات الحركة (أشرطة فوق المفاتيح)", fontWeight = FontWeight.Bold)
         val strips = remember(tick, st.project.summary) { runCatching { val a = st.project.call("strips", org.json.JSONObject(), touch = false) as org.json.JSONArray; (0 until a.length()).map { a.getJSONObject(it) } }.getOrDefault(emptyList()) }
-        if (strips.isEmpty()) Text("ماكو أشرطة. اختار حركة واضغط «كشريط» حتى تنحط بالإطار الحالي بدون ما تكتب مفاتيح.", fontSize = 12.sp, color = Color(0xFF6B6470))
+        if (strips.isEmpty()) Text("ماكو أشرطة. اختار حركة واضغط «كشريط» حتى تنحط بالإطار الحالي بدون ما تكتب مفاتيح.", fontSize = 12.sp, color = Brand.Muted)
         val lastF = (st.project.summary.frames - 1).toFloat().coerceAtLeast(1f)
         strips.forEach { o ->
             val id = o.getLong("id")
@@ -1154,7 +1186,7 @@ fun PoseLibraryContent(st: WorkState) {
                 LabeledSlider("التأثير", o.optDouble("influence", 1.0).toFloat(), 0f..1f, "${(o.optDouble("influence", 1.0) * 100).toInt()}٪") { upd("influence", it.toDouble()) }
             }
         }
-        Text("المكتبة والأشرطة تنحفظ داخل ملف المشروع.", fontSize = 12.sp, color = Color(0xFF6B6470))
+        Text("المكتبة والأشرطة تنحفظ داخل ملف المشروع.", fontSize = 12.sp, color = Brand.Muted)
     }
 }
 
@@ -1175,7 +1207,7 @@ fun XSheetContent(st: WorkState) {
             com.risha.studio.home.shareFile(ctx, f, "application/pdf")
         } }, { Text("PDF") })
     }
-    Text("اختار خانة، و«طوّل» يخلي الرسمة تبقى إطار زيادة (الي بعدها تتأخر).", fontSize = 11.sp, color = Color(0xFF6B6470))
+    Text("اختار خانة، و«طوّل» يخلي الرسمة تبقى إطار زيادة (الي بعدها تتأخر).", fontSize = 11.sp, color = Brand.Muted)
     val scroll = rememberScrollState()
     Column(Modifier.heightIn(max = 420.dp).verticalScroll(scroll).horizontalScroll(rememberScrollState())) {
         Row {
@@ -1346,7 +1378,7 @@ fun NodeFxDialog(st: WorkState, layer: Long, fx0: List<org.json.JSONObject>, off
 @Composable
 fun HookAttachRow(st: WorkState, layerId: Long) {
     val s = st.project.summary
-    val info = remember(layerId, s, st.frame) {
+    val info = remember(layerId, s, st.panelFrame) {
         runCatching {
             val mine = st.project.call("hooks", org.json.JSONObject().put("layer", layerId).put("frame", st.frame), touch = false) as org.json.JSONObject
             val to = mine.optJSONObject("hook_to")

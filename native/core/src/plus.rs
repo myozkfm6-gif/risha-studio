@@ -265,8 +265,8 @@ impl Deform {
                 let (sy_, cy_) = yaw.sin_cos(); let (sp, cp) = pitch.sin_cos();
                 let (tx, z2) = (u * cy_ + z * sy_, z * cy_ - u * sy_);
                 let ty = v * cp + z2 * sp;
-                // الحافة تبقى مكانها (الكرة من تندار محيطها ما يتغير)
-                let e = ((1.0 - rr) / 0.35).clamp(0.0, 1.0); let e = e * e * (3.0 - 2.0 * e);
+                // المحيط يبقى مكانه، والحركة تخف شوي شوي من النص للحافة: أي قطع مفاجئ يثني الحنچ والخدود مثل الخطّاف
+                let e = 1.0 - rr;
                 x = cx + hw * (u + (tx - u) * e); y = cy + hh * (v + (ty - v) * e);
             }
         }

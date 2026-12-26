@@ -51,7 +51,7 @@ fun SpacingDialog(st: WorkState, onDismiss: () -> Unit) {
                     listOf(x0, x1).forEach { drawLine(Color(0xFFE0453A), Offset(it, y - 28f), Offset(it, y + 28f), 6f) }
                     pts.forEach { (_, t) -> val x = x0 + (x1 - x0) * t; drawLine(ink, Offset(x, y - 16f), Offset(x, y + 16f), 3f) }
                 }
-                Text("الشحطات المتقاربة = حركة بطيئة، المتباعدة = سريعة.", fontSize = 12.sp, color = Color(0xFF6B6470))
+                Text("الشحطات المتقاربة = حركة بطيئة، المتباعدة = سريعة.", fontSize = 12.sp, color = com.risha.studio.ui.Brand.Muted)
             }
         },
         confirmButton = { TextButton({ onDismiss(); st.inbetween(step, eases[ease].second) }, enabled = range.isSuccess) { Text("ارسم الوسيطة") } },

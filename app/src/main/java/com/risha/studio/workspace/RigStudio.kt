@@ -192,7 +192,7 @@ fun SkeletonPanel(st: WorkState, onClose: () -> Unit) {
                 tree.bones.forEach { b ->
                     val sel = b.id == st.selBone
                     Row(Modifier.fillMaxWidth().padding(start = (b.depth * 12).coerceAtMost(96).dp, top = 2.dp).clip(RoundedCornerShape(10.dp))
-                        .background(if (sel) Color(0x22DC3A30) else Color.White).border(1.dp, if (sel) Brand.SunnyOrange else Brand.Line, RoundedCornerShape(10.dp))
+                        .background(if (sel) Color(0x22DC3A30) else Brand.Surface).border(1.dp, if (sel) Brand.SunnyOrange else Brand.Line, RoundedCornerShape(10.dp))
                         .clickable { st.selBone = b.id }.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Ic.Bone, if (b.hidden) Brand.Muted else Brand.VividPurple, 14.dp)
                         Spacer(Modifier.width(4.dp))
@@ -249,7 +249,7 @@ fun CharacterPanel(st: WorkState, onClose: () -> Unit) {
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
             an.parts.forEach { p ->
                 val amb = p.layer in an.ambiguous
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp)).background(if (amb) Color(0x22F43D4E) else Color.White)
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp)).background(if (amb) Color(0x22F43D4E) else Brand.Surface)
                     .border(1.dp, if (amb) Brand.RoosterRed else Brand.Line, RoundedCornerShape(10.dp)).clickable { pick = p }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(ArNames.ar(p.name), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -284,7 +284,7 @@ fun CharacterPanel(st: WorkState, onClose: () -> Unit) {
 
 @Composable
 fun ViewsPanel(st: WorkState, onClose: () -> Unit) {
-    val sets = remember(st.tick, st.frame) { runCatching { st.viewSets() }.getOrDefault(emptyList()) }
+    val sets = remember(st.tick, st.panelFrame) { runCatching { st.viewSets() }.getOrDefault(emptyList()) }
     val tree = rememberTree(st)
     val cur = tree?.layers?.firstOrNull { it.id == st.layerId }
     RigPanelBox("الاتجاهات والدوران 360°", onClose) {
@@ -320,7 +320,9 @@ fun ViewsPanel(st: WorkState, onClose: () -> Unit) {
 @Composable
 fun JoystickOverlay(st: WorkState, modifier: Modifier = Modifier) {
     if (!st.showControllers) return
-    val ctls = remember(st.tick, st.frame) { st.cachedControllers() }
+    val few = remember(st.tick) { st.cachedControllers().size <= 12 }
+    val at = if (few) st.frame else st.panelFrame // هواي عصي: وقت التشغيل تنتظر، وترجع تتحدث من يوگف
+    val ctls = remember(st.tick, at) { st.cachedControllers() }
     val dens = LocalDensity.current
     val free = ctls.filter { it.visible && it.kind != "bone" }
     val bones = ctls.filter { it.visible && it.kind == "bone" }
@@ -467,7 +469,7 @@ private fun toKnob(p: Offset, r: Float, dial: Boolean): Offset {
 /** شريط العصي: إظهار/تعديل المواقع/الحجم/القفل/تسجيل حالة/حذف. */
 @Composable
 fun ControllerBar(st: WorkState) {
-    val ctls = remember(st.tick, st.frame) { st.cachedControllers() }
+    val ctls = remember(st.tick, st.panelFrame) { st.cachedControllers() }
     val sel = ctls.firstOrNull { it.id == st.selController }
     var del by remember { mutableStateOf(false) }
     var moho by remember { mutableStateOf(false) }
@@ -495,7 +497,7 @@ fun ControllerBar(st: WorkState) {
             if (ctls.any { !it.visible }) AssistChip({ ctls.filter { !it.visible }.forEach { c -> st.rigOp("controller_set", obj("id" to c.id, "visible" to true)) { null } } }, { Text("إظهار المخفية") })
         }
         if (sel != null && st.ctlEdit) LabeledSlider("الحجم", sel.radius, 28f..140f, "${sel.radius.roundToInt()}") { st.rigOp("controller_set", obj("id" to sel.id, "ui" to JSONArray(listOf(sel.ux, sel.uy, it)))) { null } }
-        Text(if (st.mode == Mode.Animate) "اسحب مقبض العصا: يُسجَّل مفتاح عند الإطار ${st.frame + 1}. نقرتين = رجوع للوسط." else "بوضع العظام: العصا تغيّر وضعية الراحة (بدون مفاتيح).",
+        Text(if (st.mode == Mode.Animate) "اسحب مقبض العصا: يُسجَّل مفتاح عند الإطار ${st.panelFrame + 1}. نقرتين = رجوع للوسط." else "بوضع العظام: العصا تغيّر وضعية الراحة (بدون مفاتيح).",
             fontSize = 10.sp, color = panelMuted())
     }
     if (moho) MohoControlsDialog(st) { moho = false }

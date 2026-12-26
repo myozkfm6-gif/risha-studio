@@ -12,6 +12,53 @@ import android.graphics.Rect
 import android.graphics.RectF
 
 /**
+ * ذاكرة الأشكال: الشكل الي ما تغيّر (خلفية، جسم واقف، تكبير وتحريك العرض، إعادة التشغيل) يرجع بنفس كائن المسار،
+ * فلا ينبني من جديد ولا كرت الشاشة يعيد تقطيعه. الشكل الي يتغير كل إطار يستعمل مسار واحد مؤقت بلا أي حجز.
+ * المفتاح بصمة 64 بت لكل النقاط + عددها، فالصورة نفسها بالضبط.
+ */
+class ShapeCache(private val maxPoints: Int = Mem.shapePoints) {
+    private class Kept(val path: Path, val n: Int)
+    private val kept = object : LinkedHashMap<Long, Kept>(256, 0.75f, true) {}
+    private val seen = LongArray(8192)
+    private val scratch = Path()
+    private var points = 0
+    var hits = 0L; private set
+    var builds = 0L; private set
+
+    private fun build(p: Path, l: FloatArray, at: Int, n: Int): Path {
+        builds++
+        p.rewind()
+        if (n > 0) {
+            var k = at
+            p.moveTo(l[k], l[k + 1]); k += 2
+            for (q in 1 until n) { p.lineTo(l[k], l[k + 1]); k += 2 }
+            p.close()
+        }
+        p.fillType = Path.FillType.WINDING
+        return p
+    }
+
+    fun get(l: FloatArray, at: Int, n: Int): Path {
+        if (n < 3) return build(scratch, l, at, n)
+        var h = -0x61c8864680b583ebL * n
+        for (k in at until at + n * 2) { h = (h xor l[k].toRawBits().toLong()) * -0x4b47d0c55f0b6d4bL; h = h xor (h ushr 29) }
+        val c = kept[h]
+        if (c != null && c.n == n) { hits++; return c.path }
+        // أول مرة نشوفه: يجوز شكل يتحرك وما يرجع. ثاني مرة نحتفظ بيه
+        val slot = (h ushr 40).toInt() and (seen.size - 1)
+        if (seen[slot] != h || n > maxPoints / 4) { seen[slot] = h; return build(scratch, l, at, n) }
+        val p = build(Path(), l, at, n)
+        kept.put(h, Kept(p, n))?.let { points -= it.n }
+        points += n
+        val it = kept.entries.iterator()
+        while (points > maxPoints && it.hasNext()) { points -= it.next().value.n; it.remove() }
+        return p
+    }
+
+    fun clear() { kept.clear(); points = 0 }
+}
+
+/**
  * يرسم قائمة الرسم التي تحسبها النواة على Canvas أندرويد. نفس الدالة للمعاينة (Canvas مسرَّع بالـGPU من النظام)
  * وللتصدير (Canvas على Bitmap) حتى تتطابق النتيجة.
  */
@@ -50,6 +97,7 @@ class Renderer {
     private val img = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val layerPaint = Paint()
     private val path = Path()
+    private val shapes = ShapeCache()
     private var fxPool: Bitmap? = null
     private val tintFilters = HashMap<Int, android.graphics.ColorFilter>()
     private fun tintFilter(t: Int) = tintFilters.getOrPut(t) { android.graphics.PorterDuffColorFilter(t, PorterDuff.Mode.SRC_IN) }
@@ -214,14 +262,7 @@ class Renderer {
                     val color = (list[i + 3].toInt() shl 16) or (list[i + 4].toInt() and 0xFFFF)
                     val a = list[i + 5]
                     val cnt = list[i + 7].toInt()
-                    path.rewind()
-                    var k = i + 8
-                    if (cnt > 0) {
-                        path.moveTo(list[k], list[k + 1]); k += 2
-                        for (p in 1 until cnt) { path.lineTo(list[k], list[k + 1]); k += 2 }
-                        path.close()
-                    }
-                    path.fillType = Path.FillType.WINDING
+                    val path = shapes.get(list, i + 8, cnt)
                     val base = if (tint != 0) (tint and 0x00FFFFFF) or (color and 0xFF000000.toInt()) else color
                     val ca = ((base ushr 24) and 0xFF) * a * layerAlpha
                     fill.color = base

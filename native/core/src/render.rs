@@ -973,13 +973,16 @@ pub fn lasso(doc: &Document, frame: f32, layer_id: Id, poly: &[(f32, f32)]) -> V
 }
 
 /// صندوق الخطوط المعروضة.
-pub fn strokes_bbox(doc: &Document, frame: f32, layer_id: Id, ids: &[Id]) -> Option<(f32, f32, f32, f32)> {
+pub fn strokes_bbox(doc: &Document, frame: f32, layer_id: Id, ids: &[Id]) -> Option<(f32, f32, f32, f32)> { bbox_of(doc, frame, layer_id, ids, false) }
+/// نفسه بس بعد حركة الطبقة: المكان الي يشوفه المستخدم.
+pub fn shown_bbox(doc: &Document, frame: f32, layer_id: Id, ids: &[Id]) -> Option<(f32, f32, f32, f32)> { bbox_of(doc, frame, layer_id, ids, true) }
+fn bbox_of(doc: &Document, frame: f32, layer_id: Id, ids: &[Id], shown: bool) -> Option<(f32, f32, f32, f32)> {
     let ctx = frame_ctx(doc, frame);
     let fi = frame.max(0.0).floor() as u32;
     let layer = doc.layer(layer_id)?;
     let ci = Document::cell_index_at(layer, fi)?;
     let mut b: Option<(f32, f32, f32, f32)> = None;
-    let m = moved(doc, &ctx, layer_id);
+    let m = if shown { moved(doc, &ctx, layer_id) } else { None };
     for s in layer.cells[ci].strokes.iter().filter(|s| ids.is_empty() || ids.contains(&s.id)) {
         let hw = s.width * 0.5;
         for (x, y, _) in posed_points(doc, &ctx, layer, s) {

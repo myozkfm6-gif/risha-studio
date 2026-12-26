@@ -150,6 +150,11 @@
 "doc": "",
 "file": "presets.rs"
 },
+"at": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "audio": {
 "args": [],
 "doc": "",
@@ -204,6 +209,16 @@
 "args": [],
 "doc": "",
 "file": "lib.rs"
+},
+"auto_shade": {
+"args": [
+"layer",
+"angle",
+"strength",
+"soft"
+],
+"doc": "",
+"file": "plus_api.rs"
 },
 "auto_weight": {
 "args": [
@@ -287,6 +302,11 @@
 "doc": "",
 "file": "sfx.rs"
 },
+"bodies_run": {
+"args": [],
+"doc": "",
+"file": "plus_api.rs"
+},
 "body": {
 "args": [],
 "doc": "",
@@ -329,6 +349,35 @@
 ],
 "doc": "",
 "file": "rig_api.rs"
+},
+"bone_set_add": {
+"args": [
+"name",
+"options"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
+"bone_set_key": {
+"args": [
+"id",
+"frame",
+"option"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
+"bone_set_remove": {
+"args": [
+"id"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
+"bone_sets": {
+"args": [],
+"doc": "",
+"file": "plus_api.rs"
 },
 "bone_world": {
 "args": [
@@ -468,6 +517,22 @@
 "doc": "",
 "file": "sfx.rs"
 },
+"color_dot": {
+"args": [
+"layer",
+"frame",
+"x",
+"y",
+"r"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
+"cols": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "commit": {
 "args": [],
 "doc": "",
@@ -540,12 +605,22 @@
 "doc": "",
 "file": "rig_api.rs"
 },
+"copies": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "copy_to_twins": {
 "args": [
 "bone"
 ],
 "doc": "وزّع حركة العظام على كل العظام بنفس الاسم (شخصية بعدة زوايا، كل زاوية بهيكلها): تتحرك الزوايا كلها سوا",
 "file": "rig_api.rs"
+},
+"count": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
 },
 "crane": {
 "args": [],
@@ -562,7 +637,22 @@
 "doc": "",
 "file": "rig_api.rs"
 },
+"curver_add": {
+"args": [
+"n",
+"layer",
+"pts",
+"dial"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
 "cut_stroke": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"cycle": {
 "args": [],
 "doc": "",
 "file": "lib.rs"
@@ -602,6 +692,14 @@
 "doc": "",
 "file": "lib.rs"
 },
+"depth_key": {
+"args": [
+"frame",
+"layer"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
 "disco": {
 "args": [],
 "doc": "",
@@ -621,6 +719,16 @@
 "args": [],
 "doc": "",
 "file": "sfx.rs"
+},
+"draw_on": {
+"args": [
+"erase",
+"from",
+"len",
+"stagger"
+],
+"doc": "",
+"file": "plus_api.rs"
 },
 "draw_order": {
 "args": [
@@ -741,6 +849,11 @@
 "doc": "",
 "file": "presets.rs"
 },
+"end": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "engine": {
 "args": [],
 "doc": "",
@@ -762,6 +875,11 @@
 "y",
 "r"
 ],
+"doc": "",
+"file": "lib.rs"
+},
+"every": {
+"args": [],
 "doc": "",
 "file": "lib.rs"
 },
@@ -868,6 +986,21 @@
 "doc": "",
 "file": "presets.rs"
 },
+"frame": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"frames": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"from": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "fx_presets": {
 "args": [],
 "doc": "",
@@ -902,6 +1035,13 @@
 "doc": "",
 "file": "autorig.rs"
 },
+"halftone": {
+"args": [
+"value"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
 "hand": {
 "args": [],
 "doc": "",
@@ -921,6 +1061,11 @@
 "args": [],
 "doc": "",
 "file": "sfx.rs"
+},
+"height": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
 },
 "highfive": {
 "args": [],
@@ -1030,6 +1175,15 @@
 "doc": "",
 "file": "lib.rs"
 },
+"import_obj": {
+"args": [
+"obj",
+"mtl",
+"name"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
 "in": {
 "args": [],
 "doc": "",
@@ -1048,6 +1202,11 @@
 "from",
 "to"
 ],
+"doc": "",
+"file": "lib.rs"
+},
+"index": {
+"args": [],
 "doc": "",
 "file": "lib.rs"
 },
@@ -1074,6 +1233,11 @@
 ],
 "doc": "",
 "file": "rig_api.rs"
+},
+"iterations": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
 },
 "jaw": {
 "args": [],
@@ -1174,6 +1338,14 @@
 "doc": "",
 "file": "lib.rs"
 },
+"layer_box": {
+"args": [
+"layer",
+"frame"
+],
+"doc": "الحدود الظاهرة فعلاً: خطوط أو صورة أو مجسم، بعد العظام والحركة والثني",
+"file": "lib.rs"
+},
 "layer_motion": {
 "args": [
 "layer",
@@ -1190,6 +1362,14 @@
 ],
 "doc": "",
 "file": "rig_api.rs"
+},
+"layer_plus": {
+"args": [
+"layer",
+"frame"
+],
+"doc": "",
+"file": "plus_api.rs"
 },
 "layers": {
 "args": [],
@@ -1236,6 +1416,16 @@
 "doc": "",
 "file": "autorig.rs"
 },
+"len": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"levels": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "library": {
 "args": [
 "kind",
@@ -1256,6 +1446,33 @@
 ],
 "doc": "",
 "file": "lib.rs"
+},
+"liquid_set": {
+"args": [
+"gap",
+"layer"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
+"live_part": {
+"args": [
+"layer",
+"part"
+],
+"doc": "المستخدم صحح نوع جزء (هذا كف مو قطعة): الاسم والمجموعة والربط يتبعون النوع",
+"file": "rig_api.rs"
+},
+"live_rig": {
+"args": [
+"name",
+"x",
+"y",
+"joints",
+"live_draw"
+],
+"doc": "رسم حي: عظام من المفاصل الي راجعها المستخدم",
+"file": "rig_api.rs"
 },
 "look_at": {
 "args": [
@@ -1391,6 +1608,11 @@
 "doc": "",
 "file": "lib.rs"
 },
+"n": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "neck": {
 "args": [],
 "doc": "",
@@ -1411,10 +1633,24 @@
 "doc": "",
 "file": "autorig.rs"
 },
-"orbit": {
-"args": [],
+"off_bones": {
+"args": [
+"frame"
+],
 "doc": "",
-"file": "stage.rs"
+"file": "plus_api.rs"
+},
+"orbit": {
+"args": [
+"layer",
+"around",
+"from",
+"frames",
+"rx",
+"ry"
+],
+"doc": "",
+"file": "plus_api.rs"
 },
 "out": {
 "args": [],
@@ -1469,6 +1705,34 @@
 "args": [],
 "doc": "",
 "file": "stage.rs"
+},
+"parts": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"passes": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"patch_make": {
+"args": [
+"over",
+"bone",
+"target",
+"r"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
+"patch_set": {
+"args": [
+"target",
+"layer"
+],
+"doc": "",
+"file": "plus_api.rs"
 },
 "paw_back": {
 "args": [],
@@ -1562,6 +1826,14 @@
 ],
 "doc": "",
 "file": "lib.rs"
+},
+"plus_clear": {
+"args": [
+"what",
+"layer"
+],
+"doc": "",
+"file": "plus_api.rs"
 },
 "pop": {
 "args": [],
@@ -1668,6 +1940,11 @@
 "doc": "",
 "file": "lib.rs"
 },
+"repeat": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "resolve_missing_audio": {
 "args": [
 "name"
@@ -1698,10 +1975,20 @@
 "doc": "",
 "file": "presets.rs"
 },
+"rows": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "run": {
 "args": [],
 "doc": "",
 "file": "gait.rs"
+},
+"samples": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
 },
 "save_action": {
 "args": [
@@ -1729,6 +2016,21 @@
 "args": [],
 "doc": "",
 "file": "sfx.rs"
+},
+"seconds": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"secs": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"segments": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
 },
 "set_audio": {
 "args": [
@@ -1822,6 +2124,25 @@
 "doc": "",
 "file": "lib.rs"
 },
+"shape_key": {
+"args": [
+"what",
+"layer",
+"at",
+"pts",
+"frame"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
+"shape_points": {
+"args": [
+"layer",
+"frame"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
 "shift_cells": {
 "args": [
 "by",
@@ -1846,10 +2167,20 @@
 "doc": "",
 "file": "acting.rs"
 },
+"sides": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "sit": {
 "args": [],
 "doc": "",
 "file": "presets.rs"
+},
+"size": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
 },
 "skeleton_tree": {
 "args": [],
@@ -1870,6 +2201,11 @@
 "args": [],
 "doc": "",
 "file": "sfx.rs"
+},
+"slot": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
 },
 "smart_list": {
 "args": [],
@@ -1906,6 +2242,20 @@
 "args": [],
 "doc": "",
 "file": "fx.rs"
+},
+"solid_key": {
+"args": [
+"frame",
+"yaw",
+"pitch",
+"x",
+"y",
+"size",
+"outline",
+"layer"
+],
+"doc": "",
+"file": "plus_api.rs"
 },
 "sounds": {
 "args": [],
@@ -1967,6 +2317,14 @@
 "doc": "",
 "file": "sfx.rs"
 },
+"stage_cast": {
+"args": [
+"frame",
+"who"
+],
+"doc": "النقل الحي: طبقات الشخصية الأصل وحدودها، والنسخ كلها تنرسم من نفس الهيكل",
+"file": "rig_api.rs"
+},
 "stairs": {
 "args": [],
 "doc": "",
@@ -1976,6 +2334,16 @@
 "args": [],
 "doc": "",
 "file": "fx.rs"
+},
+"start": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"step": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
 },
 "step_grass": {
 "args": [],
@@ -1998,13 +2366,9 @@
 "file": "sfx.rs"
 },
 "steps": {
-"args": [
-"from",
-"to",
-"who"
-],
+"args": [],
 "doc": "",
-"file": "rig_api.rs"
+"file": "lib.rs"
 },
 "strips": {
 "args": [],
@@ -2018,6 +2382,36 @@
 ],
 "doc": "",
 "file": "lib.rs"
+},
+"style_apply": {
+"args": [
+"style"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
+"style_remove": {
+"args": [
+"id"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
+"style_set": {
+"args": [
+"id",
+"name",
+"line",
+"fill",
+"width"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
+"styles": {
+"args": [],
+"doc": "",
+"file": "plus_api.rs"
 },
 "subtitles": {
 "args": [
@@ -2045,6 +2439,13 @@
 ],
 "doc": "",
 "file": "rig_api.rs"
+},
+"swing": {
+"args": [
+"t"
+],
+"doc": "",
+"file": "plus_api.rs"
 },
 "switch_set": {
 "args": [
@@ -2127,6 +2528,11 @@
 "doc": "",
 "file": "lib.rs"
 },
+"to": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
 "torso": {
 "args": [],
 "doc": "",
@@ -2152,6 +2558,26 @@
 "args": [],
 "doc": "",
 "file": "gait.rs"
+},
+"turn_add": {
+"args": [
+"dial",
+"layers",
+"max",
+"bulge"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
+"turn_key": {
+"args": [
+"frame",
+"yaw",
+"pitch",
+"layers"
+],
+"doc": "",
+"file": "plus_api.rs"
 },
 "turn_make": {
 "args": [
@@ -2280,6 +2706,16 @@
 "doc": "",
 "file": "presets.rs"
 },
+"warp_add": {
+"args": [
+"layer",
+"loops",
+"frame",
+"dial"
+],
+"doc": "",
+"file": "plus_api.rs"
+},
 "wave": {
 "args": [],
 "doc": "",
@@ -2339,6 +2775,19 @@
 "args": [],
 "doc": "",
 "file": "sfx.rs"
+},
+"width": {
+"args": [],
+"doc": "",
+"file": "lib.rs"
+},
+"width_key": {
+"args": [
+"frame",
+"k"
+],
+"doc": "",
+"file": "plus_api.rs"
 },
 "win": {
 "args": [],

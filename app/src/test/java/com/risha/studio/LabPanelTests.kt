@@ -23,8 +23,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /** كل زر بلوحة «ميزات ريشة» ينضغط فعلياً: لازم المشروع يتغير أو تطلع رسالة مفهومة، بدون ولا خطأ محرك. */
 abstract class LabKit : UiKit() {
-    private fun roots(v: View): List<RootForTest> = (if (v is RootForTest) listOf(v) else emptyList()) + if (v is ViewGroup) (0 until v.childCount).flatMap { roots(v.getChildAt(it)) } else emptyList()
-    private fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
+    fun roots(v: View): List<RootForTest> = (if (v is RootForTest) listOf(v) else emptyList()) + if (v is ViewGroup) (0 until v.childCount).flatMap { roots(v.getChildAt(it)) } else emptyList()
+    fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
     private fun words(n: SemanticsNode): String = all(n).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.joinToString(" ") { it.text }
     fun buttons(a: android.app.Activity) = roots(a.window.decorView).flatMap { all(it.semanticsOwner.rootSemanticsNode) }
         .filter { it.config.getOrNull(SemanticsActions.OnClick) != null && it.config.getOrNull(SemanticsProperties.Disabled) == null }.map { words(it) to it }.filter { it.first.isNotBlank() }
@@ -128,5 +128,21 @@ class LabResultsTest : LabKit() {
         val p = drawn(); val st = state(p); st.mode = Mode.Animate; p.call("turn_add", obj("layers" to JSONArray(p.summary.layers.map { it.id }), "max" to 38, "bulge" to 0.75, "dial" to true)); val was = p.drawList(0f)
         val d = PadDriver(st); d.sticks(0.9f, 0f, 0f, 0f); assertFalse(was.contentEquals(p.drawList(0f))); assertTrue(d.button(android.view.KeyEvent.KEYCODE_BUTTON_X)); assertTrue(d.button(android.view.KeyEvent.KEYCODE_BUTTON_R1)); assertEquals(1, st.frame); assertFalse(d.button(9999))
         assertEquals(0f to 0f, com.risha.studio.engine.Pad.dead(0.08f, 0.05f)); assertEquals(1f, com.risha.studio.engine.Pad.dead(1f, 0f).first, 1e-3f); p.close()
+    }
+}
+
+/** مسطرة اللون لازم تتحرك من أي مكان، حتى إذا كانت على آخرها. */
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [35], qualifiers = "w960dp-h465dp-land-xhdpi")
+class ColourSliderTest : LabKit() {
+    @Test fun slidersMoveFromTheEnds() {
+        val p = drawn(); val a = screen { com.risha.studio.workspace.WorkspaceScreen(p, com.risha.studio.home.ProjectStore(ctx)) {} }; spin(600)
+        val st = com.risha.studio.workspace.PadDriver::class.java.getDeclaredField("st").apply { isAccessible = true }.get(com.risha.studio.engine.Pad.user) as com.risha.studio.workspace.WorkState
+        st.color = 0xFFFFF6EA.toInt(); st.touch(); roots(a.window.decorView).flatMap { all(it.semanticsOwner.rootSemanticsNode) }.first { "اللون الحالي" in it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }.orEmpty() }.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke(); spin(500); snap(a, "sl.png")
+        fun sl() = roots(a.window.decorView).flatMap { all(it.semanticsOwner.rootSemanticsNode) }.filter { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { null } != null && it.boundsInWindow.left > 360 && it.boundsInWindow.width > 1 }.sortedBy { it.boundsInWindow.top }
+        val b = sl()[2].boundsInWindow; val t0 = android.os.SystemClock.uptimeMillis()
+        fun ev(k: Int, x: Float) { val m = android.view.MotionEvent.obtain(t0, android.os.SystemClock.uptimeMillis(), k, x, b.center.y, 0); a.window.decorView.dispatchTouchEvent(m); m.recycle(); spin(40) }
+        println("LAB حدود $b"); ev(0, b.left + 24f); println("LAB بعد اللمس ${"%06X".format(st.color)}")
+        for (i in 1..10) { ev(2, b.left + 24f + i * b.width * 0.07f); println("LAB $i ${"%06X".format(st.color)}") }; ev(1, b.left + b.width * 0.7f)
+        val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(st.color, it) }; org.junit.Assert.assertTrue("السطوع بقى ${hsv[2]}", hsv[2] < 0.5f)
     }
 }
