@@ -335,6 +335,12 @@ impl Engine {
                     None => Value::Null,
                 })
             }
+            // الحدود الظاهرة فعلاً: خطوط أو صورة أو مجسم، بعد العظام والحركة والثني
+            "layer_box" => {
+                let l = u(a, "layer")?;
+                if self.doc.layer(l).is_none() { return Err("الطبقة غير موجودة".into()); }
+                Ok(render::list_bounds(&render::draw_cast(&self.doc, f(a, "frame")?, &[l].into_iter().collect())).map_or(Value::Null, |b| json!(b)))
+            }
             "mesh_bind" => self.mesh_bind(&a),
             "mesh_rigid" => self.mesh_rigid(&a),
             "mesh_clear" => {

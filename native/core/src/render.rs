@@ -946,17 +946,25 @@ pub fn pick(doc: &Document, frame: f32, x: f32, y: f32, tol: f32, only_unlocked:
     None
 }
 
+/// حركة الطبقة نفسها بهالإطار (سحب، تكبير، دوران): التحديد لازم ينطبق على المكان الظاهر.
+fn moved(doc: &Document, ctx: &FrameCtx, id: Id) -> Option<Affine> {
+    let li = doc.layers.iter().position(|l| l.id == id)?;
+    layer_motion(&doc.layers[li], ctx.pose.layer_move[li])
+}
+
 /// معرّفات الخطوط داخل مضلع لاسو (أغلب النقاط داخله) لطبقة.
 pub fn lasso(doc: &Document, frame: f32, layer_id: Id, poly: &[(f32, f32)]) -> Vec<Id> {
     let ctx = frame_ctx(doc, frame);
     let fi = frame.max(0.0).floor() as u32;
     let Some(layer) = doc.layer(layer_id) else { return vec![] };
     let Some(ci) = Document::cell_index_at(layer, fi) else { return vec![] };
+    let m = moved(doc, &ctx, layer_id);
     layer.cells[ci]
         .strokes
         .iter()
         .filter(|s| {
-            let pts = posed_points(doc, &ctx, layer, s);
+            let mut pts = posed_points(doc, &ctx, layer, s);
+            if let Some(m) = &m { for p in &mut pts { (p.0, p.1) = m.apply(p.0, p.1); } }
             let inside = pts.iter().filter(|(x, y, _)| point_in_polygon(*x, *y, poly)).count();
             inside * 2 > pts.len()
         })
@@ -971,9 +979,11 @@ pub fn strokes_bbox(doc: &Document, frame: f32, layer_id: Id, ids: &[Id]) -> Opt
     let layer = doc.layer(layer_id)?;
     let ci = Document::cell_index_at(layer, fi)?;
     let mut b: Option<(f32, f32, f32, f32)> = None;
+    let m = moved(doc, &ctx, layer_id);
     for s in layer.cells[ci].strokes.iter().filter(|s| ids.is_empty() || ids.contains(&s.id)) {
         let hw = s.width * 0.5;
         for (x, y, _) in posed_points(doc, &ctx, layer, s) {
+            let (x, y) = m.as_ref().map_or((x, y), |m| m.apply(x, y));
             b = Some(match b {
                 None => (x - hw, y - hw, x + hw, y + hw),
                 Some(c) => (c.0.min(x - hw), c.1.min(y - hw), c.2.max(x + hw), c.3.max(y + hw)),

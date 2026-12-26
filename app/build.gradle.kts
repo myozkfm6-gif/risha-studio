@@ -8,6 +8,9 @@ plugins {
 
 val store = providers.gradleProperty("risha.store").orNull == "true"
 
+// اختبارات سريعة (RISHA_HOSTLIB): بدون مكتبات الموبايل وبدون إعادة توليد الأمثلة. أي بناء تطبيق يسوي الكل دائماً
+val fastTests = System.getenv("RISHA_HOSTLIB") != null && gradle.startParameter.taskNames.let { t -> t.isNotEmpty() && t.all { "UnitTest" in it || "--tests" in it || "*" in it } }
+
 android {
     namespace = "com.risha.studio"
     compileSdk = 36
@@ -40,13 +43,15 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { t ->
             // كل ملف اختبارات ببرنامج مستقل: Compose يخلي حالة عامة مربوطة بخيط الشاشة مال الاختبار الي قبله
-            t.setForkEvery(1)
+            t.setForkEvery(1); t.maxParallelForks = 3
             System.getenv("ROBO_DIR")?.let { t.systemProperty("robolectric.offline", "true"); t.systemProperty("robolectric.dependency.dir", it) }
             System.getenv("SHOT_DIR")?.let { t.systemProperty("shot.dir", it) }
             // مكتبة النواة المبنية للحاسوب حتى تشتغل اختبارات الواجهة بنفس المحرك الحقيقي
             t.environment("LC_ALL", "C.UTF-8"); t.jvmArgs("-Dsun.jnu.encoding=UTF-8", "-Dfile.encoding=UTF-8")
-            t.systemProperty("risha.hostlib", rootProject.file("native/target/release/librisha.so").absolutePath)
-            t.dependsOn(":app:hostLib")
+            // RISHA_HOSTLIB: مكتبة مبنية مسبقاً للتطوير السريع؛ بدونها تنبني النسخة الكاملة
+            val ready = System.getenv("RISHA_HOSTLIB")?.takeIf { fastTests && File(it).isFile }
+            t.systemProperty("risha.hostlib", ready ?: rootProject.file("native/target/release/librisha.so").absolutePath)
+            if (ready == null) t.dependsOn(":app:hostLib")
         }
     }
 }
@@ -108,7 +113,7 @@ val rustAndroid by tasks.registering(Exec::class) {
     }
 }
 android.sourceSets["main"].jniLibs.srcDir(jniOut)
-tasks.named("preBuild") { dependsOn(rustAndroid) }
+if (!fastTests) tasks.named("preBuild") { dependsOn(rustAndroid) }
 
 // ───── أمثلة موهو: تنبني من ملفاتها الأصلية بمستورد ريشة الحالي ويا كل بناء ─────
 // أي إصلاح بالمستورد يوصل للأمثلة المرفقة بنفس النسخة (examples-src/moho → assets/examples)
@@ -119,7 +124,7 @@ val mohoExamples by tasks.registering(Exec::class) {
     workingDir(rootProject.projectDir)
     commandLine("sh", "-c", "cd native && cargo build --release -p risha-cli -q && cd .. && python3 tools/build_moho_examples.py native/target/release/risha")
 }
-tasks.named("preBuild") { dependsOn(mohoExamples) }
+if (!fastTests) tasks.named("preBuild") { dependsOn(mohoExamples) }
 // أمثلة خاصة (examples-src/private، مو بالمستودع): تدخل نسخة صاحب ريشة بس، ونسخة السوق ما بيها
 if (!store && rootProject.file("examples-src/private/list.json").isFile) {
     val privateExamples by tasks.registering(Exec::class) {
@@ -130,7 +135,7 @@ if (!store && rootProject.file("examples-src/private/list.json").isFile) {
         commandLine("python3", "tools/build_moho_examples.py", "native/target/release/risha", "examples-src/private", "app/private-assets/examples_private")
     }
     android.sourceSets["main"].assets.srcDir("private-assets")
-    tasks.named("preBuild") { dependsOn(privateExamples) }
+    if (!fastTests) tasks.named("preBuild") { dependsOn(privateExamples) }
 }
 
 // صور شخصيات قسم الفنانين (صور عرض بس، ملفات الشخصيات نفسها مو بالتطبيق ولا بالمستودع).

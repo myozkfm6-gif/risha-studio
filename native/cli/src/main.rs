@@ -96,6 +96,8 @@ fn main() {
     let doc = &loaded.doc;
     let assets = raster::decode_assets(&loaded.assets);
     let scale = arg(&args, "--scale", 1.0).clamp(0.05, 4.0);
+    // ‎--clear‎: خلفية شفافة (الشخصية بس)
+    let bg = !args.iter().any(|a| a == "--clear");
     match args[1].as_str() {
         "info" => {
             let v = serde_json::json!({
@@ -123,7 +125,7 @@ fn main() {
         "png" => {
             let out = args.get(3).unwrap_or_else(|| die("missing OUT"));
             let f = arg(&args, "--frame", 0.0);
-            let img = raster::rasterize(doc, &render::draw_list(doc, f, None), &assets, scale, true);
+            let img = raster::rasterize(doc, &render::draw_list(doc, f, None), &assets, scale, bg);
             std::fs::write(out, raster::encode_png(&img)).unwrap_or_else(|e| die(&e.to_string()));
             println!("{out} {}x{}", img.w, img.h);
         }
@@ -132,7 +134,7 @@ fn main() {
             std::fs::create_dir_all(dir).unwrap_or_else(|e| die(&e.to_string()));
             let (a, b) = range(&args, doc.frames);
             for f in a..b {
-                let img = raster::rasterize(doc, &render::draw_list(doc, f as f32, None), &assets, scale, true);
+                let img = raster::rasterize(doc, &render::draw_list(doc, f as f32, None), &assets, scale, bg);
                 std::fs::write(format!("{dir}/f{:05}.png", f - a), raster::encode_png(&img)).unwrap_or_else(|e| die(&e.to_string()));
             }
             println!("{} frames fps={}", b - a, doc.fps);
@@ -140,13 +142,13 @@ fn main() {
         "gif" => {
             let out = args.get(3).unwrap_or_else(|| die("missing OUT"));
             let (a, b) = range(&args, doc.frames);
-            let first = raster::rasterize(doc, &render::draw_list(doc, a as f32, None), &assets, scale, true);
+            let first = raster::rasterize(doc, &render::draw_list(doc, a as f32, None), &assets, scale, bg);
             let file = std::fs::File::create(out).unwrap_or_else(|e| die(&e.to_string()));
             let mut enc = gif::Encoder::new(file, first.w as u16, first.h as u16, &[]).unwrap_or_else(|e| die(&e.to_string()));
             enc.set_repeat(gif::Repeat::Infinite).ok();
             let delay = (100.0 / doc.fps.max(1) as f32).round() as u16;
             for f in a..b {
-                let mut img = if f == a { first.clone() } else { raster::rasterize(doc, &render::draw_list(doc, f as f32, None), &assets, scale, true) };
+                let mut img = if f == a { first.clone() } else { raster::rasterize(doc, &render::draw_list(doc, f as f32, None), &assets, scale, bg) };
                 let mut fr = gif::Frame::from_rgba_speed(img.w as u16, img.h as u16, &mut img.px, 10);
                 fr.delay = delay.max(2);
                 enc.write_frame(&fr).unwrap_or_else(|e| die(&e.to_string()));

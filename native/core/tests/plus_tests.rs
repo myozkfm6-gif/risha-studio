@@ -203,3 +203,15 @@ fn swing_follows_real_time_and_is_never_saved() {
     let rest = y(&e); e.call("swing", &json!({})).unwrap(); assert!(e.doc.live.is_none());
     assert!(y0 != y1 && far > 3.0, "ما اهتز: {far}"); let end = y(&e); assert!((rest[1] - end[1]).abs() < 2.0, "ما رجع لمكانه {rest:?} {end:?}");
 }
+
+/// الطبقة تحركت: اللاسو وصندوق التحديد وحدود الطبقة كلهم على المكان الظاهر مو القديم.
+#[test]
+fn selection_follows_a_moved_layer() {
+    let mut e = eng(); let l = e.doc.layers[0].id; let id = sq(&mut e, l, 20.0, 20.0, 40.0, 40.0, 0xFFFF0000, 0.0);
+    e.call("bodies_run", &json!({"bodies":[{"layer":l}],"to":47,"gravity":1400.0})).unwrap();
+    let shown = bb(&list(&e, 47.0)[0].2); assert!(shown[1] > 300.0);
+    let b = e.call("bbox", &json!({"frame":47.0,"layer":l,"ids":[id]})).unwrap(); let v = e.call("layer_box", &json!({"frame":47.0,"layer":l})).unwrap();
+    for i in 0..4 { assert!((b[i].as_f64().unwrap() as f32 - shown[i]).abs() < 1.0, "{b} {shown:?}"); assert!((v[i].as_f64().unwrap() as f32 - shown[i]).abs() < 1.0, "{v}"); }
+    assert_eq!(render::lasso(&e.doc, 47.0, l, &[(0.0, 300.0), (120.0, 300.0), (120.0, 420.0), (0.0, 420.0)]), vec![id]);
+    assert!(render::lasso(&e.doc, 47.0, l, &[(0.0, 0.0), (120.0, 0.0), (120.0, 80.0), (0.0, 80.0)]).is_empty());
+}

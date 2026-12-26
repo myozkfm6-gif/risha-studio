@@ -27,7 +27,7 @@ import com.risha.studio.ui.Text
 import org.json.JSONArray
 import org.json.JSONObject
 
-private fun WorkState.lab(m: String, vararg kv: Pair<String, Any?>, done: ((Any?) -> String)? = null) = run { val r = project.call(m, obj(*kv)); done?.let { message = it(r) } }
+private fun WorkState.lab(m: String, vararg kv: Pair<String, Any?>, done: ((Any?) -> String)? = null) = run { val r = project.call(m, obj(*kv)); done?.let { message = it(if (r is Number && r.toDouble() % 1.0 == 0.0) r.toLong() else r) } }
 private fun WorkState.colorL() = color.toLong() and 0xFFFFFFFFL
 /** الخطوط المحددة، أو كل خطوط الطبقة إذا ماكو تحديد. */
 private fun WorkState.ids() = JSONArray(selIds)

@@ -207,7 +207,7 @@ fun WorkState.labTransform(l: Lab, k: Float, deg: Float) {
 }
 
 /** صندوق الطبقة الظاهر بالإطار الحالي. */
-fun WorkState.layerBox(id: Long): FloatArray? = runCatching { project.query("bbox", obj("frame" to frame.toFloat(), "layer" to id, "ids" to JSONArray())) as? JSONArray }.getOrNull()
+fun WorkState.layerBox(id: Long): FloatArray? = runCatching { project.query("layer_box", obj("frame" to frame.toFloat(), "layer" to id)) as? JSONArray }.getOrNull()
     ?.let { a -> FloatArray(4) { a.getDouble(it).toFloat() } }
 
 fun WorkState.runBodies() = run {
