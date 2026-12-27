@@ -49,6 +49,14 @@ object AudioMix {
         return f
     }
 
+    /** يبدل صوت المقطع بنسخة منظفة. الأصلي يبقى بالمشروع، و«تراجع» يرجعه. */
+    fun denoise(ctx: Context, p: Project, c: AudioClip) {
+        val pcm = Denoise.clean(decode(tempFile(ctx, p, c.asset)))
+        val asset = Native.nAddAsset(p.nativeHandle, "${c.name} (منظف)", "audio/wav", 1, 1, Denoise.wav(pcm, RATE))
+        set(p, clips(p).map { if (it.id == c.id) it.copy(asset = asset) else it })
+        p.refresh()
+    }
+
     /** يفك ملف صوت إلى PCM أحادي 16-بت بمعدل RATE. */
     fun decode(file: File): ShortArray = decode({ it.setDataSource(file.absolutePath) })
 

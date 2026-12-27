@@ -423,6 +423,16 @@ fun AudioPanelContent(st: WorkState) {
                     val ph = (st.frame - c.start) / n * size.width
                     if (ph in 0f..size.width) drawLine(Color.White, androidx.compose.ui.geometry.Offset(ph, 0f), androidx.compose.ui.geometry.Offset(ph, size.height), 2f)
                 } }
+                var cleaning by remember { mutableStateOf(false) }
+                val scope = rememberCoroutineScope()
+                AssistChip({
+                    cleaning = true
+                    scope.launch {
+                        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { com.risha.studio.export.AudioMix.denoise(ctx, st.project, c) } }
+                        cleaning = false; st.touch(); st.audioRev++
+                        st.message = r.exceptionOrNull()?.let { "ما گدرت أنظف: ${it.message}" } ?: "تنظف الصوت. إذا ما عجبك اضغط «تراجع»"
+                    }
+                }, { Text(if (cleaning) "أنظّف…" else "نظّف الضوضاء") }, enabled = !cleaning)
                 AssistChip({
                     val bone = st.selBone; val layer = st.layer?.takeIf { it.kind == "image" }?.id
                     if (bone == null && layer == null) st.run { val n = com.risha.studio.export.AudioMix.lipsyncMouths(ctx, st.project, c); st.message = "انعملت مزامنة الفم من الصوت: $n شكل" }
