@@ -144,7 +144,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
             }
             Mode.Rig, Mode.Animate -> {
                 if (st.mode == Mode.Rig && st.rigTool == RigTool.Add) { action = Action.BoneAdd; return true }
-                val hit = st.project.query("pick_bone", obj("frame" to st.frame.toFloat(), "x" to rx, "y" to ry, "tol" to tol(36f)).apply { if (st.showBones && st.mode == Mode.Animate) put("only", org.json.JSONArray(st.shownBones)) }) as? JSONObject
+                val hit = st.project.query("pick_bone", obj("frame" to st.frame.toFloat(), "x" to rx, "y" to ry, "tol" to tol(36f)).apply { if (st.mode == Mode.Animate) { st.cachedBones(st.frame); put("only", org.json.JSONArray(st.shownBones)) } }) as? JSONObject
                 if (hit == null) { st.selBone = null; return false }
                 st.selBone = hit.getLong("bone")
                 action = Action.BonePose; begin()
