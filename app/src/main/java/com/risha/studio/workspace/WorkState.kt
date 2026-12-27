@@ -185,6 +185,8 @@ class WorkState(val project: Project) {
     var lightTable by mutableStateOf(false)
     /** العظام الداخلية (أصابع، مساعدات) مخفية، وهذا الزر يطلعها كلها. */
     var allBones by mutableStateOf(false)
+    /** ألوان العظام حسب العضو: يمين، يسار، رجلين، راس، جذع، ذيل. */
+    var limbColors by mutableStateOf(false)
     var eyeBones: Set<Long> = emptySet(); private set
     var shownBones: LongArray = LongArray(0); private set
     var showPaths by mutableStateOf(false)
@@ -218,11 +220,11 @@ class WorkState(val project: Project) {
     /** آخر خط انرسم، يبقى ظاهر لحد ما توصل الرسمة الجديدة من الخيط الثاني. */
     var ghost: PreviewStroke? = null
 
-    private var boneCache = FloatArray(0); private var boneKey = -1L to -1; private var boneShow: Pair<Boolean, Long?> = false to null
+    private var boneCache = FloatArray(0); private var boneKey = -1L to -1; private var boneShow: Pair<Boolean, Pair<Long?, Boolean>> = false to (null to false)
     /** أماكن العظام بهالإطار (تنحسب مرة وحدة لكل تغيير، مو لكل رسمة شاشة). */
     fun cachedBones(frame: Int): FloatArray {
         val k = (tick.toLong() * 7919 + liveTick) to frame
-        val show = (allBones || mode == Mode.Rig) to selBone
+        val show = (allBones || mode == Mode.Rig) to (selBone to limbColors)
         if (k != boneKey || show != boneShow) { boneCache = onlyShown(project.bones(frame.toFloat()), frame, show.first); boneKey = k; boneShow = show }
         return boneCache
     }
@@ -239,6 +241,11 @@ class WorkState(val project: Project) {
             if (id in keep) { all.copyInto(out, 1 + n * 8, o, o + 8); n++; got += id }
         }
         shownBones = got.toLongArray()
+        if (limbColors) {
+            val g = runCatching { project.query("bone_groups", org.json.JSONObject()) as org.json.JSONArray }.getOrNull()
+            val of = HashMap<Long, Int>(); if (g != null) for (i in 0 until g.length()) g.getJSONArray(i).let { of[it.getLong(0)] = it.getInt(1) }
+            for (i in 0 until n) { val o = 1 + i * 8; val c = LIMB_COLORS[of[out[o].toLong()] ?: 0]; out[o + 5] = (c ushr 16).toFloat(); out[o + 6] = (c and 0xFFFF).toFloat() }
+        }
         out[0] = n.toFloat()
         return out.copyOf(1 + n * 8)
     }
@@ -765,3 +772,6 @@ fun textContours(path: android.graphics.Path, step: Float): List<List<Pair<Float
     } while (pm.nextContour())
     return out
 }
+
+/** غير معروف، ذراع يسار، ذراع يمين، رجل يسار، رجل يمين، راس، جذع، ذيل وأجنحة. */
+private val LIMB_COLORS = intArrayOf(0xFF9E9E9E.toInt(), 0xFF2EA8E6.toInt(), 0xFFF43D4E.toInt(), 0xFF2DBE60.toInt(), 0xFFFF8A1E.toInt(), 0xFFFFC928.toInt(), 0xFF9B2C7A.toInt(), 0xFF00B8A9.toInt())

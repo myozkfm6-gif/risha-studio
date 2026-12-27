@@ -1961,6 +1961,8 @@ fn role_key(r: Role) -> String {
 
 /// أسماء العظام وأدوارها (للوكلاء): [{name, role}].
 pub(crate) fn legs_of(doc: &Document) -> Vec<Leg> { legs(doc, &roles(doc)) }
+/// الأدوار من الأسماء وحدها (حتى العظمة الي بعد ما انربط بيها رسم).
+pub(crate) fn name_roles(doc: &Document) -> Vec<String> { named_roles(doc).into_iter().map(role_key).collect() }
 pub fn bone_roles(doc: &Document) -> Vec<(String, String)> {
     let rs = roles(doc);
     doc.bones.iter().zip(rs).map(|(b, r)| (b.name.clone(), role_key(r))).collect()

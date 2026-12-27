@@ -7,6 +7,7 @@ pub mod anim;
 pub mod autorig;
 pub mod bodies;
 pub mod bone_view;
+pub mod limbs;
 pub mod cleanup;
 pub mod plus;
 mod plus_api;

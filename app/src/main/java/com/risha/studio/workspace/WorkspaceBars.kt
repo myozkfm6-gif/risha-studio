@@ -189,6 +189,7 @@ fun WideBars(
         WBtn(Ic.Gray, "رمادي", st.grayView, text = true) { st.grayView = !st.grayView }
         WBtn(Ic.Bone, "العظام", st.showBones, text = true) { st.showBones = !st.showBones }
         if (st.showBones) WBtn(Ic.Eye, "كل العظام", st.allBones, text = true) { st.allBones = !st.allBones; st.touch() }
+        if (st.showBones) WBtn(Ic.Bone, "ألوان الأعضاء", st.limbColors, text = true) { st.limbColors = !st.limbColors; st.touch() }
         WBtn(Ic.Eye, "تحكم العيون", false, text = true) { runCatching { st.lookAt(null, null, null); st.showBones = true }.onFailure { st.message = it.message ?: "ماكو عيون" } }
         WBtn(Ic.MotionPath, "المسارات", st.showPaths, text = true) { st.showPaths = !st.showPaths }
         WBtn(Ic.MotionPath, "ارسم مسار", st.pathDraw != null, text = true) { st.startPathDraw() }

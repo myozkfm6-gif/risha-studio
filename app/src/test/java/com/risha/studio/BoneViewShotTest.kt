@@ -67,5 +67,28 @@ class BoneViewShotTest {
         for ((i, f) in listOf(0f, last / 2, last).withIndex()) { c.save(); c.translate(i * w.toFloat(), 0f); c.clipRect(0, 0, w, hh); c.drawColor(-1); com.risha.studio.engine.Renderer().draw(c, p.drawList(f), p::bitmap); c.restore() }
         System.getenv("SHOT_DIR")?.let { java.io.File(it, "n3_path.png").outputStream().use { o -> out.compress(Bitmap.CompressFormat.PNG, 90, o) } }
     }
-}
 
+    /** ألوان الأعضاء + قالب إيد على طرف ساعد. */
+    @Test fun limbColoursAndHandTemplate() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val (p, _) = Project.openBytes(ctx.assets.open("examples/set_moho_tony.risha").readBytes(), null)
+        val st = WorkState(p); st.mode = Mode.Animate
+        fun colours(b: FloatArray) = (0 until b[0].toInt()).map { (b[1 + it * 8 + 5].toInt() shl 16) or (b[1 + it * 8 + 6].toInt() and 0xFFFF) }.toSet()
+        st.limbColors = true; st.touch()
+        val got = colours(st.cachedBones(0)); println("LIMBS ${got.size} ${got.map { Integer.toHexString(it) }}")
+        assertTrue(got.size >= 4)
+        val roles = p.query("bone_roles", org.json.JSONObject()) as org.json.JSONArray
+        val at = (0 until roles.length()).first { roles.getJSONObject(it).getString("role").startsWith("forearm") }
+        val fore = p.summary.bones[at].id
+        val n = p.summary.bones.size
+        val made = p.call("limb_template", org.json.JSONObject().put("bone", fore).put("kind", "hand")) as org.json.JSONArray
+        assertEquals(11, made.length()); assertEquals(n + 11, p.summary.bones.size)
+        st.mode = Mode.Rig; st.allBones = true; st.touch()
+        val s = p.summary; val out = Bitmap.createBitmap(s.width, s.height, Bitmap.Config.ARGB_8888); val c = Canvas(out); c.drawColor(-1)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG); val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }; val label = Paint(Paint.ANTI_ALIAS_FLAG)
+        com.risha.studio.engine.Renderer().draw(c, p.drawList(0f), p::bitmap)
+        BoneOverlay.draw(c, st.cachedBones(0), null, 1f, emptyMap(), fill, line, label)
+        System.getenv("SHOT_DIR")?.let { java.io.File(it, "n4_limbs.png").outputStream().use { o -> out.compress(Bitmap.CompressFormat.PNG, 90, o) } }
+        p.undo(); assertEquals(n, p.summary.bones.size)
+    }
+}

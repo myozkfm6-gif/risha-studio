@@ -929,6 +929,12 @@ impl Engine {
                 let who = who(a);
                 self.edit(|d| crate::cast::on(d, who.as_deref(), |d| crate::presets::pose(d, &args))).map(|r| serde_json::to_value(r).unwrap())
             })(),
+            "bone_groups" => Ok(json!(crate::limbs::groups(&self.doc))),
+            "limb_template" => (|| {
+                let parent = a.get("bone").and_then(|v| v.as_u64()).ok_or("حدد عظمة الساعد أو الساق أول")?;
+                let kind = a.get("kind").and_then(|v| v.as_str()).unwrap_or("hand").to_string();
+                self.edit(|d| crate::limbs::add(d, parent, &kind)).map(|r| serde_json::to_value(r).unwrap())
+            })(),
             "foot_points" => {
                 // نقاط القدمين المرسومة وموقع الجذر بكل إطار مطلوب (لفحص الانزلاق)
                 let fr: Vec<f32> = a.get("frames").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
