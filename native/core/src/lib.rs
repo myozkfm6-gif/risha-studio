@@ -8,6 +8,7 @@ pub mod autorig;
 pub mod bodies;
 pub mod bone_view;
 pub mod limbs;
+pub mod foot_lock;
 pub mod cleanup;
 pub mod plus;
 mod plus_api;
@@ -289,6 +290,22 @@ impl Engine {
             }
             "fx_presets" => Ok(json!({"particles": fx::PRESETS})),
             // يضيف نوابض تلقائية للذيل والأذن والشعر والملابس حسب أسماء العظام وأجزائها.
+            "limb_weight" => {
+                let mut list = self.doc.fx.clone();
+                let mut added = 0;
+                for (i, (_, role)) in presets::bone_roles(&self.doc).iter().enumerate() {
+                    let stiffness = match role.as_str() { "forearm_l" | "forearm_r" => 0.28, "head" => 0.4, _ => continue };
+                    let bone = self.doc.bones[i].id;
+                    if list.iter().any(|f| matches!(f, fx::Fx::Spring { bone: b, .. } if *b == bone)) { continue; }
+                    list.push(fx::Fx::Spring { id: 0, bone, stiffness, damping: 0.55, gravity: 0.0, wind: 0.0, influence: 0.6, collide: false });
+                    added += 1;
+                }
+                if added > 0 {
+                    let camera = self.doc.camera.clone();
+                    self.exec(Command::ReplaceFx { fx: list, camera })?;
+                }
+                Ok(json!({"added": added}))
+            }
             "auto_physics" => {
                 let mut list = self.doc.fx.clone();
                 let mut added = 0;

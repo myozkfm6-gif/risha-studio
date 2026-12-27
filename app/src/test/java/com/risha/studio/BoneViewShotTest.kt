@@ -91,4 +91,30 @@ class BoneViewShotTest {
         System.getenv("SHOT_DIR")?.let { java.io.File(it, "n4_limbs.png").outputStream().use { o -> out.compress(Bitmap.CompressFormat.PNG, 90, o) } }
         p.undo(); assertEquals(n, p.summary.bones.size)
     }
+
+    /** مشي على مسار ثم قفل القدمين، على ملف موهو حقيقي. */
+    @Test fun lockFeetOnARealWalk() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val (p, _) = Project.openBytes(ctx.assets.open("examples/set_moho_tony.risha").readBytes(), null)
+        val st = WorkState(p); st.frame = 0
+        st.startPathDraw(); val path = st.pathDraw!!.first; val h = p.summary.height.toDouble()
+        fun pt(x: Double) = org.json.JSONObject().put("x", x).put("y", h * 0.9).put("p", 1.0)
+        val s = org.json.JSONObject().put("id", 0).put("color", 0xFF000000L).put("width", 4.0).put("brush", "pen").put("opacity", 1.0)
+            .put("points", org.json.JSONArray(listOf(pt(500.0), pt(700.0), pt(900.0))))
+        p.exec(com.risha.studio.engine.cmd("add_strokes", "layer" to path, "frame" to 0, "strokes" to org.json.JSONArray(listOf(s))))
+        st.finishPathDraw()
+        fun shot(name: String) {
+            val w = p.summary.width; val hh = p.summary.height; val n = p.summary.frames
+            val out = Bitmap.createBitmap(w * 4, hh, Bitmap.Config.ARGB_8888); val c = Canvas(out)
+            for ((i, f) in listOf(n / 8, n / 4, n / 2, 3 * n / 4).withIndex()) { c.save(); c.translate(i * w.toFloat(), 0f); c.clipRect(0, 0, w, hh); c.drawColor(-1); com.risha.studio.engine.Renderer().draw(c, p.drawList(f.toFloat()), p::bitmap); c.restore() }
+            System.getenv("SHOT_DIR")?.let { java.io.File(it, name).outputStream().use { o -> Bitmap.createScaledBitmap(out, w * 2, hh / 2, true).compress(Bitmap.CompressFormat.PNG, 90, o) } }
+        }
+        shot("n5_free.png")
+        val r = p.call("lock_feet", org.json.JSONObject()) as org.json.JSONObject
+        println("LOCK $r")
+        assertTrue(r.getDouble("after") < r.getDouble("before"))
+        shot("n5_lock.png")
+        val added = (p.call("limb_weight", org.json.JSONObject()) as org.json.JSONObject).getInt("added")
+        println("WEIGHT $added"); assertTrue(added >= 2)
+    }
 }

@@ -193,6 +193,8 @@ fun WideBars(
         WBtn(Ic.Eye, "تحكم العيون", false, text = true) { runCatching { st.lookAt(null, null, null); st.showBones = true }.onFailure { st.message = it.message ?: "ماكو عيون" } }
         WBtn(Ic.MotionPath, "المسارات", st.showPaths, text = true) { st.showPaths = !st.showPaths }
         WBtn(Ic.MotionPath, "ارسم مسار", st.pathDraw != null, text = true) { st.startPathDraw() }
+        WBtn(Ic.Bone, "قفل القدمين", false, text = true) { st.rigOp("lock_feet", org.json.JSONObject()) { (it as org.json.JSONObject).let { r -> "انقفلت القدم الواقفة (${r.getInt("planted")} وقفة). الزحلقة من ${r.getDouble("before").toInt()} إلى ${r.getDouble("after").toInt()} بكسل" } } }
+        WBtn(Ic.Wind, "ثقل الأطراف", false, text = true) { st.rigOp("limb_weight", org.json.JSONObject()) { val n = (it as org.json.JSONObject).getInt("added"); if (n > 0) "السواعد والراس صارت تتأخر شوية ورا الجسم ($n عظمة). «تراجع» يشيلها" else "ماكو ساعد أو راس أضيفله ثقل" } }
         WBtn(Ic.Eye, "طاولة ضوئية", st.lightTable, text = true) { st.lightTable = !st.lightTable; if (st.lightTable) st.mode = Mode.Draw; st.touch() }
         WBtn(Ic.Onion, "بصل", st.onion, text = true) { st.onion = !st.onion }
         WBtn(Ic.Joystick, "العصي", st.showControllers, text = true) { st.showControllers = !st.showControllers }

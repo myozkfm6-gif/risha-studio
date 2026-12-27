@@ -929,6 +929,11 @@ impl Engine {
                 let who = who(a);
                 self.edit(|d| crate::cast::on(d, who.as_deref(), |d| crate::presets::pose(d, &args))).map(|r| serde_json::to_value(r).unwrap())
             })(),
+            "lock_feet" => (|| {
+                let from = a.get("from").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                let to = a.get("to").and_then(|v| v.as_u64()).map_or(u32::MAX, |v| v as u32);
+                self.edit(|d| crate::foot_lock::apply(d, from, to)).map(|r| serde_json::to_value(r).unwrap())
+            })(),
             "bone_groups" => Ok(json!(crate::limbs::groups(&self.doc))),
             "limb_template" => (|| {
                 let parent = a.get("bone").and_then(|v| v.as_u64()).ok_or("حدد عظمة الساعد أو الساق أول")?;
