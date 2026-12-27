@@ -15,14 +15,17 @@ import org.json.JSONObject
 import java.io.File
 
 /** ورقة لقطات: كل خلية إطار (أو اتجاه). */
-data class Sheet(val path: String, val w: Int, val h: Int, val cols: Int, val n: Int)
+data class Sheet(val path: String, val w: Int, val h: Int, val cols: Int, val n: Int) {
+    /** أول خلية وحدها: صورة ثابتة بدقتها الكاملة، بلا ما تنفتح الورقة كلها. */
+    val still get() = Sheet("$path#still", w, h, 1, 1)
+}
 data class Item(val id: String, val name: String, val price: Int, val sky: Long, val ground: Long, val kind: String, val bones: Int, val layers: Int,
                 val full: Boolean, val loop: Sheet, val turn: Sheet?, val mine: Boolean = false)
 data class Order(val no: Int, val at: Long, val total: Int, val names: List<String>)
 
 /**
  * قسم الفنانين (تجريبي): العرض والسلة والطلبات والبيع كلها شغالة على الجهاز، بس ماكو دفع ولا إرسال لأي مكان.
- * الشخصيات المعروضة صور متحركة؛ ملف الشخصية نفسه ما يدخل التطبيق.
+ * البطاقات صور ثابتة؛ ملف الشخصية نفسه ما يدخل التطبيق.
  */
 object Market {
     private const val DIR = "market"
@@ -117,10 +120,16 @@ object Market {
     private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 5).toInt()) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount / 1024 }
     fun cached(s: Sheet): Bitmap? = cache.get(s.path)
     @Synchronized fun bitmap(ctx: Context, s: Sheet): Bitmap? = cache.get(s.path) ?: runCatching {
-        val low = (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).let { it.isLowRamDevice || it.memoryClass < 160 }
-        val o = BitmapFactory.Options().apply { inSampleSize = if (low) 2 else 1 }
-        val p = s.path.drop(2)
-        (if (s.path.startsWith("a:")) ctx.assets.open(p) else File(p).inputStream()).use { BitmapFactory.decodeStream(it, null, o) }?.also { it.prepareToDraw(); cache.put(s.path, it) }
+        // بلا تصغير: التصغير على الأجهزة الضعيفة كان يغوش الشخصيات
+        val still = s.path.endsWith("#still")
+        val p = s.path.removeSuffix("#still").drop(2)
+        fun open() = if (s.path.startsWith("a:")) ctx.assets.open(p) else File(p).inputStream()
+        val b = if (!still) open().use { BitmapFactory.decodeStream(it) }
+        else runCatching {
+            @Suppress("DEPRECATION") val d = open().use { android.graphics.BitmapRegionDecoder.newInstance(it, false) }!!
+            try { d.decodeRegion(android.graphics.Rect(0, 0, minOf(s.w, d.width), minOf(s.h, d.height)), null) } finally { d.recycle() }
+        }.getOrNull() ?: open().use { BitmapFactory.decodeStream(it) }?.let { all -> Bitmap.createBitmap(all, 0, 0, minOf(s.w, all.width), minOf(s.h, all.height)).also { c -> if (c !== all) all.recycle() } }
+        b?.also { it.prepareToDraw(); cache.put(s.path, it) }
     }.getOrNull()
     fun trim() = cache.evictAll()
 }

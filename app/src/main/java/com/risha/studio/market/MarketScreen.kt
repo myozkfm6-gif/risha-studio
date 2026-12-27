@@ -58,12 +58,10 @@ import kotlin.math.sin
 
 private val InkText = Color(0xFF1B2430)
 
-/** ساعة وحدة لكل الشخصيات: تدق ١٢ مرة بالثانية، وتنقرا وقت الرسم بس، فالقائمة ما تنبني من جديد. */
-@Composable
-private fun rememberTick(): IntState {
-    val t = remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { var t0 = 0L; while (true) withFrameNanos { n -> if (t0 == 0L) t0 = n; val k = ((n - t0) / 83_333_333L).toInt(); if (k != t.intValue) t.intValue = k } }
-    return t
+/** حركة بساعة الإطارات نفسها، ما تتأثر بإعداد «إزالة الحركات» بالموبايل. [step] ياخذ الوقت بالثواني. */
+private suspend fun frames(ms: Int, step: (Float) -> Unit) {
+    val t0 = withFrameNanos { it }; var t = 0f
+    while (t < ms / 1000f) { t = withFrameNanos { (it - t0) / 1e9f }; step(t) }
 }
 
 @Composable
@@ -79,9 +77,6 @@ private fun DrawScope.cell(b: ImageBitmap, s: Sheet, i: Int, box: Rect, alpha: F
     drawImage(b, IntOffset((i % s.cols * w).roundToInt(), (i / s.cols * h).roundToInt()), IntSize(w.toInt(), h.toInt()),
         IntOffset((box.center.x - dw / 2).roundToInt(), (box.bottom - dh).roundToInt()), IntSize(dw.roundToInt(), dh.roundToInt()), alpha = alpha, filterQuality = FilterQuality.Medium)
 }
-/** رايح راجع: اللقطة تعيد بدون قفزة. */
-private fun pingPong(t: Int, n: Int): Int { if (n < 2) return 0; val p = t % (2 * n - 2); return if (p < n) p else 2 * n - 2 - p }
-
 /** ديكور الشخصية: سما، شمس بعيدة، وتلّين من لونها. */
 private fun DrawScope.stage(i: Item, shift: Float = 0f) {
     val sky = Color(i.sky); val g = Color(i.ground); val w = size.width; val h = size.height
@@ -97,7 +92,6 @@ private class Flight(val item: Item, val from: Rect, val key: Long)
 fun MarketScreen(store: ProjectStore, onClose: (() -> Unit)? = null) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     remember { Market.load(ctx) } // ملف صغير: القائمة جاهزة من أول رسمة، بلا وميض «فارغ»
-    val tick = rememberTick()
     var kind by remember { mutableStateOf("") }
     var open by remember { mutableStateOf<Pair<Item, Rect>?>(null) }
     var cart by remember { mutableStateOf(false) }
@@ -105,8 +99,7 @@ fun MarketScreen(store: ProjectStore, onClose: (() -> Unit)? = null) {
     val flights = remember { mutableStateListOf<Flight>() }
     var root by remember { mutableStateOf(Rect.Zero) }
     var basket by remember { mutableStateOf(Rect.Zero) }
-    val shake = remember { Animatable(0f) }
-    val gulp = remember { Animatable(1f) }
+    val wobble = remember { mutableFloatStateOf(0f) } // رجّة السلة: ١ لحظة الوصول وتهدأ
     fun buy(i: Item, from: Rect) { flights += Flight(i, from, System.nanoTime()) }
 
     Box(Modifier.fillMaxSize().background(Brand.Cream).onGloballyPositioned { root = it.boundsInRoot() }) {
@@ -130,15 +123,15 @@ fun MarketScreen(store: ProjectStore, onClose: (() -> Unit)? = null) {
                     }
                 }
             }
-            itemsIndexed(list, key = { _, i -> "$kind:${i.id}" }) { n, i -> ItemCard(i, tick, Modifier.arrive(n), hidden = open?.first?.id == i.id, onOpen = { open = i to it }) { buy(i, it) } }
+            itemsIndexed(list, key = { _, i -> "$kind:${i.id}" }) { n, i -> ItemCard(i, Modifier.arrive(n), hidden = open?.first?.id == i.id, onOpen = { open = i to it }) { buy(i, it) } }
             if (Market.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("ماكو شخصيات معروضة بهالنسخة. تكدر تعرض شخصيتك إنت.", color = Brand.Muted, modifier = Modifier.padding(top = 40.dp)) }
         }
 
-        open?.let { (i, r) -> key(i.id) { Detail(i, tick, Rect(r.left - root.left, r.top - root.top, r.right - root.left, r.bottom - root.top), onClose = { open = null }, onRemove = { open = null; Market.unpublish(ctx, i.id) }) { buy(i, it) } } }
+        open?.let { (i, r) -> key(i.id) { Detail(i, Rect(r.left - root.left, r.top - root.top, r.right - root.left, r.bottom - root.top), onClose = { open = null }, onRemove = { open = null; Market.unpublish(ctx, i.id) }) { buy(i, it) } } }
 
         // السلة: ثابتة فوق كل شي حتى الشخصيات تلگاها وين ما كنت
         Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp).size(52.dp).onGloballyPositioned { basket = it.boundsInRoot() }
-            .graphicsLayer { rotationZ = shake.value; scaleX = gulp.value; scaleY = 2f - gulp.value; transformOrigin = TransformOrigin(0.5f, 1f) }
+            .graphicsLayer { val k = 1f + 0.28f * wobble.floatValue; rotationZ = -13f * wobble.floatValue; scaleX = k; scaleY = 2f - k; transformOrigin = TransformOrigin(0.5f, 1f) }
             .semantics { contentDescription = "السلة" }.clip(feather(18)).background(Brand.SunnyOrange).clickable { cart = true }, contentAlignment = Alignment.Center) { Icon(Ic.Basket, Color.White, 26.dp) }
         AnimatedVisibility(Market.count > 0, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 6.dp), enter = scaleIn(spring(0.4f, 500f)), exit = scaleOut()) {
             Box(Modifier.defaultMinSize(22.dp, 22.dp).clip(CircleShape).background(Brand.Yolk).border(2.dp, Brand.Cream, CircleShape).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
@@ -147,14 +140,14 @@ fun MarketScreen(store: ProjectStore, onClose: (() -> Unit)? = null) {
         }
 
         flights.toList().forEach { f -> key(f.key) {
-            FlyToBasket(f, tick, root, basket) {
+            FlyToBasket(f, root, basket) {
                 flights.remove(f); Market.add(ctx, f.item.id)
-                scope.launch { gulp.snapTo(1.28f); gulp.animateTo(1f, spring(0.32f, 420f)) }
-                scope.launch { shake.snapTo(-13f); shake.animateTo(0f, spring(0.22f, 520f)) }
+                wobble.floatValue = 1f
+                scope.launch { frames(650) { t -> wobble.floatValue = if (t >= 0.65f) 0f else kotlin.math.exp(-6f * t) * cos(24f * t) } }
             }
         } }
 
-        AnimatedVisibility(cart, enter = slideInVertically(spring(0.86f, 380f)) { it } + fadeIn(), exit = slideOutVertically(tween(240)) { it } + fadeOut()) { CartPage(tick) { cart = false } }
+        AnimatedVisibility(cart, enter = slideInVertically(spring(0.86f, 380f)) { it } + fadeIn(), exit = slideOutVertically(tween(240)) { it } + fadeOut()) { CartPage { cart = false } }
     }
     if (sell) SellDialog(store) { sell = false }
 }
@@ -168,13 +161,13 @@ private fun Modifier.arrive(n: Int): Modifier {
 }
 
 @Composable
-private fun ItemCard(i: Item, tick: IntState, modifier: Modifier, hidden: Boolean, onOpen: (Rect) -> Unit, onAdd: (Rect) -> Unit) {
-    val b = rememberSheet(i.loop); var at by remember { mutableStateOf(Rect.Zero) }
+private fun ItemCard(i: Item, modifier: Modifier, hidden: Boolean, onOpen: (Rect) -> Unit, onAdd: (Rect) -> Unit) {
+    val b = rememberSheet(i.loop.still); var at by remember { mutableStateOf(Rect.Zero) }
     Column(modifier.graphicsLayer { alpha = if (hidden) 0f else 1f }.clip(feather(24)).background(Brand.Surface)) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.92f).onGloballyPositioned { at = it.boundsInRoot() }.press { onOpen(at) }.semantics { contentDescription = i.name }.clip(feather(24))) {
             Canvas(Modifier.fillMaxSize()) {
                 stage(i)
-                if (b != null) cell(b, i.loop, pingPong(tick.intValue + i.id.hashCode().mod(24), i.loop.n), Rect(size.width * 0.07f, size.height * 0.10f, size.width * 0.93f, size.height * 0.93f))
+                if (b != null) cell(b, i.loop.still, 0, Rect(size.width * 0.07f, size.height * 0.10f, size.width * 0.93f, size.height * 0.93f))
             }
             if (i.full) Text("360°", color = InkText, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.72f)).padding(horizontal = 9.dp, vertical = 2.dp))
         }
@@ -190,13 +183,14 @@ private fun ItemCard(i: Item, tick: IntState, modifier: Modifier, hidden: Boolea
 
 /** الشخصية تنكبس، تنط، وتطير بقوس للسلة وتدخلها، ووراها نتف ريش. */
 @Composable
-private fun FlyToBasket(f: Flight, tick: IntState, root: Rect, basket: Rect, onLand: () -> Unit) {
-    val b = rememberSheet(f.item.loop); val p = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { p.animateTo(1f, tween(980, easing = LinearEasing)); onLand() }
+private fun FlyToBasket(f: Flight, root: Rect, basket: Rect, onLand: () -> Unit) {
+    val b = rememberSheet(f.item.loop.still); val p = remember { mutableFloatStateOf(0f) }
+    // بساعة الإطارات مباشرة: إذا حركات النظام مطفية (توفير الطاقة) كانت الشخصية تختفي وتطلع بالسلة
+    LaunchedEffect(Unit) { frames(980) { p.floatValue = it / 0.98f }; onLand() }
     Canvas(Modifier.fillMaxSize()) {
-        val t = p.value; val img = b ?: return@Canvas
+        val t = p.floatValue.coerceAtMost(1f); val img = b ?: return@Canvas
         val a = f.from.translate(-root.left, -root.top); val z = basket.translate(-root.left, -root.top)
-        val s = f.item.loop; val h0 = a.height * 0.83f; val w0 = h0 * s.w / s.h
+        val s = f.item.loop.still; val h0 = a.height * 0.83f; val w0 = h0 * s.w / s.h
         val start = Offset(a.center.x, a.bottom - a.height * 0.07f)
         val crouch = (t / 0.16f).coerceIn(0f, 1f); val fly = ((t - 0.16f) / 0.84f).coerceIn(0f, 1f)
         val e = fly * fly * (3 - 2 * fly)
@@ -213,16 +207,16 @@ private fun FlyToBasket(f: Flight, tick: IntState, root: Rect, basket: Rect, onL
         }
         val dir = if (end.x > start.x) 1f else -1f
         rotate(dir * (-16f * sin(e * PI.toFloat()) + 24f * e * e), at) { scale(k * (2f - sq).coerceIn(0.8f, 1.25f), k * sq, at) {
-            cell(img, s, pingPong(tick.intValue * 2, s.n), Rect(at.x - w0 / 2, at.y - h0, at.x + w0 / 2, at.y))
+            cell(img, s, 0, Rect(at.x - w0 / 2, at.y - h0, at.x + w0 / 2, at.y))
         } }
     }
 }
 
 /** صفحة الشخصية: تكبر من البطاقة نفسها، وتلفها بإصبعك لكل الاتجاهات. */
 @Composable
-private fun Detail(i: Item, tick: IntState, from: Rect, onClose: () -> Unit, onRemove: () -> Unit, onAdd: (Rect) -> Unit) {
+private fun Detail(i: Item, from: Rect, onClose: () -> Unit, onRemove: () -> Unit, onAdd: (Rect) -> Unit) {
     val scope = rememberCoroutineScope(); val p = remember { Animatable(0f) }
-    val loop = rememberSheet(i.loop); val turn = rememberSheet(i.turn)
+    val still = rememberSheet(i.loop.still); val turn = rememberSheet(i.turn)
     val yaw = remember { Animatable(0f) }; var turning by remember { mutableStateOf(false) }
     var at by remember { mutableStateOf(Rect.Zero) }
     fun close() { scope.launch { p.animateTo(0f, tween(260, easing = FastOutSlowInEasing)); onClose() } }
@@ -248,7 +242,7 @@ private fun Detail(i: Item, tick: IntState, from: Rect, onClose: () -> Unit, onR
             stage(i, if (turning) sin(yaw.value * PI.toFloat() / 4f) * size.width * 0.05f else 0f)
             val box = Rect(size.width * 0.06f, size.height * 0.14f, size.width * 0.94f, size.height * 0.92f)
             if (turning && turn != null) cell(turn, i.turn!!, yaw.value.roundToInt().mod(8), box)
-            else if (loop != null) cell(loop, i.loop, pingPong(tick.intValue, i.loop.n), box)
+            else if (still != null) cell(still, i.loop.still, 0, box)
         }
         Box(Modifier.padding(10.dp).align(Alignment.TopStart).size(46.dp).graphicsLayer { alpha = p.value.coerceIn(0f, 1f) }.clip(feather(16)).background(Color.White.copy(alpha = 0.8f)).clickable { close() }, contentAlignment = Alignment.Center) { Icon(Ic.Back, InkText, 22.dp) }
         Column((if (wide) Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(with(d) { (W - stageW).toDp() }).padding(top = 60.dp) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(d) { (H - stageH).toDp() } + 22.dp))
@@ -270,7 +264,7 @@ private fun Detail(i: Item, tick: IntState, from: Rect, onClose: () -> Unit, onR
 }
 
 @Composable
-private fun CartPage(tick: IntState, onClose: () -> Unit) {
+private fun CartPage(onClose: () -> Unit) {
     val ctx = LocalContext.current; var done by remember { mutableStateOf<Order?>(null) }; var bye by remember { mutableStateOf<List<Item>>(emptyList()) }
     BackHandler { onClose() }
     Column(Modifier.fillMaxSize().background(Brand.Cream).pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 16.dp)) {
@@ -279,14 +273,14 @@ private fun CartPage(tick: IntState, onClose: () -> Unit) {
         }
         val lines = Market.items.filter { it.id in Market.cart }
         when {
-            done != null -> Parade(done!!, bye, tick, onClose)
+            done != null -> Parade(done!!, bye, onClose)
             lines.isEmpty() -> Empty(onClose)
             else -> {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(lines, key = { it.id }) { i ->
-                        val b = rememberSheet(i.loop); val n = Market.cart[i.id] ?: 0
+                        val b = rememberSheet(i.loop.still); val n = Market.cart[i.id] ?: 0
                         Row(Modifier.animateItem().fillMaxWidth().clip(feather(20)).background(Brand.Surface).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Canvas(Modifier.size(82.dp).clip(feather(16))) { stage(i); if (b != null) cell(b, i.loop, pingPong(tick.intValue, i.loop.n), Rect(size.width * 0.08f, size.height * 0.1f, size.width * 0.92f, size.height * 0.94f)) }
+                            Canvas(Modifier.size(82.dp).clip(feather(16))) { stage(i); if (b != null) cell(b, i.loop.still, 0, Rect(size.width * 0.08f, size.height * 0.1f, size.width * 0.92f, size.height * 0.94f)) }
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Text(i.name, style = TextStyle(fontFamily = Display, fontSize = 18.sp), color = Brand.Charcoal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -336,17 +330,17 @@ private fun ColumnScope.Empty(onClose: () -> Unit) = Column(Modifier.weight(1f).
 
 /** بعد التأكيد: الشخصيات تطلع من السلة وتمر نطّة نطّة. */
 @Composable
-private fun ColumnScope.Parade(o: Order, l: List<Item>, tick: IntState, onClose: () -> Unit) {
+private fun ColumnScope.Parade(o: Order, l: List<Item>, onClose: () -> Unit) {
     val p = remember { Animatable(0f) }; LaunchedEffect(Unit) { p.animateTo(1f, tween(900 + l.size * 260, easing = LinearOutSlowInEasing)) }
-    val imgs = l.take(6).map { it to rememberSheet(it.loop) }
+    val imgs = l.take(6).map { it to rememberSheet(it.loop.still) }
     Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Canvas(Modifier.fillMaxWidth().height(230.dp).clipToBounds()) {
             val n = imgs.size; val w = size.width / maxOf(n, 3)
             imgs.forEachIndexed { i, (it, b) -> if (b != null) {
                 val u = (p.value * (1f + n * 0.18f) - i * 0.18f).coerceIn(0f, 1f); val x1 = size.width / 2 + (i - (n - 1) / 2f) * w
-                val x = lerp(size.width + w, x1, u); val hop = abs(sin(u * PI.toFloat() * 5)) * (1 - u) * 60.dp.toPx() + (if (u >= 1f) abs(sin(tick.intValue * 0.5f + i)) * 5.dp.toPx() else 0f)
+                val x = lerp(size.width + w, x1, u); val hop = abs(sin(u * PI.toFloat() * 5)) * (1 - u) * 60.dp.toPx()
                 drawOval(Color(0x22000000), Offset(x - w * 0.3f, size.height - 14.dp.toPx()), Size(w * 0.6f, 10.dp.toPx()))
-                cell(b, it.loop, pingPong(tick.intValue + i * 5, it.loop.n), Rect(x - w * 0.62f, 20.dp.toPx() - hop, x + w * 0.62f, size.height - 10.dp.toPx() - hop))
+                cell(b, it.loop.still, 0, Rect(x - w * 0.62f, 20.dp.toPx() - hop, x + w * 0.62f, size.height - 10.dp.toPx() - hop))
             } }
         }
         Text("انحفظ الطلب رقم ${o.no}", style = MaterialTheme.typography.headlineMedium, color = Brand.DeepPurple, modifier = Modifier.padding(top = 14.dp))
