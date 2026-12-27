@@ -62,6 +62,8 @@ class SceneRenderer(private val st: WorkState) {
     private val filmMax = Runtime.getRuntime().maxMemory() / 4
     private var crew = emptyList<Thread>()
     private var shown = -1
+    /** معدل وقت رسم الإطار بالفيلم: الجهاز البطيء يرسم گدام المؤشر بهالقد حتى الإطار يوصل بوقته. */
+    @Volatile private var paintMs = 0f
 
     /** ينادى من رسم اللوحة: آخر طلب هو الي يتنفذ (القديم ينشال). */
     fun request(r: Req) {
@@ -109,7 +111,8 @@ class SceneRenderer(private val st: WorkState) {
             filmReq = r
             if (crew.none { it.isAlive }) crew = (0 until workers()).map { Thread({ paint() }, "risha-film$it").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1; start() } }
             film.notifyAllSafe()
-            (0..minOf(BEHIND, n - 1)).map { (r.frame - it + n) % n }.firstOrNull { it in film }?.takeIf { it != shown }?.let { shown = it; it to film.getValue(it) }
+            // أقرب إطار جاهز ورا المؤشر؛ إذا الجهاز متأخر هواي ناخذ الأبعد بدل ما الشاشة توگف
+            (0..n / 2).asSequence().map { (r.frame - it + n) % n }.firstOrNull { it in film }?.takeIf { it != shown }?.let { shown = it; it to film.getValue(it) }
         } ?: return
         val b = take(r, 1f)
         best.second.into(b)
@@ -121,21 +124,27 @@ class SceneRenderer(private val st: WorkState) {
 
     /** رسّام الفيلم: ياخذ أقرب إطار ناقص گدام المؤشر، يرسمه كامل ويحفظه. ينتهي من يوگف التشغيل. */
     private fun paint() {
-        val own = Renderer(); var b: Bitmap? = null
+        val own = Renderer(); var b: Bitmap? = null; var fails = 0
         while (!closed) {
             var r: Req? = null; var f = -1
             synchronized(film) {
                 val a = filmReq ?: return
                 val n = st.project.summary.frames.coerceAtLeast(1)
-                f = (0 until n).map { (a.frame + it) % n }.firstOrNull { it !in film && it !in busyFrames && room(a.frame, it, n) } ?: -1
+                val lead = (paintMs * st.project.summary.fps / 1000f).toInt().coerceIn(0, n / 4)
+                f = (0 until n).asSequence().map { (a.frame + lead + it) % n }.firstOrNull { it !in film && it !in busyFrames && room(a.frame, it, n) } ?: -1
                 if (f < 0) { @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") (film as Object).wait(500) } else { r = a; busyFrames += f }
             }
             val q = r ?: continue
-            val p = runCatching {
+            val started = System.nanoTime()
+            val got = runCatching {
                 val m = b?.takeIf { it.width == q.w.coerceAtLeast(1) && it.height == q.h.coerceAtLeast(1) }?.also { it.eraseColor(0) } ?: Bitmap.createBitmap(q.w.coerceAtLeast(1), q.h.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                 b = m
                 render(q.copy(frame = f), 1f, m, own)?.let { Packed.of(m) }
-            }.onFailure { android.util.Log.w("Risha", "film", it) }.getOrNull()
+            }.onFailure { android.util.Log.w("Risha", "film", it) }
+            // الذاكرة خلصت: نفرّغ ونكمل، مو نوگف التشغيل
+            if (got.exceptionOrNull() is OutOfMemoryError && ++fails <= 3) { b = null; com.risha.studio.engine.Mem.trim(); synchronized(film) { busyFrames -= f }; continue }
+            val p = got.getOrNull()
+            if (p != null) { fails = 0; val ms = (System.nanoTime() - started) / 1e6f; paintMs = if (paintMs == 0f) ms else paintMs * 0.8f + ms * 0.2f }
             val poke = synchronized(film) {
                 busyFrames -= f
                 val a = filmReq ?: return
@@ -202,7 +211,7 @@ class SceneRenderer(private val st: WorkState) {
         return true
     }
 
-    companion object { const val HEAVY = 14_000; private const val BEHIND = 48 }
+    companion object { const val HEAVY = 14_000 }
 }
 
 /** إطار مضغوط بدون فقدان: كل سطر يا نفس الي فوگه، يا مقاطع لون واحد، يا بكسلات مثل ما هي. رسم الكارتون ينضغط هواي وينفتح بسرعة. */
