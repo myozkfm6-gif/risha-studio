@@ -191,6 +191,8 @@ fun WideBars(
         if (st.showBones) WBtn(Ic.Eye, "كل العظام", st.allBones, text = true) { st.allBones = !st.allBones; st.touch() }
         WBtn(Ic.Eye, "تحكم العيون", false, text = true) { runCatching { st.lookAt(null, null, null); st.showBones = true }.onFailure { st.message = it.message ?: "ماكو عيون" } }
         WBtn(Ic.MotionPath, "المسارات", st.showPaths, text = true) { st.showPaths = !st.showPaths }
+        WBtn(Ic.MotionPath, "ارسم مسار", st.pathDraw != null, text = true) { st.startPathDraw() }
+        WBtn(Ic.Eye, "طاولة ضوئية", st.lightTable, text = true) { st.lightTable = !st.lightTable; if (st.lightTable) st.mode = Mode.Draw; st.touch() }
         WBtn(Ic.Onion, "بصل", st.onion, text = true) { st.onion = !st.onion }
         WBtn(Ic.Joystick, "العصي", st.showControllers, text = true) { st.showControllers = !st.showControllers }
         WBtn(Ic.Panel, "الخصائص", st.sidePanel, text = true) { st.sidePanel = !st.sidePanel }

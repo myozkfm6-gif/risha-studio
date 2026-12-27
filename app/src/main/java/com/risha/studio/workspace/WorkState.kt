@@ -181,6 +181,8 @@ class WorkState(val project: Project) {
     // خيارات العرض (الشريط الثالث)
     var showGrid by mutableStateOf(false)
     var showBones by mutableStateOf(true)
+    /** الطاولة الضوئية: باقي الطبقات باهتة والطبقة الي ترسم بيها واضحة. */
+    var lightTable by mutableStateOf(false)
     /** العظام الداخلية (أصابع، مساعدات) مخفية، وهذا الزر يطلعها كلها. */
     var allBones by mutableStateOf(false)
     var eyeBones: Set<Long> = emptySet(); private set
@@ -541,6 +543,30 @@ class WorkState(val project: Project) {
         val r = project.call("follow_path", obj("layer" to layer, "path_layer" to pathLayer, "from" to frame, "to" to to, "orient" to orient)) as org.json.JSONObject
         message = "الطبقة تمشي على المسار من الإطار ${frame + 1} للإطار ${to + 1} (${r.optInt("keys")} مفتاح) — تكدر تخفي طبقة المسار"
     }
+    /** «ارسم مسار»: طبقة جديدة للخط، وأول ما ترفع إصبعك الشخصية تمشي عليه. */
+    var pathDraw: Pair<Long, Long>? by mutableStateOf(null) // (طبقة المسار، طبقة الشخصية)
+        private set
+    fun startPathDraw() = run {
+        if (frame >= project.summary.frames - 1) throw EngineError("روح لإطار البداية قبل آخر المشهد")
+        val who = layerId
+        addLayer()
+        project.exec(cmd("set_layer", "id" to layerId, "name" to "مسار الحركة"))
+        pathDraw = layerId to who
+        mode = Mode.Draw; tool = Tool.Brush; lab = null
+        message = "ارسم خط المسار بإصبعك: الشخصية تمشي عليه"
+    }
+    fun finishPathDraw() = run {
+        val (path, who) = pathDraw ?: return@run
+        pathDraw = null
+        val from = frame; val to = project.summary.frames - 1
+        project.call("follow_path", obj("layer" to who, "path_layer" to path, "from" to from, "to" to to, "character" to true))
+        // رجلين تمشي بمكانها والمسار يشيلها (إذا ماكو رجلين معروفة تبقى تنزلق)
+        val walked = runCatching { project.call("apply_preset", obj("name" to "walk_in_place", "from" to from, "to" to to)) }.isSuccess
+        project.exec(cmd("set_layer", "id" to path, "visible" to false))
+        layerId = who; mode = Mode.Animate
+        message = if (walked) "الشخصية تمشي على المسار — دوس تشغيل" else "تتحرك على المسار (ما لگيت رجلين للمشي)"
+    }
+
     /** ذهاب وإياب: الحركة ترجع بالعكس لأولها. */
     fun pingPong() = run {
         val r = project.call("ping_pong", obj("layer" to layerId)) as org.json.JSONObject

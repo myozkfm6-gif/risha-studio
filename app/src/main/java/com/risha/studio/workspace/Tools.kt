@@ -62,7 +62,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
     }
     override fun down(x: Float, y: Float, p: Float, stylus: Boolean): Boolean = safe(false) { downImpl(x, y, p, stylus) }
     override fun move(x: Float, y: Float, p: Float) = safe(Unit) { moveImpl(x, y, p) }
-    override fun up() = safe(Unit) { upImpl() }
+    override fun up() = safe(Unit) { val line = action == Action.Stroke && pts.size >= 6; upImpl(); if (line && st.pathDraw != null) st.finishPathDraw() }
 
     private fun downImpl(x: Float, y: Float, p: Float, stylus: Boolean): Boolean {
         if (st.playing) st.playing = false

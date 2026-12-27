@@ -44,4 +44,28 @@ class BoneViewShotTest {
         }
         System.getenv("SHOT_DIR")?.let { java.io.File(it, "n3_bones.png").outputStream().use { o -> out.compress(Bitmap.CompressFormat.PNG, 90, o) } }
     }
+
+    /** «ارسم مسار»: خط واحد والشخصية كلها تمشي عليه، وطبقة الخط تنخفي. */
+    @Test fun drawnPathMovesWholeCharacter() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val (p, _) = Project.openBytes(ctx.assets.open("examples/set_moho_tony.risha").readBytes(), null)
+        val st = WorkState(p); st.frame = 0
+        val before = p.drawList(0f).size
+        st.startPathDraw(); assertNotNull(st.pathDraw)
+        val path = st.pathDraw!!.first
+        val h = p.summary.height.toDouble()
+        fun pt(x: Double) = org.json.JSONObject().put("x", x).put("y", h * 0.9).put("p", 1.0)
+        val s = org.json.JSONObject().put("id", 0).put("color", 0xFF000000L).put("width", 4.0).put("brush", "pen").put("opacity", 1.0)
+            .put("points", org.json.JSONArray(listOf(pt(100.0), pt(600.0), pt(1100.0))))
+        p.exec(com.risha.studio.engine.cmd("add_strokes", "layer" to path, "frame" to 0, "strokes" to org.json.JSONArray(listOf(s))))
+        st.finishPathDraw()
+        println("PATH ${st.message}")
+        assertNull(st.pathDraw); assertFalse(p.summary.layers.first { it.id == path }.visible)
+        assertTrue(before > 0)
+        val w = p.summary.width; val hh = p.summary.height; val out = Bitmap.createBitmap(w * 3, hh, Bitmap.Config.ARGB_8888); val c = Canvas(out)
+        val last = (p.summary.frames - 1).toFloat()
+        for ((i, f) in listOf(0f, last / 2, last).withIndex()) { c.save(); c.translate(i * w.toFloat(), 0f); c.clipRect(0, 0, w, hh); c.drawColor(-1); com.risha.studio.engine.Renderer().draw(c, p.drawList(f), p::bitmap); c.restore() }
+        System.getenv("SHOT_DIR")?.let { java.io.File(it, "n3_path.png").outputStream().use { o -> out.compress(Bitmap.CompressFormat.PNG, 90, o) } }
+    }
 }
+

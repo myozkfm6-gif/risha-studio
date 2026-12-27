@@ -163,7 +163,8 @@ fun DocCanvas(
                 SceneRenderer.Ghost(kotlin.math.abs(sf) - 1, if (sf < 0) st.onionPast else st.onionNext, a, sf < 0 && (st.traceDx != 0f || st.traceDy != 0f || st.traceRot != 0f))
             } else emptyList()
             // المشهد الثقيل: ينرسم بخيط ثاني، وهنا نعرض آخر صورة جاهزة بس
-            val far = st.scene.heavy && size.width > 0f && run {
+            val table = st.lightTable && st.mode == Mode.Draw && !st.playing && !st.clean
+            val far = !table && st.scene.heavy && size.width > 0f && run {
                 st.scene.request(SceneRenderer.Req(st.tick.toLong() * 7919 + st.liveTick, st.frame, st.view, size.width.toInt(), size.height.toInt(), ghosts,
                     listOf(st.traceDx, st.traceDy, st.traceRot), st.playing))
                 st.scene.draw(c)
@@ -174,7 +175,12 @@ fun DocCanvas(
                     renderer.draw(c, st.cachedDrawList(g.frame), st.project::bitmap, g.tint, g.alpha)
                     if (g.shifted) c.restore()
                 }
-                runCatching { renderer.draw(c, st.cachedDrawList(st.frame), st.project::bitmap) }
+                runCatching {
+                    if (table) {
+                        renderer.draw(c, st.cachedDrawList(st.frame), st.project::bitmap, 0, 0.28f)
+                        renderer.draw(c, st.project.drawList(fr, st.layerId), st.project::bitmap)
+                    } else renderer.draw(c, st.cachedDrawList(st.frame), st.project::bitmap)
+                }
                     .onFailure { android.util.Log.w("Risha", "draw failed", it) }
             }
             if (grayLayer >= 0) c.restoreToCount(grayLayer)

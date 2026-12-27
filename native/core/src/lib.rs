@@ -1173,12 +1173,14 @@ impl Engine {
                 // مسار الحركة المرسوم (مثل Flare/فلاش): ترسم خط بطبقة، والطبقة الثانية تمشي عليه من إطار لإطار.
                 // مركز الرسمة يلصق ببداية الخط ويمشي بسرعة ثابتة على طوله؛ مع orient تلف ويا اتجاه الخط.
                 let lid = u(a, "layer")?;
+                // "character": الشخصية كلها (كل طبقاتها المربوطة بعظام) تمشي، وقدميها على الخط
+                let whole = a.get("character").and_then(|v| v.as_bool()).unwrap_or(false);
                 let pl = u(a, "path_layer")?;
                 let from = u(a, "from")? as u32;
                 let to = u(a, "to")? as u32;
                 if to <= from { return Err("إطار النهاية لازم بعد البداية".into()); }
                 if to >= self.doc.frames { return Err("إطار النهاية برا المشهد".into()); }
-                if lid == pl { return Err("اختار طبقة ثانية للمسار".into()); }
+                if !whole && lid == pl { return Err("اختار طبقة ثانية للمسار".into()); }
                 let orient = a.get("orient").and_then(|v| v.as_bool()).unwrap_or(false);
                 let path_l = self.doc.layer(pl).ok_or("طبقة المسار غير موجودة")?;
                 let ci = Document::cell_index_at(path_l, from).ok_or("ارسم خط المسار بطبقة المسار")?;
@@ -1200,11 +1202,20 @@ impl Engine {
                     let k = ((d - acc[i - 1]) / seg).clamp(0.0, 1.0);
                     ((a0.0 + (b0.0 - a0.0) * k, a0.1 + (b0.1 - a0.1) * k), (b0.1 - a0.1).atan2(b0.0 - a0.0))
                 };
-                let layer = self.doc.layer(lid).ok_or("الطبقة غير موجودة")?;
-                if layer.locked { return Err("الطبقة مقفولة".into()); }
                 let mut cmds = vec![];
-                // نقطة الطبقة: مركز رسمتها (إذا ما عندها نقطة)
-                let pivot = match layer.pivot {
+                let mut ids = vec![lid];
+                if whole {
+                    let bound: Vec<Id> = self.doc.layers.iter().filter(|l| l.id != pl && !l.locked && !intel::layer_influence(l).0.is_empty()).map(|l| l.id).collect();
+                    if !bound.is_empty() { ids = bound; }
+                    ids.retain(|i| *i != pl);
+                }
+                let layer = self.doc.layer(ids[0]).ok_or("الطبقة غير موجودة")?;
+                if layer.locked { return Err("الطبقة مقفولة".into()); }
+                // نقطة الطبقة: مركز رسمتها (إذا ما عندها نقطة). الشخصية كلها: منتصف قدميها
+                let pivot = if whole {
+                    let b = ids.iter().filter(|i| self.doc.layer(**i).is_some_and(|l| l.visible)).filter_map(|i| render::strokes_bbox(&self.doc, from as f32, *i, &[])).reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))).ok_or("الطبقة فاضية")?;
+                    [(b.0 + b.2) / 2.0, b.3]
+                } else { match layer.pivot {
                     Some(p) => p,
                     None => {
                         let b = render::strokes_bbox(&self.doc, from as f32, lid, &[]).ok_or("الطبقة فاضية")?;
@@ -1213,15 +1224,17 @@ impl Engine {
                         cmds.push(Command::ReplaceLayer { layer: l });
                         p
                     }
-                };
+                } };
                 let a0 = at(0.0).1;
                 for fr in from..=to {
                     let t = (fr - from) as f32 / (to - from) as f32;
                     let ((x, y), ang) = at(t * total);
-                    let tg = Target::Layer(lid);
+                    for lid in &ids {
+                    let tg = Target::Layer(*lid);
                     cmds.push(Command::SetKey { target: tg, channel: Channel::X, frame: fr as f32, value: x - pivot[0], interp: Interp::Linear });
                     cmds.push(Command::SetKey { target: tg, channel: Channel::Y, frame: fr as f32, value: y - pivot[1], interp: Interp::Linear });
-                    if orient { cmds.push(Command::SetKey { target: tg, channel: Channel::Rot, frame: fr as f32, value: geom::wrap_angle(ang - a0), interp: Interp::Linear }); }
+                    if orient && !whole { cmds.push(Command::SetKey { target: tg, channel: Channel::Rot, frame: fr as f32, value: geom::wrap_angle(ang - a0), interp: Interp::Linear }); }
+                    }
                 }
                 let n = to - from + 1;
                 self.exec(Command::Batch { cmds })?;

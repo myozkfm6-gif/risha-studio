@@ -298,15 +298,17 @@ private fun WindTab(st: WorkState, busy: Boolean, cmd: (String, JSONObject, (JSO
     val w = at?.let { fx.getJSONObject(it) }
     var force by remember(w?.toString()) { mutableFloatStateOf(w?.optDouble("force", 1.0)?.toFloat() ?: 1f) }
     var gust by remember(w?.toString()) { mutableFloatStateOf(w?.optDouble("gust", 0.6)?.toFloat() ?: 0.6f) }
-    var right by remember(w?.toString()) { mutableStateOf(w?.let { kotlin.math.cos(it.optDouble("angle", 0.0)) >= 0 } ?: true) }
+    // الاتجاه بالدرجات: ٠ يمين، ٩٠ جوّه، ١٨٠ يسار، ٢٧٠ فوق
+    var deg by remember(w?.toString()) { mutableFloatStateOf(((Math.toDegrees(w?.optDouble("angle", 0.0) ?: 0.0) % 360 + 360) % 360).toFloat()) }
     fun put() {
         val (l, c) = st.fxState(); val out = JSONArray(l.objs().filter { it.optString("type") != "wind" })
-        out.put(obj("type" to "wind", "angle" to if (right) 0.0 else Math.PI, "force" to force, "gust" to gust)); st.setFx(out, c, "الهوا يهب على المشهد كله")
+        out.put(obj("type" to "wind", "angle" to Math.toRadians(deg.toDouble()), "force" to force, "gust" to gust)); st.setFx(out, c, "الهوا يهب على المشهد كله")
     }
     Head("هوا المشهد", "يهب على كل المشهد مثل موجة: الشعر، الملابس، الأشجار، المطر والدخان")
-    Chips { FilterChip(right, { right = true; if (w != null) put() }, { Text("لليمين", fontSize = 12.sp) }); FilterChip(!right, { right = false; if (w != null) put() }, { Text("لليسار", fontSize = 12.sp) }) }
+    Chips { listOf(0f to "لليمين", 180f to "لليسار", 270f to "لفوق", 90f to "لجوّه").forEach { (a, n) -> FilterChip(kotlin.math.abs(deg - a) < 1f, { deg = a; if (w != null) put() }, { Text(n, fontSize = 12.sp) }) } }
+    Amount("الاتجاه", deg, 0f..359f, { "${it.roundToInt()}°" }) { deg = it }
     Amount("القوة", force, 0.1f..3f, { "${(it * 100).roundToInt()}٪" }) { force = it }
-    Amount("الهبّات", gust, 0f..1f, { "${(it * 100).roundToInt()}٪" }) { gust = it }
+    Amount("الاضطراب", gust, 0f..1f, { "${(it * 100).roundToInt()}٪" }) { gust = it }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button({ put() }, enabled = !busy) { Text(if (w == null) "شغّل الهوا" else "حدّث الهوا") }
         if (w != null) OutlinedButton({ val (l, c) = st.fxState(); st.setFx(JSONArray(l.objs().filter { it.optString("type") != "wind" }), c, "انطفى الهوا") }) { Text("اطفيه") }
