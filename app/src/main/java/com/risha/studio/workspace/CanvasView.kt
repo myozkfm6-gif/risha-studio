@@ -278,7 +278,8 @@ fun DocCanvas(
             if (st.lab != null) runCatching { LabOverlay.draw(c, st, fillP, line) }
             // العظام
             if ((st.mode != Mode.Draw || st.lab == Lab.Swing) && st.showBones && !st.clean) {
-                BoneOverlay.draw(c, st.cachedBones(st.frame), st.selBone, st.view.scale, st.smartLabels(), fillP, line, labelP)
+                val bones = st.cachedBones(st.frame)
+                BoneOverlay.draw(c, bones, st.selBone, st.view.scale, st.smartLabels(), fillP, line, labelP, st.eyeBones)
             }
             c.restore()
         }
@@ -303,7 +304,16 @@ object BoneOverlay {
         out[0] = x0; out[1] = y0; out[2] = mx + nx * w; out[3] = my + ny * w; out[4] = x1; out[5] = y1; out[6] = mx - nx * w; out[7] = my - ny * w
     }
 
-    fun draw(c: android.graphics.Canvas, bones: FloatArray, sel: Long?, scale: Float, labels: Map<Long, String>, fillP: Paint, line: Paint, labelP: Paint) {
+    fun draw(c: android.graphics.Canvas, all: FloatArray, sel: Long?, scale: Float, labels: Map<Long, String>, fillP: Paint, line: Paint, labelP: Paint, eyes: Set<Long> = emptySet()) {
+        // أهداف العيون ترسم بشكل عينين، مو عظمة
+        var bones = all
+        if (eyes.isNotEmpty() && all.isNotEmpty()) {
+            val rest = FloatArray(all.size); var m = 0
+            for (k in 0 until all[0].toInt()) { val o = 1 + k * 8
+                if (all[o].toLong() in eyes) eyeControl(c, all[o + 1], all[o + 2], scale, all[o].toLong() == sel, fillP, line)
+                else { all.copyInto(rest, 1 + m * 8, o, o + 8); m++ } }
+            rest[0] = m.toFloat(); bones = rest
+        }
         val n = if (bones.isEmpty()) 0 else bones[0].toInt()
         if (n == 0) return
         val q = FloatArray(8)
@@ -325,7 +335,7 @@ object BoneOverlay {
                 val i = k * 12
                 for (j in 0 until 6) v[i + j] = q[j]
                 v[i + 6] = q[0]; v[i + 7] = q[1]; v[i + 8] = q[4]; v[i + 9] = q[5]; v[i + 10] = q[6]; v[i + 11] = q[7]
-                val col = (((bones[o + 5].toInt() shl 16) or (bones[o + 6].toInt() and 0xFFFF)) and 0xFFFFFF) or (170 shl 24)
+                val col = (((bones[o + 5].toInt() shl 16) or (bones[o + 6].toInt() and 0xFFFF)) and 0xFFFFFF) or (70 shl 24)
                 for (j in 0 until 6) cols[k * 6 + j] = col
             }
             fillP.color = -1; fillP.alpha = 255
@@ -333,10 +343,14 @@ object BoneOverlay {
         } else byColor.forEach { (col, os) ->
             p.rewind(); p.fillType = android.graphics.Path.FillType.WINDING
             os.forEach { o -> corner(bones, o, scale, q); p.moveTo(q[0], q[1]); p.lineTo(q[2], q[3]); p.lineTo(q[4], q[5]); p.lineTo(q[6], q[7]); p.close() }
-            fillP.color = col; fillP.alpha = 170; c.drawPath(p, fillP)
+            fillP.color = col; fillP.alpha = 70; c.drawPath(p, fillP)
         }
-        line.color = 0xFFFFFFFF.toInt(); line.alpha = 255; line.strokeWidth = 1.6f / scale
-        c.drawLines(lines, line)
+        // حدود رفيعة بلون العظمة (مثل موهو): الرسمة تبقى واضحة جوّاها
+        line.strokeWidth = 1.6f / scale
+        byColor.forEach { (col, os) ->
+            val xy = FloatArray(os.size * 16); os.forEachIndexed { i, o -> lines.copyInto(xy, i * 16, (o - 1) * 2, (o - 1) * 2 + 16) }
+            line.color = col; line.alpha = 255; c.drawLines(xy, line)
+        }
         // المفاصل: حلقة بلون العظمة وجواها أبيض
         byColor.forEach { (col, os) ->
             val xy = FloatArray(os.size * 2); os.forEachIndexed { i, o -> xy[i * 2] = bones[o + 1]; xy[i * 2 + 1] = bones[o + 2] }
@@ -357,6 +371,24 @@ object BoneOverlay {
             if (picked >= 0) label(c, bones, picked, scale, true, labels, labelP)
             for (k in 0 until n) { val o = 1 + k * 8; if (o != picked) label(c, bones, o, scale, false, labels, labelP) }
         }
+    }
+
+    /** تحكم العيون: عينين صغار بكل وحدة ⊕ وجوّاهن مقبض، تنسحب سوه والعيون تتابع. */
+    private fun eyeControl(c: android.graphics.Canvas, x: Float, y: Float, scale: Float, on: Boolean, fillP: Paint, line: Paint) {
+        val rx = 15f / scale; val ry = 12f / scale
+        val ink = if (on) 0xFF5B124F.toInt() else 0xFF0E8C99.toInt()
+        line.strokeWidth = 2f / scale
+        for (side in intArrayOf(-1, 1)) {
+            val cx = x + side * (rx + 3f / scale)
+            fillP.color = if (on) 0xFFFFE9A8.toInt() else 0xFFFFFFFF.toInt(); fillP.alpha = 235
+            c.drawOval(cx - rx, y - ry, cx + rx, y + ry, fillP)
+            line.color = ink; line.alpha = 255; c.drawOval(cx - rx, y - ry, cx + rx, y + ry, line)
+            val r = 6f / scale
+            c.drawCircle(cx, y, r, line); c.drawLine(cx - r * 1.5f, y, cx + r * 1.5f, y, line); c.drawLine(cx, y - r * 1.5f, cx, y + r * 1.5f, line)
+        }
+        val h = y + ry + 7f / scale; val w = rx * 2f
+        p.rewind(); p.moveTo(x - w, h); p.lineTo(x - w * 0.6f, h - 4f / scale); p.lineTo(x + w, h); p.lineTo(x - w * 0.6f, h + 4f / scale); p.close()
+        fillP.color = ink; fillP.alpha = 90; c.drawPath(p, fillP); c.drawPath(p, line)
     }
 
     private var labelBox = FloatArray(256); private var labelN = 0

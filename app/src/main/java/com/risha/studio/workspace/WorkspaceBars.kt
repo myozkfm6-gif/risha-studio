@@ -188,6 +188,8 @@ fun WideBars(
         WBtn(Ic.FlipV, "قلب الطول", st.view.flippedV, text = true) { st.toggleFlipViewV() }
         WBtn(Ic.Gray, "رمادي", st.grayView, text = true) { st.grayView = !st.grayView }
         WBtn(Ic.Bone, "العظام", st.showBones, text = true) { st.showBones = !st.showBones }
+        if (st.showBones) WBtn(Ic.Eye, "كل العظام", st.allBones, text = true) { st.allBones = !st.allBones; st.touch() }
+        WBtn(Ic.Eye, "تحكم العيون", false, text = true) { runCatching { st.lookAt(null, null, null); st.showBones = true }.onFailure { st.message = it.message ?: "ماكو عيون" } }
         WBtn(Ic.MotionPath, "المسارات", st.showPaths, text = true) { st.showPaths = !st.showPaths }
         WBtn(Ic.Onion, "بصل", st.onion, text = true) { st.onion = !st.onion }
         WBtn(Ic.Joystick, "العصي", st.showControllers, text = true) { st.showControllers = !st.showControllers }

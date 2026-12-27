@@ -181,6 +181,10 @@ class WorkState(val project: Project) {
     // خيارات العرض (الشريط الثالث)
     var showGrid by mutableStateOf(false)
     var showBones by mutableStateOf(true)
+    /** العظام الداخلية (أصابع، مساعدات) مخفية، وهذا الزر يطلعها كلها. */
+    var allBones by mutableStateOf(false)
+    var eyeBones: Set<Long> = emptySet(); private set
+    var shownBones: LongArray = LongArray(0); private set
     var showPaths by mutableStateOf(false)
     var sidePanel by mutableStateOf(true)
     var ctlEdit by mutableStateOf(false)
@@ -212,13 +216,31 @@ class WorkState(val project: Project) {
     /** آخر خط انرسم، يبقى ظاهر لحد ما توصل الرسمة الجديدة من الخيط الثاني. */
     var ghost: PreviewStroke? = null
 
-    private var boneCache = FloatArray(0); private var boneKey = -1L to -1
+    private var boneCache = FloatArray(0); private var boneKey = -1L to -1; private var boneShow: Pair<Boolean, Long?> = false to null
     /** أماكن العظام بهالإطار (تنحسب مرة وحدة لكل تغيير، مو لكل رسمة شاشة). */
     fun cachedBones(frame: Int): FloatArray {
         val k = (tick.toLong() * 7919 + liveTick) to frame
-        if (k != boneKey) { boneCache = project.bones(frame.toFloat()); boneKey = k }
+        val show = (allBones || mode == Mode.Rig) to selBone
+        if (k != boneKey || show != boneShow) { boneCache = onlyShown(project.bones(frame.toFloat()), frame, show.first); boneKey = k; boneShow = show }
         return boneCache
     }
+    /** يشيل من تراكب العظام الي ما لازم تبين: الداخلية، وعظام الاتجاه المخفي. */
+    private fun onlyShown(all: FloatArray, frame: Int, everything: Boolean): FloatArray {
+        val v = runCatching { project.query("bone_view", org.json.JSONObject().put("frame", frame)) as org.json.JSONObject }.getOrNull() ?: return all
+        fun ids(k: String) = v.getJSONArray(k).let { a -> List(a.length()) { a.getLong(it) } }
+        val keep = ids(if (everything) "live" else "control").toHashSet()
+        selBone?.let { keep += it }
+        eyeBones = ids("eyes").toSet()
+        val out = FloatArray(all.size); var n = 0; val got = ArrayList<Long>()
+        for (k in 0 until (if (all.isEmpty()) 0 else all[0].toInt())) {
+            val o = 1 + k * 8; val id = all[o].toLong()
+            if (id in keep) { all.copyInto(out, 1 + n * 8, o, o + 8); n++; got += id }
+        }
+        shownBones = got.toLongArray()
+        out[0] = n.toFloat()
+        return out.copyOf(1 + n * 8)
+    }
+
     private var ctlCache: List<Ctl> = emptyList(); private var ctlKey = -1 to -1
     fun cachedControllers(): List<Ctl> {
         val k = tick to frame

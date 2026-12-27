@@ -6,6 +6,7 @@ pub mod acting;
 pub mod anim;
 pub mod autorig;
 pub mod bodies;
+pub mod bone_view;
 pub mod cleanup;
 pub mod plus;
 mod plus_api;
@@ -601,9 +602,12 @@ impl Engine {
             "erase" => self.erase(u(a, "layer")?, f(a, "frame")?, f(a, "x")?, f(a, "y")?, f(a, "r")?),
             "pose" => self.pose(a),
             "auto_rig" => self.auto_rig(a),
+            "bone_view" => Ok(serde_json::to_value(bone_view::view(&self.doc, f(a, "frame")?)).unwrap_or_default()),
             "pick_bone" => {
                 let ctx = render::frame_ctx(&self.doc, f(a, "frame")?);
-                Ok(match rig::pick_bone(&self.doc, &render::shown_world(&self.doc, &ctx), f(a, "x")?, f(a, "y")?) {
+                // [only]: ما تنلمس عظمة مخفية عن المستخدم
+                let only: Option<std::collections::HashSet<u64>> = a.get("only").and_then(|v| v.as_array()).map(|v| v.iter().filter_map(|x| x.as_u64()).collect());
+                Ok(match rig::pick_bone_of(&self.doc, &render::shown_world(&self.doc, &ctx), f(a, "x")?, f(a, "y")?, only.as_ref()) {
                     Some((i, d)) if d <= f(a, "tol").unwrap_or(30.0) => json!({"bone": self.doc.bones[i].id, "dist": d}),
                     _ => Value::Null,
                 })
