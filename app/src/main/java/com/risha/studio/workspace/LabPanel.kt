@@ -148,7 +148,7 @@ fun LabPanelContent(st: WorkState, start: String = "") {
             LabeledSlider("النقاط", n, 2f..10f, "${n.toInt()}") { n = it }
             Acts {
                 Act("حط منحني على الطبقة", Ic.MotionPath) { st.lab("curver_add", "layer" to st.layerId, "n" to n.toInt()); st.lab = Lab.Curver; st.labSel = emptySet() }
-                if (has("curver")) { Touch(st, Lab.Curver); Act("شيله") { st.lab("plus_clear", "layer" to st.layerId, "what" to "curver"); if (st.lab == Lab.Curver) st.lab = null } }
+                if (has("curver")) { Act("إظهار نقاط التحكم") { st.lab = Lab.Curver; st.labSel = emptySet() }; Act("إخفاء نقاط التحكم") { st.lab = null; st.labSel = emptySet() }; Act("شيله") { st.lab("plus_clear", "layer" to st.layerId, "what" to "curver"); if (st.lab == Lab.Curver) st.lab = null } }
             }
             Text("شبكة من خطوطك", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Brand.DeepPurple)
             Acts {

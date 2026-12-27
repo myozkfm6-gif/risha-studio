@@ -495,7 +495,7 @@ pub fn talk(doc: &mut Document, a: &TalkArgs) -> Result<Talked, String> {
     // المدد أول: الكاميرا تعرف وين تروح
     let mut t = a.from.max(0.0).round();
     for l in &lines {
-        let args = crate::speech::SpeakArgs { text: l.text.clone(), start: t, end: None, amps: l.amps.clone(), switch: None, bone: None, amount: None, blink: true, head: true, hands: true };
+        let args = crate::speech::SpeakArgs { text: l.text.clone(), start: t, end: None, amps: l.amps.clone(), bright: None, switch: None, bone: None, amount: None, blink: true, head: true, hands: true };
         let (s, n) = crate::speech::span(doc.fps, &args);
         out.spans.push([s, s + n]);
         t = (s + n) as f32 + (fps * 0.3).round();
@@ -506,7 +506,7 @@ pub fn talk(doc: &mut Document, a: &TalkArgs) -> Result<Talked, String> {
     const TINT: [u32; 2] = [0xFFFFFFFF, 0xFFBDE7FF];
     for (l, sp) in lines.iter().zip(&out.spans) {
         let who = whom(&Some(l.who.clone()));
-        let args = crate::speech::SpeakArgs { text: l.text.clone(), start: sp[0] as f32, end: Some(sp[1] as f32), amps: l.amps.clone(), switch: None, bone: None, amount: None, blink: true, head: true, hands: true };
+        let args = crate::speech::SpeakArgs { text: l.text.clone(), start: sp[0] as f32, end: Some(sp[1] as f32), amps: l.amps.clone(), bright: None, switch: None, bone: None, amount: None, blink: true, head: true, hands: true };
         if crate::cast::on(doc, who.as_deref(), |d| crate::speech::speak(d, &args)).is_err() { let n = who.clone().unwrap_or_default(); if !out.silent.contains(&n) { out.silent.push(n); } }
         for other in names.iter().filter(|n| Some(*n) != who.as_ref()) { listen(doc, other, who.as_deref(), sp[0] as f32, sp[1] as f32); }
         let k = names.iter().position(|n| Some(n) == who.as_ref()).unwrap_or(0);

@@ -423,7 +423,7 @@ fun AudioPanelContent(st: WorkState) {
                 } }
                 AssistChip({
                     val bone = st.selBone; val layer = st.layer?.takeIf { it.kind == "image" }?.id
-                    if (bone == null && layer == null) st.message = "اختار عظمة الفم (أو طبقة صورة بيها أشكال فم) أولاً"
+                    if (bone == null && layer == null) st.run { val n = com.risha.studio.export.AudioMix.lipsyncMouths(ctx, st.project, c); st.message = "انعملت مزامنة الفم من الصوت: $n شكل" }
                     else st.run { val n = com.risha.studio.export.AudioMix.lipsync(ctx, st.project, c, bone, layer); st.message = "انعملت مزامنة الفم: $n مفتاح" }
                 }, { Text("مزامنة الفم ويا هالصوت") })
                 AssistChip({ st.speakOpen = true }, { Text("مزامنة أدق: اكتب الكلام المسجل") })

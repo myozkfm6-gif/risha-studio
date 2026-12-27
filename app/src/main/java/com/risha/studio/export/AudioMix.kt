@@ -160,6 +160,26 @@ object AudioMix {
         return e
     }
 
+    /** حدّة الصوت لكل إطار: تقاطعات الصفر بالثانية ÷ ١٠٠٠٠ (السين عالية، الواو واطية). */
+    fun brightness(pcm: ShortArray, fps: Int, trim: Float): FloatArray {
+        val per = (RATE / fps.coerceAtLeast(1)).coerceAtLeast(1)
+        val skip = (trim * RATE).toInt().coerceAtLeast(0)
+        return FloatArray(((pcm.size - skip) / per).coerceAtLeast(0)) { f ->
+            var n = 0; val a = skip + f * per
+            for (i in a + 1 until minOf(a + per, pcm.size)) if ((pcm[i] >= 0) != (pcm[i - 1] >= 0)) n++
+            (n * (RATE.toFloat() / per) / 10000f).coerceIn(0f, 1f)
+        }
+    }
+
+    /** يحلل التسجيل ويبدّل رسومات الفم (طبقات التبديل أو أقراص الكلام) وياه. يرجّع عدد المفاتيح. */
+    fun lipsyncMouths(ctx: Context, p: Project, c: AudioClip): Int {
+        val pcm = decode(tempFile(ctx, p, c.asset)); val fps = p.summary.fps
+        val a = JSONObject().put("start", c.start.toDouble()).put("blink", true)
+            .put("amps", JSONArray(envelope(pcm, fps, c.trim).map { it.toDouble() }))
+            .put("bright", JSONArray(brightness(pcm, fps, c.trim).map { it.toDouble() }))
+        return (p.call("speak", a) as JSONObject).getInt("keys")
+    }
+
     fun clipEnvelope(ctx: Context, p: Project, c: AudioClip): FloatArray =
         envelope(decode(tempFile(ctx, p, c.asset)), p.summary.fps, c.trim)
 

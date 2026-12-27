@@ -792,7 +792,7 @@ impl Engine {
             // switch طبقة تبديل وحدة (بدونها كل أفواه الشخصية)، bone عظمة فك بدل التبديل.
             "speak" => {
                 let args: speech::SpeakArgs = serde_json::from_value(a.clone()).map_err(|e| format!("طلب كلام غير صالح: {e}"))?;
-                if speech::mouths(&args.text).is_empty() { return Err("اكتب الكلام أولاً".into()); }
+                if speech::mouths(&args.text).is_empty() && args.amps.as_ref().map_or(true, |v| v.is_empty()) { return Err("اكتب الكلام أولاً".into()); }
                 let who = a.get("who").and_then(|v| v.as_str().map(String::from).or_else(|| v.as_u64().map(|n| n.to_string())));
                 let mut d = self.doc.clone();
                 let (start, len) = speech::span(d.fps, &args);

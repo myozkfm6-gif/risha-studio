@@ -136,6 +136,29 @@ pub fn timeline(m: &[(Mouth, f32)], start: u32, frames: u32, fps: u32, amps: Opt
         raw.push(m[k].0);
         seen += 1;
     }
+    held(&raw, start, hold)
+}
+
+/// شكل الفم من الصوت وحده (بدون نص): العلو يحدد قد ما ينفتح، وحدّة الصوت ([bright] = تقاطعات الصفر بالثانية ÷ ١٠٠٠٠)
+/// تفرق السين والشين (أسنان) عن الواو والضمة (شفايف مدورة). تقدير صوتي، مو تعرّف على الحروف.
+pub fn from_audio(amps: &[f32], bright: &[f32], start: u32, frames: u32, fps: u32) -> Vec<(u32, Mouth)> {
+    let hold = ((fps as f32 / 12.0).round() as u32).max(1);
+    let raw: Vec<Mouth> = (0..frames.max(1) as usize).map(|i| {
+        let v = amps.get(i).copied().unwrap_or(0.0);
+        let b = bright.get(i).copied();
+        if v < 0.08 { Rest }
+        else if b.is_some_and(|b| b > 0.45) { E }
+        else if v < 0.18 { Closed }
+        else if b.is_some_and(|b| b < 0.09) { if v > 0.5 { O } else { U } }
+        else if v > 0.55 { Open }
+        else if v > 0.32 { E }
+        else { Etc }
+    }).collect();
+    held(&raw, start, hold)
+}
+
+fn held(raw: &[Mouth], start: u32, hold: u32) -> Vec<(u32, Mouth)> {
+    let n = raw.len();
     // كل شكل يثبت مدة تنشاف (إطارين بـ24)، بس تسكير الشفاه ما يضيع
     let mut out: Vec<(u32, Mouth)> = Vec::new();
     for (i, v) in raw.iter().enumerate() {
@@ -235,6 +258,8 @@ pub struct SpeakArgs {
     #[serde(default)] pub end: Option<f32>,
     /// علو تسجيل الصوت لكل إطار
     #[serde(default)] pub amps: Option<Vec<f32>>,
+    /// حدّة الصوت لكل إطار: للمزامنة من الصوت بدون نص
+    #[serde(default)] pub bright: Option<Vec<f32>>,
     #[serde(default)] pub switch: Option<u64>,
     #[serde(default)] pub bone: Option<u64>,
     #[serde(default)] pub amount: Option<f32>,
@@ -276,9 +301,13 @@ fn dial_track(doc: &mut Document, bone: u64, ch: Channel, start: u32, end: u32, 
 pub fn speak(doc: &mut Document, a: &SpeakArgs) -> Result<Spoken, String> {
     use crate::smart;
     let m = mouths(&a.text);
-    if m.is_empty() { return Err("اكتب الكلام أولاً".into()); }
+    let amps = a.amps.as_deref().filter(|v| !v.is_empty());
+    if m.is_empty() && amps.is_none() { return Err("اكتب الكلام أولاً".into()); }
     let (start, len) = span(doc.fps, a);
-    let line = timeline(&m, start, len, doc.fps, a.amps.as_deref().filter(|v| !v.is_empty()));
+    let line = match amps {
+        Some(v) if m.is_empty() => from_audio(v, a.bright.as_deref().unwrap_or(&[]), start, len, doc.fps),
+        _ => timeline(&m, start, len, doc.fps, amps),
+    };
     let end = line.last().map_or(start, |l| l.0).max(start + len);
     let mut names = vec![];
     if let Some(b) = a.bone {
@@ -364,6 +393,13 @@ mod tests {
         assert_eq!([Open, E, U, W, Closed].map(|m| pick(&boy, m)), ["ai", "e", "u", "u", "mouth"]);
         let head = set(&["f, v", "th, l", "d, g, dg, k, n, ng", "ch, t", "b, m, p", "u, w, ou", "i, j, s, sh, z", "e, i", "o, ai", "r", "a", "rest"]);
         assert_eq!([F, L, Th, Closed, U, E, Rest].map(|m| pick(&head, m)), ["f, v", "th, l", "th, l", "b, m, p", "u, w, ou", "e, i", "rest"]);
+    }
+    #[test]
+    fn mouths_from_sound_alone() {
+        let amps = [0.0, 0.0, 0.9, 0.9, 0.9, 0.9, 0.4, 0.4, 0.0, 0.0, 0.8, 0.8];
+        let bright = [0.0, 0.0, 0.2, 0.2, 0.05, 0.05, 0.8, 0.8, 0.0, 0.0, 0.2, 0.2];
+        let t = from_audio(&amps, &bright, 5, 12, 24);
+        assert_eq!(t, [(5, Rest), (7, Open), (9, O), (11, E), (13, Rest), (15, Open), (17, Rest)]);
     }
     #[test]
     fn timing_follows_recording_and_keeps_closed_lips() {
