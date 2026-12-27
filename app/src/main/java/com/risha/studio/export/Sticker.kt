@@ -101,43 +101,102 @@ object Sticker {
     fun canVideo(): Boolean = runCatching { vp9(512, 512) != null }.getOrDefault(false)
     private fun vp9(w: Int, h: Int): String? = MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_VP9, w, h))
 
-    private fun encode(shots: List<Bitmap>, fps: Int, bits: Int, alpha: Boolean, progress: (Float) -> Unit): List<WebmAlpha.Packet> {
-        val w = shots[0].width; val h = shots[0].height
-        val name = vp9(w, h) ?: throw IllegalStateException("جهازك ما بيه مرمّز VP9 للملصق المتحرك. استخدم الملصق الثابت")
-        val codec = MediaCodec.createByCodecName(name); val out = ArrayList<WebmAlpha.Packet>(); val info = MediaCodec.BufferInfo()
-        try {
-            codec.configure(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_VP9, w, h).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-                setInteger(MediaFormat.KEY_BIT_RATE, bits.coerceAtLeast(20_000)); setInteger(MediaFormat.KEY_FRAME_RATE, fps); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
-            }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            codec.start()
-            var fed = 0; val quiet = System.nanoTime() + 60_000_000_000L
-            while (true) {
-                check(System.nanoTime() < quiet) { "مرمّز الملصق توقف عن الاستجابة" }
-                if (fed <= shots.size) { val i = codec.dequeueInputBuffer(5_000); if (i >= 0) {
-                    val t = fed * 1_000_000L / fps
-                    if (fed == shots.size) codec.queueInputBuffer(i, 0, 0, t, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                    else {
-                        val (y, u, v) = planes(shots[fed], alpha); val img = codec.getInputImage(i) ?: error("مرمّز الملصق ما يعطي صورة")
-                        img.planes.forEachIndexed { k, pl -> val pw = if (k == 0) w else w / 2; val ph = if (k == 0) h else h / 2; val src = arrayOf(y, u, v)[k]; val b = pl.buffer; val at = b.position()
-                            for (r in 0 until ph) for (x in 0 until pw) b.put(at + r * pl.rowStride + x * pl.pixelStride, src[r * pw + x]) }
-                        codec.queueInputBuffer(i, 0, w * h * 3 / 2, t, 0); progress((fed + 1f) / shots.size)
-                    }
-                    fed++
-                } }
-                val o = codec.dequeueOutputBuffer(info, 5_000)
-                if (o >= 0) {
-                    if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                        val b = codec.getOutputBuffer(o)!!; val d = ByteArray(info.size); b.position(info.offset); b.get(d)
-                        out += WebmAlpha.Packet(d, info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0)
-                    }
-                    codec.releaseOutputBuffer(o, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+    /** مرمّز VP9 ياخذ إطار إطار ويطلّع رزمه بالطابور [out]. */
+    private class Enc(val w: Int, val h: Int, val fps: Int, bits: Int, keyEvery: Int) {
+        private val codec = MediaCodec.createByCodecName(vp9(w, h) ?: throw IllegalStateException("جهازك ما بيه مرمّز VP9 بهالقياس"))
+        private val info = MediaCodec.BufferInfo()
+        val out = ArrayDeque<WebmAlpha.Packet>()
+        private var fed = 0
+        private var ended = false
+        init {
+            try {
+                codec.configure(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_VP9, w, h).apply {
+                    setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+                    setInteger(MediaFormat.KEY_BIT_RATE, bits.coerceAtLeast(20_000)); setInteger(MediaFormat.KEY_FRAME_RATE, fps); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, keyEvery)
+                }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                codec.start()
+            } catch (e: Exception) { codec.release(); throw e }
+        }
+
+        private fun drain(wait: Long) {
+            while (!ended) {
+                val o = codec.dequeueOutputBuffer(info, wait)
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) continue
+                if (o < 0) return
+                if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                    val b = codec.getOutputBuffer(o)!!; val d = ByteArray(info.size); b.position(info.offset); b.get(d)
+                    out.addLast(WebmAlpha.Packet(d, info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0))
                 }
+                codec.releaseOutputBuffer(o, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) ended = true
             }
-        } finally { runCatching { codec.stop() }; codec.release() }
-        check(out.size == shots.size) { "المرمّز طلّع ${out.size} إطار بدل ${shots.size}" }
-        return out
+        }
+
+        private fun slot(): Int {
+            val quiet = System.nanoTime() + 60_000_000_000L
+            while (true) {
+                val i = codec.dequeueInputBuffer(5_000); if (i >= 0) return i
+                drain(0); check(System.nanoTime() < quiet) { "المرمّز توقف عن الاستجابة" }
+            }
+        }
+
+        fun feed(shot: Bitmap, alpha: Boolean) {
+            val i = slot(); val (y, u, v) = planes(shot, alpha); val img = codec.getInputImage(i) ?: error("المرمّز ما يعطي صورة")
+            img.planes.forEachIndexed { k, pl -> val pw = if (k == 0) w else w / 2; val ph = if (k == 0) h else h / 2; val src = arrayOf(y, u, v)[k]; val b = pl.buffer; val at = b.position()
+                for (r in 0 until ph) for (x in 0 until pw) b.put(at + r * pl.rowStride + x * pl.pixelStride, src[r * pw + x]) }
+            codec.queueInputBuffer(i, 0, w * h * 3 / 2, fed * 1_000_000L / fps, 0); fed++
+            drain(0)
+        }
+
+        fun finish() {
+            codec.queueInputBuffer(slot(), 0, 0, fed * 1_000_000L / fps, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            val quiet = System.nanoTime() + 60_000_000_000L
+            while (!ended) { drain(5_000); check(System.nanoTime() < quiet) { "المرمّز توقف عن الاستجابة" } }
+        }
+        fun release() { runCatching { codec.stop() }; codec.release() }
+    }
+
+    private fun encode(shots: List<Bitmap>, fps: Int, bits: Int, alpha: Boolean, progress: (Float) -> Unit): List<WebmAlpha.Packet> {
+        val e = Enc(shots[0].width, shots[0].height, fps, bits, 10)
+        try { shots.forEachIndexed { i, s -> e.feed(s, alpha); progress((i + 1f) / shots.size) }; e.finish() } finally { e.release() }
+        check(e.out.size == shots.size) { "المرمّز طلّع ${e.out.size} إطار بدل ${shots.size}" }
+        return e.out.toList()
+    }
+
+    /** أكبر قياس (زوجي، بنفس النسبة) يقبله مرمّز VP9 بالجهاز. */
+    fun alphaSize(w: Int, h: Int): Pair<Int, Int> {
+        var k = 1f
+        while (k > 0.2f) {
+            val a = ((w * k).toInt() / 2 * 2).coerceAtLeast(2); val b = ((h * k).toInt() / 2 * 2).coerceAtLeast(2)
+            if (runCatching { vp9(a, b) != null }.getOrDefault(false)) return a to b
+            k *= 0.85f
+        }
+        throw IllegalStateException("جهازك ما بيه مرمّز VP9 للفيديو الشفاف. استخدم «صور PNG»")
+    }
+
+    /** فيديو كامل بخلفية شفافة لبرامج المونتاج (بدون صوت). */
+    fun alphaVideo(p: Project, scale: Float, file: File, progress: (Float) -> Unit): String {
+        val s = p.summary; val r = Renderer()
+        val (w, h) = alphaSize((s.width * scale).toInt(), (s.height * scale).toInt())
+        val drawScale = scale * w / (s.width * scale)
+        val bits = (w.toLong() * h * s.fps / 5).toInt().coerceIn(1_500_000, 30_000_000)
+        val color = Enc(w, h, s.fps, bits, 2)
+        val alpha = try { Enc(w, h, s.fps, bits / 3, 2) } catch (e: Exception) { color.release(); throw e }
+        var written = 0
+        try {
+            WebmAlpha.Writer(file, w, h, s.fps, s.frames).use { out ->
+                fun pump() { while (color.out.isNotEmpty() && alpha.out.isNotEmpty()) { out.add(color.out.removeFirst(), alpha.out.removeFirst()); written++ } }
+                for (i in 0 until s.frames) {
+                    val b0 = r.renderFrame(p, i.toFloat(), drawScale, true)
+                    val b = if (b0.width != w || b0.height != h) Bitmap.createScaledBitmap(b0, w, h, true).also { b0.recycle() } else b0
+                    color.feed(b, false); alpha.feed(b, true); b.recycle(); pump()
+                    progress((i + 1f) / s.frames)
+                }
+                color.finish(); alpha.finish(); pump()
+            }
+        } catch (e: Throwable) { file.delete(); throw e } finally { color.release(); alpha.release() }
+        check(written == s.frames) { "المرمّز طلّع $written إطار بدل ${s.frames}" }
+        return "فيديو شفاف ${w}×$h بدون صوت. برامج المونتاج: CapCut على الحاسبة، Premiere بإضافة WebM، DaVinci وAfter Effects تحتاج تحويل."
     }
 
     /** ألوان BT.601، أو قناة الشفافية بمكان الإضاءة. */
@@ -170,21 +229,58 @@ object WebmAlpha {
     private fun el(id: Long, s: String) = el(id, s.toByteArray())
     private fun join(vararg p: ByteArray): ByteArray { val o = ByteArrayOutputStream(p.sumOf { it.size }); p.forEach { o.write(it) }; return o.toByteArray() }
 
-    fun mux(w: Int, h: Int, fps: Int, color: List<Packet>, alpha: List<Packet>): ByteArray {
-        val head = el(0x1A45DFA3, join(el(0x4286, 1), el(0x42F7, 1), el(0x42F2, 4), el(0x42F3, 8), el(0x4282, "webm"), el(0x4287, 4), el(0x4285, 2)))
-        val ms = color.size * 1000.0 / fps
+    private fun header() = el(0x1A45DFA3, join(el(0x4286, 1), el(0x42F7, 1), el(0x42F2, 4), el(0x42F3, 8), el(0x4282, "webm"), el(0x4287, 4), el(0x4285, 2)))
+    private fun infoAndTracks(w: Int, h: Int, fps: Int, frames: Int): ByteArray {
+        val ms = frames * 1000.0 / fps
         val info = el(0x1549A966, join(el(0x2AD7B1, 1_000_000), el(0x4D80, "Risha"), el(0x5741, "Risha"), el(0x4489, java.nio.ByteBuffer.allocate(8).putDouble(ms).array())))
         val video = el(0xE0, join(el(0xB0, w.toLong()), el(0xBA, h.toLong()), el(0x53C0, 1)))
         val track = el(0xAE, join(el(0xD7, 1), el(0x73C5, 1), el(0x83, 1), el(0x9C, 0), el(0x86, "V_VP9"), el(0x23E383, 1_000_000_000L / fps), el(0x55EE, 1), video))
-        val blocks = ByteArrayOutputStream(); blocks.write(el(0xE7, 0))
-        fun at(i: Int) = i * 1000L / fps
-        color.forEachIndexed { i, c ->
-            val t = at(i).toInt()
-            val block = el(0xA1, join(byteArrayOf(0x81.toByte(), (t shr 8).toByte(), t.toByte(), 0), c.data))
-            val more = el(0x75A1, el(0xA6, join(el(0xEE, 1), el(0xA5, alpha[i].data))))
-            val back = if (c.key && alpha[i].key) ByteArray(0) else el(0xFB, java.nio.ByteBuffer.allocate(8).putLong(at(i - 1) - at(i)).array())
-            blocks.write(el(0xA0, join(block, more, el(0x9B, at(i + 1) - at(i)), back)))
+        return join(info, el(0x1654AE6B, track))
+    }
+
+    /** إطار [i] (لون + شفافية) كتلة وحدة، ووقتها نسبةً لبداية مجموعتها [from]. */
+    private fun group(i: Int, fps: Int, from: Long, c: Packet, a: Packet): ByteArray {
+        fun at(k: Int) = k * 1000L / fps
+        val t = (at(i) - from).toInt()
+        val block = el(0xA1, join(byteArrayOf(0x81.toByte(), (t shr 8).toByte(), t.toByte(), 0), c.data))
+        val more = el(0x75A1, el(0xA6, join(el(0xEE, 1), el(0xA5, a.data))))
+        val back = if (c.key && a.key) ByteArray(0) else el(0xFB, java.nio.ByteBuffer.allocate(8).putLong(at(i - 1) - at(i)).array())
+        return el(0xA0, join(block, more, el(0x9B, at(i + 1) - at(i)), back))
+    }
+
+    /** يكتب الملف على القرص وهو يستلم الإطارات، فأي طول ما يملي الرام. */
+    class Writer(file: File, w: Int, h: Int, private val fps: Int, frames: Int) : java.io.Closeable {
+        private val out = java.io.RandomAccessFile(file, "rw")
+        private var i = 0
+        private var from = 0L
+        private val cluster = ByteArrayOutputStream()
+        private val sizeAt: Long
+        init {
+            out.setLength(0); out.write(header()); out.write(num(0x18538067))
+            sizeAt = out.filePointer; out.write(ByteArray(8))
+            out.write(infoAndTracks(w, h, fps, frames))
         }
-        return head + el(0x18538067, join(info, el(0x1654AE6B, track), el(0x1F43B675, blocks.toByteArray())))
+        fun add(color: Packet, alpha: Packet) {
+            val t = i * 1000L / fps
+            // مجموعة جديدة عند كل إطار رئيسي، وقبل ما يطفح وقت الكتلة (١٦ بت)
+            if (cluster.size() > 0 && ((color.key && alpha.key) || t - from > 30_000)) flush()
+            if (cluster.size() == 0) { from = t; cluster.write(el(0xE7, t)) }
+            cluster.write(group(i, fps, from, color, alpha)); i++
+        }
+        private fun flush() { if (cluster.size() > 0) { out.write(el(0x1F43B675, cluster.toByteArray())); cluster.reset() } }
+        override fun close() {
+            try {
+                flush()
+                val size = out.length() - sizeAt - 8
+                out.seek(sizeAt); out.write(ByteArray(8) { if (it == 0) 1 else (size ushr (8 * (7 - it))).toByte() })
+            } finally { out.close() }
+        }
+    }
+
+    /** للملصقات القصيرة: نفس الملف بالرام. */
+    fun mux(w: Int, h: Int, fps: Int, color: List<Packet>, alpha: List<Packet>): ByteArray {
+        val blocks = ByteArrayOutputStream(); blocks.write(el(0xE7, 0))
+        color.forEachIndexed { i, c -> blocks.write(group(i, fps, 0L, c, alpha[i])) }
+        return header() + el(0x18538067, join(infoAndTracks(w, h, fps, color.size), el(0x1F43B675, blocks.toByteArray())))
     }
 }

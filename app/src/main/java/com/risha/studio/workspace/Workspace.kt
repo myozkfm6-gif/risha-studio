@@ -307,15 +307,24 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     if (st.ref3dOpen) Ref3DDialog(st) { st.ref3dOpen = false }
     st.textAt?.let { (tx, ty) -> TextDialog(onDismiss = { st.textAt = null }) { t, size, bold, anim, hold -> st.textAt = null
         when (anim) { 0 -> st.addText(t, size, tx, ty, bold); else -> st.animateText(t, size, tx, ty, bold, anim == 2, hold) } } }
-    if (exportOpen) ExportDialog(st, onDismiss = { exportOpen = false }) { fmt, scale, transparent, to, border, progress, done ->
-        scope.launch {
-            val r = withContext(Dispatchers.Default) { runCatching { Exporter.exportTo(ctx, project, fmt, st.frame, scale, transparent, to, border, null, progress) } }
-            done()
-            r.onSuccess { (f, uri) ->
-                st.message = if (uri != null) "تم الحفظ في ${if (fmt.mime.startsWith("video")) "الأفلام" else if (fmt.mime.startsWith("image")) "الصور" else "التنزيلات"}/Risha:\n${f.name}" else "تم التصدير: ${f.name}"
-                Exporter.lastNote?.let { st.message = st.message + "\n" + it }
-                shareFile(ctx, f, fmt.mime)
-            }.onFailure { st.message = "فشل التصدير: ${it.message}" }
+    val notifyAsk = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    if (exportOpen) ExportDialog(st, onDismiss = { exportOpen = false }) { fmt, scale, transparent, to, border, _, done ->
+        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            runCatching { notifyAsk.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+        runCatching { com.risha.studio.export.ExportJobs.start(ctx, project, fmt, st.frame, scale, transparent, to, border) }
+            .onSuccess { if (!it) { done(); st.message = "أكو تصدير شغال هسه، استنى يخلص" } }
+            .onFailure { done(); st.message = "فشل التصدير: ${it.message}" }
+    }
+    // النتيجة تطلع هنا حتى لو المستخدم سدّ نافذة التصدير أو طلع من التطبيق ورجع
+    com.risha.studio.export.ExportJobs.done?.let { d ->
+        LaunchedEffect(d) {
+            com.risha.studio.export.ExportJobs.done = null; exportOpen = false
+            val f = d.file
+            if (f == null) st.message = "فشل التصدير: ${d.error}" else {
+                st.message = if (d.uri != null) "تم الحفظ في ${if (d.format.mime.startsWith("video")) "الأفلام" else if (d.format.mime.startsWith("image")) "الصور" else "التنزيلات"}/Risha:\n${f.name}" else "الملف جاهز: ${f.name}"
+                d.note?.let { st.message = st.message + "\n" + it }
+                runCatching { shareFile(ctx, f, d.format.mime) }
+            }
         }
     }
     if (replaceAsk) ConfirmDialog("استبدال الهيكل الحالي؟", "يوجد هيكل وربط يدوي. البناء التلقائي يستبدلهم (تقدر تتراجع بعدين).", "استبدال",
@@ -839,7 +848,8 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
     var size by remember { mutableIntStateOf(0) }
     var fill by remember { mutableStateOf(true) }
     var border by remember { mutableStateOf(true) }
-    var progress by remember { mutableStateOf<Float?>(null) }
+    var checkProgress by remember { mutableStateOf<Float?>(null) }
+    val progress = checkProgress ?: com.risha.studio.export.ExportJobs.progress.takeIf { com.risha.studio.export.ExportJobs.running }
     val s = st.project.summary
     val target = place?.takeIf { fmt == Format.Mp4 }?.let { it.sizes[size.coerceAtMost(it.sizes.size - 1)] }
     // فاحص التشوه: اختياري، مطفي إلى أن المستخدم يشغله
@@ -848,9 +858,9 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
     var tears by remember { mutableStateOf<List<Tear>?>(null) }
     val scope = rememberCoroutineScope()
     val canCheck = s.bones.isNotEmpty() && fmt != Format.Risha && fmt != Format.Timelapse && fmt != Format.Png && fmt != Format.Sticker && fmt != Format.StickerVideo
-    val go = { progress = 0f; start(fmt, scale, transparent, target?.let { com.risha.studio.export.Reframe(it.w, it.h, fill) }, border, { progress = it }) { progress = null; onDismiss() } }
+    val go = { checkProgress = null; start(fmt, scale, transparent, target?.let { com.risha.studio.export.Reframe(it.w, it.h, fill) }, border, {}) { onDismiss() } }
     // نافذة مضغوطة تنسحب لفوق وجوه، حتى بالعرضي (الشاشة قصيرة) يبين الفيديو والدقة
-    com.risha.studio.ui.Dialog({ if (progress == null) onDismiss() }) {
+    com.risha.studio.ui.Dialog({ if (!checking) onDismiss() }) {
         Surface(shape = RoundedCornerShape(24.dp), color = Brand.Card) {
             Column(Modifier.widthIn(max = 560.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.92f).dp).padding(18.dp)) {
                 Text("تصدير", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple)
@@ -911,10 +921,10 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                     }
                     Text("الصيغة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                     // الفيديو أول شي
-                    val order = listOf(Format.Mp4, Format.Gif, Format.Png, Format.PngSeq, Format.Sprite, Format.Game, Format.Timelapse, Format.Sticker, Format.StickerVideo, Format.Risha)
+                    val order = listOf(Format.Mp4, Format.Gif, Format.Png, Format.PngSeq, Format.Sprite, Format.Game, Format.Timelapse, Format.Sticker, Format.StickerVideo, Format.WebmClear, Format.Risha)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         order.forEach { f ->
-                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Game -> "حزمة ألعاب"; Format.Sticker -> "ملصق ثابت"; Format.StickerVideo -> "ملصق متحرك"; Format.Sprite -> "ورقة إطارات للألعاب"; Format.Timelapse -> "🎞 فيديو طريقة الرسم"; Format.Risha -> "ملف المشروع"; else -> f.label }
+                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Game -> "حزمة ألعاب"; Format.Sticker -> "ملصق ثابت"; Format.StickerVideo -> "ملصق متحرك"; Format.WebmClear -> "فيديو شفاف WebM"; Format.Sprite -> "ورقة إطارات للألعاب"; Format.Timelapse -> "🎞 فيديو طريقة الرسم"; Format.Risha -> "ملف المشروع"; else -> f.label }
                             FilterChip(fmt == f, { fmt = f }, { Text(l, fontSize = 13.sp) }, enabled = progress == null)
                         }
                     }
@@ -944,13 +954,13 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                 progress?.let { LinearProgressIndicator({ it }, Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Brand.SunnyOrange) }
                 if (checking) Text("أفحص الشخصيات إطار إطار…", fontSize = 12.sp, color = Brand.Muted)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onDismiss, enabled = progress == null) { Text("إلغاء") }
+                    TextButton(onDismiss, enabled = !checking) { Text(if (com.risha.studio.export.ExportJobs.running) "خلّيه يكمل بالخلفية" else "إلغاء") }
                     Button({
                         if (!check || !canCheck || tears != null) { tears = null; go() }
                         else scope.launch {
-                            progress = 0f; checking = true
-                            val r = withContext(Dispatchers.Default) { runCatching { checkDistortion(st.project) { progress = it } } }
-                            checking = false; progress = null
+                            checkProgress = 0f; checking = true
+                            val r = withContext(Dispatchers.Default) { runCatching { checkDistortion(st.project) { checkProgress = it } } }
+                            checking = false; checkProgress = null
                             r.onSuccess { if (it.isEmpty()) go() else tears = it }.onFailure { st.message = "ما گدرت أفحص: ${it.message}"; onDismiss() }
                         }
                     }, enabled = progress == null) { Text(if (tears != null) "صدّر على أي حال" else "تصدير") }

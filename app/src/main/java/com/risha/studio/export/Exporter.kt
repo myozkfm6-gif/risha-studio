@@ -22,6 +22,7 @@ enum class Format(val label: String, val ext: String, val mime: String) {
     Mp4("فيديو MP4", "mp4", "video/mp4"),
     Game("حزمة ألعاب: صورة وحدة + JSON وGodot (ZIP شفاف)", "zip", "application/zip"),
     Sticker("ملصق تيليجرام ثابت (WebP شفاف 512)", "webp", "image/webp"),
+    WebmClear("فيديو بخلفية شفافة (WebM) للمونتاج", "webm", "video/webm"),
     StickerVideo("ملصق تيليجرام متحرك (WebM شفاف، 3 ثواني)", "webm", "video/webm"),
     Risha("ملف مشروع .risha", "risha", "application/octet-stream"),
     // لغات المحركات الثانية (المحرك يكتبها: native/core/src/exchange.rs)
@@ -89,6 +90,7 @@ object Exporter {
         lastNote = null
         when (f) {
             Format.Sticker -> { com.risha.studio.export.Sticker.still(p, frame.toFloat(), border, who, file); lastNote = "بتيليجرام: افتح بوت ‎@Stickers‎ واكتب ‎/newpack‎ وارسله كملف. (${file.length() / 1024} كيلوبايت)" }
+            Format.WebmClear -> lastNote = com.risha.studio.export.Sticker.alphaVideo(p, scale, file, progress)
             Format.StickerVideo -> lastNote = com.risha.studio.export.Sticker.video(p, frame, border, who, file, progress)
             Format.Png -> watermark(ctx, r.renderFrame(p, frame.toFloat(), scale, transparent)).also { b -> file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; b.recycle() }
             Format.PngSeq -> ZipOutputStream(file.outputStream()).use { z ->
@@ -189,7 +191,7 @@ object Exporter {
         if (Build.VERSION.SDK_INT < 29) return null
         val (coll, dir) = when (f) {
             Format.Png, Format.Gif, Format.Sprite, Format.Sticker -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_PICTURES
-            Format.Mp4, Format.Timelapse, Format.StickerVideo -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_MOVIES
+            Format.Mp4, Format.Timelapse, Format.StickerVideo, Format.WebmClear -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_MOVIES
             else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
         }
         val cv = ContentValues().apply {
