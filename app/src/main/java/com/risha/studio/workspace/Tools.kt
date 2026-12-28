@@ -29,9 +29,11 @@ class ToolController(private val st: WorkState) : CanvasInput {
     private fun doc(x: Float, y: Float): Pair<Float, Float> {
         val (a, b) = st.view.toDoc(x, y)
         val s = st.project.summary
-        return a.coerceIn(0f, s.width.toFloat()) to b.coerceIn(0f, s.height.toFloat())
+        return st.toScene(a.coerceIn(0f, s.width.toFloat()), b.coerceIn(0f, s.height.toFloat()))
     }
-    private fun tol(px: Float) = px / st.view.scale
+    /** نقطة اللمس الحقيقية بالمشهد (بدون حصر). */
+    private fun free(x: Float, y: Float): Pair<Float, Float> { val (a, b) = st.view.toDoc(x, y); return st.toScene(a, b) }
+    private fun tol(px: Float) = px / (st.view.scale * st.cameraZoom)
     /** الإصبع برا الورقة (على الأشرطة الفارغة حواليها). */
     private fun outside(x: Float, y: Float): Boolean {
         val (a, b) = st.view.toDoc(x, y); val s = st.project.summary
@@ -68,7 +70,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
         if (st.playing) st.playing = false
         val (dx, dy) = doc(x, y)
         // للمس الأشياء الموجودة (عظام وخطوط قديمة برا الورقة) نستعمل النقطة الحقيقية
-        val (rx, ry) = st.view.toDoc(x, y)
+        val (rx, ry) = free(x, y)
         sx = dx; sy = dy; lx = dx; ly = dy
         pts.clear()
         action = Action.None
@@ -190,7 +192,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
             Action.Hook -> st.run { st.project.call("hook_set", obj("layer" to st.layerId, "hook" to hookId, "frame" to st.frame, "x" to dx, "y" to dy), touch = false); st.live() }
             Action.Lattice -> st.run { st.project.call("lattice_move", obj("layer" to st.layerId, "frame" to st.frame, "index" to latIdx, "dx" to dx - lx, "dy" to dy - ly), touch = false); st.live() }
             Action.Pen -> { if (st.penPts.isNotEmpty()) { st.penPts[st.penPts.size - 1] = dx to dy; st.penPreview() } }
-            Action.Lab -> { val (rx, ry) = st.view.toDoc(x, y); st.lab?.let { lab.move(it, rx, ry) } }
+            Action.Lab -> { val (rx, ry) = free(x, y); st.lab?.let { lab.move(it, rx, ry) } }
             Action.None -> {}
         }
         lx = dx; ly = dy

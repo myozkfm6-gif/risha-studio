@@ -757,6 +757,15 @@ impl Engine {
                 self.edit(|d| crate::perform::write(d, &args, who.as_deref())).map(|r| serde_json::to_value(r).unwrap())
             })(),
             "dances" => Ok(json!(crate::acting::DANCES.iter().map(|s| json!({"id": s.0, "name": s.1})).collect::<Vec<_>>())),
+            // مصفوفة الكاميرا بالإطار: صورة النقاط (0,0) و(1,0) و(0,1) — الواجهة تحط العظام واللمس ويا المشهد
+            "camera_matrix" => (|| {
+                let frame = f(a, "frame")?;
+                let ctx = crate::render::frame_ctx(&self.doc, frame);
+                let cam = crate::fx::camera_at(&self.doc, &ctx.pose, frame);
+                let m = crate::fx::view_matrix(&self.doc, cam, 1.0).unwrap_or_default();
+                let ((x0, y0), (x1, y1), (x2, y2)) = (m.apply(0.0, 0.0), m.apply(1.0, 0.0), m.apply(0.0, 1.0));
+                Ok(json!([x0, y0, x1, y1, x2, y2]))
+            })(),
             "camera_moves" => Ok(json!(crate::stage::MOVES.iter().map(|s| json!({"id": s.0, "name": s.1})).collect::<Vec<_>>())),
             "palette" => crate::wardrobe::palette(&self.doc, who(a).as_deref()).map(|v| json!(v)),
             "swap_color" => (|| {

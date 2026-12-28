@@ -1462,3 +1462,16 @@ fn new_move_on_a_looping_character_stays_in_its_place() {
         }
     }
 }
+
+#[test]
+fn camera_matrix_follows_scene_camera() {
+    let mut e = Engine::new(Document::new("cam", 1920, 1080, 24, 48));
+    let id = e.call("camera_matrix", &serde_json::json!({"frame": 0})).unwrap();
+    assert_eq!(id, serde_json::json!([0.0, 0.0, 1.0, 0.0, 0.0, 1.0]));
+    e.call("exec", &serde_json::json!({"op": "set_key", "target": {"type": "camera"}, "channel": "sx", "frame": 0, "value": 2.0, "interp": {"kind": "linear"}})).unwrap();
+    let m = e.call("camera_matrix", &serde_json::json!({"frame": 0})).unwrap();
+    let v: Vec<f64> = m.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+    // زوم ×2 حول مركز الورقة: المركز يبقى، والزاوية (0,0) تروح إلى (-960,-540)
+    assert!((v[0] + 960.0).abs() < 0.01 && (v[1] + 540.0).abs() < 0.01, "{v:?}");
+    assert!((v[2] - v[0] - 2.0).abs() < 1e-3, "{v:?}");
+}

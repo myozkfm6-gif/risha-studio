@@ -220,6 +220,28 @@ class WorkState(val project: Project) {
     /** آخر خط انرسم، يبقى ظاهر لحد ما توصل الرسمة الجديدة من الخيط الثاني. */
     var ghost: PreviewStroke? = null
 
+    /** كاميرا المشهد بهالإطار كمصفوفة: المشهد ← الورقة. العظام والتحديد واللمس لازم يمرون منها. */
+    private var camKey = -1L to -1; private var camM = android.graphics.Matrix(); private var camInv = android.graphics.Matrix(); private var camZ = 1f
+    fun camera(frame: Int): android.graphics.Matrix {
+        val k = (tick.toLong() * 7919 + liveTick) to frame
+        if (k != camKey) {
+            camKey = k
+            val a = runCatching { project.query("camera_matrix", org.json.JSONObject().put("frame", frame)) as org.json.JSONArray }.getOrNull()
+            camM = android.graphics.Matrix(); camZ = 1f
+            if (a != null && a.length() == 6) {
+                val v = FloatArray(6) { a.getDouble(it).toFloat() }
+                camM.setValues(floatArrayOf(v[2] - v[0], v[4] - v[0], v[0], v[3] - v[1], v[5] - v[1], v[1], 0f, 0f, 1f))
+                camZ = kotlin.math.hypot(v[2] - v[0], v[3] - v[1]).coerceAtLeast(0.05f)
+            }
+            camInv = android.graphics.Matrix().also { if (!camM.invert(it)) it.reset() }
+        }
+        return camM
+    }
+    /** تكبير الكاميرا بالإطار الحالي (حتى سمك خطوط العظام ومساحة اللمس تبقى ثابتة على الشاشة). */
+    val cameraZoom: Float get() { camera(frame); return camZ }
+    /** نقطة على الورقة ← نقطة بالمشهد (عكس الكاميرا). */
+    fun toScene(x: Float, y: Float): Pair<Float, Float> { camera(frame); val p = floatArrayOf(x, y); camInv.mapPoints(p); return p[0] to p[1] }
+
     private var boneCache = FloatArray(0); private var boneKey = -1L to -1; private var boneShow: Pair<Boolean, Pair<Long?, Boolean>> = false to (null to false)
     /** أماكن العظام بهالإطار (تنحسب مرة وحدة لكل تغيير، مو لكل رسمة شاشة). */
     fun cachedBones(frame: Int): FloatArray {

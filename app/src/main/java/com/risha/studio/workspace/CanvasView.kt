@@ -219,16 +219,18 @@ fun DocCanvas(
                 }
             }
             c.restore()
-            // مسار الحركة ومعاينة الضربة الجارية: كلها داخل الورقة
+            // مسار الحركة ومعاينة الضربة الجارية: كلها داخل الورقة، وويا كاميرا المشهد
             c.save(); c.clipRect(0f, 0f, s.width.toFloat(), s.height.toFloat())
+            val camM = st.camera(st.frame); val k = st.view.scale * st.cameraZoom
+            c.concat(camM)
             path?.let { pts ->
                 if (pts.size >= 4) {
-                    line.color = 0xFF2EA8E6.toInt(); line.alpha = 220; line.strokeWidth = 2f / st.view.scale
+                    line.color = 0xFF2EA8E6.toInt(); line.alpha = 220; line.strokeWidth = 2f / k
                     val pp = android.graphics.Path(); pp.moveTo(pts[0], pts[1])
                     var i = 2; while (i + 1 < pts.size) { pp.lineTo(pts[i], pts[i + 1]); i += 2 }
                     c.drawPath(pp, line)
                     fillP.color = 0xFF2EA8E6.toInt(); fillP.alpha = 255
-                    i = 0; while (i + 1 < pts.size) { c.drawCircle(pts[i], pts[i + 1], (if (i / 2 == st.frame) 6f else 2.2f) / st.view.scale, fillP); i += 2 }
+                    i = 0; while (i + 1 < pts.size) { c.drawCircle(pts[i], pts[i + 1], (if (i / 2 == st.frame) 6f else 2.2f) / k, fillP); i += 2 }
                 }
             }
             // معاينة الضربة الجارية
@@ -241,16 +243,17 @@ fun DocCanvas(
                     while (i + 1 < pv.points.size) { path.lineTo(pv.points[i], pv.points[i + 1]); i += 2 }
                     if (pv.closed) path.close()
                     if (pv.fill != 0) { fillP.color = pv.fill; fillP.alpha = 160; c.drawPath(path, fillP) }
-                    if (pv.dashed) line.pathEffect = android.graphics.DashPathEffect(floatArrayOf(10f / st.view.scale, 8f / st.view.scale), 0f)
+                    if (pv.dashed) line.pathEffect = android.graphics.DashPathEffect(floatArrayOf(10f / k, 8f / k), 0f)
                     c.drawPath(path, line)
                     line.pathEffect = null
                 }
             }
             c.restore()
-            // إطار التحديد
+            // إطار التحديد (ويا الكاميرا مثل المشهد)
+            c.save(); c.concat(camM)
             st.selBox?.let { b ->
-                line.color = 0xFF2EA8E6.toInt(); line.alpha = 255; line.strokeWidth = 2f / st.view.scale
-                line.pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f / st.view.scale, 6f / st.view.scale), 0f)
+                line.color = 0xFF2EA8E6.toInt(); line.alpha = 255; line.strokeWidth = 2f / k
+                line.pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f / k, 6f / k), 0f)
                 c.drawRect(b[0] + st.dragDx, b[1] + st.dragDy, b[2] + st.dragDx, b[3] + st.dragDy, line)
                 line.pathEffect = null
             }
@@ -259,8 +262,8 @@ fun DocCanvas(
                 val o = st.project.call("hooks", org.json.JSONObject().put("layer", st.layerId).put("frame", st.frame), touch = false) as? org.json.JSONObject
                 val a = o?.optJSONArray("hooks")
                 if (a != null) for (i in 0 until a.length()) {
-                    val h = a.getJSONObject(i); val hx = h.getDouble("x").toFloat(); val hy = h.getDouble("y").toFloat(); val r = 9f / st.view.scale
-                    line.color = 0xFF9B2C7A.toInt(); line.alpha = 255; line.strokeWidth = 2f / st.view.scale
+                    val h = a.getJSONObject(i); val hx = h.getDouble("x").toFloat(); val hy = h.getDouble("y").toFloat(); val r = 9f / k
+                    line.color = 0xFF9B2C7A.toInt(); line.alpha = 255; line.strokeWidth = 2f / k
                     fillP.color = if (h.optBoolean("keyed")) 0xFFFFC93C.toInt() else 0xFFFFFFFF.toInt(); fillP.alpha = 255
                     c.drawCircle(hx, hy, r, fillP); c.drawCircle(hx, hy, r, line)
                     c.drawLine(hx - r * 1.6f, hy, hx + r * 1.6f, hy, line); c.drawLine(hx, hy - r * 1.6f, hx, hy + r * 1.6f, line)
@@ -273,20 +276,21 @@ fun DocCanvas(
                     val cols = o.getInt("cols"); val rows = o.getInt("rows"); val a = o.getJSONArray("points")
                     val px = { i: Int -> a.getJSONArray(i).getDouble(0).toFloat() }
                     val py = { i: Int -> a.getJSONArray(i).getDouble(1).toFloat() }
-                    line.color = 0xFFF43D4E.toInt(); line.alpha = 200; line.strokeWidth = 1.6f / st.view.scale
+                    line.color = 0xFFF43D4E.toInt(); line.alpha = 200; line.strokeWidth = 1.6f / k
                     for (r in 0 until rows) for (cc in 0 until cols) { val i = r * cols + cc
                         if (cc + 1 < cols) c.drawLine(px(i), py(i), px(i + 1), py(i + 1), line)
                         if (r + 1 < rows) c.drawLine(px(i), py(i), px(i + cols), py(i + cols), line) }
                     fillP.color = if (o.optBoolean("keyed")) 0xFFFFC93C.toInt() else 0xFFFFFFFF.toInt(); fillP.alpha = 255
-                    for (i in 0 until a.length()) { c.drawCircle(px(i), py(i), 7f / st.view.scale, fillP); c.drawCircle(px(i), py(i), 7f / st.view.scale, line) }
+                    for (i in 0 until a.length()) { c.drawCircle(px(i), py(i), 7f / k, fillP); c.drawCircle(px(i), py(i), 7f / k, line) }
                 }
             }
             if (st.lab != null) runCatching { LabOverlay.draw(c, st, fillP, line) }
             // العظام
             if ((st.mode != Mode.Draw || st.lab == Lab.Swing) && st.showBones && !st.clean) {
                 val bones = st.cachedBones(st.frame)
-                BoneOverlay.draw(c, bones, st.selBone, st.view.scale, st.smartLabels(), fillP, line, labelP, st.eyeBones)
+                BoneOverlay.draw(c, bones, st.selBone, k, st.smartLabels(), fillP, line, labelP, st.eyeBones)
             }
+            c.restore()
             c.restore()
         }
     }
