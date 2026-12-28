@@ -363,6 +363,11 @@ impl Engine {
                 let cx = f(a, "cx").unwrap_or(self.doc.width as f32 / 2.0);
                 self.edit(|d| autorig::mirror_bone(d, bone, cx)).map(|v| json!({"bones": v}))
             })(),
+            "mirror_limb" => (|| {
+                let bone = u(a, "bone")?;
+                let cx = a.get("cx").and_then(|v| v.as_f64()).map(|v| v as f32);
+                self.edit(|d| autorig::mirror_limb(d, bone, cx)).map(|(b, n)| json!({"bones": b, "strokes": n}))
+            })(),
             "auto_name_bones" => self.edit(|d| Ok(autorig::auto_name(d))).map(|n| json!({"renamed": n})),
             "skeleton_tree" => Ok(self.skeleton_tree()),
             "controllers" => (|| {
@@ -907,6 +912,42 @@ impl Engine {
                 let args: crate::acting::DanceArgs = serde_json::from_value(a.clone()).map_err(|e| format!("رقصة غير صالحة: {e}"))?;
                 let who = who(a);
                 self.edit(|d| crate::acting::dance(d, who.as_deref(), &args)).map(|k| json!({"keys": k}))
+            })(),
+            "walk_styles" => Ok(json!(crate::kit::STYLES.iter().map(|s| json!({"id": s.0, "name": s.1})).collect::<Vec<_>>())),
+            "walk_style" => (|| {
+                let style = s(a, "style").ok_or("الأسلوب ناقص")?; let w = who(a);
+                let (from, to) = (f(a, "from").unwrap_or(0.0).max(0.0), f(a, "to").unwrap_or(self.doc.frames as f32 - 1.0));
+                self.edit(|d| crate::kit::style(d, w.as_deref(), &style, from, to)).map(|end| json!({"to": end}))
+            })(),
+            "hand_shapes" => Ok(json!(crate::kit::HANDS.iter().map(|s| json!({"id": s.0, "name": s.1})).collect::<Vec<_>>())),
+            "hand_shape" => (|| {
+                let (shape, side) = (s(a, "shape").ok_or("الشكل ناقص")?, s(a, "side").unwrap_or_else(|| "both".into())); let w = who(a);
+                let from = f(a, "from").unwrap_or(0.0);
+                self.edit(|d| crate::kit::hand(d, w.as_deref(), &side, &shape, from)).map(|n| json!({"fingers": n}))
+            })(),
+            "stances" => Ok(json!(crate::kit::STANCES.iter().map(|s| json!({"id": s.0, "name": s.1})).collect::<Vec<_>>())),
+            "stance" => (|| {
+                let kind = s(a, "kind").ok_or("الوضعية ناقصة")?; let w = who(a);
+                let (from, secs) = (f(a, "from").unwrap_or(0.0), f(a, "seconds").unwrap_or(0.8));
+                let chair = a.get("chair").and_then(|v| v.as_bool()).unwrap_or(false);
+                let face = f(a, "face").ok();
+                self.edit(|d| crate::kit::stance(d, w.as_deref(), &kind, from, secs, chair, face)).map(|n| json!({"keys": n}))
+            })(),
+            "collide" => (|| {
+                let w = who(a); let things = ids(a, "layers").unwrap_or_default();
+                let (from, to) = (f(a, "from").unwrap_or(0.0), f(a, "to").unwrap_or(self.doc.frames as f32 - 1.0));
+                self.edit(|d| crate::kit::collide(d, w.as_deref(), from, to, &things)).map(|r| serde_json::to_value(r).unwrap())
+            })(),
+            "blend_motion" => (|| {
+                let w = who(a); let (at, n) = (f(a, "at")?, f(a, "frames").unwrap_or(self.doc.fps as f32 * 0.35));
+                self.edit(|d| crate::kit::blend(d, w.as_deref(), at, n)).map(|k| json!({"keys": k}))
+            })(),
+            "face_set" => (|| {
+                let w = who(a); let frame = f(a, "frame").unwrap_or(0.0);
+                let flag = |k: &str| a.get(k).and_then(|v| v.as_bool()).unwrap_or(true);
+                let at = match (f(a, "x"), f(a, "y"), f(a, "w")) { (Ok(x), Ok(y), Ok(wd)) => Some((x, y, wd)), _ => None };
+                let (m, e) = (flag("mouth"), flag("eyes"));
+                self.edit(|d| crate::kit::face_set(d, w.as_deref(), frame, m, e, at)).map(|r| serde_json::to_value(r).unwrap())
             })(),
             "motion_copy" => crate::acting::copy_motion(&self.doc, who(a).as_deref(), f(a, "from").unwrap_or(0.0).max(0.0), f(a, "to").unwrap_or(self.doc.frames as f32 - 1.0)).map(|m| serde_json::to_value(m).unwrap()),
             "motion_paste" => (|| {

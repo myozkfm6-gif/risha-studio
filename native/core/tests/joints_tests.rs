@@ -66,3 +66,16 @@ fn separate_pieces_get_a_hidden_patch() {
     assert_eq!(d.layers.len(), 3); assert!(d.layers[0].name.starts_with(joints::PATCH)); assert_eq!(d.layers[0].cells[0].strokes[0].fill, Some(0xFFE0A070));
     assert!(joints::scan(&d, None).is_empty(), "الفحص الثاني نظيف");
 }
+
+/// الي يصير تلقائياً ويا بناء العظام: الكوع يتدور بلا ما تنضاف طبقة.
+#[test]
+fn soften_rounds_the_elbow_without_adding_layers() {
+    let mut d = Document::new("t", 600, 400, 24, 24); d.layers.clear();
+    let (a, b) = arm(&mut d); let l = tube(&mut d, "ذراع", 100.0, 400.0);
+    weights::auto(&mut d, l, Some(&[a, b])).unwrap(); weights::smooth(&mut d, l, 6).unwrap();
+    let before = thick(&d, b);
+    assert_eq!(joints::soften(&mut d), 1);
+    assert_eq!(d.layers.len(), 1);
+    assert!(thick(&d, b) > before + 1.0, "الكوع بعده منعصر {before} {}", thick(&d, b));
+    assert_eq!(joints::soften(&mut d), 0);
+}

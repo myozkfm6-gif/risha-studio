@@ -38,6 +38,7 @@ class SmoothTest : LabKit() {
     @Test fun loopComesFromMemory() {
         val p = open(files(14)[6]); val st = WorkState(p); val a = (0 until p.summary.frames).map { st.cachedDrawList(it) }; val b = (0 until p.summary.frames).map { st.cachedDrawList(it) }
         a.indices.forEach { assertSame("إطار $it انحسب من جديد", a[it], b[it]) }
+        st.redraw(); assertSame("سحب التحديد ما يعيد حساب الرسمة", a[0], st.cachedDrawList(0))
         st.touch(); assertNotSame("بعد التعديل لازم ينحسب من جديد", a[0], st.cachedDrawList(0))
     }
 

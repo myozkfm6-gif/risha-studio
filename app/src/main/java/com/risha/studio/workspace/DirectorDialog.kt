@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
 /** أقسام المخرج. */
 enum class Stage(val label: String, val ic: Ic) {
     Move("حركة ورقص", Ic.Spark), Camera("الكاميرا", Ic.Film), Two("شخصيتين", Ic.Character), Talk("حوار وترجمة", Ic.Speak),
-    Hold("مسك وجمهور", Ic.Hook), Wear("ألوان وملابس", Ic.Palette), Sound("مخزن الأصوات", Ic.Music), Wind("الهوا", Ic.Wind),
+    Kit("أدوات الشخصية", Ic.Character), Hold("مسك وجمهور", Ic.Hook), Wear("ألوان وملابس", Ic.Palette), Sound("مخزن الأصوات", Ic.Music), Wind("الهوا", Ic.Wind),
 }
 
 private fun JSONArray.objs() = (0 until length()).map(::getJSONObject)
@@ -169,6 +169,7 @@ fun DirectorDialog(st: WorkState, start: Stage = Stage.Move, onDismiss: () -> Un
                                         AssistChip({ val m = MotionClip.load(ctx); if (m == null) { note = "انسخ حركة أول"; bad = true } else cmd("motion_paste", obj("motion" to m, "from" to from).actor()) { "انلصقت الحركة بقياس هالشخصية" } }, { Text("الصقها هنا", fontSize = 12.sp) }, enabled = !busy)
                                     }
                                 }
+                                Stage.Kit -> KitTab(st, who, from, secs, { secs = it }, busy, { note = it; bad = true }) { m, a, ok -> cmd(m, a, ok) }
                                 Stage.Camera -> {
                                     Head("كاميرا بعمق", "يوزع السما والبعيد والگدام على أعماق، والكاميرا تتحرك بينهم مثل الأفلام. الصورة الواگفة ما تتغير")
                                     AssistChip({ go { val r = withContext(Dispatchers.Default) { st.project.call("auto_depth", obj("frame" to from)) } as JSONArray; val n = (0 until r.length()).count { r.getJSONArray(it).getDouble(1) != 1.0 }; "صار عمق لـ$n طبقة" } }, { Text("سوّي عمق للمشهد", fontSize = 12.sp) }, leadingIcon = { Icon(Ic.Layers, Brand.SunnyOrange, 16.dp) }, enabled = !busy)
@@ -186,7 +187,7 @@ fun DirectorDialog(st: WorkState, start: Stage = Stage.Move, onDismiss: () -> Un
                                         Head("الأول"); Chips { cast.forEach { (k, v) -> FilterChip(a == k, { if (b == k) b = a; a = k }, { Text(v, fontSize = 12.sp) }) } }
                                         Head("الثاني"); Chips { cast.forEach { (k, v) -> FilterChip(b == k, { if (a == k) a = b; b = k }, { Text(v, fontSize = 12.sp) }) } }
                                         Head("شيسوون", "الإيد توگف على جسم الثاني وما تعبره")
-                                        Chips { listOf("handshake" to "مصافحة", "highfive" to "كفك", "hug" to "حضن", "push" to "دفعة").forEach { (k, n) -> AssistChip({ cmd("meet", obj("kind" to k, "a" to a, "b" to b, "from" to from)) { r -> "$n من الإطار ${r.optInt("from") + 1} إلى ${r.optInt("to") + 1}" } }, { Text(n, fontSize = 12.sp) }, enabled = !busy) } }
+                                        Chips { listOf("handshake" to "مصافحة", "highfive" to "كفك", "hug" to "حضن", "push" to "دفعة", "pull" to "سحبة").forEach { (k, n) -> AssistChip({ cmd("meet", obj("kind" to k, "a" to a, "b" to b, "from" to from)) { r -> "$n من الإطار ${r.optInt("from") + 1} إلى ${r.optInt("to") + 1}" } }, { Text(n, fontSize = 12.sp) }, enabled = !busy) } }
                                     }
                                 }
                                 Stage.Talk -> TalkTab(st, cast, busy, { note = it; bad = true }) { go(it) }
@@ -195,10 +196,10 @@ fun DirectorDialog(st: WorkState, start: Stage = Stage.Move, onDismiss: () -> Un
                                     var hand by remember { mutableStateOf("") }; var after by remember { mutableStateOf("") }; var keep by remember { mutableStateOf(true) }
                                     Head("خلّي الشخصية تمسك شي", "ارسم الشي أو ضيفه صورة بطبقة لحاله، اختار الطبقة، وارجع هنا")
                                     Text("الطبقة المختارة: ${l?.name ?: "ماكو"}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    Chips { listOf("" to "أقرب إيد", "r" to "اليمين", "l" to "اليسار").forEach { (k, n) -> FilterChip(hand == k, { hand = k }, { Text(n, fontSize = 12.sp) }) } }
+                                    Chips { listOf("" to "أقرب إيد", "r" to "اليمين", "l" to "اليسار", "both" to "بالإيدين (صندوق/كوب)").forEach { (k, n) -> FilterChip(hand == k, { hand = k }, { Text(n, fontSize = 12.sp) }) } }
                                     Chips { FilterChip(keep, { keep = true }, { Text("يبقى بإيدها", fontSize = 12.sp) }); listOf("" to "تتركه بمكانه", "drop" to "يوگع", "throw" to "ترميه").forEach { (k, n) -> FilterChip(!keep && after == k, { keep = false; after = k }, { Text(n, fontSize = 12.sp) }) } }
                                     if (!keep) Amount("مدة المسك", secs, 0.5f..20f, { "${"%.1f".format(it)} ث" }) { secs = it }
-                                    Button({ cmd("hold", obj("layer" to st.layerId, "hand" to hand, "from" to from, "after" to after).actor().apply { if (!keep) put("to", to) }) { r -> if (r.optBoolean("reach", true)) "مسكته بالإيد ${if (r.optString("hand") == "r") "اليمين" else "اليسار"}" else "مسكته، بس جان بعيد عن الإيد: قرّبه أكثر" } }, enabled = !busy && l != null) { Text("خلّيها تمسكه") }
+                                    Button({ cmd("hold", obj("layer" to st.layerId, "hand" to hand, "from" to from, "after" to after).actor().apply { if (!keep) put("to", to) }) { r -> if (r.optBoolean("reach", true)) if (r.optString("hand") == "both") "حملته بالإيدين الثنتين" else "مسكته بالإيد ${if (r.optString("hand") == "r") "اليمين" else "اليسار"}" else "مسكته، بس جان بعيد عن الإيد: قرّبه أكثر" } }, enabled = !busy && l != null) { Text("خلّيها تمسكه") }
                                     Head("جمهور من نفس الشخصية", "كل واحد بلون ملابس وحجم وتوقيت مختلف، والبعيد أصغر")
                                     var n by remember { mutableFloatStateOf(12f) }; var front by remember { mutableStateOf(false) }; var act by remember { mutableStateOf("idle") }
                                     Amount("العدد", n, 2f..40f, { "${it.roundToInt()}" }) { n = it }
@@ -318,4 +319,64 @@ private fun WindTab(st: WorkState, busy: Boolean, cmd: (String, JSONObject, (JSO
     Head("خلّي الرسمة نفسها تتمايل", "شجرة، علم، ستارة، زرع: اختار طبقتها، ومن وين مثبتة")
     Text("الطبقة المختارة: ${st.layer?.name ?: "ماكو"}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
     Chips { listOf("bottom" to "من جوه (شجرة)", "top" to "من فوگ (ستارة)", "left" to "من اليسار (علم)", "right" to "من اليمين (علم)").forEach { (k, n) -> AssistChip({ cmd("wind_sway", obj("layer" to st.layerId, "hold" to k)) { "صارت تتمايل بالهوا" + if (w == null) ". شغّل هوا المشهد حتى تتحرك" else "" } }, { Text(n, fontSize = 12.sp) }, enabled = !busy) } }
+}
+
+/** مكتبة الحركات المحفوظة باسم: تبقى بكل المشاريع. */
+object MotionShelf {
+    private fun file(c: Context) = File(c.filesDir, "motion_shelf.json")
+    fun list(c: Context): List<JSONObject> = runCatching { JSONArray(file(c).readText()).objs() }.getOrDefault(emptyList())
+    private fun write(c: Context, v: List<JSONObject>) = file(c).writeText(JSONArray(v).toString())
+    fun add(c: Context, name: String, motion: Any) = write(c, list(c) + obj("name" to name, "motion" to motion))
+    fun remove(c: Context, at: Int) = write(c, list(c).filterIndexed { i, _ -> i != at })
+}
+
+/** أساليب المشي، مكتبة الحركة، أشكال الإيد، القعدة، تصادم الإيد، دمج الحركات، والوجه الجاهز. */
+@Composable
+private fun KitTab(st: WorkState, who: String?, from: Int, secs: Float, setSecs: (Float) -> Unit, busy: Boolean, fail: (String) -> Unit, cmd: (String, JSONObject, (JSONObject) -> String) -> Unit) {
+    val ctx = LocalContext.current
+    val last = st.project.summary.frames - 1
+    fun args(vararg p: Pair<String, Any>) = obj(*p).apply { if (who != null) put("who", who) }
+    Amount("المدة", secs, 0.5f..20f, { "${"%.1f".format(it)} ث" }, setSecs)
+
+    Head("أسلوب المشي والحركة", "سوّي مشي أو ركض من «حركة ورقص» أول، وبعدين اختار أسلوبه")
+    Chips { remember { st.ask("walk_styles").objs() }.forEach { s -> val n = s.getString("name")
+        AssistChip({ cmd("walk_style", args("style" to s.getString("id"), "from" to 0, "to" to last)) { "صار الأسلوب «$n»" } }, { Text(n, fontSize = 12.sp) }, enabled = !busy) } }
+
+    Head("مكتبة الحركات", "احفظ حركة هالشخصية باسم، ولبّسها أي شخصية بأي مشروع")
+    var shelf by remember { mutableStateOf(MotionShelf.list(ctx)) }
+    var name by remember { mutableStateOf("") }
+    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("اسم الحركة", fontSize = 12.sp) })
+    Chips { AssistChip({ val label = name.trim()
+        runCatching { st.project.call("motion_copy", args("from" to 0, "to" to last)) }
+            .onSuccess { m -> MotionShelf.add(ctx, label.ifEmpty { "حركة ${shelf.size + 1}" }, m as Any); shelf = MotionShelf.list(ctx); name = "" }
+            .onFailure { fail(it.message ?: "ما صار") }
+    }, { Text("احفظ الحركة", fontSize = 12.sp) }, enabled = !busy) }
+    Chips { shelf.forEachIndexed { i, m -> val n = m.getString("name")
+        InputChip(false, { cmd("motion_paste", args("motion" to m.getJSONObject("motion"), "from" to from)) { "انلصقت «$n»" } }, { Text(n, fontSize = 12.sp) }, enabled = !busy,
+            trailingIcon = { Box(Modifier.clickable { MotionShelf.remove(ctx, i); shelf = MotionShelf.list(ctx) }) { Icon(Ic.Trash, Brand.Muted, 14.dp) } }) } }
+
+    Head("شكل الإيد", "يحتاج عظام أصابع: اختار الساعد وأضف «قالب الإيد» مرة وحدة")
+    var side by remember { mutableStateOf("both") }
+    Chips { listOf("both" to "الثنتين", "r" to "اليمين", "l" to "اليسار").forEach { (k, n) -> FilterChip(side == k, { side = k }, { Text(n, fontSize = 12.sp) }) } }
+    Chips { remember { st.ask("hand_shapes").objs() }.forEach { s -> val n = s.getString("name")
+        AssistChip({ cmd("hand_shape", args("shape" to s.getString("id"), "side" to side, "from" to from)) { "الإيد: $n" } }, { Text(n, fontSize = 12.sp) }, enabled = !busy) } }
+
+    Head("قعدة ووقوف", "القدمين تبقى بمكانها")
+    var chair by remember { mutableStateOf(true) }
+    var flip by remember { mutableStateOf(false) }
+    Chips { FilterChip(chair, { chair = !chair }, { Text("ارسم كرسي", fontSize = 12.sp) }); FilterChip(flip, { flip = !flip }, { Text("للجهة الثانية", fontSize = 12.sp) }) }
+    Chips { remember { st.ask("stances").objs() }.forEach { s -> val n = s.getString("name")
+        AssistChip({ cmd("stance", args("kind" to s.getString("id"), "from" to from, "seconds" to secs.toDouble(), "chair" to chair).apply { if (flip) put("face", -facingOf(st, who)) }) { "صار: $n" } }, { Text(n, fontSize = 12.sp) }, enabled = !busy) } }
+
+    Head("ترتيب الحركة")
+    Chips {
+        AssistChip({ cmd("collide", args("from" to from, "to" to minOf(last, from + (secs * st.project.summary.fps).roundToInt()))) { r -> "انفحص ${r.optInt("frames")} إطار، وانصلحت الإيد بـ${r.optInt("fixed")} مكان" } }, { Text("لا تدخل الإيد بالجسم", fontSize = 12.sp) }, enabled = !busy)
+        AssistChip({ cmd("blend_motion", args("at" to from)) { "اندمجت الحركتين عند الإطار ${from + 1}" } }, { Text("نعّم الانتقال هنا", fontSize = 12.sp) }, enabled = !busy)
+    }
+
+    Head("وجه جاهز", "يضيف ٩ أشكال فم وعيون ترمش لشخصية ما بيها، ويشتغل ويا مزامنة الشفاه")
+    Chips {
+        AssistChip({ cmd("face_set", args("frame" to from, "mouth" to true, "eyes" to false)) { "انضافت الأفواه" } }, { Text("أضف أفواه", fontSize = 12.sp) }, enabled = !busy)
+        AssistChip({ cmd("face_set", args("frame" to from, "mouth" to false, "eyes" to true)) { "انضافت العيون" } }, { Text("أضف عيون", fontSize = 12.sp) }, enabled = !busy)
+    }
 }

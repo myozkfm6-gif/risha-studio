@@ -109,6 +109,29 @@ fn held_thing_stays_in_the_palm_then_falls_to_the_floor() {
 }
 
 #[test]
+fn box_is_carried_between_both_hands_and_follows_the_body() {
+    let mut d = Document::new("h", 1000, 500, 24, 48);
+    d.layers.clear();
+    man(&mut d, 300.0);
+    let cup = block(&mut d, "box", [600.0, 400.0, 640.0, 430.0]);
+    let (fl, fr) = (id(&d, "forearm_l", 0), id(&d, "forearm_r", 0));
+    let root = d.bones.iter().position(|b| b.parent.is_none()).unwrap();
+    let (rid, x0) = (d.bones[root].id, d.bones[root].x);
+    d.tracks.push(Track { target: Target::Bone(rid), channel: Channel::X, keys: vec![Key { frame: 0.0, value: x0, interp: Interp::Linear }, Key { frame: 47.0, value: x0 + 200.0, interp: Interp::Linear }] });
+    let mut e = engine(d);
+    let r = e.call("hold", &json!({"layer": cup, "hand": "both"})).unwrap();
+    assert_eq!(r["hand"], "both");
+    let first = at(&e.doc, cup, 0.0);
+    for f in [0, 12, 24, 47] {
+        let (p, a, b) = (at(&e.doc, cup, f as f32), tip(&e.doc, f as f32, fl), tip(&e.doc, f as f32, fr));
+        let mid = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
+        assert!((p.0 - mid.0).hypot(p.1 - mid.1) < 20.0, "إطار {f}: الصندوق مو بين الإيدين {p:?} {a:?} {b:?}");
+    }
+    let last = at(&e.doc, cup, 47.0);
+    assert!((last.0 - first.0 - 200.0).abs() < 6.0, "ما مشى ويا الجسم {first:?} {last:?}");
+}
+
+#[test]
 fn crowd_is_behind_smaller_and_wears_other_colours() {
     let mut d = Document::new("c", 1000, 500, 24, 48);
     d.layers.clear();

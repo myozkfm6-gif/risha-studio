@@ -214,7 +214,7 @@ fn mix(a: &Move, b: &Move, u: f32) -> Move {
 }
 
 // ---------------------------------------------------------------- بين شخصيتين
-pub const SCENES: &[(&str, &str)] = &[("handshake", "مصافحة"), ("highfive", "كف بكف"), ("hug", "حضن"), ("push", "دفع")];
+pub const SCENES: &[(&str, &str)] = &[("handshake", "مصافحة"), ("highfive", "كف بكف"), ("hug", "حضن"), ("push", "دفع"), ("pull", "سحب")];
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct MeetArgs { pub kind: String, pub a: String, pub b: String, pub from: f32, #[serde(default)] pub seconds: Option<f32> }
@@ -319,6 +319,13 @@ pub fn meet(doc: &mut Document, a: &MeetArgs) -> Result<Met, String> {
                 if fl > 0.02 { let w0 = crate::rig::world(doc, &base); for q in 0..2 { if let Some((au, af)) = s[v].p.arm_now(doc, &w0, q) { let o = if q == 0 { PI + 0.5 } else { -0.5 }; mv[v].arms[q] = Some((au + wrap_angle(o - au) * fl, af + wrap_angle(o - af) * fl)); } } }
             }
             "highfive" => for (k, d) in [(0, 1.0), (1, -1.0)] { mv[k].lean += d * 0.06 * hold; },
+            "pull" => {
+                // صاحب السحبة يرجع ويميل لورا، والثاني ينسحب وياه
+                let d = if pusher == 0 { 1.0 } else { -1.0 };
+                let step = stepping(-d * 0.6, ((sec - 0.5) / 1.1).clamp(0.0, 1.0));
+                for k in 0..2 { if sec > 0.5 { mv[k].foot = step.foot; mv[k].hip = step.hip; } }
+                mv[pusher].lean += -d * 0.26 * hold; mv[1 - pusher].lean += -d * 0.18 * hold; mv[1 - pusher].head += d * 0.12 * hold;
+            }
             _ => for (k, d) in [(0, 1.0), (1, -1.0)] { mv[k].lean += d * 0.05 * hold; mv[k].head += d * 0.05 * (sec * 7.0).sin() * hold; },
         }
         for k in 0..2 { merge(&mut out, s[k].p.pose_on(doc, &base, &mut l, &mv[k])); }
@@ -345,6 +352,12 @@ pub fn meet(doc: &mut Document, a: &MeetArgs) -> Result<Met, String> {
                 let shake = (sec - 0.45).max(0.0); let env = if shake > 0.0 && shake < act / fps - 1.0 { 1.0 } else { 0.0 };
                 let y = chest + (shake * 2.0 * PI * 2.2).sin() * 0.07 * la * env * smooth(shake / 0.15);
                 hand(0, 1, (mid_x, y), hold, &mut out, &mut l); hand(1, 0, (mid_x, y), hold, &mut out, &mut l);
+            }
+            "pull" => {
+                let d = if pusher == 0 { 1.0 } else { -1.0 };
+                let gone = smooth(((sec - 0.5) / 1.1).clamp(0.0, 1.0));
+                let goal = (mid_x - d * 0.6 * s[pusher].len * gone, chest);
+                hand(0, 1, goal, hold, &mut out, &mut l); hand(1, 0, goal, hold, &mut out, &mut l);
             }
             "highfive" => {
                 let y = ma.1.min(mb.1) - 0.45 * la.min(lb);

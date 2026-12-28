@@ -367,6 +367,7 @@ pub fn build(doc: &Document, an: &Analysis, replace: bool) -> Result<(Document, 
         report.bound.push((l.id, bones[0]));
     }
     report.controllers = crate::control_gen::generate(&mut d);
+    crate::joints::soften(&mut d);
     d.validate()?;
     Ok((d, report))
 }
@@ -514,4 +515,52 @@ pub fn mirror_bone(doc: &mut Document, bone: Id, cx: f32) -> Result<Vec<Id>, Str
         out.push(new);
     }
     Ok(out)
+}
+
+/// نسخ الطرف المقابل: العظام ورسمها سوا. ترسم الإيد اليمنى مرة وتطلع اليسرى مقلوبة ومربوطة.
+pub fn mirror_limb(doc: &mut Document, bone: Id, cx: Option<f32>) -> Result<(Vec<Id>, usize), String> {
+    let rest = rig::world(doc, &rig::rest_locals(doc));
+    // المحور: نص الهيكل (جذر الشخصية) إذا ما انحدد
+    let cx = cx.unwrap_or_else(|| doc.bones.iter().position(|b| b.parent.is_none()).map_or(doc.width as f32 * 0.5, |i| rest[i].tx));
+    let mut old = vec![bone];
+    let mut i = 0;
+    while i < old.len() { let p = old[i]; old.extend(doc.bones.iter().filter(|b| b.parent == Some(p)).map(|b| b.id)); i += 1; }
+    let new = mirror_bone(doc, bone, cx)?;
+    let map: HashMap<Id, Id> = old.iter().copied().zip(new.iter().copied()).collect();
+    let mut made: Vec<(usize, Layer)> = vec![];
+    let mut count = 0;
+    for (li, l) in doc.layers.iter().enumerate() {
+        if l.kind != LayerKind::Draw { continue; }
+        let whole = l.bone.is_some_and(|b| map.contains_key(&b));
+        // الخط يتبع الطرف إذا أكثر من نص وزنه على عظامه
+        let mine = |s: &Stroke| whole || s.skin.as_ref().is_some_and(|k| {
+            let (mut a, mut t) = (0.0, 0.0);
+            for w in k { for (b, v) in w.pairs() { t += v; if map.contains_key(&b) { a += v; } } }
+            t > 0.0 && a > t * 0.5
+        });
+        if !l.cells.iter().any(|c| c.strokes.iter().any(mine)) { continue; }
+        let mut copy = l.clone();
+        copy.name = format!("{} مرآة", l.name);
+        copy.bone = l.bone.map(|b| *map.get(&b).unwrap_or(&b));
+        copy.clip = None; copy.clip_add.clear(); copy.clip_sub.clear();
+        for c in &mut copy.cells {
+            c.strokes.retain(mine);
+            for s in &mut c.strokes {
+                for p in &mut s.points { p.x = 2.0 * cx - p.x; }
+                s.joints = None;
+                if let Some(k) = s.skin.as_mut() {
+                    for w in k.iter_mut() { *w = SkinW::from_pairs(w.pairs().into_iter().map(|(b, v)| (*map.get(&b).unwrap_or(&b), v)).collect()); }
+                }
+                count += 1;
+            }
+        }
+        made.push((li, copy));
+    }
+    // تحت الأصل: الطرف البعيد يبقى ورا الجسم. من آخر واحد حتى الفهارس ما تتغير
+    for (li, mut copy) in made.into_iter().rev() {
+        copy.id = doc.alloc();
+        for c in &mut copy.cells { for s in &mut c.strokes { s.id = doc.alloc(); } }
+        doc.layers.insert(li, copy);
+    }
+    Ok((new, count))
 }

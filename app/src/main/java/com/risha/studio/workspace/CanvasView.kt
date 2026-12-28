@@ -140,7 +140,7 @@ fun DocCanvas(
             }
         }
     }) {
-        @Suppress("UNUSED_EXPRESSION") st.tick // يعيد الرسم عند كل تغيير
+        @Suppress("UNUSED_EXPRESSION") st.tick; st.uiTick // يعيد الرسم عند كل تغيير
         @Suppress("UNUSED_EXPRESSION") st.liveTick // وأثناء السحب الحي
         val s = st.project.summary
         drawIntoCanvas { cc ->
@@ -165,7 +165,7 @@ fun DocCanvas(
             // المشهد الثقيل: ينرسم بخيط ثاني، وهنا نعرض آخر صورة جاهزة بس
             val table = st.lightTable && st.mode == Mode.Draw && !st.playing && !st.clean
             val far = !table && st.scene.heavy && size.width > 0f && run {
-                st.scene.request(SceneRenderer.Req(st.tick.toLong() * 7919 + st.liveTick, st.frame, st.view, size.width.toInt(), size.height.toInt(), ghosts,
+                st.scene.request(SceneRenderer.Req(st.drawKey, st.frame, st.view, size.width.toInt(), size.height.toInt(), ghosts,
                     listOf(st.traceDx, st.traceDy, st.traceRot), st.playing))
                 st.scene.draw(c)
             }

@@ -80,6 +80,7 @@ fun WideBars(
         WBtn(Ic.Redo, "إعادة", enabled = s.canRedo) { st.run { st.project.redo() }; st.refreshBox() }
         WBtn(Ic.Search, "ابحث عن أمر") { st.searchOpen = true }
         if (st.searchOpen) CommandSearchDialog(st, onExport, onSave) { st.searchOpen = false }
+        ScreenshotButton(st, wideBar = true)
         WBtn(Ic.Save, "حفظ", onClick = onSave)
         WBtn(Ic.Export, "تصدير", text = true, onClick = onExport)
         Box {
@@ -98,40 +99,42 @@ fun WideBars(
         Sep()
         when (st.mode) {
             Mode.Draw -> {
-                Tool.entries.forEach { t ->
-                    WBtn(toolIcon(t), t.label, st.tool == t) { st.tool = t }
-                }
+                // الأكثر استعمالاً يبقى ظاهر، والباقي أقسام متشابهة
+                listOf(Tool.Brush, Tool.Eraser, Tool.Select).forEach { t -> WBtn(toolIcon(t), t.label, st.tool == t) { st.tool = t } }
+                fun act(t: Tool) = Act(toolIcon(t), t.label, st.tool == t) { st.tool = t }
+                val shapes = listOf(Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Text)
+                val color = listOf(Tool.Fill, Tool.Bucket, Tool.Picker)
+                val edit = listOf(Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)
+                val rest = Tool.entries - (shapes + color + edit + listOf(Tool.Brush, Tool.Eraser, Tool.Select)).toSet()
+                ToolGroup(Ic.Shapes, "أشكال ونص", shapes.map(::act))
+                ToolGroup(Ic.Fill, "تعبئة ولون", color.map(::act) + Act(Ic.Palette, "الألوان", panel == "color") { toggle("color") })
+                ToolGroup(Ic.Nodes, "تعديل الخطوط", edit.map(::act))
+                if (rest.isNotEmpty()) ToolGroup(Ic.More, "أدوات ثانية", rest.map(::act))
             }
             Mode.Rig -> {
                 WBtn(Ic.Plus, "إضافة عظمة", st.rigTool == RigTool.Add, text = true) { st.rigTool = RigTool.Add }
                 WBtn(Ic.Move, "تحريك عظمة", st.rigTool == RigTool.Pose, text = true) { st.rigTool = RigTool.Pose }
-                WBtn(Ic.Wand, "بناء تلقائي", text = true, onClick = onBuild)
-                WBtn(Ic.Link, "ربط تلقائي", text = true) { st.autoBind() }
-                WBtn(Ic.Weights, "أوزان تلقائية", text = true) { st.autoWeight() }
-                WBtn(Ic.Joystick, "ترتيب العصي", st.ctlEdit, text = true) { st.ctlEdit = !st.ctlEdit }
+                ToolGroup(Ic.Wand, "بناء وربط", listOf(Act(Ic.Wand, "بناء تلقائي", onClick = onBuild), Act(Ic.Link, "ربط تلقائي") { st.autoBind() },
+                    Act(Ic.Weights, "أوزان تلقائية") { st.autoWeight() }, Act(Ic.Joystick, "ترتيب العصي", st.ctlEdit) { st.ctlEdit = !st.ctlEdit }))
             }
             Mode.Animate -> {
                 PoseMode.entries.forEach { m ->
                     WBtn(when (m) { PoseMode.Rotate -> Ic.Rig; PoseMode.Ik -> Ic.Ik; PoseMode.Move -> Ic.Move }, m.label, st.poseMode == m, text = true) { st.poseMode = m }
                 }
-                WBtn(Ic.Key, "حذف المفاتيح", text = true) { st.clearKeys() }
                 EasingMenu(st) { open -> WBtn(Ic.MotionPath, "التنعيم", text = true, onClick = open) }
                 KeyingMenu(st) { open -> WBtn(Ic.Key, "شنو يتسجّل", text = true, onClick = open) }
                 val track = rememberVideoTracker(st)
-                WBtn(Ic.Track, "تتبّع فيديو", text = true) { track() }
-                WBtn(Ic.Turn, "تكرار", text = true) { st.toggleCycle() }
+                ToolGroup(Ic.Key, "المفاتيح", listOf(Act(Ic.Trash, "حذف المفاتيح") { st.clearKeys() }, Act(Ic.Track, "تتبّع فيديو") { track() }, Act(Ic.Turn, "تكرار") { st.toggleCycle() }))
             }
         }
         Sep()
+        if (s.bones.isNotEmpty()) WBtn(Ic.Joystick, "حركة حرة", text = true, selected = true, accent = Color(0xFFE0457B)) { st.freeMotion = true }
         WBtn(Ic.Layers, "الطبقات", panel == "layers", text = true) { toggle("layers") }
-        WBtn(Ic.Tree, "الهيكل", panel == "skeleton", text = true) { toggle("skeleton") }
-        WBtn(Ic.Character, "الشخصية", panel == "character", text = true) { toggle("character") }
-        WBtn(Ic.Wand, "رسمتك تتحرك", text = true) { st.drawingOpen = true }
-        WBtn(Ic.Turn, "لفّة 360", text = true) { st.turnOpen = true }
-        WBtn(Ic.Turn, "الاتجاهات", panel == "views", text = true) { toggle("views") }
-        WBtn(Ic.Wind, "الفيزياء", panel == "fx", text = true) { toggle("fx") }
-        WBtn(Ic.Palette, "الألوان", panel == "color", text = true) { toggle("color") }
-        WBtn(Ic.Music, "الصوت", panel == "audio", text = true) { toggle("audio") }
+        ToolGroup(Ic.Character, "الشخصية", listOf(Act(Ic.Tree, "الهيكل", panel == "skeleton") { toggle("skeleton") }, Act(Ic.Character, "فهم الشخصية", panel == "character") { toggle("character") },
+            Act(Ic.Turn, "الاتجاهات", panel == "views") { toggle("views") }, Act(Ic.Turn, "لفّة 360") { st.turnOpen = true }, Act(Ic.Wand, "رسمتك تتحرك") { st.drawingOpen = true }) +
+            (if (s.bones.isNotEmpty()) listOf(Act(Ic.Bone, "مصلّح المفاصل") { st.jointsOpen = true }) else emptyList()))
+        ToolGroup(Ic.Panel, "لوحات", listOf(Act(Ic.Wind, "الفيزياء", panel == "fx") { toggle("fx") }, Act(Ic.Palette, "الألوان", panel == "color") { toggle("color") },
+            Act(Ic.Music, "الصوت", panel == "audio") { toggle("audio") }))
     }
     // ── الشريط 3: العرض ──
     Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -183,22 +186,18 @@ fun WideBars(
             "كل الإطارات تنحذف (حتى لو أكثر من 1000) والمشهد يصير إطار واحد: كل مفاتيح الحركة تنمسح، وكل طبقة تبقى برسمتها الأولى بس. تكدر ترجع كلشي بزر التراجع مرة وحدة.",
             "حذف الكل", onDismiss = { clearAsk = false }) { clearAsk = false; st.clearAllFrames() }
         Sep()
-        WBtn(Ic.Grid, "الشبكة", st.showGrid, text = true) { st.showGrid = !st.showGrid }
-        WBtn(Ic.Flip, "قلب العرض", st.view.flipped, text = true) { st.toggleFlipView() }
-        WBtn(Ic.FlipV, "قلب الطول", st.view.flippedV, text = true) { st.toggleFlipViewV() }
-        WBtn(Ic.Gray, "رمادي", st.grayView, text = true) { st.grayView = !st.grayView }
-        WBtn(Ic.Bone, "العظام", st.showBones, text = true) { st.showBones = !st.showBones }
-        if (st.showBones) WBtn(Ic.Eye, "كل العظام", st.allBones, text = true) { st.allBones = !st.allBones; st.touch() }
-        if (st.showBones) WBtn(Ic.Bone, "ألوان الأعضاء", st.limbColors, text = true) { st.limbColors = !st.limbColors; st.touch() }
-        WBtn(Ic.Eye, "تحكم العيون", false, text = true) { runCatching { st.lookAt(null, null, null); st.showBones = true }.onFailure { st.message = it.message ?: "ماكو عيون" } }
-        WBtn(Ic.MotionPath, "المسارات", st.showPaths, text = true) { st.showPaths = !st.showPaths }
-        WBtn(Ic.MotionPath, "ارسم مسار", st.pathDraw != null, text = true) { st.startPathDraw() }
-        WBtn(Ic.Bone, "قفل القدمين", false, text = true) { st.rigOp("lock_feet", org.json.JSONObject()) { (it as org.json.JSONObject).let { r -> "انقفلت القدم الواقفة (${r.getInt("planted")} وقفة). الزحلقة من ${r.getDouble("before").toInt()} إلى ${r.getDouble("after").toInt()} بكسل" } } }
-        WBtn(Ic.Wind, "ثقل الأطراف", false, text = true) { st.rigOp("limb_weight", org.json.JSONObject()) { val n = (it as org.json.JSONObject).getInt("added"); if (n > 0) "السواعد والراس صارت تتأخر شوية ورا الجسم ($n عظمة). «تراجع» يشيلها" else "ماكو ساعد أو راس أضيفله ثقل" } }
-        WBtn(Ic.Eye, "طاولة ضوئية", st.lightTable, text = true) { st.lightTable = !st.lightTable; if (st.lightTable) st.mode = Mode.Draw; st.touch() }
-        WBtn(Ic.Onion, "بصل", st.onion, text = true) { st.onion = !st.onion }
-        WBtn(Ic.Joystick, "العصي", st.showControllers, text = true) { st.showControllers = !st.showControllers }
-        WBtn(Ic.Panel, "الخصائص", st.sidePanel, text = true) { st.sidePanel = !st.sidePanel }
+        ToolGroup(Ic.Eye, "العرض", listOf(Act(Ic.Grid, "الشبكة", st.showGrid) { st.showGrid = !st.showGrid }, Act(Ic.Flip, "قلب العرض", st.view.flipped) { st.toggleFlipView() },
+            Act(Ic.FlipV, "قلب الطول", st.view.flippedV) { st.toggleFlipViewV() }, Act(Ic.Gray, "رمادي", st.grayView) { st.grayView = !st.grayView },
+            Act(Ic.Onion, "بصل", st.onion) { st.onion = !st.onion }, Act(Ic.Eye, "طاولة ضوئية", st.lightTable) { st.lightTable = !st.lightTable; if (st.lightTable) st.mode = Mode.Draw; st.touch() },
+            Act(Ic.Panel, "الخصائص", st.sidePanel) { st.sidePanel = !st.sidePanel }))
+        ToolGroup(Ic.Bone, "العظام", listOfNotNull(Act(Ic.Bone, "إظهار العظام", st.showBones) { st.showBones = !st.showBones },
+            if (st.showBones) Act(Ic.Eye, "كل العظام", st.allBones) { st.allBones = !st.allBones; st.touch() } else null,
+            if (st.showBones) Act(Ic.Bone, "ألوان الأعضاء", st.limbColors) { st.limbColors = !st.limbColors; st.touch() } else null,
+            Act(Ic.Eye, "تحكم العيون") { runCatching { st.lookAt(null, null, null); st.showBones = true }.onFailure { st.message = it.message ?: "ماكو عيون" } },
+            Act(Ic.Joystick, "العصي", st.showControllers) { st.showControllers = !st.showControllers }))
+        ToolGroup(Ic.MotionPath, "الحركة", listOf(Act(Ic.MotionPath, "المسارات", st.showPaths) { st.showPaths = !st.showPaths }, Act(Ic.MotionPath, "ارسم مسار", st.pathDraw != null) { st.startPathDraw() },
+            Act(Ic.Bone, "قفل القدمين") { st.rigOp("lock_feet", org.json.JSONObject()) { (it as org.json.JSONObject).let { r -> "انقفلت القدم الواقفة (${r.getInt("planted")} وقفة). الزحلقة من ${r.getDouble("before").toInt()} إلى ${r.getDouble("after").toInt()} بكسل" } } },
+            Act(Ic.Wind, "ثقل الأطراف") { st.rigOp("limb_weight", org.json.JSONObject()) { val n = (it as org.json.JSONObject).getInt("added"); if (n > 0) "السواعد والراس صارت تتأخر شوية ورا الجسم ($n عظمة). «تراجع» يشيلها" else "ماكو ساعد أو راس أضيفله ثقل" } }))
         Sep()
         WBtn(Ic.Zoom, "${(st.view.scale * 100).roundToInt()}٪", text = true) { st.viewInit = false; st.touch() }
         Box(Modifier.padding(horizontal = 6.dp).size(24.dp).clip(RoundedCornerShape(3.dp)).background(Color(st.color)).border(1.dp, Pro.Line, RoundedCornerShape(3.dp))

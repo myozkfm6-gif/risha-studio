@@ -114,6 +114,10 @@ class WorkState(val project: Project) {
     var labWalls by mutableStateOf(true)
     /** وضع البث: اللوحة وحدها على الشاشة، ولون الخلفية (0 = خلفية المشروع). */
     var clean by mutableStateOf(false)
+    /** الحركة الحرة: شاشة الشخصية وحدها بثلاث عصي. */
+    var freeMotion by mutableStateOf(false)
+    val freeKnobs = androidx.compose.runtime.mutableStateListOf(androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Zero)
+    val freeHidden = androidx.compose.runtime.mutableStateListOf(false, false, false)
     var cleanBg by mutableIntStateOf(0)
     /** ألوان قشر البصل: قبل وبعد. */
     var onionPast by mutableIntStateOf(0xFFF43D4E.toInt())
@@ -202,10 +206,12 @@ class WorkState(val project: Project) {
     // ذاكرة قوائم الرسم: التكبير والتحريك والبصل ما يعيدون حساب الرسمة من المحرك إلا إذا تغيّر المشروع
     // كل إطارات اللوب تبقى محفوظة (حسب ذاكرة الجهاز): التشغيل من ثاني دورة ما يحتاج المحرك أصلاً
     private val drawCache = LinkedHashMap<Int, FloatArray>(64, 0.75f, true)
-    private var drawCacheTick = Int.MIN_VALUE
+    private var drawCacheTick = Long.MIN_VALUE
     private var drawCacheSize = 0
+    /** مفتاح ذاكرة الرسم: يتغير ويا كل تعديل، مو ويا redraw(). */
+    val drawKey: Long get() = tick.toLong() * 7919 + liveTick
     fun cachedDrawList(frame: Int): FloatArray {
-        val t = tick + liveTick * 7919
+        val t = drawKey
         if (t != drawCacheTick) { drawCache.clear(); drawCacheSize = 0; drawCacheTick = t }
         drawCache[frame]?.let { return it }
         val l = project.drawList(frame.toFloat()).also { scene.weigh(it.size) }
@@ -264,12 +270,22 @@ class WorkState(val project: Project) {
         }
         shownBones = got.toLongArray()
         if (limbColors) {
-            val g = runCatching { project.query("bone_groups", org.json.JSONObject()) as org.json.JSONArray }.getOrNull()
-            val of = HashMap<Long, Int>(); if (g != null) for (i in 0 until g.length()) g.getJSONArray(i).let { of[it.getLong(0)] = it.getInt(1) }
+            val of = limbGroups()
             for (i in 0 until n) { val o = 1 + i * 8; val c = LIMB_COLORS[of[out[o].toLong()] ?: 0]; out[o + 5] = (c ushr 16).toFloat(); out[o + 6] = (c and 0xFFFF).toFloat() }
         }
         out[0] = n.toFloat()
         return out.copyOf(1 + n * 8)
+    }
+
+    /** أعضاء العظام تعتمد على الهيكل بس، فما تنحسب من جديد مع كل حركة إصبع. */
+    private var groupCache = HashMap<Long, Int>(); private var groupKey = -1
+    private fun limbGroups(): Map<Long, Int> {
+        if (groupKey != project.revision) {
+            val g = runCatching { project.query("bone_groups", org.json.JSONObject()) as org.json.JSONArray }.getOrNull()
+            groupCache = HashMap(); if (g != null) for (i in 0 until g.length()) g.getJSONArray(i).let { groupCache[it.getLong(0)] = it.getInt(1) }
+            groupKey = project.revision
+        }
+        return groupCache
     }
 
     private var ctlCache: List<Ctl> = emptyList(); private var ctlKey = -1 to -1
@@ -279,6 +295,10 @@ class WorkState(val project: Project) {
         return ctlCache
     }
     fun touch() { localTick++ }
+    /** يعيد رسم اللوحة بس (سحب تحديد): بلا ما يمسح ذاكرة الرسم ولا يعيد بناء اللوحات. */
+    var uiTick by mutableIntStateOf(0)
+        private set
+    fun redraw() { uiTick++ }
     /** تحديث حي أثناء السحب (عظمة، عصا، شبكة): يعيد رسم اللوحة بس، مو كل الواجهة.
      *  الواجهة (الخط الزمني، الطبقات...) تتحدث مرة وحدة بالإفلات. هذا الي يخلي السحب سلس. */
     var liveTick by mutableIntStateOf(0)

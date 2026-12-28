@@ -2781,3 +2781,107 @@ target مطلوب	target required
 + قدم	+ Foot
 قفل القدمين	Lock feet
 ثقل الأطراف	Limb weight
+حركة حرة	Free motion
+الصدر والإيدين	Chest and arms
+الحوض والرجلين	Hips and legs
+إغلاق الحركة الحرة	Close free motion
+رجّع الوقفة الأصلية	Reset pose
+إخفاء مربع {0}	Hide {0} box
+إظهار مربع {0}	Show {0} box
+لقطة شاشة	Screenshot
+ما گدرت ألتقط الشاشة	Could not capture the screen
+الذاكرة ما تكفي للقطة	Not enough memory for a screenshot
+انحفظت اللقطة بالمعرض: Pictures/Risha/{0}	Screenshot saved to Pictures/Risha/{0}
+ما انحفظت اللقطة (تأكد من صلاحية التخزين)	Screenshot not saved (check storage permission)
+ما گدرت ألتقط الشاشة: {0}	Could not capture the screen: {0}
+أشكال ونص	Shapes & text
+تعبئة ولون	Fill & color
+تعديل الخطوط	Line editing
+أدوات ثانية	More tools
+بناء وربط	Build & bind
+المفاتيح	Keys
+لوحات	Panels
+تحريك حي	Live puppeting
+الوجه والكلام	Face & speech
+لوحات الحركة	Animation panels
+نسخ للمقابل (عظم ورسم)	Mirror limb (bones and art)
+انسخ الطرف للجهة الثانية: {0} عظمة و{1} خط	Limb mirrored: {0} bones, {1} strokes
+لقطة واسعة	Wide shot
+لقطة متوسطة	Medium shot
+الجسم كامل	Full body
+من الركبة	Cowboy shot
+قريبة جداً	Extreme close-up
+على العيون	On the eyes
+من جوه (بطل)	Low angle (hero)
+من فوگ	High angle
+مايلة يسار	Dutch left
+مايلة يمين	Dutch right
+الشخصية بالثلث اليسار	Left third
+الشخصية بالثلث اليمين	Right third
+فسحة فوگ الراس	Headroom
+على الأقدام	On the feet
+دوار (دولي زوم)	Dolly zoom
+زوم سريع للوجه	Crash zoom
+نظرة من جوه لفوگ	Tilt up
+نظرة من فوگ لجوه	Tilt down
+هزة قوية	Strong shake
+تنفس هادئ	Gentle breathing
+لفة دخول	Spin in
+ما لگيت عظمة الراس	No head bone found
+ما لگيت عظام الصدر والإيدين	No chest or arm bones found
+ما لگيت عظمة الحوض	No hip bone found
+الجزء ناقص	Part is missing
+الجزء لازم head أو upper أو lower	Part must be head, upper or lower
+أدوات الشخصية	Character tools
+سحبة	Pull
+أسلوب المشي والحركة	Walk and motion style
+سوّي مشي أو ركض من «حركة ورقص» أول، وبعدين اختار أسلوبه	Make a walk or run from “Move and dance” first, then pick its style
+صار الأسلوب «{0}»	Style applied: “{0}”
+مكتبة الحركات	Motion library
+احفظ حركة هالشخصية باسم، ولبّسها أي شخصية بأي مشروع	Save this character's motion by name and put it on any character in any project
+اسم الحركة	Motion name
+احفظ الحركة	Save motion
+انلصقت «{0}»	Pasted “{0}”
+شكل الإيد	Hand shape
+يحتاج عظام أصابع: اختار الساعد وأضف «قالب الإيد» مرة وحدة	Needs finger bones: select the forearm and add the hand template once
+الثنتين	Both
+الإيد: {0}	Hand: {0}
+قعدة ووقوف	Sit and stand
+القدمين تبقى بمكانها	Feet stay planted
+ارسم كرسي	Draw a chair
+صار: {0}	Done: {0}
+ترتيب الحركة	Motion cleanup
+انفحص {0} إطار، وانصلحت الإيد بـ{1} مكان	Checked {0} frames and fixed the hand in {1} places
+لا تدخل الإيد بالجسم	Keep hands out of the body
+اندمجت الحركتين عند الإطار {0}	Blended the two motions at frame {0}
+نعّم الانتقال هنا	Smooth the transition here
+وجه جاهز	Ready face
+يضيف ٩ أشكال فم وعيون ترمش لشخصية ما بيها، ويشتغل ويا مزامنة الشفاه	Adds 9 mouth shapes and blinking eyes to a character without them; works with lip sync
+انضافت الأفواه	Mouths added
+أضف أفواه	Add mouths
+انضافت العيون	Eyes added
+أضف عيون	Add eyes
+يضحك	Laughing
+يبچي	Crying
+سحب	Pull
+تعبان	Tired
+متسلل	Sneaky
+متكبر	Proud
+ثقيل	Heavy
+مستعجل	Hurried
+طفولي	Childlike
+عسكري	March
+كف مفتوح	Open palm
+قبضة	Fist
+يأشّر	Point
+علامة النصر	Victory
+إعجاب	Thumbs up
+روك	Rock
+ثلاثة	Three
+مرتخية	Relaxed
+يوگف	Stand
+يگعد على كرسي	Sit on a chair
+يگعد على الأرض	Sit on the floor
+يقرفص	Crouch
+بالإيدين (صندوق/كوب)	Both hands (box/cup)
+حملته بالإيدين الثنتين	Carried with both hands

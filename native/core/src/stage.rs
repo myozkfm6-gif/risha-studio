@@ -73,7 +73,12 @@ pub fn auto_depth(doc: &mut Document, frame: f32) -> Result<Vec<(Id, f32)>, Stri
 
 // ---------------------------------------------------------------- حركات الكاميرا
 pub const MOVES: &[(&str, &str)] = &[("push", "تقدّم للشخصية"), ("pull", "رجوع وكشف المشهد"), ("close", "لقطة وجه"), ("pan_right", "سحب لليمين"), ("pan_left", "سحب لليسار"),
-    ("orbit", "دوران بعمق"), ("crane", "رافعة من فوگ"), ("follow", "تلحق الشخصية"), ("hand", "كاميرا باليد"), ("whip", "لفتة سريعة"), ("reset", "ترجع لمكانها")];
+    ("orbit", "دوران بعمق"), ("crane", "رافعة من فوگ"), ("follow", "تلحق الشخصية"), ("hand", "كاميرا باليد"), ("whip", "لفتة سريعة"), ("reset", "ترجع لمكانها"),
+    ("wide", "لقطة واسعة"), ("medium", "لقطة متوسطة"), ("full", "الجسم كامل"), ("cowboy", "من الركبة"), ("extreme_close", "قريبة جداً"),
+    ("eyes", "على العيون"), ("low", "من جوه (بطل)"), ("high", "من فوگ"), ("dutch_left", "مايلة يسار"), ("dutch_right", "مايلة يمين"),
+    ("left_third", "الشخصية بالثلث اليسار"), ("right_third", "الشخصية بالثلث اليمين"), ("headroom", "فسحة فوگ الراس"), ("feet", "على الأقدام"),
+    ("dolly_zoom", "دوار (دولي زوم)"), ("zoom_in", "زوم سريع للوجه"), ("tilt_up", "نظرة من جوه لفوگ"), ("tilt_down", "نظرة من فوگ لجوه"),
+    ("shake", "هزة قوية"), ("breathe", "تنفس هادئ"), ("spin", "لفة دخول")];
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct ShotArgs { pub kind: String, pub from: f32, pub to: f32, #[serde(default)] pub who: Option<Value>, #[serde(default)] pub strength: Option<f32> }
@@ -174,6 +179,47 @@ pub fn shot(doc: &mut Document, a: &ShotArgs) -> Result<(), String> {
                 let t = [(x / m).clamp(-lx, lx), (y / m).clamp(-ly, ly), z, 0.0, 0.0]; (fr, std::array::from_fn(|c| s[c] + (t[c] - s[c]) * e)) }).collect();
             cam_keys(doc, from, to, &p, Interp::Linear);
         }
+        // لقطات ثابتة: قطع مباشر على الكادر ويبقى
+        "wide" | "medium" | "full" | "cowboy" | "extreme_close" | "eyes" | "low" | "high" | "dutch_left" | "dutch_right" | "left_third" | "right_third" | "headroom" | "feet" => {
+            let h = doc.height as f32;
+            let b = if a.kind == "wide" { [0.0, 0.0, w, h] } else { need(body_box(doc, who.as_deref(), from))? };
+            let (bw, bh) = (b[2] - b[0], b[3] - b[1]);
+            // شريحة من الجسم من أعلى (نسبة) لأسفل (نسبة)
+            let part = |t: f32, u: f32, n: f32| { let c = (b[0] + b[2]) * 0.5; [c - bw * n * 0.5, b[1] + bh * t, c + bw * n * 0.5, b[1] + bh * u] };
+            let face = |doc: &Document| need(face_box(doc, who.as_deref(), from));
+            let (mut t, rot) = match a.kind.as_str() {
+                "wide" => ([0.0, 0.0, 1.0], 0.0),
+                "medium" => (frame_on(doc, part(0.0, 0.58, 0.8), 0.9), 0.0),
+                "full" => (frame_on(doc, b, 0.86), 0.0),
+                "cowboy" => (frame_on(doc, part(0.0, 0.76, 0.9), 0.92), 0.0),
+                "extreme_close" => { let f = face(doc)?; let (cx, cy, hw, hh) = ((f[0] + f[2]) * 0.5, (f[1] + f[3]) * 0.5, (f[2] - f[0]) * 0.3, (f[3] - f[1]) * 0.3); (frame_on(doc, [cx - hw, cy - hh, cx + hw, cy + hh], 0.95), 0.0) }
+                "eyes" => { let f = face(doc)?; let y = f[1] + (f[3] - f[1]) * 0.42; let hh = (f[3] - f[1]) * 0.14; (frame_on(doc, [f[0], y - hh, f[2], y + hh], 0.9), 0.0) }
+                "low" => (frame_on(doc, part(0.3, 1.0, 0.9), 0.9), 0.05),
+                "high" => (frame_on(doc, part(-0.15, 0.55, 1.1), 0.9), -0.04),
+                "dutch_left" => (frame_on(doc, b, 0.8), -0.16),
+                "dutch_right" => (frame_on(doc, b, 0.8), 0.16),
+                "left_third" | "right_third" => { let mut t = frame_on(doc, b, 0.6); t[2] = t[2].max(1.5); t = [(b[0] + b[2]) * 0.5 - w * 0.5 + if a.kind == "left_third" { w / (6.0 * t[2]) } else { -w / (6.0 * t[2]) }, t[1], t[2]]; (t, 0.0) }
+                "headroom" => (frame_on(doc, part(-0.35, 0.6, 1.0), 0.95), 0.0),
+                _ => (frame_on(doc, part(0.66, 1.04, 1.0), 0.9), 0.0),
+            };
+            // القوة: أكبر = أقرب (بالكادر الثابت)
+            if a.kind != "wide" { t[2] = (1.0 + (t[2] - 1.0) * (0.6 + 0.4 * k)).clamp(1.0, 6.0); }
+            let z = t[2];
+            let (rx, ry) = (side(z), h * 0.5 * (1.0 - 1.0 / z) * 0.96);
+            let v = [t[0].clamp(-rx, rx), t[1].clamp(-ry, ry), z, 0.0, rot * k.min(1.3)];
+            cam_keys(doc, from, to, &[(from, v), (to, v)], Interp::Step);
+        }
+        "dolly_zoom" => {
+            let b = need(body_box(doc, who.as_deref(), from))?; let t = frame_on(doc, b, 0.7);
+            let cz = f * 0.3 * k.min(1.5);
+            cam_keys(doc, from, to, &[(from, [t[0], t[1], t[2] * 1.45, 0.0, 0.0]), (to, [t[0], t[1], (t[2] * 0.85).max(1.0), cz, 0.0])], ease);
+        }
+        "zoom_in" => { let b = need(face_box(doc, who.as_deref(), from))?; let t = frame_on(doc, b, 0.85); let e = (from + (fps * 0.4).max(3.0)).min(to); let v = [t[0], t[1], t[2], 0.0, 0.0]; cam_keys(doc, from, to, &[(from, s), (e, v), (to, v)], ease); }
+        "tilt_up" | "tilt_down" => { let z = 1.0 + 0.4 * k; let h = doc.height as f32; let r = h * 0.5 * (1.0 - 1.0 / z) * 0.96; let d = if a.kind == "tilt_up" { 1.0 } else { -1.0 }; cam_keys(doc, from, to, &[(from, [0.0, d * r, z, 0.0, 0.0]), (to, [0.0, -d * r, z, 0.0, 0.0])], ease); }
+        "shake" => { let z = 1.08 + 0.04 * k; let r = side(z).min(w * 0.025 * k);
+            let p = samples(&|u, fr| { let t = fr / fps * 9.0; let fade = 1.0 - u; [r * fade * crate::fx::smooth_noise(t, 71), r * fade * crate::fx::smooth_noise(t, 72), z, 0.0, 0.02 * k * fade * crate::fx::smooth_noise(t, 73)] }, 1.0); cam_keys(doc, from, to, &p, Interp::Linear); }
+        "breathe" => { let z = 1.04; let p = samples(&|_, fr| { let q = 2.0 * PI * fr / (fps * 4.0); [0.0, doc.height as f32 * 0.006 * k * q.sin(), z + 0.02 * k * q.sin(), 0.0, 0.0] }, 3.0); cam_keys(doc, from, to, &p, Interp::Linear); }
+        "spin" => { let z = 1.0 + 0.5 * k; cam_keys(doc, from, to, &[(from, [0.0, 0.0, z, 0.0, PI * 2.0]), (to, [0.0, 0.0, 1.0, 0.0, 0.0])], ease); }
         _ => cam_keys(doc, from, to, &[(from, s), (to, [0.0, 0.0, 1.0, 0.0, 0.0])], ease),
     }
     Ok(())
@@ -265,6 +311,7 @@ pub fn hold(doc: &mut Document, a: &HoldArgs) -> Result<Held, String> {
     let ctx = crate::render::frame_ctx(doc, from);
     let bx = layer_box(doc, &ctx, li, from).ok_or("الطبقة فارغة بهالإطار")?;
     let c = ((bx[0] + bx[2]) * 0.5, (bx[1] + bx[3]) * 0.5);
+    if a.hand == "both" { return carry(doc, li, who.as_deref(), &p, from, bx); }
     // نص الكف المرسوم: مركز الرسم الي على عظمة الكف وأصابعها بس
     let palm: [Option<(usize, (f32, f32))>; 2] = std::array::from_fn(|s| {
         let x = p.arms[s]?;
@@ -379,6 +426,60 @@ pub fn hold(doc: &mut Document, a: &HoldArgs) -> Result<Held, String> {
 }
 
 /// يربط الطبقة بعظمة بدون ما يتغير مكانها بهالإطار (زائد إزاحة).
+/// يحمل الشي بالإيدين الثنتين (صندوق، كوب): يمشي ويا الصدر، والإيدين تلزمه من جانبيه لآخر المشهد.
+fn carry(doc: &mut Document, li: usize, who: Option<&str>, p: &Puppet, from: f32, bx: Box4) -> Result<Held, String> {
+    let mut arms = vec![];
+    for x in p.arms.iter().flatten() {
+        if let (Some(u), Some(f)) = (doc.bone_index(x.upper), x.fore.and_then(|f| doc.bone_index(f))) { arms.push((u, f, x.upper, x.tip)); }
+    }
+    if arms.len() < 2 { return Err("الحمل بالإيدين يحتاج ذراعين بعظمتين".into()); }
+    let w = crate::render::frame_ctx(doc, from).world;
+    arms.sort_by(|a, b| w[a.0].tx.partial_cmp(&w[b.0].tx).unwrap_or(std::cmp::Ordering::Equal));
+    let (s0, s1) = ((w[arms[0].0].tx, w[arms[0].0].ty), (w[arms[1].0].tx, w[arms[1].0].ty));
+    let reach = doc.bones[arms[0].0].length + arms[0].3;
+    let mut dest = ((s0.0 + s1.0) * 0.5, (s0.1 + s1.1) * 0.5 + reach * 0.5);
+    // شخصية بالجنب: الشي گدامها
+    if s1.0 - s0.0 < reach * 0.25 { dest.0 += crate::cast::facing(doc, who).unwrap_or(1.0) * reach * 0.45; }
+    let half = ((bx[2] - bx[0]) * 0.45).max(1.0);
+    let chest = doc.bones[arms[0].0].parent.and_then(|x| doc.bone_index(x));
+    let (parent, loc, rot) = match chest {
+        Some(k) => {
+            let q = w[k].invert().ok_or("عظمة الصدر مسطحة")?.apply(dest.0, dest.1);
+            (Some(doc.bones[k].id), q, -(w[k].b.atan2(w[k].a)) * w[k].det().signum())
+        }
+        None => (None, dest, 0.0),
+    };
+    let id = doc.alloc();
+    let name = doc.layers[li].name.clone();
+    doc.bones.push(Bone { id, name: format!("مسكة {name}"), parent, x: loc.0, y: loc.1, rot, sx: 1.0, sy: 1.0, length: 20.0, color: 0xFFFFC93C, limit: None, locked: false, hidden: false, fixed_angle: false, squash: 0.0, solo_scale: false, group: None, part: None, owner: None });
+    let me = doc.bones.len() - 1;
+    bind_here(doc, li, id, from, (dest.0 - (bx[0] + bx[2]) * 0.5, dest.1 - (bx[1] + bx[3]) * 0.5))?;
+    let mut out = Held { hand: "both".into(), reach: true, bone: id, ..Default::default() };
+    let base = crate::presets::base_world(doc);
+    let mut lives = vec![];
+    let mut fr = from;
+    while fr <= doc.frames as f32 - 1.0 {
+        let obj = crate::render::frame_ctx(doc, fr).world[me];
+        let mut l = crate::anim::evaluate_keys(doc, fr).locals;
+        let mut live = Live::default();
+        for (i, &(u, f, upper, tip)) in arms.iter().enumerate() {
+            let side = if i == 0 { -1.0 } else { 1.0 };
+            let goal = obj.apply(side * half, 0.0);
+            two_bone(doc, &mut l, u, f, (tip, 0.0), goal, -side);
+            if fr == from {
+                let e = crate::rig::world(doc, &l)[f].apply(tip, 0.0);
+                if (e.0 - goal.0).hypot(e.1 - goal.1) > reach * 0.15 { out.reach = false; }
+            }
+            let fore = doc.bones[f].id;
+            live.bones.push((upper, Channel::Rot, l[u].rot)); live.bones.push((fore, Channel::Rot, l[f].rot));
+            p.attach(doc, &l, &base, &[upper, fore], &mut live);
+        }
+        lives.push(live); fr += 1.0;
+    }
+    out.keys = lay(doc, lives, from, &Default::default(), None, false, false).1;
+    Ok(out)
+}
+
 fn bind_here(doc: &mut Document, li: usize, bone: Id, frame: f32, by: (f32, f32)) -> Result<(), String> {
     let busy = "هاي الطبقة مربوطة بعظام غيرها، فكها أول";
     if doc.layers[li].bone.is_some() || !doc.layers[li].parents.is_empty() { return Err(busy.into()); }

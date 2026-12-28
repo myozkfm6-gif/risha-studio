@@ -180,7 +180,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
                     if (action == Action.Lasso) st.color else 0, action == Action.SelectLasso)
             }
             Action.Shape -> { lx = dx; ly = dy; st.preview = PreviewStroke(shapePts(dx, dy).let { flatOf(it) }, st.color, st.size, st.opacity, st.tool != Tool.Line) }
-            Action.MoveSel -> { st.dragDx = dx - sx; st.dragDy = dy - sy; st.touch() }
+            Action.MoveSel -> { st.dragDx = dx - sx; st.dragDy = dy - sy; st.redraw() }
             Action.BoneAdd -> st.preview = PreviewStroke(floatArrayOf(sx, sy, dx, dy), 0xFF9B2C7A.toInt(), tol(4f))
             Action.BonePose -> st.run {
                 // بدون تحديث الواجهة كلها بكل حركة إصبع: اللوحة بس، والباقي بالإفلات

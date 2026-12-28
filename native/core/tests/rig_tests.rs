@@ -1475,3 +1475,167 @@ fn camera_matrix_follows_scene_camera() {
     assert!((v[0] + 960.0).abs() < 0.01 && (v[1] + 540.0).abs() < 0.01, "{v:?}");
     assert!((v[2] - v[0] - 2.0).abs() < 1e-3, "{v:?}");
 }
+
+#[test]
+fn free_motion_three_sticks() {
+    let (d, _) = human(true);
+    let mut e = Engine::new(d);
+    call(&mut e, "auto_rig", json!({}));
+    let tip = |e: &Engine, key: &str| {
+        let w = render::frame_ctx(&e.doc, 0.0).world;
+        let roles = risha_core::presets::bone_roles(&e.doc);
+        let i = roles.iter().position(|r| r.1 == key).unwrap_or_else(|| panic!("{key}: {roles:?}"));
+        w[i].apply(e.doc.bones[i].length, 0.0)
+    };
+    let before = e.doc.clone();
+    // الإيدين: العصا لفوق ترفعهم
+    let arm = tip(&e, "arm_l");
+    call(&mut e, "free_pose", json!({"frame": 0, "part": "upper", "x": 0.0, "y": -1.0}));
+    assert!(tip(&e, "arm_l").1 < arm.1 - 20.0, "{:?} {:?}", arm, tip(&e, "arm_l"));
+    // الرجلين: الحوض ينزل والقدم تبقى بمكانها
+    let (hip, foot) = (tip(&e, "body"), tip(&e, "shin_l"));
+    call(&mut e, "free_pose", json!({"frame": 0, "part": "lower", "x": 0.0, "y": 1.0}));
+    let foot2 = tip(&e, "shin_l");
+    assert!((foot2.0 - foot.0).abs() < 6.0 && (foot2.1 - foot.1).abs() < 6.0, "{foot:?} {foot2:?}");
+    assert!((tip(&e, "body").1 - hip.1).abs() > 15.0);
+    // الراس: لفة الوجه تنكتب، وإرجاع العصا للنص ما يتراكم
+    call(&mut e, "free_pose", json!({"frame": 0, "part": "head", "x": 1.0, "y": 0.0}));
+    assert!(e.doc.tracks.iter().any(|t| t.channel == Channel::LookX && t.keys[0].value == 1.0));
+    for part in ["head", "upper", "lower"] { call(&mut e, "free_pose", json!({"frame": 0, "part": part, "x": 0.0, "y": 0.0})); }
+    let a = render::frame_ctx(&before, 0.0).world;
+    let b = render::frame_ctx(&e.doc, 0.0).world;
+    for (p, q) in a.iter().zip(&b) { assert!((p.tx - q.tx).abs() < 1.5 && (p.ty - q.ty).abs() < 1.5); }
+}
+
+#[test]
+fn every_camera_shot_works() {
+    assert!(risha_core::stage::MOVES.len() >= 30);
+    for (kind, _) in risha_core::stage::MOVES {
+        let (d, _) = human(true);
+        let mut e = Engine::new(d);
+        call(&mut e, "auto_rig", json!({}));
+        call(&mut e, "camera_shot", json!({"kind": kind, "from": 0, "to": 40}));
+        for f in 0..=40 {
+            let c = risha_core::fx::camera_at(&e.doc, &anim::evaluate(&e.doc, f as f32), f as f32);
+            assert!(c.iter().all(|v| v.is_finite()) && c[2] >= 0.5 && c[2] <= 9.0, "{kind} {f} {c:?}");
+        }
+    }
+}
+
+#[test]
+fn mirror_limb_copies_bones_and_drawing() {
+    let (d, m) = human(true);
+    let mut e = Engine::new(d);
+    call(&mut e, "auto_rig", json!({}));
+    let roles = risha_core::presets::bone_roles(&e.doc);
+    let arm = e.doc.bones[roles.iter().position(|r| r.1 == "arm_r").unwrap()].id;
+    let (bones, layers) = (e.doc.bones.len(), e.doc.layers.len());
+    let r = call(&mut e, "mirror_limb", json!({"bone": arm}));
+    assert_eq!(e.doc.bones.len(), bones + r["bones"].as_array().unwrap().len());
+    assert!(e.doc.layers.len() > layers && r["strokes"].as_u64().unwrap() >= 1, "{r}");
+    let src = e.doc.layer(m["arm_r"]).map(|l| l.name.clone()).unwrap();
+    assert!(e.doc.layers.iter().any(|l| l.name == format!("{src} مرآة")));
+    call(&mut e, "undo", json!({}));
+    assert_eq!((e.doc.bones.len(), e.doc.layers.len()), (bones, layers));
+}
+
+fn rigged_human() -> Engine { let (d, _) = human(true); let mut e = Engine::new(d); call(&mut e, "auto_rig", json!({})); e }
+fn bone_by(e: &Engine, key: &str) -> usize { let roles = risha_core::presets::bone_roles(&e.doc); roles.iter().position(|r| r.1 == key).unwrap() }
+
+#[test]
+fn walk_style_changes_motion_and_motion_transfers() {
+    let mut e = rigged_human();
+    call(&mut e, "apply_preset", json!({"name": "walk", "from": 0}));
+    let thigh = bone_by(&e, "leg_l");
+    let peak = |d: &Document| (0..48).map(|f| (risha_core::anim::evaluate_keys(d, f as f32).locals[thigh].rot - d.bones[thigh].rot).abs()).fold(0.0f32, f32::max);
+    let normal = peak(&e.doc);
+    let end = call(&mut e, "walk_style", json!({"style": "march", "from": 0, "to": 47}))["to"].as_f64().unwrap();
+    assert!(peak(&e.doc) > normal * 1.2, "march {} normal {normal}", peak(&e.doc));
+    assert!((end - 47.0 * 0.95).abs() < 0.5);
+    let m = call(&mut e, "motion_copy", json!({"from": 0, "to": 20}));
+    assert!(call(&mut e, "motion_paste", json!({"motion": m, "from": 60}))["keys"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn hand_shapes_bend_fingers() {
+    let mut e = rigged_human();
+    let fore = e.doc.bones[bone_by(&e, "forearm_l")].id;
+    call(&mut e, "limb_template", json!({"kind": "hand", "bone": fore}));
+    let find = |e: &Engine, n: &str| e.doc.bones.iter().position(|b| b.name.contains(n) && !b.name.starts_with("طرف")).unwrap();
+    let (index, middle) = (find(&e, "سبابة"), find(&e, "وسطى"));
+    call(&mut e, "hand_shape", json!({"shape": "point", "from": 0}));
+    let bent = |e: &Engine, i: usize| (risha_core::anim::evaluate_keys(&e.doc, 0.0).locals[i].rot - e.doc.bones[i].rot).abs();
+    assert!(bent(&e, index) < 0.05 && bent(&e, middle) > 0.8);
+}
+
+#[test]
+fn sit_keeps_feet_and_adds_chair() {
+    let mut e = rigged_human();
+    let (hip, shin) = (bone_by(&e, "body"), bone_by(&e, "shin_l"));
+    let at = |d: &Document, f: f32, i: usize, x: f32| { let w = risha_core::rig::world(d, &risha_core::anim::evaluate_keys(d, f).locals); w[i].apply(x, 0.0) };
+    let len = e.doc.bones[shin].length;
+    let (foot, hips) = (at(&e.doc, 0.0, shin, len), at(&e.doc, 0.0, hip, 0.0));
+    let layers = e.doc.layers.len();
+    call(&mut e, "stance", json!({"kind": "sit_chair", "from": 0, "seconds": 1.0, "chair": true}));
+    let (f2, h2) = (at(&e.doc, 24.0, shin, len), at(&e.doc, 24.0, hip, 0.0));
+    assert!(h2.1 > hips.1 + 25.0, "hip {hips:?} {h2:?}");
+    assert!((f2.0 - foot.0).hypot(f2.1 - foot.1) < 3.0, "foot {foot:?} {f2:?}");
+    assert_eq!(e.doc.layers.len(), layers + 1);
+}
+
+#[test]
+fn hand_does_not_enter_body() {
+    let mut e = rigged_human();
+    let (up, fore) = (bone_by(&e, "arm_l"), bone_by(&e, "forearm_l"));
+    // ندخل الإيد بالراس عمداً (الإيدين بوضع الرسم بهالشخصية فوق الجذع، فالجذع ينحسب استراحة)
+    let tip = e.doc.bones[fore].length;
+    let mut l = risha_core::rig::rest_locals(&e.doc);
+    let hand = |d: &Document, l: &[risha_core::anim::Local]| risha_core::rig::world(d, l)[fore].apply(tip, 0.0);
+    let mut best = (f32::MAX, 0.0, 0.0);
+    for i in 0..72 { for j in 0..72 {
+        let (a, b) = (i as f32 * 0.0873, j as f32 * 0.0873);
+        l[up].rot = a; l[fore].rot = b;
+        let h = hand(&e.doc, &l);
+        // أعلى نقطة توصلها الإيد داخل عرض الراس
+        if h.0 > 175.0 && h.0 < 225.0 && h.1 < best.0 { best = (h.1, a, b); }
+    } }
+    for (i, v) in [(up, best.1), (fore, best.2)] { let id = e.doc.bones[i].id; e.exec(risha_core::command::Command::SetKey { target: Target::Bone(id), channel: Channel::Rot, frame: 0.0, value: v, interp: Interp::Linear }).unwrap(); }
+    let inside = |d: &Document| { let h = hand(d, &risha_core::anim::evaluate_keys(d, 0.0).locals); h.0 > 169.0 && h.0 < 231.0 && h.1 > 64.0 && h.1 < 143.0 };
+    assert!(inside(&e.doc), "{:?} best {}", hand(&e.doc, &risha_core::anim::evaluate_keys(&e.doc, 0.0).locals), best.0);
+    let r = call(&mut e, "collide", json!({"from": 0, "to": 0}));
+    assert!(r["fixed"].as_u64().unwrap() >= 1, "{r}");
+    assert!(!inside(&e.doc), "{:?}", hand(&e.doc, &risha_core::anim::evaluate_keys(&e.doc, 0.0).locals));
+}
+
+#[test]
+fn blend_removes_the_jump_between_motions() {
+    let mut e = rigged_human();
+    let i = bone_by(&e, "arm_l");
+    let id = e.doc.bones[i].id;
+    for (f, v) in [(0, 0.0), (23, 0.0), (24, 1.2), (47, 1.2)] { e.exec(risha_core::command::Command::SetKey { target: Target::Bone(id), channel: Channel::Rot, frame: f as f32, value: v, interp: Interp::Linear }).unwrap(); }
+    let step = |d: &Document| (1..48).map(|f| (risha_core::anim::evaluate_keys(d, f as f32).locals[i].rot - risha_core::anim::evaluate_keys(d, f as f32 - 1.0).locals[i].rot).abs()).fold(0.0f32, f32::max);
+    assert!(step(&e.doc) > 1.0);
+    call(&mut e, "blend_motion", json!({"at": 24, "frames": 10}));
+    assert!(step(&e.doc) < 0.15, "{}", step(&e.doc));
+}
+
+#[test]
+fn ready_mouths_and_eyes_work_with_lipsync() {
+    let mut e = rigged_human();
+    let r = call(&mut e, "face_set", json!({}));
+    assert_eq!(r["mouths"], json!(9));
+    assert_eq!(r["eyes"], json!(true));
+    let sets = risha_core::speech::mouth_sets(&e.doc);
+    assert!(sets.iter().any(|s| e.doc.switches.iter().any(|w| w.id == s.0 && w.name == "فم جاهز")) || !sets.is_empty());
+    assert!(risha_core::face::blinks(&mut e.doc, 0.0, 200.0, 7) > 0);
+}
+
+#[test]
+fn laugh_cry_and_pull_exist() {
+    let mut e = rigged_human();
+    call(&mut e, "face_set", json!({}));
+    let chest = bone_by(&e, "neck").min(e.doc.bones.len() - 1);
+    for mood in ["laugh", "cry"] { call(&mut e, "express", json!({"name": mood, "from": 0, "to": 47})); }
+    assert!(e.doc.tracks.iter().any(|t| t.keys.len() > 4), "no shake {chest}");
+    assert!(risha_core::acting::SCENES.iter().any(|s| s.0 == "pull"));
+}

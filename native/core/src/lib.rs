@@ -7,6 +7,8 @@ pub mod anim;
 pub mod autorig;
 pub mod bodies;
 pub mod bone_view;
+pub mod free;
+pub mod kit;
 pub mod limbs;
 pub mod foot_lock;
 pub mod cleanup;
@@ -619,6 +621,11 @@ impl Engine {
             "bucket_fill" => self.bucket_fill(a),
             "erase" => self.erase(u(a, "layer")?, f(a, "frame")?, f(a, "x")?, f(a, "y")?, f(a, "r")?),
             "pose" => self.pose(a),
+            "free_pose" => {
+                let part = a.get("part").and_then(|v| v.as_str()).ok_or("الجزء ناقص")?;
+                let cmds = free::pose(&self.doc, f(a, "frame")?, part, f(a, "x")?, f(a, "y")?, a.get("who").and_then(|v| v.as_str()))?;
+                self.exec(Command::Batch { cmds })
+            }
             "auto_rig" => self.auto_rig(a),
             "bone_view" => Ok(serde_json::to_value(bone_view::view(&self.doc, f(a, "frame")?)).unwrap_or_default()),
             "pick_bone" => {
@@ -1894,6 +1901,8 @@ impl Engine {
             }
         }
         self.exec(Command::Batch { cmds })?;
+        // ويا نفس خطوة التراجع
+        joints::soften(&mut self.doc);
         Ok(json!({"confidence": s.confidence, "note": s.note}))
     }
 

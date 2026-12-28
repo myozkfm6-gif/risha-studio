@@ -294,7 +294,9 @@ pub fn talk_dials(doc: &Document, frame: f32) -> Vec<(Id, Vec<(Mouth, f32)>)> {
 
 /// تعبير جاهز: رفعة الحاجب وميلانه، تسكيرة العين، شكل الفم المطلوب (انفتاح، عرض، ابتسامة)، ميلان الراس والصدر لقدام.
 struct Mood { id: &'static str, name: &'static str, raise: f32, tilt: f32, lid: f32, mouth: (f32, f32, f32), head: f32, chest: f32 }
-const MOODS: [Mood; 7] = [
+const MOODS: [Mood; 9] = [
+    Mood { id: "laugh", name: "يضحك", raise: 0.5, tilt: 0.0, lid: 0.75, mouth: (0.9, 1.0, 1.0), head: -0.14, chest: -0.05 },
+    Mood { id: "cry", name: "يبچي", raise: 0.35, tilt: -1.0, lid: 0.9, mouth: (0.55, 0.8, -1.0), head: 0.2, chest: 0.09 },
     Mood { id: "neutral", name: "عادي", raise: 0.0, tilt: 0.0, lid: 0.0, mouth: (0.0, 0.0, 0.0), head: 0.0, chest: 0.0 },
     Mood { id: "happy", name: "فرحان", raise: 0.45, tilt: 0.0, lid: 0.0, mouth: (0.7, 1.0, 1.0), head: -0.05, chest: -0.02 },
     Mood { id: "sad", name: "حزين", raise: 0.15, tilt: -1.0, lid: 0.35, mouth: (0.05, 0.5, -1.0), head: 0.15, chest: 0.06 },
@@ -515,6 +517,23 @@ pub fn express(doc: &mut Document, a: &MoodArgs) -> Result<Vec<&'static str>, St
             go_ch(doc, Way::Dial { bone: id, angle: r + dir * v * k * crate::rig::turn_sign(doc, &rest, i) }, Channel::Rot, from, ramp * 1.5, to);
         }
         if !did.contains(&"head") { did.push("head"); }
+        // الضحك والبچي: الصدر والراس يهتزون طول التعبير
+        if matches!(m.id, "laugh" | "cry") {
+            let fps = doc.fps.max(1) as f32;
+            let end = to.unwrap_or(from + fps * 2.0);
+            let (hz, amp) = if m.id == "laugh" { (4.2, 0.05) } else { (2.6, 0.045) };
+            for (i, size) in [(chest, amp), (head, amp * 0.8)] {
+                let Some(i) = i else { continue };
+                let id = doc.bones[i].id;
+                let base = crate::anim::evaluate_keys(doc, from + ramp * 1.5).locals[i].rot;
+                let sign = crate::rig::turn_sign(doc, &rest, i);
+                let start = (from + ramp * 1.5).round();
+                let mut k = vec![];
+                let mut fr = start;
+                while fr <= end { let fade = ((end - fr) / (fps * 0.4)).clamp(0.0, 1.0); k.push((fr, base + sign * size * k_shake(k_strength(a.strength), (fr - start) / fps * hz) * fade, Interp::Ease)); fr += (fps / hz / 2.0).max(1.0); }
+                if k.len() > 1 { write(doc, id, Channel::Rot, start, k[k.len() - 1].0, &k); }
+            }
+        }
     }
     Ok(did)
 }
@@ -573,3 +592,7 @@ pub fn blinks(doc: &mut Document, from: f32, to: f32, seed: u32) -> usize {
 pub fn driven_by_mouth(doc: &Document, s: &SwitchSet) -> bool {
     doc.smart_bones.iter().any(|b| is_mouth(&b.name) && (0..s.options.len() as u32).filter(|o| b.samples.iter().any(|q| q.switch.iter().any(|x| x.0 == s.id && x.1 == *o))).count() >= 3)
 }
+
+fn k_strength(v: f32) -> f32 { v.clamp(0.1, 1.6) }
+/// اهتزازة: تروح وترجع.
+fn k_shake(strength: f32, cycles: f32) -> f32 { strength * (cycles * std::f32::consts::TAU).cos() }

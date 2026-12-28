@@ -211,6 +211,7 @@ fun SkeletonPanel(st: WorkState, onClose: () -> Unit) {
                     AssistChip({ rename = b }, { Text("تسمية") })
                     AssistChip({ st.rigOp("duplicate_bone", obj("bone" to id)) { "تكررت العظمة" } }, { Text("تكرار") })
                     AssistChip({ st.rigOp("mirror_bone", obj("bone" to id)) { "انعكست ${(it as JSONObject).getJSONArray("bones").length()} عظمة" } }, { Text("مرآة") })
+                    AssistChip({ st.rigOp("mirror_limb", obj("bone" to id)) { (it as JSONObject).let { r -> "انسخ الطرف للجهة الثانية: ${r.getJSONArray("bones").length()} عظمة و${r.getInt("strokes")} خط" } } }, { Text("نسخ للمقابل (عظم ورسم)") })
                     AssistChip({ st.rigOp("limb_template", obj("bone" to id, "kind" to "hand")) { "انضافت إيد على طرف ${b.name}. اربط رسمها بيها" } }, { Text("+ إيد بأصابع") })
                     AssistChip({ st.rigOp("limb_template", obj("bone" to id, "kind" to "foot")) { "انضافت قدم على طرف ${b.name}. اربط رسمها بيها" } }, { Text("+ قدم") })
                     AssistChip({ st.rigOp("bind_layer_to", obj("layer" to st.layerId, "bones" to JSONArray(listOf(id)))) { "انربطت الطبقة بـ${b.name}" } }, { Text("اربط الطبقة الحالية") })

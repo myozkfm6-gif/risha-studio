@@ -179,6 +179,16 @@ pub fn scan(doc: &Document, only: Option<&std::collections::BTreeSet<Id>>) -> Ve
 /// يصلح ويرجع كل عيب قبل وبعد. الي ما يتحسن يرجع مثل ما چان.
 pub fn fix(doc: &mut Document, only: Option<&std::collections::BTreeSet<Id>>) -> Vec<Fixed> {
     let faults = scan(doc, only);
+    apply(doc, faults)
+}
+
+/// مفاصل مدورة من أول ما تنبني العظام (الكوع والركبة ما ينعصرون)، بلا ما نضيف طبقات.
+pub fn soften(doc: &mut Document) -> usize {
+    let faults: Vec<Fault> = scan(doc, None).into_iter().filter(|f| f.kind != "gap").collect();
+    apply(doc, faults).len()
+}
+
+fn apply(doc: &mut Document, faults: Vec<Fault>) -> Vec<Fixed> {
     let mut out = vec![];
     for f in faults {
         let keep = doc.clone();

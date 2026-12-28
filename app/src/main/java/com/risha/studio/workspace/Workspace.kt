@@ -127,6 +127,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     LaunchedEffect(st.mode, st.tool) { if (st.lab != Lab.Swing) st.lab = null }
     // النقل الحي ياخذ مكان اللوحة (نفس المشروع ونفس أدوات العظام)، فما ينرسم المشهد مرتين
     if (st.liveStage) com.risha.studio.live.LiveStageScreen(st, ctl) { st.liveStage = false }
+    else if (st.freeMotion) FreeMotionScreen(st) { st.freeMotion = false; st.playing = false; st.viewInit = false }
     else if (st.clean) {
         CleanScreen(st)
         Box(Modifier.fillMaxSize().background(if (st.cleanBg != 0) Color(st.cleanBg) else Color(s.background)).onSizeChanged { if (it.width > 0) st.fit(it.width.toFloat(), it.height.toFloat()) }
@@ -155,6 +156,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             }
             ToolButton(Ic.Undo, "تراجع", enabled = s.canUndo) { st.run { project.undo() }; st.refreshBox() }
             ToolButton(Ic.Redo, "إعادة", enabled = s.canRedo) { st.run { project.redo() }; st.refreshBox() }
+            ScreenshotButton(st)
             ToolButton(Ic.Save, "حفظ") { save() }
             ToolButton(Ic.Download, "تصدير") { exportOpen = true }
         }
@@ -175,13 +177,11 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                     Mode.Draw -> {
                         ToolButton(Ic.Brush, "فرشاة", st.tool == Tool.Brush) { st.tool = Tool.Brush }
                         ToolButton(Ic.Eraser, "ممحاة", st.tool == Tool.Eraser) { st.tool = Tool.Eraser }
-                        ToolButton(Ic.Fill, "تعبئة لاسو", st.tool == Tool.Fill) { st.tool = Tool.Fill }
-                        ToolButton(Ic.Line, "خط", st.tool == Tool.Line) { st.tool = Tool.Line }
-                        ToolButton(Ic.Rect, "مستطيل", st.tool == Tool.Rect) { st.tool = Tool.Rect }
-                        ToolButton(Ic.Ellipse, "بيضوي", st.tool == Tool.Ellipse) { st.tool = Tool.Ellipse }
                         ToolButton(Ic.Lasso, "تحديد", st.tool == Tool.Select) { st.tool = Tool.Select }
-                        ToolButton(Ic.Eyedropper, "قطّارة", st.tool == Tool.Picker) { st.tool = Tool.Picker }
-                        listOf(Tool.Bucket, Tool.Text, Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook).forEach { t -> ToolButton(toolIcon(t), t.label, st.tool == t) { st.tool = t } }
+                        fun act(t: Tool) = Act(toolIcon(t), t.label, st.tool == t) { st.tool = t }
+                        ToolGroup(Ic.Shapes, "أشكال ونص", listOf(Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Text).map(::act), light = true)
+                        ToolGroup(Ic.Fill, "تعبئة ولون", listOf(Tool.Fill, Tool.Bucket, Tool.Picker).map(::act), light = true)
+                        ToolGroup(Ic.Nodes, "تعديل الخطوط", listOf(Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook).map(::act), light = true)
                     }
                     Mode.Rig -> {
                         ToolButton(Ic.Plus, "إضافة عظمة", st.rigTool == RigTool.Add) { st.rigTool = RigTool.Add }
@@ -200,16 +200,17 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         }
                         KeyingMenu(st) { open -> ToolButton(Ic.Key, "شنو يتسجّل", false, onClick = open) }
                         val track = rememberVideoTracker(st)
-                        ToolButton(Ic.Track, "تتبّع نقطة بفيديو") { track() }
                         ToolButton(Ic.Joystick, "إظهار العصي", st.showControllers) { st.showControllers = !st.showControllers }
-                        ToolButton(Ic.Turn, "الاتجاهات 360°", panel == "views") { panel = if (panel == "views") null else "views" }
-                        ToolButton(Ic.Wind, "الفيزياء والمؤثرات", panel == "fx") { panel = if (panel == "fx") null else "fx" }
-                        ToolButton(Ic.Music, "الصوت", panel == "audio") { panel = if (panel == "audio") null else "audio" }
-                        ToolButton(Ic.Frames, "مكتبة الوضعيات والحركات", panel == "library") { panel = if (panel == "library") null else "library" }
-                        ToolButton(Ic.Layers, "ورقة التعريض", panel == "xsheet") { panel = if (panel == "xsheet") null else "xsheet" }
+                        ToolGroup(Ic.Panel, "لوحات الحركة", listOf(Act(Ic.Track, "تتبّع نقطة بفيديو") { track() },
+                            Act(Ic.Turn, "الاتجاهات 360°", panel == "views") { panel = if (panel == "views") null else "views" },
+                            Act(Ic.Wind, "الفيزياء والمؤثرات", panel == "fx") { panel = if (panel == "fx") null else "fx" },
+                            Act(Ic.Music, "الصوت", panel == "audio") { panel = if (panel == "audio") null else "audio" },
+                            Act(Ic.Frames, "مكتبة الوضعيات والحركات", panel == "library") { panel = if (panel == "library") null else "library" },
+                            Act(Ic.Layers, "ورقة التعريض", panel == "xsheet") { panel = if (panel == "xsheet") null else "xsheet" }), light = true)
                     }
                 }
                 if (st.mode != Mode.Draw && s.bones.isNotEmpty()) ToolButton(Ic.LiveStage, "نقل حي") { st.liveStage = true }
+                if (s.bones.isNotEmpty()) ToolButton(Ic.Joystick, "حركة حرة") { st.freeMotion = true }
                 HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
                 ToolButton(Ic.Spark, "ميزات ريشة", panel == "plus") { panel = if (panel == "plus") null else "plus" }
                 ToolButton(Ic.Layers, "الطبقات", panel == "layers") { panel = if (panel == "layers") null else "layers" }

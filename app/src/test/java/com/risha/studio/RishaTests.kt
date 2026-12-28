@@ -540,7 +540,7 @@ class RishaTests {
         val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null)
         val st = com.risha.studio.workspace.WorkState(p)
         val info = st.faceInfo(0)
-        assertEquals(7, info.moods.size)
+        assertEquals(9, info.moods.size)
         val frames = p.summary.frames
         val ok = st.express("happy", "فرحان", 1f, 1f, null)
         assertEquals(st.message, info.parts.isNotEmpty(), ok)
@@ -550,6 +550,18 @@ class RishaTests {
         shotDialog("20_face.png", 2500) { com.risha.studio.workspace.FaceDialog(st) {} }
         assertEquals("ar", com.risha.studio.export.Voice.localeOf("هلو بيكم").language)
         assertEquals("en", com.risha.studio.export.Voice.localeOf("hello").language)
+        p.close()
+    }
+
+    /** شاشات ٣٫٥: حركة حرة بثلاث مربعات، وأدوات الشخصية بالمخرج. */
+    @Test fun freeMotionAndCharacterTools() {
+        val (p, _) = Project.openBytes(rig("set_moho_tony.risha"), null)
+        val st = WorkState(p)
+        val before = p.bones(0f)
+        st.freePose(0, androidx.compose.ui.geometry.Offset(0.8f, 0.2f))
+        assertTrue("المربع ما حرك العظام: " + st.message, !before.contentEquals(p.bones(0f)))
+        shot("23_free_motion.png") { com.risha.studio.workspace.FreeMotionScreen(st) {} }
+        shotDialog("24_kit.png", 3000) { com.risha.studio.workspace.DirectorDialog(st, com.risha.studio.workspace.Stage.Kit) {} }
         p.close()
     }
 
