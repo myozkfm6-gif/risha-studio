@@ -13,6 +13,7 @@ pub mod limbs;
 pub mod foot_lock;
 pub mod cleanup;
 pub mod plus;
+pub mod production;
 mod plus_api;
 pub mod cast;
 pub mod character;
@@ -666,7 +667,7 @@ impl Engine {
                 let name = a.get("name").and_then(|v| v.as_str()).unwrap_or("صوت").to_string();
                 let start = a.get("start").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
                 let mut clips = self.doc.audio.clone();
-                clips.push(AudioClip { id: 0, asset, name, start, volume: 1.0, trim: 0.0, muted: false });
+                clips.push(AudioClip { id: 0, asset, name, start, volume: 1.0, trim: 0.0, muted: false, ..Default::default() });
                 self.exec(Command::SetAudio { clips })?;
                 Ok(json!(self.doc.audio.last().map(|c| c.id)))
             }
@@ -831,7 +832,10 @@ impl Engine {
                 // مكتبة الوضعيات: نخزن قيم كل العظام بهالإطار باسم
                 let name = a.get("name").and_then(|v| v.as_str()).unwrap_or("وضعية").to_string();
                 let pose = anim::evaluate_keys(&self.doc, f(a, "frame")?);
-                let bones: Vec<Value> = self.doc.bones.iter().enumerate().map(|(i, b)| { let l = &pose.locals[i]; json!([b.id, l.x, l.y, l.rot, l.sx, l.sy]) }).collect();
+                // [bones] موجودة = وضعية شخصية وحدة بس
+                let only: Option<Vec<u64>> = a.get("bones").and_then(|v| serde_json::from_value(v.clone()).ok());
+                let bones: Vec<Value> = self.doc.bones.iter().enumerate().filter(|(_, b)| only.as_ref().map_or(true, |o| o.contains(&b.id)))
+                    .map(|(i, b)| { let l = &pose.locals[i]; json!([b.id, l.x, l.y, l.rot, l.sx, l.sy]) }).collect();
                 let mut lib = self.library("pose_library");
                 lib.push(json!({"name": name, "bones": bones}));
                 self.set_library("pose_library", &lib);
@@ -1449,7 +1453,7 @@ impl Engine {
                 self.doc.validate()?;
                 Ok(json!(true))
             }
-            _ => match self.rig_call(method, a) {
+            _ => match self.rig_call(method, a).or_else(|| self.production_call(method, a)) {
                 Some(r) => r,
                 None => self.plus_call(method, a).unwrap_or_else(|| Err(format!("دالة غير معروفة: {method}"))),
             },

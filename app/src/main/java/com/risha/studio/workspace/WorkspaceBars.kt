@@ -128,6 +128,7 @@ fun WideBars(
             }
         }
         Sep()
+        WBtn(Ic.Film, "تحريك وإنتاج", text = true, selected = true, accent = Color(0xFF7E57C2)) { st.playing = false; st.production = true }
         if (s.bones.isNotEmpty()) WBtn(Ic.Joystick, "حركة حرة", text = true, selected = true, accent = Color(0xFFE0457B)) { st.freeMotion = true }
         WBtn(Ic.Layers, "الطبقات", panel == "layers", text = true) { toggle("layers") }
         ToolGroup(Ic.Character, "الشخصية", listOf(Act(Ic.Tree, "الهيكل", panel == "skeleton") { toggle("skeleton") }, Act(Ic.Character, "فهم الشخصية", panel == "character") { toggle("character") },
@@ -548,6 +549,13 @@ fun CurveEditorDialog(st: WorkState, onClose: () -> Unit) {
 /** تسجيل صوت (حوار) من المايك مباشرة، ويبدي من الإطار الي كان عليه وقت ما بدأ التسجيل. */
 @Composable
 fun VoiceRecordChip(st: WorkState) {
+    val (on, toggle) = rememberVoiceRecorder(st)
+    AssistChip(toggle, { Text(if (on) "⏹ إيقاف التسجيل" else "🎙 سجّل صوت") })
+}
+
+/** يرجّع (دا يسجّل؟، زر البدء/الإيقاف). */
+@Composable
+fun rememberVoiceRecorder(st: WorkState): Pair<Boolean, () -> Unit> {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var rec by remember { mutableStateOf<android.media.MediaRecorder?>(null) }
     var file by remember { mutableStateOf<java.io.File?>(null) }
@@ -576,9 +584,9 @@ fun VoiceRecordChip(st: WorkState) {
         if (ok) runCatching { start() }.onFailure { st.message = "ما اشتغل المايك: ${it.message}" } else st.message = "لازم توافق على المايك حتى تسجل"
     }
     DisposableEffect(Unit) { onDispose { rec?.let { runCatching { it.stop() }; it.release() } } }
-    AssistChip({
+    return (rec != null) to {
         if (rec != null) stop()
         else if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) runCatching { start() }.onFailure { st.message = "ما اشتغل المايك: ${it.message}" }
         else perm.launch(android.Manifest.permission.RECORD_AUDIO)
-    }, { Text(if (rec != null) "⏹ إيقاف التسجيل" else "🎙 سجّل صوت") })
+    }
 }

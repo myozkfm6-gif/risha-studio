@@ -39,12 +39,12 @@ impl Engine {
     fn put_sound(&mut self, name: &str, pcm: &[f32], start: f32, volume: f32) -> Result<Value, String> {
         let asset = self.add_asset(name, "audio/wav", 1, 1, crate::sfx::wav(pcm));
         let mut clips = self.doc.audio.clone();
-        clips.push(AudioClip { id: 0, asset, name: name.into(), start: start.max(0.0), volume: volume.clamp(0.0, 2.0), trim: 0.0, muted: false });
+        clips.push(AudioClip { id: 0, asset, name: name.into(), start: start.max(0.0), volume: volume.clamp(0.0, 2.0), trim: 0.0, muted: false, ..Default::default() });
         self.exec(Command::SetAudio { clips })?;
         Ok(json!(self.doc.audio.last().map(|c| c.id)))
     }
 
-    fn edit<T>(&mut self, op: impl FnOnce(&mut Document) -> Result<T, String>) -> Result<T, String> {
+    pub(crate) fn edit<T>(&mut self, op: impl FnOnce(&mut Document) -> Result<T, String>) -> Result<T, String> {
         let mut d = self.doc.clone();
         let r = op(&mut d)?;
         self.commit_doc(d)?;

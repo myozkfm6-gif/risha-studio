@@ -2885,3 +2885,142 @@ target مطلوب	target required
 يقرفص	Crouch
 بالإيدين (صندوق/كوب)	Both hands (box/cup)
 حملته بالإيدين الثنتين	Carried with both hands
+الخط الزمني للإنتاج	Production timeline
+مؤثرات	Effects
+ملف	File
+ما كدرت أفتح الملف	Could not open the file
+الملف أكبر من {0} ميغا	The file is larger than {0} MB
+الملف مو صورة	The file is not an image
+الفيديو طويل كلش	The video is too long
+{0} (صوت)	{0} (sound)
+حرّك العظام	Pose bones
+انقل الشخصية	Move character
+انقل الصورة	Move image
+دا يستورد الصورة…	Importing image…
+دا يستورد الصوت…	Importing audio…
+دا يستورد الفيديو…	Importing video…
+دا يقرأ الفيديو {0}٪	Reading video {0}%
+انأخذت أول ٢٠ ثانية من الفيديو	Only the first 20 seconds of the video were used
+إغلاق التحريك والإنتاج	Close Animate & Produce
+تحريك وإنتاج	Animate & Produce
+➕ أضف شخصية	➕ Add character
+⏺ تسجيل الحركة	⏺ Record motion
+التسجيل جاهز: اسحب أي عصا والمشهد يشتغل ويسجّل حركتك	Ready: drag any stick, the scene plays and records your motion
+👄 مزامنة الفم	👄 Lip sync
+اختار مقطع الصوت من الخط الزمني أولاً	Pick an audio clip on the timeline first
+دا يزامن الفم…	Syncing the mouth…
+تزامن الفم: {0} مفتاح	Lip sync: {0} keys
+✍ كلام مكتوب	✍ Typed speech
+💬 حوار وترجمة	💬 Dialogue & subtitles
+👁 رمش وتنفّس (اختياري)	👁 Blink & breathe (optional)
+انضاف رمش {0}	Added {0} blinks
+🧍 الوضعيات	🧍 Poses
+📋 انسخ الحركة	📋 Copy motion
+انتسخت حركة «{0}». اختار شخصية ثانية واضغط لصق	Copied the motion of "{0}". Pick another character and press paste
+📥 الصق الحركة	📥 Paste motion
+🎥 الكاميرا (اختياري)	🎥 Camera (optional)
+⚡ معاينة خفيفة	⚡ Light preview
+🦴 العظام	🦴 Bones
+⬇ تصدير	⬇ Export
+🖼 صورة من المعرض	🖼 Image from gallery
+🎞 فيديو من المعرض	🎞 Video from gallery
+🎵 صوت	🎵 Audio
+📁 من الملفات	📁 From files
+الصور والفيديو بالمشهد	Images and video in the scene
+حجم الصورة {0}٪	Image size {0}%
+حجم الصورة	Image size
+قدّام	Forward
+🗑 حذف الصورة	🗑 Delete image
+الشخصيات	Characters
+ماكو شخصية بعظام. أضف شخصية من مشاريعك.	No rigged character. Add one from your projects.
+عصي التحكم	Control sticks
+🕹 عصا للعظمة المختارة	🕹 Stick for selected bone
+✥ عصا نقل للعظمة	✥ Move stick for bone
+🕹 عصا لكل العظام	🕹 Stick for every bone
+↔ رتّب أماكن العصي	↔ Arrange sticks
+اسحب العصا للمكان الي تريده، وبعدين اطفي الترتيب	Drag a stick where you want it, then turn arranging off
+🗑 احذف كل العصي	🗑 Delete all sticks
+الشخصية «{0}»	Character "{0}"
+الحجم {0}٪	Size {0}%
+حجم الشخصية	Character size
+✏ سمّيها	✏ Rename
+🔓 افتح القفل	🔓 Unlock
+🔒 اقفلها	🔒 Lock
+👁 أظهرها	👁 Show
+🙈 أخفيها	🙈 Hide
+العظام ({0})	Bones ({0})
+عظمة {0}	Bone {0}
+اختار شخصية من اليمين	Pick a character on the right
+اختار صورة من اليسار	Pick an image on the left
+عصا {0}	Stick {0}
+تسجلت حركة «{0}»: {1} إطار	Recorded "{0}": {1} frames
+⏱ مدّد المشهد للصوت	⏱ Extend scene to audio
+اضغط على مقطع صوت حتى تعدّله	Tap an audio clip to edit it
+✂ قسّم	✂ Split
+⟦ قص البداية	⟦ Trim start
+قص النهاية ⟧	Trim end ⟧
+⧉ كرّر	⧉ Duplicate
+🗑 احذف	🗑 Delete
+🗑⇤ احذف وقرّب	🗑⇤ Ripple delete
+مكتوم	Muted
+تلاشي دخول	Fade in
+تلاشي خروج	Fade out
+السرعة {0}×	Speed {0}×
+كلام	Speech
+مؤثر	Effect
+صوت «{0}»	Voice of "{0}"
+🧹 نظّف الضوضاء	🧹 Remove noise
+دا ينظف الصوت…	Cleaning the audio…
+وضعيات «{0}»	Poses of "{0}"
+اسم الوضعية	Pose name
+احفظ الوضعية الحالية	Save current pose
+تحرير	Edit
+عرض	View
+استيراد صورة	Import image
+استيراد فيديو	Import video
+استيراد صوت	Import audio
+استيراد من الملفات	Import from files
+خروج من القسم	Leave this section
+نسخ الحركة	Copy motion
+لصق الحركة	Paste motion
+إضافة شخصية	Add character
+رمش وتنفّس	Blink & breathe
+عصا لكل العظام	Stick for every bone
+احذف كل العصي	Delete all sticks
+مزامنة الفم	Lip sync
+كلام مكتوب	Typed speech
+مدّد المشهد للصوت	Extend scene to audio
+معاينة كاملة	Full preview
+معاينة خفيفة	Light preview
+ملاءمة المشهد	Fit scene
+تكبير الخط الزمني	Zoom timeline in
+تصغير الخط الزمني	Zoom timeline out
+للبداية	To start
+للنهاية	To end
+تسجيل الحركة	Record motion
+اختياري	Optional
+رتّب أماكن العصي	Arrange sticks
+الاستيراد	Import
+فيديو من المعرض	Video from gallery
+من الملفات	From files
+سجّل صوت	Record voice
+إيقاف التسجيل	Stop recording
+عناصر المشهد	Scene items
+حذف الصورة	Delete image
+إضافة من مشاريعي	Add from my projects
+التحكم	Controls
+عصا للعظمة المختارة	Stick for selected bone
+عصا نقل للعظمة	Move stick for bone
+تغيير الاسم	Rename
+افتح القفل	Unlock
+اقفلها	Lock
+أظهرها	Show
+أخفيها	Hide
+قسّم	Split
+قص البداية	Trim start
+قص النهاية	Trim end
+كرّر	Duplicate
+احذف المقطع	Delete clip
+احذف وقرّب	Ripple delete
+نزّل الصوت	Volume down
+علّي الصوت	Volume up

@@ -105,7 +105,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     DisposableEffect(st) { onDispose { st.scene.close() } }
     DisposableEffect(audioPreview) { onDispose { audioPreview.stop() } }
     LaunchedEffect(st.playing) {
-        if (st.playing) runCatching { audioPreview.play(st.frame.toFloat()) } else audioPreview.stop()
+        if (st.playing) { withContext(Dispatchers.Default) { audioPreview.prepare() }; if (!st.playing) return@LaunchedEffect; audioPreview.play(st.frame.toFloat()) } else audioPreview.stop()
         var last = st.frame
         // الوقت الحقيقي هو الي يحدد الإطار: إذا الجهاز تأخر يقفز إطار وما تصير الحركة بطيئة ولا تطلع برا الصوت
         val f0 = st.frame; val t0 = PlayClock.now()
@@ -114,7 +114,8 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             val step = ((PlayClock.now() - t0) / 1e9 * fps).toLong()
             delay((((step + 1) * 1000.0 / fps) - (PlayClock.now() - t0) / 1e6).toLong().coerceAtLeast(1))
             if (!st.playing) break
-            st.frame = ((f0 + ((PlayClock.now() - t0) / 1e9 * fps + 0.05).toLong()) % project.summary.frames.coerceAtLeast(1)).toInt()
+            val heard = audioPreview.seconds()?.takeIf { it < (project.summary.frames - 0.5f) / fps }
+            st.frame = if (heard != null) (heard * fps + 0.05f).toInt() else ((f0 + ((PlayClock.now() - t0) / 1e9 * fps + 0.05).toLong()) % project.summary.frames.coerceAtLeast(1)).toInt()
             if (st.frame < last) runCatching { audioPreview.play(0f) } // رجع للبداية: الصوت يرجع وياه
             last = st.frame
         }
@@ -126,7 +127,9 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     LaunchedEffect(st.askPanel) { st.askPanel?.let { panel = it; st.askPanel = null } }
     LaunchedEffect(st.mode, st.tool) { if (st.lab != Lab.Swing) st.lab = null }
     // النقل الحي ياخذ مكان اللوحة (نفس المشروع ونفس أدوات العظام)، فما ينرسم المشهد مرتين
-    if (st.liveStage) com.risha.studio.live.LiveStageScreen(st, ctl) { st.liveStage = false }
+    LaunchedEffect(st.askExport) { if (st.askExport) { exportOpen = true; st.askExport = false } }
+    if (st.production) com.risha.studio.production.ProductionScreen(st, ctl) { st.production = false; st.viewInit = false }
+    else if (st.liveStage) com.risha.studio.live.LiveStageScreen(st, ctl) { st.liveStage = false }
     else if (st.freeMotion) FreeMotionScreen(st) { st.freeMotion = false; st.playing = false; st.viewInit = false }
     else if (st.clean) {
         CleanScreen(st)
@@ -211,6 +214,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                 }
                 if (st.mode != Mode.Draw && s.bones.isNotEmpty()) ToolButton(Ic.LiveStage, "نقل حي") { st.liveStage = true }
                 if (s.bones.isNotEmpty()) ToolButton(Ic.Joystick, "حركة حرة") { st.freeMotion = true }
+                ToolButton(Ic.Film, "تحريك وإنتاج") { st.playing = false; st.production = true }
                 HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
                 ToolButton(Ic.Spark, "ميزات ريشة", panel == "plus") { panel = if (panel == "plus") null else "plus" }
                 ToolButton(Ic.Layers, "الطبقات", panel == "layers") { panel = if (panel == "layers") null else "layers" }

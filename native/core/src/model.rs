@@ -116,9 +116,35 @@ pub struct AudioClip {
     pub trim: f32,
     #[serde(default)]
     pub muted: bool,
+    /// طول المقطع المسموع بالثواني من بعد القص (0 = لآخر الملف).
+    #[serde(default, skip_serializing_if = "zero")]
+    pub len: f32,
+    /// تلاشي بالبداية والنهاية بالثواني.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub fade_in: f32,
+    #[serde(default, skip_serializing_if = "zero")]
+    pub fade_out: f32,
+    /// السرعة (1 = طبيعي).
+    #[serde(default = "one", skip_serializing_if = "unit")]
+    pub speed: f32,
+    /// اسم الشخصية صاحبة الصوت (فارغ = عام).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub owner: String,
+    /// "voice" كلام، "music" موسيقى (تنخفض تحت الكلام)، "sfx" مؤثر.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub role: String,
+}
+
+impl Default for AudioClip {
+    fn default() -> Self {
+        AudioClip { id: 0, asset: 0, name: String::new(), start: 0.0, volume: 1.0, trim: 0.0, muted: false,
+            len: 0.0, fade_in: 0.0, fade_out: 0.0, speed: 1.0, owner: String::new(), role: String::new() }
+    }
 }
 
 fn one() -> f32 { 1.0 }
+fn zero(v: &f32) -> bool { *v == 0.0 }
+fn unit(v: &f32) -> bool { *v == 1.0 }
 
 /// محور قراءة عصا التحكم.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]

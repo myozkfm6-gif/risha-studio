@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, HashMap};
 pub struct Actor { pub name: String, pub root: Id, pub bones: BTreeSet<Id> }
 
 /// هياكل منفصلة: الأب والابن، سلسلة IK وهدفها، والعظمة الذكية والي تحركها = نفس الشخصية.
-fn groups(doc: &Document) -> Vec<BTreeSet<Id>> {
+pub(crate) fn groups(doc: &Document) -> Vec<BTreeSet<Id>> {
     let idx: HashMap<Id, usize> = doc.bones.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
     let mut up: Vec<usize> = (0..doc.bones.len()).collect();
     fn top(up: &mut Vec<usize>, mut i: usize) -> usize { while up[i] != i { up[i] = up[up[i]]; i = up[i]; } i }
@@ -99,7 +99,7 @@ pub fn visible_angle(doc: &Document, frame: f32) -> Option<String> {
 }
 
 /// اسم طبقة العظام بملف موهو الأصلي (donkey، ababa...) أوضح من اسم العظمة.
-fn rig_name(doc: &Document, root: Id) -> Option<String> {
+pub(crate) fn rig_name(doc: &Document, root: Id) -> Option<String> {
     let v: Value = serde_json::from_str(doc.meta.get(crate::import::moho_back::META)?).ok()?;
     v["rigs"].as_array()?.iter().find(|r| r["ids"].as_array().map_or(false, |a| a.iter().any(|x| x.as_u64() == Some(root))))?["name"].as_str().filter(|s| !s.is_empty()).map(|s| s.to_string())
 }

@@ -116,6 +116,10 @@ class WorkState(val project: Project) {
     var clean by mutableStateOf(false)
     /** الحركة الحرة: شاشة الشخصية وحدها بثلاث عصي. */
     var freeMotion by mutableStateOf(false)
+    /** قسم «تحريك وإنتاج»، وعظام الشخصية المختارة بيه (null = الكل). */
+    var production by mutableStateOf(false)
+    var boneFilter by mutableStateOf<Set<Long>?>(null)
+    var askExport by mutableStateOf(false)
     val freeKnobs = androidx.compose.runtime.mutableStateListOf(androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Zero)
     val freeHidden = androidx.compose.runtime.mutableStateListOf(false, false, false)
     var cleanBg by mutableIntStateOf(0)
@@ -248,11 +252,11 @@ class WorkState(val project: Project) {
     /** نقطة على الورقة ← نقطة بالمشهد (عكس الكاميرا). */
     fun toScene(x: Float, y: Float): Pair<Float, Float> { camera(frame); val p = floatArrayOf(x, y); camInv.mapPoints(p); return p[0] to p[1] }
 
-    private var boneCache = FloatArray(0); private var boneKey = -1L to -1; private var boneShow: Pair<Boolean, Pair<Long?, Boolean>> = false to (null to false)
+    private var boneCache = FloatArray(0); private var boneKey = -1L to -1; private var boneShow: Pair<Boolean, Pair<Triple<Long?, Set<Long>?, Boolean>, Boolean>> = false to (Triple<Long?, Set<Long>?, Boolean>(null, null, false) to false)
     /** أماكن العظام بهالإطار (تنحسب مرة وحدة لكل تغيير، مو لكل رسمة شاشة). */
     fun cachedBones(frame: Int): FloatArray {
         val k = (tick.toLong() * 7919 + liveTick) to frame
-        val show = (allBones || mode == Mode.Rig) to (selBone to limbColors)
+        val show = (allBones || mode == Mode.Rig) to (Triple(selBone, boneFilter, allBones) to limbColors)
         if (k != boneKey || show != boneShow) { boneCache = onlyShown(project.bones(frame.toFloat()), frame, show.first); boneKey = k; boneShow = show }
         return boneCache
     }
@@ -262,6 +266,7 @@ class WorkState(val project: Project) {
         fun ids(k: String) = v.getJSONArray(k).let { a -> List(a.length()) { a.getLong(it) } }
         val keep = ids(if (everything) "live" else "control").toHashSet()
         selBone?.let { keep += it }
+        boneFilter?.let { keep.retainAll(it) }
         eyeBones = ids("eyes").toSet()
         val out = FloatArray(all.size); var n = 0; val got = ArrayList<Long>()
         for (k in 0 until (if (all.isEmpty()) 0 else all[0].toInt())) {

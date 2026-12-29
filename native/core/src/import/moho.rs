@@ -1896,7 +1896,7 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                 c.im.doc.assets.push(AssetRef { id: aid, name: name.clone(), mime: mime.into(), width: 0, height: 0 });
                 c.im.assets.insert(aid, bytes.clone());
                 let cid = c.im.doc.alloc();
-                c.im.doc.audio.push(AudioClip { id: cid, asset: aid, name: name.clone(), start: start.max(0.0), volume: 1.0, trim: 0.0, muted: false });
+                c.im.doc.audio.push(AudioClip { id: cid, asset: aid, name: name.clone(), start: start.max(0.0), volume: 1.0, trim: 0.0, muted: false, ..Default::default() });
                 c.media.1 += 1;
             }
             _ => {}

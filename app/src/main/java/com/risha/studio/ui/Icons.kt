@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** أيقونات ريشة المرسومة يدوياً (خطوط دائرية الأطراف على شبكة 24×24) — بلا مكتبات أيقونات خارجية. */
-enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export, Wind, Music, Bucket, Iron, Magnet, Thick, Thin, Scissors, Finger, Hook, Nodes, Track, Viewer, Flip, FlipV, Gray, Speed, Clock, Symbol, Wave, Dash, Speak, Face, Camera, Video, Mic, LiveStage, LiveDraw, Minus, Basket, Home, Store, Learn, Card3, FlipStart, FlipEnd }
+enum class Ic { Brush, Pen, Pencil, Marker, Eraser, Layers, Palette, Undo, Redo, Share, Eyedropper, Zoom, Heart, Download, Play, Pause, Bone, Plus, Back, More, Eye, EyeOff, Lock, Unlock, Trash, Frames, Onion, Lasso, Select, Shapes, Fill, Search, Close, Check, Arrow, Move, Rig, Wand, Image, Film, Save, Up, Down, Link, Spark, Folder, Copy, Settings, Ik, Key, Stop, Line, Rect, Ellipse, Joystick, Tree, Turn, Character, Grid, MotionPath, Weights, Panel, Export, Wind, Music, Bucket, Iron, Magnet, Thick, Thin, Scissors, Finger, Hook, Nodes, Track, Viewer, Flip, FlipV, Gray, Speed, Clock, Symbol, Wave, Dash, Speak, Face, Camera, Video, Mic, LiveStage, LiveDraw, Minus, Basket, Home, Store, Learn, Card3, FlipStart, FlipEnd, Record, Paste, Blink, Chat, Bolt, TrimL, TrimR, Ripple, VolUp, VolDown, Mute, FadeIn, FadeOut, Front, Behind }
 
 @Composable
 fun Icon(ic: Ic, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
@@ -127,6 +127,26 @@ fun DrawScope.drawIc(ic: Ic, c: Color) {
         Ic.Symbol -> { path { moveTo(4f, 4f); lineTo(20f, 4f); lineTo(20f, 20f); lineTo(4f, 20f); close() }; path(true) { moveTo(12f, 7f); lineTo(13.6f, 10.6f); lineTo(17f, 11f); lineTo(14.4f, 13.4f); lineTo(15f, 17f); lineTo(12f, 15.2f); lineTo(9f, 17f); lineTo(9.6f, 13.4f); lineTo(7f, 11f); lineTo(10.4f, 10.6f); close() } }
         Ic.Wave -> path { moveTo(3f, 12f); cubicTo(6f, 4f, 9f, 4f, 12f, 12f); cubicTo(15f, 20f, 18f, 20f, 21f, 12f) }
         Ic.Dash -> { line(3f, 12f, 7f, 12f); line(10f, 12f, 14f, 12f); line(17f, 12f, 21f, 12f) }
+        Ic.Record -> { circle(12f, 12f, 8.5f); circle(12f, 12f, 4.5f, true) }
+        Ic.Paste -> { rect(5f, 5f, 14f, 16f); rect(9f, 3f, 6f, 4f, 1f); line(8.5f, 12f, 15.5f, 12f); line(8.5f, 16f, 15.5f, 16f) }
+        Ic.Blink -> { path { moveTo(3f, 10f); cubicTo(7f, 16f, 17f, 16f, 21f, 10f) }; line(6f, 13.5f, 4.5f, 17f); line(12f, 15f, 12f, 19f); line(18f, 13.5f, 19.5f, 17f) }
+        Ic.Chat -> { path { moveTo(3f, 5f); lineTo(21f, 5f); lineTo(21f, 16f); lineTo(11f, 16f); lineTo(6f, 20f); lineTo(6f, 16f); lineTo(3f, 16f); close() }; line(7f, 9f, 17f, 9f); line(7f, 12f, 14f, 12f) }
+        Ic.Bolt -> path { moveTo(13f, 3f); lineTo(5f, 14f); lineTo(11f, 14f); lineTo(10f, 21f); lineTo(19f, 10f); lineTo(13f, 10f); close() }
+        Ic.TrimL -> { path { moveTo(10f, 4f); lineTo(6f, 4f); lineTo(6f, 20f); lineTo(10f, 20f) }; line(10f, 12f, 20f, 12f); path { moveTo(14f, 8f); lineTo(10f, 12f); lineTo(14f, 16f) } }
+        Ic.TrimR -> { path { moveTo(14f, 4f); lineTo(18f, 4f); lineTo(18f, 20f); lineTo(14f, 20f) }; line(4f, 12f, 14f, 12f); path { moveTo(10f, 8f); lineTo(14f, 12f); lineTo(10f, 16f) } }
+        Ic.Ripple -> { rect(3f, 7f, 6f, 10f, 1f); rect(15f, 7f, 6f, 10f, 1f); path { moveTo(14f, 3f); lineTo(10f, 3f); moveTo(12f, 1.5f); lineTo(10f, 3f); lineTo(12f, 4.5f) }; line(10.5f, 10.5f, 13.5f, 13.5f); line(13.5f, 10.5f, 10.5f, 13.5f) }
+        Ic.VolUp, Ic.VolDown, Ic.Mute -> {
+            path { moveTo(3f, 9f); lineTo(7f, 9f); lineTo(12f, 5f); lineTo(12f, 19f); lineTo(7f, 15f); lineTo(3f, 15f); close() }
+            when (ic) {
+                Ic.VolUp -> { line(15f, 12f, 21f, 12f); line(18f, 9f, 18f, 15f) }
+                Ic.VolDown -> line(15f, 12f, 21f, 12f)
+                else -> { line(15.5f, 9f, 21f, 15f); line(21f, 9f, 15.5f, 15f) }
+            }
+        }
+        Ic.FadeIn -> { path { moveTo(3f, 19f); lineTo(21f, 5f); lineTo(21f, 19f); close() } }
+        Ic.FadeOut -> { path { moveTo(3f, 5f); lineTo(21f, 19f); lineTo(3f, 19f); close() } }
+        Ic.Front -> { rect(3f, 3f, 11f, 11f, 1f); drawRect(c, o(10f, 10f), Size(11f * s, 11f * s)) }
+        Ic.Behind -> { drawRect(c, o(3f, 3f), Size(11f * s, 11f * s)); rect(10f, 10f, 11f, 11f, 1f) }
     }
 }
 
