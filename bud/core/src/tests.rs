@@ -1036,3 +1036,20 @@ fn bud_project_imports_with_colors() {
     assert_eq!(b.objects.len(), 2);
     assert!((b.objects[1].mesh.paint.colors[0][1] - 0.7).abs() < 0.01);
 }
+
+/// قطعتين متداخلتين تندمج بإعادة التشبيك بدون فراغ بالنص
+#[test]
+fn voxel_merges_overlapping_parts() {
+    let a = crate::mesh::Mesh::cube(4);
+    let mut pos = a.pos.clone();
+    let mut tris = a.tris.clone();
+    let n = a.pos.len() as u32;
+    pos.extend(a.pos.iter().map(|p| [p[0] + 0.5, p[1] + 0.31, p[2] + 0.17]));
+    tris.extend(a.tris.iter().map(|t| t.map(|v| v + n)));
+    let out = crate::remesh::voxel(&crate::mesh::Mesh::new(pos, tris), 0.05);
+    let (lo, hi) = a.bounds();
+    let h = (hi[0] - lo[0]) * 0.5;
+    // ما يبقى أي سطح داخل منطقة التداخل
+    let inner = out.pos.iter().filter(|p| (0..3).all(|i| p[i] > -h + 0.6 && p[i] < h - 0.1)).count();
+    assert_eq!(inner, 0);
+}

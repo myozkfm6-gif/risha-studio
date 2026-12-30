@@ -51,11 +51,12 @@ fn tri_dist2(p: V3, a: V3, b: V3, c: V3) -> f32 {
     dot(d, d)
 }
 
-/// حقل مسافة: سالب جوّه الشبكة. الإشارة بعدّ تقاطعات خط باتجاه X.
+/// حقل مسافة: سالب جوّه الشبكة. الإشارة برقم اللف على خط باتجاه X،
+/// حتى القطع المتداخلة تندمج وما يصير مكان التداخل فراغ.
 fn field(m: &Mesh, lo: V3, h: f32, n: [usize; 3]) -> Field {
     let far = h * 4.0;
     let mut f = Field { lo, h, n, d: vec![far; n[0] * n[1] * n[2]] };
-    let mut hits: Vec<Vec<f32>> = vec![Vec::new(); n[1] * n[2]];
+    let mut hits: Vec<Vec<(f32, i32)>> = vec![Vec::new(); n[1] * n[2]];
     let cell = |v: f32, a: usize| (((v - lo[a]) / h).floor().max(0.0) as usize).min(n[a] - 1);
     for t in &m.tris {
         let [a, b, c] = t.map(|v| m.pos[v as usize]);
@@ -80,7 +81,7 @@ fn field(m: &Mesh, lo: V3, h: f32, n: [usize; 3]) -> Field {
                 if (w0 > 0.0 && w1 > 0.0 && w2 > 0.0) || (w0 < 0.0 && w1 < 0.0 && w2 < 0.0) {
                     let s = w0 + w1 + w2;
                     let x = (w0 * a[0] as f64 + w1 * b[0] as f64 + w2 * c[0] as f64) / s;
-                    hits[z * n[1] + y].push(x as f32);
+                    hits[z * n[1] + y].push((x as f32, if s > 0.0 { 1 } else { -1 }));
                 }
             }
         }
@@ -88,14 +89,16 @@ fn field(m: &Mesh, lo: V3, h: f32, n: [usize; 3]) -> Field {
     for z in 0..n[2] {
         for y in 0..n[1] {
             let row = &mut hits[z * n[1] + y];
-            row.sort_unstable_by(f32::total_cmp);
+            row.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
             let mut k = 0;
+            let mut winding = 0;
             for x in 0..n[0] {
                 let px = lo[0] + x as f32 * h;
-                while k < row.len() && row[k] < px {
+                while k < row.len() && row[k].0 < px {
+                    winding += row[k].1;
                     k += 1;
                 }
-                if k % 2 == 1 {
+                if winding != 0 {
                     let i = f.at(x, y, z);
                     f.d[i] = -f.d[i];
                 }
