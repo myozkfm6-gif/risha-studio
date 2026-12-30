@@ -20,6 +20,7 @@ jobs:
         run: |
           rustup target add x86_64-linux-android
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865" "platforms;android-36" > /dev/null
+          pip3 install -q --break-system-packages pillow
           ./gradlew --no-daemon -q :app:assembleRelease -Prisha.device=true
       - name: KVM
         run: |
