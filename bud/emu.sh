@@ -40,6 +40,18 @@ tap() {
 }
 shot 01-start
 read W H < <(python3 -c "import struct;d=open('$out/01-start.png','rb').read(24);print(*struct.unpack('>II',d[16:24]))")
+alive() { adb shell pidof $P >/dev/null || echo "DEAD after $1" >> $out/missing.txt; }
+# ───── الدفعة السادسة: التبويب الاحترافي (أول شي حتى ما يضيع إذا طال الفحص) ─────
+tap "مشروع جديد"; tap "إي"; sleep 3
+tap "احترافي"; alive pro-open; shot 39-pro
+tap "+ عقدة…"; tap "مربعات"; tap "طبّق على المجسم"; sleep 2; alive nodes
+tap "دقة النسيج: ماكو نسيج"; tap "1024"; sleep 3; alive texres
+tap "خريطة من سطوع النسيج…"; tap "عمودي (Normal)"; sleep 3; alive normalmap
+tap "انثر نسخ…"; tap "تمام"; sleep 3; alive instances
+tap "عرض"; tap "خامات"; tap "وسّط الكل"; sleep 3; shot 40-pro-material; alive material
+tap "إضاءة"; tap "وضع المصير"; sleep 4; shot 41-pro-render; alive render
+tap "مشروع جديد"; tap "إي"; sleep 3
+tap "عرض"; tap "صلب"; tap "نحت"
 adb shell input swipe $((W*30/100)) $((H*45/100)) $((W*45/100)) $((H*50/100)) 1200
 tap "مسك"; adb shell input swipe $((W*36/100)) $((H*52/100)) $((W*36/100)) $((H*25/100)) 1200
 shot 02-sculpt
@@ -95,7 +107,6 @@ tap "فيزياء"; tap "شعر"; sleep 2; tap "احسب المحاكاة من �
 tap "مشروع جديد"; tap "إي"; sleep 3
 tap "فيزياء"; tap "صلب فعال"; tap "احسب المحاكاة"; sleep 10; tap "شغّل"; sleep 8; shot 26-rigid
 # ───── الدفعة الخامسة: الميزات الجديدة ─────
-alive() { adb shell pidof $P >/dev/null || echo "DEAD after $1" >> $out/missing.txt; }
 ok() { tap "طبّق"; sleep 2; alive "$1"; }
 tap "مشروع جديد"; tap "إي"; sleep 3
 tap "بناء"; tap "طاولة"; tap "كرسي"; tap "جدار…"; shot 27-dialog; ok wall
@@ -117,15 +128,6 @@ tap "تحريك"; tap "مشي"; ok walk; tap "+ حط حركة بالشريط…"
 tap "مشهد"; tap "+ لقطة جديدة…"; ok shot
 tap "اكتب سكربت…"; tap "شغّل"; sleep 3; shot 37-scene
 tap "خزّن المجسم"; adb shell input text "a"; tap "خزّن"; sleep 2; tap "استدعي…"; tap "a"; tap "ضيف للمشهد"; sleep 3; alive library; shot 38-library
-# ───── الدفعة السادسة: التبويب الاحترافي ─────
-tap "مشروع جديد"; tap "إي"; sleep 3
-tap "احترافي"; alive pro-open; shot 39-pro
-tap "+ عقدة…"; tap "مربعات"; tap "طبّق على المجسم"; sleep 2; alive nodes
-tap "دقة النسيج: ماكو نسيج"; tap "1024"; sleep 3; alive texres
-tap "خريطة من سطوع النسيج…"; tap "عمودي (Normal)"; sleep 3; alive normalmap
-tap "انثر نسخ…"; tap "تمام"; sleep 3; alive instances
-tap "عرض"; tap "خامات"; tap "وسّط الكل"; sleep 3; shot 40-pro-material; alive material
-tap "إضاءة"; tap "وضع المصير"; sleep 4; shot 41-pro-render; alive render
 adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F > $out/log.txt
 adb shell pidof $P > $out/alive.txt || echo DEAD > $out/alive.txt
 rm -f $out/ui.xml

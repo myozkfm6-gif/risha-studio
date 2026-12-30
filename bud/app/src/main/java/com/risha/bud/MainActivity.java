@@ -153,7 +153,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         LinearLayout row = null;
         for (int i = 0; i < TABS.length; i++) {
             final int k = i;
-            if (i % 7 == 0) {
+            if (i % 8 == 0) {
                 row = new LinearLayout(this);
                 row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
                 tabs.addView(row);
@@ -169,7 +169,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
             tabKeys[i] = t;
         }
         // الصف الأخير ناقص تبويب: فراغ حتى يبقى العرض متساوي
-        for (int i = TABS.length; i % 7 != 0; i++) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        for (int i = TABS.length; i % 8 != 0; i++) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
