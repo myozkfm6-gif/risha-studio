@@ -447,3 +447,147 @@ mod touch {
         assert!(e.pick([0.0, 0.0, 5.0], d, false, 0.02) > 0);
     }
 }
+
+mod rest {
+    use crate::engine::Engine;
+    use crate::extra::{self, Multires, Retopo};
+    use crate::math::*;
+    use crate::mesh::Mesh;
+    use crate::scene::Scene;
+    use crate::{edit, io, remesh};
+
+    #[test]
+    fn object_transform_quads_separate_and_faces() {
+        let mut s = Scene::new();
+        let at = |s: &mut Scene| { let (a, b) = s.object().mesh.bounds(); mul(add(a, b), 0.5) };
+        assert!(s.command("obj_move", &[0.0, 0.5]));
+        assert!((at(&mut s)[0] - 0.5).abs() < 1e-3);
+        assert!(s.command("obj_move", &[1.0, 0.13, 0.25]));
+        assert!((at(&mut s)[1] - 0.25).abs() < 1e-3);
+        let v = s.object().mesh.volume();
+        assert!(s.command("obj_rotate", &[1.0, 1.0]) && s.command("obj_scale", &[-1.0, 2.0]));
+        assert!((s.object().mesh.volume() / v - 8.0).abs() < 0.01);
+        assert!(s.command("add_cube", &[4.0]) && s.command("quads", &[]));
+        let cube = s.object().mesh.clone();
+        assert_eq!(cube.hidden.len(), cube.tris.len() / 2);
+        let obj = io::to_obj(&[("c", &cube)]);
+        assert_eq!(obj.lines().filter(|l| l.starts_with("f ")).count(), 96);
+        assert!(obj.lines().filter(|l| l.starts_with("f ")).all(|l| l.split(' ').count() == 5));
+        let back = io::from_obj(&obj).unwrap();
+        assert!(back.is_closed() && (back.volume() - cube.volume()).abs() < 1e-4);
+        assert!(s.command("quad_remesh", &[0.08]));
+        let q = &s.object().mesh;
+        assert_eq!(q.hidden.len(), q.tris.len() / 2);
+        let saved = Scene::load(&s.save()).unwrap();
+        assert_eq!(saved.objects[1].mesh.hidden, s.objects[1].mesh.hidden);
+        let n = s.objects.len();
+        s.selected = vec![0, 1, 2, 3];
+        assert!(s.command("separate", &[]) && s.objects.len() == n + 1);
+        s.selected = vec![0];
+        let t = s.object().mesh.tris[0];
+        let count = s.object().mesh.tris.len();
+        assert!(s.command("delete_faces", &[]) && s.object().mesh.tris.len() == count - 1);
+        let mut m = s.object().mesh.clone();
+        assert!(extra::add_face(&mut m, &[t[0], t[1], t[2]]) && !extra::add_face(&mut m, &[1, 2]));
+        assert!(s.command("collection_next", &[]) && s.object().collection == "مجموعة 1");
+        assert!(s.command("collection_toggle", &[]) && !s.object().visible);
+    }
+
+    #[test]
+    fn multires_keeps_detail_when_base_changes() {
+        let mut m = Mesh::sphere(8);
+        let mut r = Multires::default();
+        assert!(r.raise(&mut m) && r.raise(&mut m));
+        let v = (0..m.pos.len()).max_by(|&a, &b| m.pos[a][2].total_cmp(&m.pos[b][2])).unwrap();
+        // تفصيل بالمستوى العالي
+        let bump = m.tris.len() / 2;
+        let u = m.tris[bump][0] as usize;
+        m.pos[u] = mul(m.pos[u], 1.3);
+        m.rebuild();
+        let fine = m.clone();
+        assert!(r.lower(&mut m) && r.lower(&mut m) && !r.lower(&mut m));
+        assert_eq!(r.levels(), 3);
+        assert!(r.raise(&mut m) && r.raise(&mut m));
+        assert!((0..m.pos.len()).all(|i| dist(m.pos[i], fine.pos[i]) < 1e-3));
+        // نحرك القاعدة: التفاصيل تبقى فوقها
+        assert!(r.lower(&mut m) && r.lower(&mut m));
+        edit_scale(&mut m, 2.0);
+        assert!(r.raise(&mut m) && r.raise(&mut m));
+        assert!(len(m.pos[u]) > 2.0 && len(m.pos[v]) > 1.7);
+        let mut other = remesh::voxel(&m, 0.2);
+        assert!(!r.lower(&mut other));
+    }
+    fn edit_scale(m: &mut Mesh, k: f32) {
+        extra::transform(m, [0.0; 3], 0, 0.0, [k; 3]);
+    }
+
+    #[test]
+    fn picking_retopo_texture_cloth_and_pen() {
+        let mut e = Engine::new(Scene::new());
+        let d = [0.0, 0.0, -1.0];
+        assert_eq!(e.pick_point([0.0, 0.0, 5.0], d, 0, false), 1);
+        assert_eq!(e.pick_point([0.3, 0.0, 5.0], d, 1, true), 3);
+        assert!(e.scene.command("make_face", &[]) && e.scene.command("undo", &[]));
+        e.scene.picked = vec![0];
+        assert!(e.scene.command("move_picked", &[0.1, 0.0, 0.0, 0.3]));
+        assert!(e.scene.command("snap", &[0.1]));
+        for p in [[-0.3, -0.3], [0.3, -0.3], [0.3, 0.3], [-0.3, 0.3]] {
+            e.pick_point([p[0], p[1], 5.0], d, 2, false);
+        }
+        let mut r = Retopo::default();
+        std::mem::swap(&mut r, &mut e.scene.retopo);
+        assert_eq!((r.pos.len(), r.tris.len()), (4, 2));
+        assert!(r.mesh().face_cross(0)[2] > 0.0);
+        e.scene.retopo = r;
+        assert!(e.scene.command("retopo_finish", &[]) && e.scene.objects.len() == 2);
+        e.scene.select_object(e.scene.objects[0].id);
+
+        for kind in 1..=4 {
+            let vals: Vec<f32> = (0..200).map(|i| crate::brush::texture(kind, [i as f32 * 0.013, i as f32 * 0.007, 0.35], 0.1)).collect();
+            assert!(vals.iter().all(|v| (0.0..=1.0).contains(v)));
+            assert!(vals.iter().any(|&v| v > 0.6) && vals.iter().any(|&v| v < 0.4), "{kind}");
+        }
+        let mut a = [18.0, 0.3, 0.8, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.25, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.08, 1.0, 1.0, 1.0];
+        e.set(&a);
+        let start = e.scene.object().mesh.pos.clone();
+        e.down([0.0, 0.0, 5.0], d).unwrap();
+        e.pressure(0.8, 0.2);
+        assert!(!e.drag([0.25, 0.0, 5.0], d).is_empty());
+        e.up();
+        assert!(e.scene.object().mesh.pos != start);
+        assert!(e.scene.object().mesh.pos.iter().flatten().all(|c| c.is_finite()));
+        a[0] = 0.0;
+        e.set(&a);
+        let _ = edit::snap([0.0; 3], 0.1);
+    }
+}
+
+mod blender {
+    use crate::scene::Scene;
+
+    #[test]
+    fn rejects_garbage_without_crashing() {
+        for data in [&b""[..], b"BLENDER", b"BLENDER-v306ENDB", b"BLENDER17-01v0500DNA1\0\0\0\0\xff\xff\xff\xff", &[0x28, 0xB5, 0x2F, 0xFD, 1, 2, 3]] {
+            assert!(crate::blend::load(data).is_err());
+        }
+    }
+
+    /// يشتغل بس إذا انعطى ملف محلي: BUD_BLEND=ملف.blend BUD_OUT=ملف.obj
+    #[test]
+    fn local_file() {
+        let Ok(path) = std::env::var("BUD_BLEND") else { return };
+        let data = std::fs::read(path).unwrap();
+        let mut s = Scene::default();
+        match s.import("a.blend", &data) {
+            Err(e) => println!("رسالة: {e}"),
+            Ok(()) => {
+                for o in &s.objects {
+                    println!("{} رؤوس {} مثلثات {} {}", o.name, o.mesh.pos.len(), o.mesh.tris.len(), if o.visible { "" } else { "(مخفي)" });
+                }
+                if let Ok(out) = std::env::var("BUD_OUT") {
+                    std::fs::write(out, s.export("a.obj")).unwrap();
+                }
+            }
+        }
+    }
+}

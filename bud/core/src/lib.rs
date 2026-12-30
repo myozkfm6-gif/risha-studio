@@ -1,7 +1,9 @@
 //! نواة محرك «بُعد»
+pub mod blend;
 pub mod brush;
 pub mod edit;
 pub mod engine;
+pub mod extra;
 pub mod history;
 pub mod io;
 mod jni_api;

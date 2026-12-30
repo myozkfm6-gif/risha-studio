@@ -57,6 +57,8 @@ pub struct Mesh {
     pub mask: Vec<f32>,
     /// رقم مجموعة الأوجه لكل مثلث
     pub face_set: Vec<u32>,
+    /// أقطار الأوجه الرباعية (ما تنرسم بالسلكي)
+    pub hidden: std::collections::HashSet<(u32, u32)>,
     pub near: Csr,
     pub faces: Csr,
     grid: Grid,
@@ -303,6 +305,7 @@ impl Mesh {
                 sets.push(self.face_set[f]);
             }
         }
+        self.hidden.clear();
         self.pos = pos;
         self.mask = mask;
         self.tris = tris;

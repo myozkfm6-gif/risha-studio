@@ -3,6 +3,7 @@ use crate::history::History;
 use crate::math::*;
 use crate::mesh::Mesh;
 use crate::remesh::{self, Boolean};
+use crate::extra::{self, Multires, Retopo};
 use crate::{edit, io, ops};
 
 pub struct Object {
@@ -15,6 +16,7 @@ pub struct Object {
     pub version: u32,
     /// سجل التراجع خاص بكل مجسم فما يضيع من تنتقل
     pub history: History,
+    pub multires: Multires,
 }
 
 #[derive(Default)]
@@ -28,6 +30,9 @@ pub struct Scene {
     pub selected: Vec<usize>,
     /// العزل المحلي: نعرض المجسم النشط بس
     pub local: bool,
+    /// رؤوس محددة بالترتيب (وضع الرأس/الحافة)
+    pub picked: Vec<u32>,
+    pub retopo: Retopo,
 }
 
 impl Scene {
@@ -41,7 +46,7 @@ impl Scene {
         self.next += 1;
         let same = self.objects.iter().filter(|o| o.name == name || o.name.starts_with(&format!("{name} "))).count();
         let name = if same == 0 { name.to_string() } else { format!("{name} {}", same + 1) };
-        self.objects.push(Object { id: self.next, name, visible: true, collection: "المشهد".into(), mesh, version: 1, history: History::default() });
+        self.objects.push(Object { id: self.next, name, visible: true, collection: "المشهد".into(), mesh, version: 1, history: History::default(), multires: Multires::default() });
         self.active = self.objects.len() - 1;
         self.selected.clear();
         self.next
@@ -87,6 +92,96 @@ impl Scene {
         let has_sel = !sel.is_empty();
         let has_mask = self.object().mesh.mask.iter().any(|&k| k > 0.5);
         match name {
+            "obj_move" => {
+                let mut d = [0.0; 3];
+                d[axis(0)] = arg(1, 0.1);
+                let step = arg(2, 0.0);
+                self.change("تحريك المجسم", |m| {
+                    if step > 0.0 {
+                        // المحاذاة: المركز يقعد على الشبكة
+                        let (lo, hi) = m.bounds();
+                        let c = mul(add(lo, hi), 0.5);
+                        d = sub(edit::snap(add(c, d), step), c);
+                    }
+                    extra::transform(m, d, 0, 0.0, [1.0; 3]);
+                });
+            }
+            "obj_rotate" => self.change("تدوير المجسم", |m| extra::transform(m, [0.0; 3], axis(0), arg(1, 0.26), [1.0; 3])),
+            "obj_scale" => {
+                let k = arg(1, 1.1).clamp(0.05, 20.0);
+                let mut v = [k; 3];
+                if arg(0, -1.0) >= 0.0 {
+                    v = [1.0; 3];
+                    v[axis(0)] = k;
+                }
+                self.change("تكبير المجسم", |m| extra::transform(m, [0.0; 3], 0, 0.0, v));
+            }
+            "snap" if has_sel || !self.picked.is_empty() => {
+                let verts = self.picked_verts();
+                self.change("محاذاة", |m| extra::snap_verts(m, &verts, arg(0, 0.1)));
+            }
+            "quads" => {
+                let mut n = 0;
+                self.change("أوجه رباعية", |m| n = extra::to_quads(m, 0.7));
+                return n > 0;
+            }
+            "quad_remesh" => self.change("شبكة رباعية", |m| *m = remesh::quad(m, arg(0, 0.06))),
+            "separate" if has_sel => {
+                let Some((rest, part)) = extra::separate(&self.object().mesh, &sel) else { return false };
+                self.change("فصل التحديد", |m| *m = rest);
+                self.selected.clear();
+                let keep = self.active;
+                self.add("مفصول", part);
+                self.active = keep;
+            }
+            "make_face" => {
+                let v = self.picked.clone();
+                if !(3..=4).contains(&v.len()) { return false; }
+                self.change("وجه جديد", |m| { extra::add_face(m, &v); });
+                self.picked.clear();
+            }
+            "delete_faces" if has_sel => {
+                if sel.len() >= self.object().mesh.tris.len() { return false; }
+                self.change("حذف أوجه", |m| { extra::delete_faces(m, &sel); });
+                self.selected.clear();
+                self.picked.clear();
+            }
+            "move_picked" => {
+                if self.picked.is_empty() { return false; }
+                let v = self.picked.clone();
+                self.change("تحريك الرؤوس", |m| { edit::move_proportional(m, &v, [arg(0, 0.0), arg(1, 0.0), arg(2, 0.0)], arg(3, 0.0)); });
+            }
+            "retopo_new" => self.retopo = Retopo::default(),
+            "retopo_finish" => {
+                if self.retopo.tris.is_empty() { return false; }
+                let m = self.retopo.mesh();
+                self.retopo = Retopo::default();
+                self.add("طوبولوجيا", m);
+            }
+            "multires_up" | "multires_down" => {
+                let o = &mut self.objects[self.active];
+                let before = o.mesh.clone();
+                let ok = if name == "multires_up" { o.multires.raise(&mut o.mesh) } else { o.multires.lower(&mut o.mesh) };
+                if !ok { return false; }
+                o.history.whole("مستوى الدقة", &before);
+                o.version += 1;
+                self.selected.clear();
+                self.picked.clear();
+            }
+            "collection_next" => {
+                // ننقل المجسم النشط للمجموعة التالية (أربع مجموعات)
+                const GROUPS: [&str; 4] = ["المشهد", "مجموعة 1", "مجموعة 2", "مجموعة 3"];
+                let o = self.object();
+                let i = GROUPS.iter().position(|g| *g == o.collection).unwrap_or(0);
+                o.collection = GROUPS[(i + 1) % 4].into();
+            }
+            "collection_toggle" => {
+                let group = self.object().collection.clone();
+                let show = !self.objects.iter().any(|o| o.collection == group && o.visible);
+                for o in &mut self.objects {
+                    if o.collection == group { o.visible = show; }
+                }
+            }
             "undo" => return self.undo(false),
             "redo" => return self.undo(true),
             "add_sphere" => { self.add("كرة", placed(Mesh::sphere((arg(0, 65.0) as usize).clamp(4, 158)), self.objects.len())); }
@@ -219,7 +314,7 @@ impl Scene {
                 });
             }
 
-            "select_clear" => self.selected.clear(),
+            "select_clear" => { self.selected.clear(); self.picked.clear(); }
             "extrude" | "extrude_normals" if has_sel => self.change("سحب", |m| {
                 edit::extrude(m, &sel, arg(0, 0.2), name == "extrude_normals");
             }),
@@ -259,6 +354,15 @@ impl Scene {
         true
     }
 
+    /// رؤوس التحديد الحالي (أوجه أو رؤوس)
+    pub fn picked_verts(&self) -> Vec<u32> {
+        let mut v = self.picked.clone();
+        v.extend(edit::verts_of(&self.objects[self.active].mesh, &self.selected));
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+
     fn mask(&mut self, op: ops::MaskOp) {
         let before = self.objects[self.active].mesh.clone();
         self.objects[self.active].history.whole("قناع", &before);
@@ -268,7 +372,7 @@ impl Scene {
 
     /// ملف المشروع: ترويسة، وبعدها كل مجسم
     pub fn save(&self) -> Vec<u8> {
-        let mut out = b"BUD1".to_vec();
+        let mut out = b"BUD2".to_vec();
         out.extend((self.objects.len() as u32).to_le_bytes());
         out.extend((self.active as u32).to_le_bytes());
         for o in &self.objects {
@@ -283,6 +387,10 @@ impl Scene {
             out.extend(o.mesh.mask.iter().flat_map(|c| c.to_le_bytes()));
             out.extend(o.mesh.tris.iter().flatten().flat_map(|c| c.to_le_bytes()));
             out.extend(o.mesh.face_set.iter().flat_map(|c| c.to_le_bytes()));
+            let mut hidden: Vec<(u32, u32)> = o.mesh.hidden.iter().copied().collect();
+            hidden.sort_unstable();
+            out.extend((hidden.len() as u32).to_le_bytes());
+            out.extend(hidden.iter().flat_map(|e| [e.0, e.1]).flat_map(|c| c.to_le_bytes()));
         }
         out
     }
@@ -297,9 +405,11 @@ impl Scene {
             Ok(s)
         };
         let word = |b: &[u8]| u32::from_le_bytes(b.try_into().unwrap());
-        if take(4)? != b"BUD1" {
-            return Err(bad());
-        }
+        let v2 = match take(4)? {
+            b"BUD2" => true,
+            b"BUD1" => false,
+            _ => return Err(bad()),
+        };
         let count = word(take(4)?);
         let active = word(take(4)?) as usize;
         if count == 0 || count > 256 {
@@ -331,6 +441,13 @@ impl Scene {
             let mut mesh = Mesh::new(pos, tris);
             mesh.mask = mask;
             mesh.face_set = sets;
+            if v2 {
+                let n = word(take(4)?) as usize;
+                if n > nt * 3 {
+                    return Err(bad());
+                }
+                mesh.hidden = take(n * 8)?.chunks_exact(8).map(|c| (word(&c[0..4]), word(&c[4..8]))).collect();
+            }
             scene.add(&name, mesh);
             let o = scene.object();
             o.name = name;
@@ -344,6 +461,9 @@ impl Scene {
     /// يستورد ملف حسب امتداده كمجسم جديد
     pub fn import(&mut self, file: &str, data: &[u8]) -> Result<(), String> {
         let lower = file.to_lowercase();
+        if lower.ends_with(".blend") {
+            return self.import_blend(data);
+        }
         let mut mesh = if lower.ends_with(".obj") {
             io::from_obj(&String::from_utf8_lossy(data))?
         } else if lower.ends_with(".stl") {
@@ -351,7 +471,7 @@ impl Scene {
         } else if lower.ends_with(".glb") {
             io::from_glb(data)?
         } else {
-            return Err("الصيغ المدعومة: OBJ و STL و GLB".into());
+            return Err("الصيغ المدعومة: BLEND و OBJ و STL و GLB".into());
         };
         // نوسطه ونخليه بحجم المشهد
         let (lo, hi) = mesh.bounds();
@@ -362,6 +482,34 @@ impl Scene {
         }
         mesh.rebuild();
         self.add("مستورد", mesh);
+        Ok(())
+    }
+
+    /// كل مجسمات ملف بلندر: نوسطها وياها ونخليها بحجم المشهد
+    fn import_blend(&mut self, data: &[u8]) -> Result<(), String> {
+        let parts = crate::blend::load(data)?;
+        let mut lo = [f32::MAX; 3];
+        let mut hi = [f32::MIN; 3];
+        for p in parts.iter().filter(|p| p.visible).chain(parts.iter().take(1)) {
+            let (a, b) = p.mesh.bounds();
+            for i in 0..3 {
+                lo[i] = lo[i].min(a[i]);
+                hi[i] = hi[i].max(b[i]);
+            }
+        }
+        let c = mul(add(lo, hi), 0.5);
+        let k = 2.0 / (0..3).map(|i| hi[i] - lo[i]).fold(1e-6, f32::max);
+        for part in parts {
+            let mut m = part.mesh;
+            for p in &mut m.pos {
+                *p = mul(sub(*p, c), k);
+            }
+            m.rebuild();
+            self.add(&part.name, m);
+            let o = self.object();
+            o.collection = "من بلندر".into();
+            o.visible = part.visible;
+        }
         Ok(())
     }
 

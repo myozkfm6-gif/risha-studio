@@ -31,7 +31,31 @@ pub fn to_obj(meshes: &[(&str, &Mesh)]) -> String {
         for n in &m.nor {
             let _ = writeln!(s, "vn {:.5} {:.5} {:.5}", n[0], n[1], n[2]);
         }
+        // الأوجه الرباعية تنكتب رباعية
+        let mut pending: std::collections::HashMap<(u32, u32), [u32; 3]> = Default::default();
         for t in &m.tris {
+            let diag = (0..3).map(|i| {
+                let (a, b) = (t[i], t[(i + 1) % 3]);
+                (i, (a.min(b), a.max(b)))
+            }).find(|(_, e)| m.hidden.contains(e));
+            let poly: Vec<u32> = match diag {
+                None => t.to_vec(),
+                Some((i, e)) => match pending.remove(&e) {
+                    None => {
+                        pending.insert(e, [t[i], t[(i + 1) % 3], t[(i + 2) % 3]]);
+                        continue;
+                    }
+                    Some(o) => vec![o[0], t[(i + 2) % 3], o[1], o[2]],
+                },
+            };
+            s.push('f');
+            for v in poly {
+                let k = v as usize + base;
+                let _ = write!(s, " {k}//{k}");
+            }
+            s.push('\n');
+        }
+        for t in pending.values() {
             let [a, b, c] = t.map(|v| v as usize + base);
             let _ = writeln!(s, "f {a}//{a} {b}//{b} {c}//{c}");
         }

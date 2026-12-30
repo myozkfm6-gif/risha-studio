@@ -175,6 +175,11 @@ pub fn drop_unused(m: &mut Mesh) {
             *v = remap[i];
         }
     }
+    // الأقطار المخفية تتبع الترقيم الجديد
+    m.hidden = m.hidden.iter().filter_map(|&(a, b)| {
+        let (a, b) = (remap[a as usize], remap[b as usize]);
+        (a != u32::MAX && b != u32::MAX).then(|| (a.min(b), a.max(b)))
+    }).collect();
     m.pos = pos;
     m.mask = mask;
     m.rebuild();

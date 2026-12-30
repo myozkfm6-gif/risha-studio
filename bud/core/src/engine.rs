@@ -11,6 +11,8 @@ pub struct Engine {
     /// حجم التفاصيل الديناميكية، صفر = طافي
     pub detail: f32,
     live: Option<Live>,
+    /// الضغط يغير الحجم، الضغط يغير القوة، الميل يغير القوة
+    pen: [bool; 3],
 }
 
 struct Live {
@@ -32,7 +34,7 @@ fn on_plane(o: V3, d: V3, p: V3, n: V3) -> Option<V3> {
 
 impl Engine {
     pub fn new(scene: Scene) -> Engine {
-        Engine { scene, settings: Settings::default(), detail: 0.0, live: None }
+        Engine { scene, settings: Settings::default(), detail: 0.0, live: None, pen: [false; 3] }
     }
 
     /// الإعدادات كأرقام من الواجهة
@@ -58,6 +60,23 @@ impl Engine {
         s.auto_face_set = a[13] > 0.5;
         s.auto_cavity = a[14].clamp(-1.0, 1.0);
         self.detail = a[15].max(0.0);
+        s.texture = a.get(16).map_or(0, |&v| (v as u8).min(4));
+        s.texture_scale = a.get(17).map_or(0.08, |&v| v.clamp(0.02, 0.5));
+        self.pen = [a.get(18).is_some_and(|&v| v > 0.5), a.get(19).is_some_and(|&v| v > 0.5), a.get(20).is_some_and(|&v| v > 0.5)];
+    }
+
+    /// ضغط القلم (0..1) وميله (راديان من العمودي)
+    pub fn pressure(&mut self, pressure: f32, tilt: f32) {
+        let pen = self.pen;
+        let Some(live) = self.live.as_mut() else { return };
+        let p = pressure.clamp(0.05, 1.5);
+        let base = self.settings;
+        live.settings.radius = if pen[0] { base.radius * (0.35 + 0.65 * p) } else { base.radius };
+        let mut st = if pen[1] { base.strength * p } else { base.strength };
+        if pen[2] {
+            st *= 1.0 - (tilt / std::f32::consts::FRAC_PI_2).clamp(0.0, 0.8);
+        }
+        live.settings.strength = st.clamp(0.0, 1.0);
     }
 
     /// نزول الإصبع. false إذا ما لمس المجسم
@@ -163,6 +182,39 @@ impl Engine {
         self.scene.selected.sort_unstable();
         self.scene.selected.dedup();
         self.scene.selected.len()
+    }
+
+    /// تحديد رأس (mode 0) أو حافة (mode 1) أو نقطة طوبولوجيا (mode 2)
+    pub fn pick_point(&mut self, o: V3, d: V3, mode: u32, add_to: bool) -> usize {
+        let Some((p, face)) = self.scene.object().mesh.raycast(o, d) else {
+            if !add_to {
+                self.scene.picked.clear();
+            }
+            return 0;
+        };
+        let m = &self.scene.objects[self.scene.active].mesh;
+        if mode == 2 {
+            let (lo, hi) = m.bounds();
+            let n = norm(m.face_cross(face));
+            let weld = dist(lo, hi) * 0.02;
+            self.scene.retopo.tap(p, n, weld);
+            return self.scene.retopo.pos.len();
+        }
+        let found = if mode == 0 {
+            vec![crate::extra::nearest_vertex(m, face, p)]
+        } else {
+            let e = crate::extra::nearest_edge(m, face, p);
+            vec![e.0, e.1]
+        };
+        if !add_to {
+            self.scene.picked.clear();
+        }
+        for v in found {
+            if !self.scene.picked.contains(&v) {
+                self.scene.picked.push(v);
+            }
+        }
+        self.scene.picked.len()
     }
 
     /// قناع/تحديد بمنطقة على الشاشة. what: 0 قناع، 1 مسح قناع، 2 مجموعة أوجه، 3 تحديد أوجه

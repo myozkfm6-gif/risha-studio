@@ -49,11 +49,12 @@ fn write(m: &Mesh, selected: &[bool], out: &mut [f32], from: usize, to: usize) {
 
 fn selection(e: &Engine, index: usize) -> Vec<bool> {
     let m = &e.scene.objects[index].mesh;
-    let mut v = vec![false; if index == e.scene.active && !e.scene.selected.is_empty() { m.pos.len() } else { 0 }];
+    let any = !e.scene.selected.is_empty() || !e.scene.picked.is_empty();
+    let mut v = vec![false; if index == e.scene.active && any { m.pos.len() } else { 0 }];
     if !v.is_empty() {
-        for &f in &e.scene.selected {
-            for &k in &m.tris[f] {
-                v[k as usize] = true;
+        for k in e.scene.picked_verts() {
+            if let Some(x) = v.get_mut(k as usize) {
+                *x = true;
             }
         }
     }
@@ -119,8 +120,12 @@ pub extern "system" fn Java_com_risha_bud_Core_fill(mut env: JNIEnv, _: JClass, 
         i[k] = f32::from_bits(*t);
     }
     for (k, t) in o.mesh.tris.iter().enumerate().take(l.len() / 6) {
-        for (j, v) in [t[0], t[1], t[1], t[2], t[2], t[0]].into_iter().enumerate() {
-            l[k * 6 + j] = f32::from_bits(v);
+        for i in 0..3 {
+            let (a, b) = (t[i], t[(i + 1) % 3]);
+            // القطر المخفي ينرسم كخط بطول صفر
+            let b = if o.mesh.hidden.contains(&(a.min(b), a.max(b))) { a } else { b };
+            l[k * 6 + i * 2] = f32::from_bits(a);
+            l[k * 6 + i * 2 + 1] = f32::from_bits(b);
         }
     }
 }
@@ -155,6 +160,9 @@ pub extern "system" fn Java_com_risha_bud_Core_stroke(mut env: JNIEnv, _: JClass
     }
     let (o, d) = ([r[0], r[1], r[2]], [r[3], r[4], r[5]]);
     let version = e.scene.object().version;
+    if r.len() >= 8 && phase == 1 {
+        e.pressure(r[6], r[7]);
+    }
     let changed = if phase == 0 {
         match e.down(o, d) {
             Some(c) => c,
@@ -180,6 +188,45 @@ pub extern "system" fn Java_com_risha_bud_Core_pick(mut env: JNIEnv, _: JClass, 
     let n = e.pick([r[0], r[1], r[2]], [r[3], r[4], r[5]], add != 0, angle);
     e.scene.object().version += 1;
     n as jint
+}
+
+/// mode: 0 رأس، 1 حافة، 2 نقطة طوبولوجيا
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_pickPoint(mut env: JNIEnv, _: JClass, h: jlong, ray: JFloatArray, mode: jint, add: jboolean) -> jint {
+    let r = array(&mut env, &ray);
+    if r.len() < 6 {
+        return 0;
+    }
+    let e = unsafe { engine(h) };
+    let n = e.pick_point([r[0], r[1], r[2]], [r[3], r[4], r[5]], mode as u32, add != 0);
+    e.scene.object().version += 1;
+    n as jint
+}
+
+/// نقاط الطوبولوجيا الحالية (للرسم): x y z لكل رأس مثلث، وبعدها النقاط
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_overlay(env: JNIEnv, _: JClass, h: jlong) -> jni::sys::jfloatArray {
+    let e = unsafe { engine(h) };
+    let r = &e.scene.retopo;
+    let mut v: Vec<f32> = Vec::new();
+    for t in &r.tris {
+        for i in 0..3 {
+            v.extend(r.pos[t[i] as usize]);
+            v.extend(r.pos[t[(i + 1) % 3] as usize]);
+        }
+    }
+    let lines = (v.len() / 3) as f32;
+    v.extend(r.pos.iter().flatten());
+    let m = &e.scene.objects[e.scene.active].mesh;
+    for &k in &e.scene.picked {
+        if let Some(p) = m.pos.get(k as usize) {
+            v.extend(p);
+        }
+    }
+    v.insert(0, lines);
+    let Ok(a) = env.new_float_array(v.len() as i32) else { return std::ptr::null_mut() };
+    let _ = env.set_float_array_region(&a, 0, &v);
+    a.into_raw()
 }
 
 /// kind: 0 مستطيل، 1 حر، 2 خط

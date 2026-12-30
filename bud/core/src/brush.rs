@@ -6,13 +6,13 @@ use std::collections::HashMap;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Brush {
     Draw, Sharp, Clay, ClayStrips, Layer, Inflate, Blob, Crease, Pinch,
-    Grab, Elastic, SnakeHook, Smooth, Flatten, Scrape, Fill, Mask, Pose,
+    Grab, Elastic, SnakeHook, Smooth, Flatten, Scrape, Fill, Mask, Pose, Cloth,
 }
 
-pub const BRUSHES: [Brush; 18] = [
+pub const BRUSHES: [Brush; 19] = [
     Brush::Draw, Brush::Sharp, Brush::Clay, Brush::ClayStrips, Brush::Layer, Brush::Inflate, Brush::Blob,
     Brush::Crease, Brush::Pinch, Brush::Grab, Brush::Elastic, Brush::SnakeHook, Brush::Smooth,
-    Brush::Flatten, Brush::Scrape, Brush::Fill, Brush::Mask, Brush::Pose,
+    Brush::Flatten, Brush::Scrape, Brush::Fill, Brush::Mask, Brush::Pose, Brush::Cloth,
 ];
 
 impl Brush {
@@ -47,6 +47,9 @@ pub struct Settings {
     pub auto_face_set: bool,
     /// حسب التجاويف: موجب يحصر بالتجاويف، سالب بالبروزات، صفر طافي
     pub auto_cavity: f32,
+    /// نسيج الفرشاة: 0 بدون، 1 حبيبات، 2 خطوط، 3 مربعات، 4 ضوضاء
+    pub texture: u8,
+    pub texture_scale: f32,
 }
 
 impl Default for Settings {
@@ -54,8 +57,35 @@ impl Default for Settings {
         Settings {
             brush: Brush::Draw, radius: 0.22, strength: 0.5, falloff: Falloff::Smooth, invert: false,
             mirror: [true, false, false], radial: 1, radial_axis: 1, spacing: 0.25, jitter: 0.0,
-            auto_topology: false, auto_face_set: false, auto_cavity: 0.0,
+            auto_topology: false, auto_face_set: false, auto_cavity: 0.0, texture: 0, texture_scale: 0.08,
         }
+    }
+}
+
+/// نمط إجرائي بمكان الرأس (0..1) يضرب وزن الفرشاة
+pub fn texture(kind: u8, p: V3, scale: f32) -> f32 {
+    let q = mul(p, 1.0 / scale.max(1e-3));
+    let hash = |c: [i32; 3]| {
+        let h = (c[0] as u32).wrapping_mul(73856093) ^ (c[1] as u32).wrapping_mul(19349663) ^ (c[2] as u32).wrapping_mul(83492791);
+        (h.wrapping_mul(2654435761) >> 8) as f32 / (1u32 << 24) as f32
+    };
+    let cell = q.map(|c| c.floor() as i32);
+    match kind {
+        1 => (1.0 - len(sub(q.map(|c| c - c.floor()), [0.5; 3])) * 1.8).clamp(0.0, 1.0),
+        2 => 0.5 + 0.5 * (q[1] * std::f32::consts::TAU).sin(),
+        3 => if (cell[0] + cell[1] + cell[2]) & 1 == 0 { 1.0 } else { 0.15 },
+        4 => {
+            // ضوضاء قيم ناعمة
+            let f = q.map(|c| { let t = c - c.floor(); t * t * (3.0 - 2.0 * t) });
+            let mut v = 0.0;
+            for i in 0..8 {
+                let o = [(i & 1) as i32, ((i >> 1) & 1) as i32, ((i >> 2) & 1) as i32];
+                let w: f32 = (0..3).map(|a| if o[a] == 1 { f[a] } else { 1.0 - f[a] }).product();
+                v += w * hash([cell[0] + o[0], cell[1] + o[1], cell[2] + o[2]]);
+            }
+            v
+        }
+        _ => 1.0,
     }
 }
 
@@ -153,6 +183,9 @@ impl Stroke {
                     let c = dot(sub(avg, m.pos[i]), m.nor[i]) / dist(avg, m.pos[i]).max(1e-6);
                     w *= (c * s.auto_cavity.signum() * 4.0).clamp(0.0, 1.0) * s.auto_cavity.abs() + (1.0 - s.auto_cavity.abs());
                 }
+            }
+            if s.texture > 0 {
+                w *= texture(s.texture, m.pos[i], s.texture_scale);
             }
             if s.brush != Brush::Mask {
                 w *= 1.0 - m.mask[i];
@@ -318,12 +351,19 @@ impl Stroke {
                     m.mask[i] = (m.mask[i] + k * st * sign).clamp(0.0, 1.0);
                     p
                 }
-                Brush::Grab | Brush::Elastic | Brush::Pose => p,
+                Brush::Grab | Brush::Elastic | Brush::Pose | Brush::Cloth => p,
             };
             out.push((v, np));
         }
         for (v, p) in out {
             m.pos[v as usize] = p;
+        }
+        if s.brush == Brush::Cloth {
+            // ندفع القماش باتجاه السحب (أو للداخل) والأطوال تنحفظ فتطلع طيات
+            let ids: Vec<u32> = w.iter().map(|x| x.0).collect();
+            let weight: HashMap<u32, f32> = w.iter().copied().collect();
+            let push = if len(pull) > 1e-6 { mul(pull, st * 2.0) } else { mul(n, -amp) };
+            crate::ops::cloth(m, &ids, |v| mul(push, weight[&v]), 6);
         }
     }
 }

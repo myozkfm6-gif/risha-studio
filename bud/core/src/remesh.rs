@@ -177,6 +177,7 @@ fn surface(f: &Field) -> Mesh {
         }
     }
     let mut tris = Vec::new();
+    let mut diagonals = std::collections::HashSet::new();
     for z in 1..n[2] - 1 {
         for y in 1..n[1] - 1 {
             for x in 1..n[0] - 1 {
@@ -200,15 +201,19 @@ fn surface(f: &Field) -> Mesh {
                     if dist(pos[q[0] as usize], pos[q[2] as usize]) <= dist(pos[q[1] as usize], pos[q[3] as usize]) {
                         tris.push([q[0], q[1], q[2]]);
                         tris.push([q[0], q[2], q[3]]);
+                        diagonals.insert((q[0].min(q[2]), q[0].max(q[2])));
                     } else {
                         tris.push([q[1], q[2], q[3]]);
                         tris.push([q[1], q[3], q[0]]);
+                        diagonals.insert((q[1].min(q[3]), q[1].max(q[3])));
                     }
                 }
             }
         }
     }
-    Mesh::new(pos, tris)
+    let mut out = Mesh::new(pos, tris);
+    out.hidden = diagonals;
+    out
 }
 
 fn frame(lo: V3, hi: V3, voxel: f32) -> (V3, f32, [usize; 3]) {
@@ -236,6 +241,12 @@ fn carry(old: &Mesh, new: &mut Mesh, reach: f32) {
     }
 }
 
+/// شبكة رباعية بالكامل (الأقطار مخفية). مو موجهة حسب شكل العضلات
+pub fn quad(m: &Mesh, size: f32) -> Mesh {
+    voxel(m, size)
+}
+
+/// إعادة بناء مثلثة (بدون أوجه رباعية)
 pub fn voxel(m: &Mesh, size: f32) -> Mesh {
     let (lo, hi) = m.bounds();
     let (lo, h, n) = frame(lo, hi, size);
