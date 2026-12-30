@@ -117,6 +117,15 @@ tap "تحريك"; tap "مشي"; ok walk; tap "+ حط حركة بالشريط…"
 tap "مشهد"; tap "+ لقطة جديدة…"; ok shot
 tap "اكتب سكربت…"; tap "شغّل"; sleep 3; shot 37-scene
 tap "خزّن المجسم"; adb shell input text "a"; tap "خزّن"; sleep 2; tap "استدعي…"; tap "a"; tap "ضيف للمشهد"; sleep 3; alive library; shot 38-library
+# ───── الدفعة السادسة: التبويب الاحترافي ─────
+tap "مشروع جديد"; tap "إي"; sleep 3
+tap "احترافي"; alive pro-open; shot 39-pro
+tap "+ عقدة…"; tap "مربعات"; tap "طبّق على المجسم"; sleep 2; alive nodes
+tap "دقة النسيج: ماكو نسيج"; tap "1024"; sleep 3; alive texres
+tap "خريطة من سطوع النسيج…"; tap "عمودي (Normal)"; sleep 3; alive normalmap
+tap "انثر نسخ…"; tap "تمام"; sleep 3; alive instances
+tap "عرض"; tap "خامات"; tap "وسّط الكل"; sleep 3; shot 40-pro-material; alive material
+tap "إضاءة"; tap "وضع المصير"; sleep 4; shot 41-pro-render; alive render
 adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F > $out/log.txt
 adb shell pidof $P > $out/alive.txt || echo DEAD > $out/alive.txt
 rm -f $out/ui.xml
