@@ -1,0 +1,44 @@
+name: bud-inside
+on:
+  push:
+    branches: [claude/clever-curie-rvmbut]
+    paths: ['.github/workflows/bud-inside.yml', '.github/bud-inside.sh']
+concurrency:
+  group: bud-inside
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Build
+        run: |
+          rustup target add x86_64-linux-android
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865" "platforms;android-36" > /dev/null
+          ./gradlew --no-daemon -q :app:assembleRelease -Prisha.device=true
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          profile: pixel_5
+          cores: 2
+          ram-size: 3072M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/bud-inside.sh
+      - name: Save screenshots
+        if: always()
+        run: |
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          rm -rf /tmp/in; cp -r bud/ci-inside /tmp/in
+          git fetch -q origin "$GITHUB_REF_NAME"; git reset -q --hard FETCH_HEAD
+          rm -rf bud/ci-inside; cp -r /tmp/in bud/ci-inside
+          git add -A -f bud/ci-inside; git commit -qm "لقطات فحص «بُعد» من داخل ريشة"; git push -q origin HEAD:"$GITHUB_REF_NAME"

@@ -63,6 +63,8 @@ pub struct Deform {
     pub physics: physics::Settings,
 }
 
+const CACHE_LIMIT: usize = 100 * 1024 * 1024;
+
 fn normals(m: &Mesh, pos: &[V3]) -> Vec<V3> {
     let mut nor = vec![[0.0f32; 3]; pos.len()];
     for t in &m.tris {
@@ -1407,6 +1409,12 @@ impl Scene {
         self.objects.iter().map(|o| o.posed.as_ref().map_or_else(|| o.mesh.pos.clone(), |p| p.0.clone())).collect()
     }
 
+    /// حجم نتيجة المحاكاة المتوقع
+    pub fn cache_bytes(&self) -> usize {
+        let verts: usize = self.objects.iter().filter(|o| !matches!(o.deform.physics.kind, 0 | physics::PASSIVE)).map(|o| o.mesh.pos.len()).sum();
+        verts * (self.stage.end as usize + 1) * 12
+    }
+
     /// يحسب المحاكاة لكل الإطارات ويخزنها
     pub fn bake_physics(&mut self) -> bool {
         use physics::*;
@@ -1415,6 +1423,10 @@ impl Scene {
             o.cache.clear();
         }
         if self.objects.iter().all(|o| o.deform.physics.kind == 0 || o.deform.physics.kind == PASSIVE) {
+            return false;
+        }
+        // الرام 4 گيگا: ما نخزن نتيجة أكبر من الحد
+        if self.cache_bytes() > CACHE_LIMIT {
             return false;
         }
         let show = std::mem::replace(&mut self.show_rest, false);
@@ -1644,7 +1656,7 @@ impl Scene {
         let s = serde_json::to_value(&o.deform.physics).unwrap_or_default();
         let name = |id: u32| self.objects.iter().find(|o| o.id == id).map_or("العالم".to_string(), |o| o.name.clone());
         json!({
-            "set": s, "baked": self.objects.iter().any(|o| !o.cache.is_empty()),
+            "tooBig": self.cache_bytes() > CACHE_LIMIT, "set": s, "baked": self.objects.iter().any(|o| !o.cache.is_empty()),
             "gravity": self.world.gravity, "floor": self.world.floor, "floorOn": self.world.floor_on,
             "fields": self.world.fields.iter().map(|f| json!({"kind": f.kind, "strength": f.strength, "angle": f.dir[2].atan2(f.dir[0]), "pos": f.pos})).collect::<Vec<_>>(),
             "joints": self.world.joints.iter().map(|j| json!({"kind": j.kind, "a": name(j.a), "b": name(j.b), "axis": j.axis, "stiffness": j.stiffness})).collect::<Vec<_>>(),

@@ -146,7 +146,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         LinearLayout row = null;
         for (int i = 0; i < TABS.length; i++) {
             final int k = i;
-            if (i % 6 == 0) {
+            if (i % 7 == 0) {
                 row = new LinearLayout(this);
                 row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
                 tabs.addView(row);
@@ -1321,6 +1321,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         JSONObject set = info.optJSONObject("set");
         if (set == null) return;
         int kind = set.optInt("kind");
+        if (info.optBoolean("tooBig")) title("المشهد كبير على الذاكرة: قلّل طول المشهد أو المثلثات");
         button(info.optBoolean("baked") ? "احسب المحاكاة من جديد" : "احسب المحاكاة", () -> {
             stop();
             toast("دا يحسب…");
