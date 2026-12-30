@@ -48,6 +48,8 @@ pub struct Scene {
     pub color: V3,
     /// مؤشر 3D: مكان المجسمات الجديدة ومركز التدوير
     pub cursor: V3,
+    /// آخر تقرير فحص
+    pub report: String,
     /// الكاميرات والأضواء والخط الزمني
     pub stage: Stage,
     /// الهيكل العظمي والحركات
@@ -123,6 +125,9 @@ impl Scene {
         if name == "show_rest" {
             self.show_rest = a.first().copied().unwrap_or(0.0) > 0.5;
             return true;
+        }
+        if let Some(done) = self.motion_command(name, a) {
+            return done;
         }
         if let Some(done) = self.rig_command(name, a) {
             return done;
@@ -782,6 +787,9 @@ impl Scene {
             }
             self.update_pose();
             return Ok(());
+        }
+        if lower.ends_with(".bvh") {
+            return self.import_bvh(file, data);
         }
         let mut mesh = if lower.ends_with(".obj") {
             io::from_obj(&String::from_utf8_lossy(data))?

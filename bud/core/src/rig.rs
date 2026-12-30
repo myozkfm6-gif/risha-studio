@@ -27,6 +27,9 @@ pub struct Bone {
     pub shape: u8,
     pub hidden: bool,
     pub selected: bool,
+    /// عظم التواء: ياخذ نسبة من برم هذا العظم
+    pub twist_of: String,
+    pub twist: f32,
     pub constraints: Vec<Constraint>,
 }
 
@@ -420,6 +423,78 @@ impl Skin {
         let at = u * n as f32;
         let i = (at as usize).min(n - 1);
         lerp(b.frames[i].point(p), b.frames[i + 1].point(p), at - i as f32)
+    }
+}
+
+/// رباعي مزدوج: (الدوران، الإزاحة)
+pub type Dual = ([f32; 4], [f32; 4]);
+
+fn qmul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [
+        a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+        a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+        a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+        a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+    ]
+}
+
+fn quat(m: &M) -> [f32; 4] {
+    let (x, y, z) = (norm(m.x), norm(m.y), norm(m.z));
+    let t = x[0] + y[1] + z[2];
+    let q = if t > 0.0 {
+        let s = (t + 1.0).sqrt() * 2.0;
+        [s / 4.0, (y[2] - z[1]) / s, (z[0] - x[2]) / s, (x[1] - y[0]) / s]
+    } else if x[0] > y[1] && x[0] > z[2] {
+        let s = (1.0 + x[0] - y[1] - z[2]).sqrt() * 2.0;
+        [(y[2] - z[1]) / s, s / 4.0, (y[0] + x[1]) / s, (z[0] + x[2]) / s]
+    } else if y[1] > z[2] {
+        let s = (1.0 + y[1] - x[0] - z[2]).sqrt() * 2.0;
+        [(z[0] - x[2]) / s, (y[0] + x[1]) / s, s / 4.0, (z[1] + y[2]) / s]
+    } else {
+        let s = (1.0 + z[2] - x[0] - y[1]).sqrt() * 2.0;
+        [(x[1] - y[0]) / s, (z[0] + x[2]) / s, (z[1] + y[2]) / s, s / 4.0]
+    };
+    let l = q.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-9);
+    q.map(|v| v / l)
+}
+
+impl Skin {
+    pub fn quats(&self) -> Vec<Dual> {
+        self.mats.iter().map(|m| {
+            let r = quat(m);
+            let d = qmul([0.0, m.t[0], m.t[1], m.t[2]], r).map(|v| v * 0.5);
+            (r, d)
+        }).collect()
+    }
+
+    /// خلط الرباعي المزدوج لرأس. يرجع None إذا بيه عظم منحني أو مكبر (نبقى على الخطي)
+    pub fn blend_dual(&self, q: &[Dual], bound: &[(usize, &[f32])], v: usize, p: V3) -> Option<V3> {
+        let (mut r, mut d) = ([0.0f32; 4], [0.0f32; 4]);
+        let mut first: Option<[f32; 4]> = None;
+        for &(i, w) in bound {
+            if w[v] <= 1e-4 {
+                continue;
+            }
+            if self.bends[i].is_some() || (len(self.mats[i].x) - 1.0).abs() > 0.02 || (len(self.mats[i].y) - 1.0).abs() > 0.02 {
+                return None;
+            }
+            let (qr, qd) = q[i];
+            let base = *first.get_or_insert(qr);
+            let s = if (0..4).map(|k| base[k] * qr[k]).sum::<f32>() < 0.0 { -w[v] } else { w[v] };
+            for k in 0..4 {
+                r[k] += qr[k] * s;
+                d[k] += qd[k] * s;
+            }
+        }
+        let l = r.iter().map(|v| v * v).sum::<f32>().sqrt();
+        if l < 1e-6 {
+            return None;
+        }
+        let (r, d) = (r.map(|v| v / l), d.map(|v| v / l));
+        let u = [r[1], r[2], r[3]];
+        let turned = add(p, mul(cross(u, add(cross(u, p), mul(p, r[0]))), 2.0));
+        let t = qmul(d, [r[0], -r[1], -r[2], -r[3]]);
+        Some(add(turned, [t[1] * 2.0, t[2] * 2.0, t[3] * 2.0]))
     }
 }
 

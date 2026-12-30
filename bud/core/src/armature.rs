@@ -27,6 +27,11 @@ pub struct Armature {
     pub clipboard: Vec<(String, Pose)>,
     pub sets: Vec<(String, Vec<usize>)>,
     pub hidden_groups: Vec<String>,
+    /// شرائط NLA وتشغيلها
+    pub strips: Vec<crate::motion::Strip>,
+    pub nla: bool,
+    /// تشويه الرباعي المزدوج (يحافظ على الحجم بالمفاصل)
+    pub dual: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, Default)]
@@ -47,6 +52,7 @@ pub struct Shape {
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Deform {
+    pub muscles: Vec<crate::motion::Muscle>,
     pub groups: Vec<Group>,
     pub group: usize,
     pub shapes: Vec<Shape>,
@@ -244,6 +250,57 @@ pub fn template(kind: &str, lo: V3, hi: V3) -> Vec<Bone> {
             }
         }
         "torso" => { torso(&mut add_bone); }
+        "quadruped" | "creature" => {
+            let hips = add_bone("الحوض", None, at(0.0, 0.6, -0.3), at(0.0, 0.62, -0.18), false);
+            let spine = add_bone("العمود", Some(hips), at(0.0, 0.62, -0.18), at(0.0, 0.63, 0.02), true);
+            let chest = add_bone("الصدر", Some(spine), at(0.0, 0.63, 0.02), at(0.0, 0.64, 0.22), true);
+            let neck = add_bone("الرقبة", Some(chest), at(0.0, 0.64, 0.22), at(0.0, 0.8, 0.34), true);
+            let head = add_bone("الراس", Some(neck), at(0.0, 0.8, 0.34), at(0.0, 0.84, 0.5), true);
+            let mut tail = add_bone("الذيل 1", Some(hips), at(0.0, 0.6, -0.3), at(0.0, 0.64, -0.38), false);
+            for i in 0..2 {
+                let k = i as f32;
+                tail = add_bone(&format!("الذيل {}", i + 2), Some(tail), at(0.0, 0.64 + 0.05 * k, -0.38 - 0.07 * k), at(0.0, 0.69 + 0.05 * k, -0.45 - 0.07 * k), true);
+            }
+            for (side, n) in [(1.0f32, "يمين"), (-1.0, "يسار")] {
+                for (part, root, z) in [("أمامية", chest, 0.18), ("خلفية", hips, -0.27)] {
+                    let x = 0.22 * side;
+                    let a = add_bone(&format!("فخذ {part} {n}"), Some(root), at(x, 0.56, z), at(x, 0.32, z + 0.03), false);
+                    let b = add_bone(&format!("ساق {part} {n}"), Some(a), at(x, 0.32, z + 0.03), at(x, 0.07, z - 0.02), true);
+                    add_bone(&format!("قدم {part} {n}"), Some(b), at(x, 0.07, z - 0.02), at(x, 0.02, z + 0.06), true);
+                }
+                add_bone(&format!("الأذن {n}"), Some(head), at(0.07 * side, 0.87, 0.36), at(0.1 * side, 0.97, 0.34), false);
+                if kind == "creature" {
+                    let w = add_bone(&format!("الجناح {n}"), Some(chest), at(0.12 * side, 0.7, 0.1), at(0.35 * side, 0.85, 0.02), false);
+                    add_bone(&format!("طرف الجناح {n}"), Some(w), at(0.35 * side, 0.85, 0.02), at(0.5 * side, 0.75, -0.1), true);
+                }
+            }
+        }
+        "bird" => {
+            let hips = add_bone("الحوض", None, at(0.0, 0.45, -0.1), at(0.0, 0.52, 0.02), false);
+            let chest = add_bone("الصدر", Some(hips), at(0.0, 0.52, 0.02), at(0.0, 0.62, 0.14), true);
+            let neck = add_bone("الرقبة", Some(chest), at(0.0, 0.62, 0.14), at(0.0, 0.78, 0.18), true);
+            let head = add_bone("الراس", Some(neck), at(0.0, 0.78, 0.18), at(0.0, 0.88, 0.22), true);
+            add_bone("المنقار", Some(head), at(0.0, 0.82, 0.24), at(0.0, 0.8, 0.38), false);
+            add_bone("الذيل", Some(hips), at(0.0, 0.45, -0.1), at(0.0, 0.42, -0.42), false);
+            for (side, n) in [(1.0f32, "يمين"), (-1.0, "يسار")] {
+                let a = add_bone(&format!("العضد {n}"), Some(chest), at(0.1 * side, 0.6, 0.05), at(0.25 * side, 0.62, 0.0), false);
+                let b = add_bone(&format!("الساعد {n}"), Some(a), at(0.25 * side, 0.62, 0.0), at(0.38 * side, 0.6, -0.04), true);
+                add_bone(&format!("ريش الجناح {n}"), Some(b), at(0.38 * side, 0.6, -0.04), at(0.5 * side, 0.55, -0.12), true);
+                let t = add_bone(&format!("الفخذ {n}"), Some(hips), at(0.08 * side, 0.4, -0.02), at(0.09 * side, 0.22, 0.04), false);
+                let s = add_bone(&format!("الساق {n}"), Some(t), at(0.09 * side, 0.22, 0.04), at(0.09 * side, 0.05, -0.02), true);
+                add_bone(&format!("القدم {n}"), Some(s), at(0.09 * side, 0.05, -0.02), at(0.09 * side, 0.01, 0.12), true);
+            }
+        }
+        "mechanical" => {
+            // ذراع آلية: قاعدة ومفصلين وفكين
+            let base = add_bone("القاعدة", None, at(0.0, 0.02, 0.0), at(0.0, 0.14, 0.0), false);
+            let a = add_bone("الذراع 1", Some(base), at(0.0, 0.14, 0.0), at(0.0, 0.5, 0.0), true);
+            let b = add_bone("الذراع 2", Some(a), at(0.0, 0.5, 0.0), at(0.3, 0.72, 0.0), true);
+            let c = add_bone("المعصم الآلي", Some(b), at(0.3, 0.72, 0.0), at(0.42, 0.72, 0.0), true);
+            for (side, n) in [(1.0f32, "1"), (-1.0, "2")] {
+                add_bone(&format!("الفك {n}"), Some(c), at(0.42, 0.72, 0.03 * side), at(0.52, 0.72, 0.05 * side), false);
+            }
+        }
         "limb" => arm(&mut add_bone, None, 1.0, "يمين", false),
         "fingers" => arm(&mut add_bone, None, 1.0, "يمين", true),
         _ => face(&mut add_bone, None),
@@ -281,7 +338,13 @@ impl Scene {
         let resting = self.rig.pose.iter().all(|p| p.loc == [0.0; 3] && p.rot == [0.0; 3] && p.scale == [1.0; 3])
             && self.rig.bones.iter().all(|b| b.constraints.is_empty());
         let skin = (show && !resting && !self.rig.off).then(|| {
-            let mats = self.bone_matrices(&self.rig.pose);
+            let mut pose = self.rig.pose.clone();
+            for (i, b) in self.rig.bones.iter().enumerate() {
+                if let Some(src) = self.rig.bones.iter().position(|x| !b.twist_of.is_empty() && x.name == b.twist_of) {
+                    pose[i].rot[1] += pose[src].rot[1] * b.twist;
+                }
+            }
+            let mats = self.bone_matrices(&pose);
             Skin::new(&self.rig.bones, &mats)
         });
         let curves: Vec<(u32, crate::curve::Curve)> = self.objects.iter().filter_map(|o| o.mesh.curve.as_ref().map(|c| (o.id, (**c).clone()))).collect();
@@ -324,6 +387,7 @@ impl Scene {
                 }
             }
             if let Some(skin) = &skin {
+                let quats = self.rig.dual.then(|| skin.quats());
                 for v in 0..n {
                     let p = pos[v];
                     let (mut sum, mut total) = ([0.0; 3], 0.0);
@@ -348,6 +412,15 @@ impl Scene {
                         // الوزن الناقص عن واحد يبقي جزء من الأصل
                         pos[v] = if total < 1.0 { add(sum, mul(p, 1.0 - total)) } else { mul(sum, 1.0 / total) };
                     }
+                    if let (Some(q), true) = (&quats, total > 1e-4) {
+                        if let Some(r) = skin.blend_dual(q, &bound, v, p) {
+                            let rest = (1.0 - total).max(0.0);
+                            pos[v] = add(mul(r, 1.0 - rest), mul(p, rest));
+                        }
+                    }
+                }
+                if !d.muscles.is_empty() {
+                    bulge(&self.rig.bones, skin, &d.muscles, o.mesh.pos.as_slice(), o.mesh.nor.as_slice(), &mut pos);
                 }
             }
             for p in &mut pos {
@@ -361,8 +434,12 @@ impl Scene {
 
     /// يطبق الحركة الحالية على الوضعية والأشكال والأضواء بالإطار
     pub fn animate(&mut self, t: f32) {
+        let nla = self.rig.nla && !self.rig.strips.is_empty();
+        if nla {
+            self.animate_strips(t);
+        }
         let Some(action) = self.rig.actions.get(self.rig.action) else { return };
-        let values: Vec<(Target, f32)> = action.channels.iter().filter_map(|c| action.value(c.target, t, 0).map(|v| (c.target, v))).collect();
+        let values: Vec<(Target, f32)> = action.channels.iter().filter(|c| !nla || c.target.kind != 0).filter_map(|c| action.value(c.target, t, 0).map(|v| (c.target, v))).collect();
         for (k, v) in values {
             self.put(k, v);
         }
@@ -859,8 +936,8 @@ impl Scene {
                 }
             }
             "rig_template" => {
-                const KINDS: [&str; 5] = ["human", "limb", "torso", "face", "fingers"];
-                let kind = KINDS[(arg(0, 0.0) as usize).min(4)];
+                const KINDS: [&str; 9] = ["human", "limb", "torso", "face", "fingers", "quadruped", "bird", "creature", "mechanical"];
+                let kind = KINDS[(arg(0, 0.0) as usize).min(8)];
                 let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
                 for o in self.objects.iter().filter(|o| o.visible && o.mesh.curve.is_none()) {
                     let (a, b) = o.mesh.bounds();
@@ -1662,5 +1739,28 @@ impl Scene {
             "joints": self.world.joints.iter().map(|j| json!({"kind": j.kind, "a": name(j.a), "b": name(j.b), "axis": j.axis, "stiffness": j.stiffness})).collect::<Vec<_>>(),
             "others": self.objects.iter().filter(|x| x.id != o.id && x.deform.physics.kind == physics::RIGID).map(|x| json!({"id": x.id, "name": x.name})).collect::<Vec<_>>(),
         })
+    }
+}
+
+/// العضلات: انتفاخ وانزلاق الجلد حسب انثناء المفصل
+fn bulge(bones: &[Bone], skin: &Skin, muscles: &[crate::motion::Muscle], rest: &[V3], nor: &[V3], pos: &mut [V3]) {
+    for m in muscles {
+        let Some(i) = bones.iter().position(|b| b.name == m.bone) else { continue };
+        let Some(p) = bones[i].parent else { continue };
+        let (a, b) = (norm(sub(bones[p].tail, bones[p].head)), norm(sub(bones[i].tail, bones[i].head)));
+        let dir = |k: usize, v: V3| norm(skin.mats[k].dir(v));
+        let angle = |x: V3, y: V3| dot(x, y).clamp(-1.0, 1.0).acos();
+        let factor = ((angle(dir(p, a), dir(i, b)) - angle(a, b)) / (PI * 0.66)).clamp(-0.35, 1.0);
+        if factor.abs() < 1e-3 {
+            continue;
+        }
+        let along = dir(p, a);
+        for v in 0..pos.len() {
+            let q = 1.0 - dist(rest[v], m.center) / m.radius;
+            if q > 0.0 {
+                let k = q * q * (3.0 - 2.0 * q) * factor;
+                pos[v] = add(pos[v], add(mul(dir(p, nor[v]), m.amount * k), mul(along, -m.slide * k)));
+            }
+        }
     }
 }

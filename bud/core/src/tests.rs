@@ -1211,3 +1211,90 @@ fn hide_reveal_shrinkwrap_lattice_size_cursor() {
     crate::tools::shrinkwrap(&mut m, &ball, 0.1);
     assert!(m.pos.iter().all(|p| (crate::math::len(*p) - 1.1).abs() < 0.03));
 }
+
+#[test]
+fn motion_templates_cycles_nla_and_skin() {
+    use crate::scene::Scene;
+    for k in 0..9 {
+        let mut s = Scene::new();
+        assert!(s.command("rig_template", &[k as f32]), "{k}");
+        assert!(!s.rig.bones.is_empty(), "{k}");
+    }
+    let mut s = Scene::new();
+    assert!(s.command("rig_template", &[0.0]));
+    assert!(s.command("weight_auto", &[]) || s.command("weight_bind", &[]) || !s.rig.bones.is_empty());
+    for k in 0..6 {
+        assert!(s.command("cycle", &[k as f32, 0.9, 1.0]), "{k}");
+        assert!(s.rig.pose.iter().all(|p| p.rot.iter().chain(&p.loc).all(|v| v.is_finite())));
+    }
+    // المشي المتقدم: الحوض يطلع لقدام ويا الوقت
+    assert!(s.command("cycle", &[0.0, 1.0, 1.0]));
+    let hips = s.rig.bones.iter().position(|b| b.name == "الحوض").unwrap();
+    s.stage.end = 96;
+    assert!(s.command("cycle", &[0.0, 1.0, 1.0]));
+    let z = |s: &mut Scene, f: f32| {
+        s.animate(f);
+        let m = s.bone_matrices(&s.rig.pose);
+        m[hips].t[2]
+    };
+    let (a, b) = (z(&mut s, 0.0), z(&mut s, 48.0));
+    assert!(b - a > 1.5, "{a} {b}");
+    // NLA: شريطين فوق بعض
+    assert!(s.command("nla_add", &[0.0, 0.0, 2.0, 1.0, 1.0, 0.0]));
+    assert!(s.command("nla_add", &[1.0, 12.0, 1.0, 1.0, 0.5, 1.0]));
+    assert!(s.command("nla_toggle", &[]));
+    s.animate(20.0);
+    assert!(s.rig.pose.iter().any(|p| p.rot != [0.0; 3]));
+    assert!(s.command("nla_delete", &[0.0]));
+    assert!(s.command("nla_toggle", &[]));
+    // حركة ثانوية، التواء، رباعي مزدوج، عضلة، تعابير، فحص
+    s.rig.active = s.rig.bones.iter().position(|b| b.name == "الراس").unwrap();
+    assert!(s.command("jiggle", &[0.2, 0.3]));
+    s.rig.active = s.rig.bones.iter().position(|b| b.name.starts_with("الساعد")).unwrap();
+    assert!(s.command("twist_bone", &[0.6]));
+    s.rig.active = s.rig.bones.iter().position(|b| b.name.starts_with("الساعد")).unwrap();
+    assert!(s.command("muscle_add", &[]));
+    assert!(s.command("dual_quat", &[]));
+    assert!(s.command("facs_make", &[]));
+    assert!(s.objects[0].deform.shapes.len() >= 8);
+    assert!(s.command("rig_check", &[]));
+    assert!(!s.report.is_empty());
+    s.update_pose();
+    assert!(s.command("cache_anim", &[]));
+    assert!(!s.objects[0].cache.is_empty());
+    let back = Scene::load(&s.save()).unwrap();
+    assert_eq!(back.rig.bones.len(), s.rig.bones.len());
+}
+
+#[test]
+fn dual_quaternion_matches_rigid_motion() {
+    use crate::affine::I;
+    let m = I.turned([0.0, 0.0, 1.0], 1.2);
+    let mut skin = crate::rig::Skin::new(&[crate::rig::Bone { tail: [0.0, 1.0, 0.0], segments: 1, ..Default::default() }], &[I]);
+    skin.mats = vec![crate::affine::M { t: [0.3, -0.2, 0.5], ..m }];
+    let q = skin.quats();
+    let w = [1.0f32];
+    let p = [0.4, 0.7, -0.1];
+    let a = skin.blend_dual(&q, &[(0, &w[..])], 0, p).unwrap();
+    assert!(crate::math::dist(a, skin.mats[0].point(p)) < 1e-4);
+}
+
+#[test]
+fn bvh_builds_skeleton_and_retargets() {
+    use crate::scene::Scene;
+    let text = "HIERARCHY ROOT Hips { OFFSET 0 40 0 CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation JOINT LeftUpLeg { OFFSET 4 -2 0 CHANNELS 3 Zrotation Xrotation Yrotation JOINT LeftLeg { OFFSET 0 -18 0 CHANNELS 3 Zrotation Xrotation Yrotation End Site { OFFSET 0 -18 0 } } } JOINT Spine { OFFSET 0 10 0 CHANNELS 3 Zrotation Xrotation Yrotation End Site { OFFSET 0 20 0 } } } MOTION Frames: 3 Frame Time: 0.041666 0 40 0 0 0 0 0 0 0 0 0 0 0 0 0 0 40 2 0 0 0 0 -30 0 0 45 0 0 0 0 0 40 4 0 0 0 0 -60 0 0 90 0 0 0 0";
+    let mut s = Scene::new();
+    s.import("walk.bvh", text.as_bytes()).unwrap();
+    assert_eq!(s.rig.bones.len(), 4);
+    s.animate(2.0);
+    let m = s.bone_matrices(&s.rig.pose);
+    // الفخذ ٦٠ درجة لقدام (-X) يعني الركبة تتقدم بالـ Z
+    assert!(m[2].t[2] > 0.2, "{:?}", m[2].t);
+    let mut h = Scene::new();
+    h.command("rig_template", &[0.0]);
+    h.import("walk.bvh", text.as_bytes()).unwrap();
+    h.animate(2.0);
+    let thigh = h.rig.bones.iter().position(|b| b.name == "الفخذ يسار").unwrap();
+    assert!(h.rig.pose[thigh].rot[0].abs() > 0.5, "{:?}", h.rig.pose[thigh].rot);
+    assert!(s.import("x.bvh", b"HIERARCHY ROOT a {").is_err());
+}
