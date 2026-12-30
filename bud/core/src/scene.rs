@@ -105,6 +105,7 @@ impl Scene {
                 m.rebuild();
                 self.add(&o.name, m);
             }
+            "activate" => self.select_object(arg(0, 0.0) as u32),
             "visible" => { let o = self.object(); o.visible = !o.visible; }
             "local" => self.local = !self.local,
 

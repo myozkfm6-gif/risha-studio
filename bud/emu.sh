@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# يشغل تطبيق الفحص على المحاكي: صورة، نحت باللمس، دوران، ثم الفحص التلقائي
+# يشغل «بُعد» على المحاكي: ينحت، يمر على الألسنة، ويجرب أوامر
 set -x
-out=bud/ci; mkdir -p $out
+out=bud/ci; rm -rf $out; mkdir -p $out
 P=com.risha.bud.bench
 adb install -r bud/app/build/outputs/apk/release/app-release.apk
 adb logcat -c
@@ -9,21 +9,42 @@ adb shell am start -n $P/com.risha.bud.MainActivity
 sleep 20
 adb shell input keyevent KEYCODE_ESCAPE
 sleep 3
-adb exec-out screencap -p > $out/1-start.png
-read W H < <(python3 -c "import struct;d=open('$out/1-start.png','rb').read(24);print(*struct.unpack('>II',d[16:24]))")
-# نحت: سحبتين على وسط المجسم
-adb shell input swipe $((W*42/100)) $((H*40/100)) $((W*58/100)) $((H*45/100)) 1500
-adb shell input swipe $((W*45/100)) $((H*60/100)) $((W*55/100)) $((H*65/100)) 1500
-sleep 3
-adb exec-out screencap -p > $out/2-sculpt.png
-# دوران: سحبة من الفراغ
-adb shell input swipe $((W*10/100)) $((H*50/100)) $((W*30/100)) $((H*50/100)) 800
-sleep 3
-adb exec-out screencap -p > $out/3-rotate.png
-adb shell am force-stop $P
-adb shell am start -n $P/com.risha.bud.MainActivity --ez auto true
-for i in $(seq 1 60); do sleep 5; [ "$(adb logcat -d -s BUD:I | grep -c '300k')" -gt 0 ] && break; done
-sleep 4
-adb exec-out screencap -p > $out/4-bench.png
-adb logcat -d -s BUD:I AndroidRuntime:E libc:F DEBUG:F > $out/log.txt
+shot() { sleep 3; adb exec-out screencap -p > $out/$1.png; }
+# يضغط زر حسب نصه
+tap() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull -q /sdcard/ui.xml $out/ui.xml
+  xy=$(python3 - "$1" "$out/ui.xml" <<'P'
+import re,sys
+for m in re.finditer(r'text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',open(sys.argv[2],encoding='utf-8').read()):
+    if m.group(1)==sys.argv[1]:
+        a,b,c,d=map(int,m.groups()[1:]); print((a+c)//2,(b+d)//2); break
+P
+)
+  if [ -n "$xy" ]; then adb shell input tap $xy; else echo "MISSING $1" >> $out/missing.txt; fi
+  sleep 2
+}
+shot 01-start
+read W H < <(python3 -c "import struct;d=open('$out/01-start.png','rb').read(24);print(*struct.unpack('>II',d[16:24]))")
+adb shell input swipe $((W*30/100)) $((H*45/100)) $((W*45/100)) $((H*50/100)) 1200
+tap "مسك"; adb shell input swipe $((W*36/100)) $((H*52/100)) $((W*36/100)) $((H*25/100)) 1200
+shot 02-sculpt
+tap "قناع"; tap "مستطيل"; adb shell input swipe $((W*20/100)) $((H*20/100)) $((W*38/100)) $((H*75/100)) 800
+shot 03-mask
+tap "تحرير"; tap "تحديد بالضغط"; adb shell input tap $((W*40/100)) $((H*55/100)); tap "سحب"
+shot 04-edit
+tap "مجسم"; tap "إعادة بناء"
+tap "عرض"; tap "عرض سلكي"
+shot 05-wire
+tap "عرض سلكي"; tap "مشهد"; tap "+ مكعب"
+shot 06-scene
+tap "تراجع"; tap "السجل"
+shot 07-history
+adb shell input keyevent KEYCODE_BACK
+tap "حفظ نسخة"
+# نطلع ونرجع: لازم يرجع نفس المشهد
+adb shell input keyevent KEYCODE_HOME; sleep 3; adb shell am force-stop $P
+adb shell am start -n $P/com.risha.bud.MainActivity; sleep 8; tap "مشهد"
+shot 08-reopen
+adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F > $out/log.txt
 adb shell pidof $P > $out/alive.txt || echo DEAD > $out/alive.txt
+rm -f $out/ui.xml

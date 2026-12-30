@@ -4,13 +4,20 @@ import java.nio.ByteBuffer;
 
 final class Core {
     static { System.loadLibrary("bud"); }
-    static final int CHUNK = 512;
+    static final int CHUNK = 512, STRIDE = 32;
 
-    static native long create(int n);
-    static native void free(long h);
-    static native int vertices(long h);
-    static native int triangles(long h);
-    static native void fill(long h, ByteBuffer vbo, ByteBuffer ibo);
-    static native int stroke(long h, float ox, float oy, float oz, float dx, float dy, float dz,
-                             float radius, float strength, int kind, boolean mirror, ByteBuffer vbo, ByteBuffer ids);
+    static native long open(byte[] project);
+    static native void close(long h);
+    static native void set(long h, float[] settings);
+    static native boolean command(long h, String name, float[] args);
+    static native String info(long h);
+    static native void history(long h, int count);
+    static native void fill(long h, int index, ByteBuffer vbo, ByteBuffer ibo, ByteBuffer lines);
+    static native int stroke(long h, int phase, float[] ray, ByteBuffer vbo, ByteBuffer ids);
+    static native int pick(long h, float[] ray, boolean add, float angle);
+    static native int region(long h, int kind, float[] points, float[] mvp, float w, float hh, int what);
+    static native byte[] save(long h);
+    static native boolean load(long h, byte[] data);
+    static native String importFile(long h, String name, byte[] data);
+    static native byte[] exportFile(long h, String name);
 }
