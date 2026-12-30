@@ -1,5 +1,6 @@
 //! نواة محرك «بُعد» — الواجهة ويا جافا بآخر الملف.
 pub mod brush;
+pub mod edit;
 pub mod history;
 pub mod io;
 pub mod math;

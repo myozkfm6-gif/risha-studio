@@ -256,3 +256,102 @@ mod ops_io {
         assert!(io::from_glb(b"glTF\x02\0\0\0\xff\xff\xff\xff\xff\xff\xff\xff").is_err());
     }
 }
+
+mod editing {
+    use crate::edit;
+    use crate::math::*;
+    use crate::mesh::Mesh;
+
+    fn good(m: &Mesh, what: &str) {
+        assert!(m.is_closed(), "{what}: مفتوحة");
+        assert!(m.pos.iter().all(|p| p.iter().all(|c| c.is_finite())), "{what}");
+    }
+    fn top(m: &Mesh) -> Vec<usize> {
+        let (_, f) = m.raycast([0.1, 5.0, 0.2], [0.0, -1.0, 0.0]).unwrap();
+        edit::flat_region(m, f, 0.1)
+    }
+
+    #[test]
+    fn extrude_inset_and_cuts() {
+        let cube = Mesh::cube(2);
+        let mut m = cube.clone();
+        let f = top(&m);
+        assert_eq!(f.len(), 8);
+        edit::extrude(&mut m, &f, 1.0, false);
+        good(&m, "سحب");
+        assert!((m.volume() - 12.0).abs() < 1e-4, "{}", m.volume());
+        let f = top(&m);
+        edit::inset(&mut m, &f, 0.3);
+        good(&m, "إدخال");
+        assert!((m.volume() - 12.0).abs() < 1e-4);
+        let mut m = cube.clone();
+        let (tl, tr) = (m.tris.len(), [0.0, 1.0, 0.0]);
+        edit::bisect(&mut m, [0.0, 0.3, 0.0], tr, false);
+        good(&m, "قطع");
+        assert!(m.tris.len() > tl && (m.volume() - 8.0).abs() < 1e-4);
+        edit::bisect(&mut m, [0.0, 0.3, 0.0], tr, true);
+        good(&m, "قطع وحذف");
+        assert!((m.volume() - 5.2).abs() < 1e-3, "{}", m.volume());
+        let mut m = cube.clone();
+        let t = m.tris[0];
+        edit::loop_cut(&mut m, t[0], t[1], 0.5);
+        good(&m, "حلقة");
+        let mut m = Mesh::cube(1);
+        assert_eq!(edit::bevel(&mut m, 0.2, 0.5), 12);
+        good(&m, "شطف");
+        assert!(m.volume() < 8.0 && m.volume() > 6.5, "{}", m.volume());
+        let (q, rest) = edit::quads(&cube, 0.1);
+        assert_eq!((q.len(), rest.len()), (24, 0));
+    }
+
+    #[test]
+    fn modifiers() {
+        let s = Mesh::sphere(10);
+        let sub = edit::subdivide(&s, true);
+        good(&sub, "تقسيم");
+        assert_eq!(sub.tris.len(), s.tris.len() * 4);
+        let mut d = sub.clone();
+        edit::decimate(&mut d, 0.25);
+        good(&d, "تقليل");
+        assert!(d.tris.len() <= sub.tris.len() * 3 / 10, "{} {}", d.tris.len(), sub.tris.len());
+        assert!((d.volume() / sub.volume() - 1.0).abs() < 0.05);
+        let mut shifted = Mesh::sphere(10);
+        for p in &mut shifted.pos {
+            p[0] += 0.5;
+        }
+        shifted.rebuild();
+        let mm = edit::mirror(&shifted, 0);
+        good(&mm, "مرآة");
+        let (lo, hi) = mm.bounds();
+        assert!((lo[0] + hi[0]).abs() < 1e-3 && (hi[0] - 1.5).abs() < 0.02);
+        let a = edit::array(&s, 3, [2.5, 0.0, 0.0]);
+        assert_eq!(a.tris.len(), s.tris.len() * 3);
+        let mut b = Mesh::cube(8);
+        edit::bend(&mut b, 1, 2, 1.2);
+        good(&b, "ثني");
+        edit::twist(&mut b, 1, 1.0);
+        good(&b, "لف");
+        edit::weighted_normals(&mut b);
+    }
+
+    #[test]
+    fn dyntopo_adds_detail_only_under_brush() {
+        let mut m = Mesh::sphere(12);
+        let before = m.tris.len();
+        edit::dyntopo(&mut m, [0.0, 0.0, 1.0], 0.35, 0.07);
+        good(&m, "ديناميكي");
+        assert!(m.tris.len() > before + 100, "{} {}", m.tris.len(), before);
+        let back = m.pos.iter().filter(|p| p[2] < -0.5).count();
+        assert_eq!(back, Mesh::sphere(12).pos.iter().filter(|p| p[2] < -0.5).count());
+    }
+
+    #[test]
+    fn proportional_and_snap() {
+        let mut m = Mesh::sphere(16);
+        let top = (0..m.pos.len() as u32).max_by(|&a, &b| m.pos[a as usize][1].total_cmp(&m.pos[b as usize][1])).unwrap();
+        let old = m.pos[top as usize];
+        let n = edit::move_proportional(&mut m, &[top], [0.0, 0.5, 0.0], 0.6).len();
+        assert!(n > 20 && (dist(m.pos[top as usize], old) - 0.5).abs() < 1e-5);
+        assert_eq!(edit::snap([0.26, -0.26, 1.01], 0.25), [0.25, -0.25, 1.0]);
+    }
+}
