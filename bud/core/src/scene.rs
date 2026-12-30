@@ -126,6 +126,9 @@ impl Scene {
             self.show_rest = a.first().copied().unwrap_or(0.0) > 0.5;
             return true;
         }
+        if let Some(done) = self.graph_command(name, a) {
+            return done;
+        }
         if let Some(done) = self.pro_command(name, a) {
             return done;
         }
@@ -1083,6 +1086,9 @@ impl Scene {
             "uv_sets": o.deform.uv_sets.len(),
             "attrs": o.deform.attrs.iter().map(|x| x.name.clone()).collect::<Vec<_>>(),
             "cad": o.deform.cad.len(),
+            "shader": o.deform.shader.iter().map(|n| serde_json::json!({"kind": n.kind, "a": n.a, "b": n.b, "value": n.value})).collect::<Vec<_>>(),
+            "source": o.deform.source,
+            "comp": self.world.meta.comp.iter().map(|c| serde_json::json!({"kind": c.0, "amount": c.1})).collect::<Vec<_>>(),
             "modes": o.deform.shapes.iter().map(|s| s.mode).collect::<Vec<_>>(),
             "slide": o.deform.slide,
         }).to_string()

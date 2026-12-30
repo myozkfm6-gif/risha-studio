@@ -16,6 +16,8 @@ pub struct Meta {
     pub author: String,
     pub note: String,
     pub shots: Vec<Shot>,
+    /// سلسلة عقد التركيب
+    pub comp: Vec<(u8, f32)>,
 }
 
 #[derive(Clone, Serialize, Deserialize, Default)]

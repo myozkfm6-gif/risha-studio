@@ -57,6 +57,9 @@ pub struct Shape {
 pub struct Deform {
     /// خصائص الهندسة وقيود الدقة وانزلاق الجلد
     pub attrs: Vec<crate::pro::Attr>,
+    /// عقد الخامة، ومصدر الأصل المربوط
+    pub shader: Vec<crate::graph::ShaderNode>,
+    pub source: String,
     pub cad: Vec<crate::pro::Cad>,
     pub slide: f32,
     /// مجموعات UV محفوظة

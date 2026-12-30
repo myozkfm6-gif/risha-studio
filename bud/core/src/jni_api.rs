@@ -421,3 +421,50 @@ pub extern "system" fn Java_com_risha_bud_Core_decal(env: JNIEnv, _: JClass, h: 
     let Ok(data) = env.convert_byte_array(&rgba) else { return 0 };
     unsafe { engine(h) }.scene.add_decal(&data, side.max(0) as usize, size) as jboolean
 }
+
+/// يطبق سلسلة التركيب على صورة RGBA بمكانها
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_composite(env: JNIEnv, _: JClass, h: jlong, rgba: JByteArray, w: jint, hh: jint) -> jboolean {
+    let chain = unsafe { engine(h) }.scene.world.meta.comp.clone();
+    if chain.is_empty() || w <= 0 || hh <= 0 {
+        return 0;
+    }
+    let Ok(mut data) = env.convert_byte_array(&rgba) else { return 0 };
+    if !crate::graph::composite(&mut data, w as usize, hh as usize, &chain) {
+        return 0;
+    }
+    let signed: Vec<i8> = data.iter().map(|&b| b as i8).collect();
+    env.set_byte_array_region(&rgba, 0, &signed).is_ok() as jboolean
+}
+
+/// تلوين إسقاطي: الصورة من زاوية العرض على نسيج المجسم النشط
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_project(mut env: JNIEnv, _: JClass, h: jlong, rgba: JByteArray, w: jint, hh: jint, mvp: JFloatArray, eye: JFloatArray) -> jint {
+    let (m, e) = (array(&mut env, &mvp), array(&mut env, &eye));
+    let Ok(data) = env.convert_byte_array(&rgba) else { return 0 };
+    let (Ok(matrix), true) = (<[f32; 16]>::try_from(m), e.len() >= 3 && w > 0 && hh > 0) else { return 0 };
+    let engine = unsafe { engine(h) };
+    let o = engine.scene.object();
+    if o.mesh.paint.uv.len() != o.mesh.tris.len() * 3 {
+        crate::paint::unwrap(&mut o.mesh, false, 66.0);
+    }
+    let n = crate::graph::project(&mut o.mesh, &data, w as usize, hh as usize, &matrix, [e[0], e[1], e[2]], 1.0);
+    o.version += 1;
+    n as jint
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_udim(env: JNIEnv, _: JClass, h: jlong, tile: jint) -> jni::sys::jbyteArray {
+    let engine = unsafe { engine(h) };
+    let data = crate::graph::udim_tile(&engine.scene.object().mesh, tile.max(0) as usize).map(|t| t.1).unwrap_or_default();
+    env.byte_array_from_slice(&data).map(|a| a.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_link(mut env: JNIEnv, _: JClass, h: jlong, source: JString, data: JByteArray) -> jstring {
+    let source = text(&mut env, &source);
+    let result = env.convert_byte_array(&data).map_err(|_| "ما انقرا الملف".to_string())
+        .and_then(|d| unsafe { engine(h) }.scene.link_asset(&source, &d));
+    unsafe { engine(h) }.scene.update_pose();
+    env.new_string(result.err().unwrap_or_default()).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}

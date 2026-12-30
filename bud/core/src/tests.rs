@@ -1539,3 +1539,45 @@ fn formats_skin_usdz_and_animated_glb() {
     assert!(text.contains("\"animations\"") && text.contains("\"targets\"") && text.contains("\"weights\""));
     assert!(crate::io::from_glb(&glb).is_ok());
 }
+
+#[test]
+fn graphs_simulation_composite_projection_links() {
+    use crate::scene::Scene;
+    use crate::graph;
+    let mut s = Scene::new();
+    assert!(s.command("sh_add", &[2.0]) && s.command("sh_add", &[0.0]) && s.command("sh_add", &[5.0]));
+    assert!(s.command("sh_set", &[2.0, 0.0, 0.0]) && s.command("sh_set", &[2.0, 1.0, 1.0]));
+    assert!(s.command("shader_apply", &[]));
+    let c = &s.object().mesh.paint.colors;
+    assert!(c.iter().any(|c| c[0] < 0.1) && c.iter().any(|c| c[0] > 0.5));
+    s.stage.end = 20;
+    let low = s.object().mesh.bounds().0[1];
+    for rule in 0..5 {
+        assert!(s.command("sim_zone", &[rule as f32, 1.0]));
+        assert_eq!(s.object().cache.len(), 21);
+        assert!(s.object().cache.iter().all(|f| f.iter().all(|p| p.iter().all(|v| v.is_finite()))));
+    }
+    s.command("sim_zone", &[0.0, 1.5]);
+    s.stage.frame = 20;
+    assert!(s.command("sim_zone_apply", &[]) && s.object().mesh.bounds().1[1] < 1.0 && s.object().mesh.bounds().0[1] <= low + 0.01);
+    let mut img = vec![128u8; 32 * 32 * 4];
+    img[(16 * 32 + 16) * 4] = 255;
+    let before = img.clone();
+    for k in 0..10u8 {
+        assert!(graph::composite(&mut img, 32, 32, &[(k, 0.5)]));
+    }
+    assert_ne!(img, before);
+    // إسقاط: كاميرا أمامية متعامدة
+    let mut s = Scene::new();
+    crate::paint::unwrap(&mut s.object().mesh, false, 66.0);
+    let mvp = [0.8, 0.0, 0.0, 0.0, 0.0, 0.8, 0.0, 0.0, 0.0, 0.0, -0.1, 0.0, 0.0, 0.0, 0.0, 1.0];
+    let red = [255u8, 0, 0, 255].repeat(16);
+    assert!(graph::project(&mut s.object().mesh, &red, 4, 4, &mvp, [0.0, 0.0, 5.0], 1.0) > 1000);
+    assert!(graph::udim_tile(&s.object().mesh, 3).is_some_and(|t| t.1.len() == t.0 * t.0 * 4));
+    let lib = s.export("x.bud");
+    let mut t = Scene::new();
+    t.link_asset("رف/كرة", &lib).unwrap();
+    let n = t.objects.len();
+    t.link_asset("رف/كرة", &lib).unwrap();
+    assert_eq!(t.objects.len(), n);
+}

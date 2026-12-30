@@ -2,6 +2,7 @@
 pub mod blend;
 mod build_cmd;
 pub mod gen;
+pub mod graph;
 pub mod tools;
 pub mod trace;
 pub mod affine;
