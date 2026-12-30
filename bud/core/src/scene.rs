@@ -252,7 +252,7 @@ impl Scene {
             }
             "material_set" => {
                 let (slot, key, v) = (self.slot, arg(0, 0.0) as usize, arg(1, 0.0));
-                if key >= Material::FLOATS { return false; }
+                if key >= Material::TOTAL { return false; }
                 self.change("خاصية خامة", |m| {
                     if m.paint.materials.len() <= slot {
                         m.paint.materials.resize(slot + 1, Material::default());
@@ -272,6 +272,18 @@ impl Scene {
                     }
                 });
             }
+            "material_preset" => {
+                let Some(mat) = Material::preset(arg(0, 0.0) as usize) else { return false };
+                let slot = self.slot;
+                self.change("خامة جاهزة", |m| {
+                    if m.paint.materials.len() <= slot {
+                        m.paint.materials.resize(slot + 1, Material::default());
+                    }
+                    m.paint.materials[slot] = mat;
+                });
+            }
+            "pattern_bake" => self.change("خبز النقش", |m| paint::bake(m, false)),
+            "occlusion_bake" => self.change("خبز ظل الزوايا", |m| paint::bake(m, true)),
             "material_assign" => {
                 let slot = self.slot as u8;
                 self.change("إسناد خامة", |m| {
@@ -574,7 +586,8 @@ impl Scene {
             self.slot as f32, m.paint.materials.len() as f32, self.color[0], self.color[1], self.color[2],
             st.camera as f32, st.cameras.len() as f32, st.frame as f32, st.end as f32, st.light as f32, st.lights.len() as f32,
         ];
-        o.extend(m.paint.material(self.slot as u8).pack());
+        let material = m.paint.material(self.slot as u8);
+        o.extend(material.pack());
         // 37: الكاميرا
         o.extend([cam.focal, cam.ortho as u8 as f32, cam.ortho_scale, cam.dof as u8 as f32, cam.aperture, cam.shake, cam.shake_speed, cam.path_offset]);
         // 45: الضوء
@@ -617,7 +630,7 @@ impl Scene {
 
     /// ملف المشروع: ترويسة، وبعدها كل مجسم
     pub fn save(&self) -> Vec<u8> {
-        let mut out = b"BUD4".to_vec();
+        let mut out = b"BUD5".to_vec();
         out.extend((self.objects.len() as u32).to_le_bytes());
         out.extend((self.active as u32).to_le_bytes());
         for o in &self.objects {
@@ -645,6 +658,9 @@ impl Scene {
         for o in &self.objects {
             block(&mut out, &floats(o.cache.iter().flatten().flatten().copied()));
         }
+        for o in &self.objects {
+            block(&mut out, &floats(o.mesh.paint.materials.iter().flat_map(|m| m.extra)));
+        }
         out
     }
 
@@ -659,6 +675,7 @@ impl Scene {
         };
         let word = |b: &[u8]| u32::from_le_bytes(b.try_into().unwrap());
         let version = match take(4)? {
+            b"BUD5" => 5,
             b"BUD4" => 4,
             b"BUD3" => 3,
             b"BUD2" => 2,
@@ -743,6 +760,15 @@ impl Scene {
                 if size > 0 && n % size == 0 {
                     let num = |b: &[u8]| f32::from_le_bytes(b.try_into().unwrap());
                     o.cache = data.chunks_exact(size).map(|f| f.chunks_exact(12).map(|c| [num(&c[0..4]), num(&c[4..8]), num(&c[8..12])]).collect()).collect();
+                }
+            }
+            // خانات الخامة الإضافية (الملفات القديمة ما بيها)
+            for i in 0..if version >= 5 { scene.objects.len() } else { 0 } {
+                let head = take(4)?;
+                let data = take(word(head) as usize)?;
+                let numbers: Vec<f32> = data.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).filter(|v| v.is_finite()).collect();
+                for (m, extra) in scene.objects[i].mesh.paint.materials.iter_mut().zip(numbers.chunks_exact(paint::EXTRA)) {
+                    m.extra.copy_from_slice(extra);
                 }
             }
         }

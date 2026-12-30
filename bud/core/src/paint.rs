@@ -23,14 +23,19 @@ pub struct Material {
     pub val: f32,
     pub mix: V3,
     pub mix_factor: f32,
+    /// خشونة، معدنية، لمعان، نقش، حجم النقش، لون النقش٣، بروز، حافة مضيئة، نفاذ الجلد، طلاء شفاف، عتمة، لمعة الشعر
+    pub extra: [f32; EXTRA],
 }
+
+pub const EXTRA: usize = 14;
+pub const PLAIN: [f32; EXTRA] = [0.45, 0.0, 0.12, 0.0, 6.0, 0.25, 0.2, 0.18, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
 impl Default for Material {
     fn default() -> Material {
         Material {
             color: [0.8, 0.8, 0.8], emission: [1.0, 0.6, 0.2], glow: 0.0, toon: 0.0, ramp_on: false,
             ramp: [[0.15, 0.1, 0.3], [0.7, 0.35, 0.3], [1.0, 0.9, 0.7]], ramp_mid: 0.5,
-            hue: 0.0, sat: 1.0, val: 1.0, mix: [1.0, 0.0, 0.0], mix_factor: 0.0,
+            hue: 0.0, sat: 1.0, val: 1.0, mix: [1.0, 0.0, 0.0], mix_factor: 0.0, extra: PLAIN,
         }
     }
 }
@@ -60,7 +65,34 @@ impl Material {
     }
 
     pub const FLOATS: usize = 26;
+    pub const TOTAL: usize = Material::FLOATS + EXTRA;
 
+    /// خامات جاهزة: 0 بلاستك، 1 حديد، 2 ذهب، 3 زجاج، 4 جلد بشرة، 5 خشب، 6 طابوق، 7 رخام، 8 مطاط،
+    /// 9 قماش، 10 ماي، 11 كرتون، 12 عين، 13 شعر، 14 صدأ ووسخ
+    pub fn preset(k: usize) -> Option<Material> {
+        // لون، خشونة، معدنية، لمعان، نقش، حجم، لون النقش، بروز، حافة، نفاذ، طلاء، عتمة، شعر
+        #[rustfmt::skip]
+        const T: [(V3, [f32; 4], V3, [f32; 6]); 15] = [
+            ([0.8, 0.2, 0.2],    [0.35, 0.0, 0.3, 0.0],  [0.0, 0.0, 0.0],    [0.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
+            ([0.62, 0.64, 0.68], [0.3, 1.0, 0.8, 0.0],   [0.0, 0.0, 0.0],    [0.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
+            ([1.0, 0.72, 0.22],  [0.25, 1.0, 0.9, 0.0],  [0.0, 0.0, 0.0],    [0.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
+            ([0.75, 0.9, 0.95],  [0.05, 0.1, 1.0, 0.0],  [0.0, 0.0, 0.0],    [0.0, 0.6, 0.0, 0.6, 0.35, 0.0]),
+            ([0.86, 0.6, 0.48],  [0.55, 0.0, 0.15, 2.0], [0.8, 0.5, 0.42],   [0.08, 0.1, 0.7, 0.0, 1.0, 0.0]),
+            ([0.66, 0.44, 0.24], [0.6, 0.0, 0.1, 4.0],   [0.42, 0.25, 0.12], [0.15, 0.0, 0.0, 0.15, 1.0, 0.0]),
+            ([0.68, 0.28, 0.2],  [0.85, 0.0, 0.05, 3.0], [0.82, 0.8, 0.74],  [0.6, 0.0, 0.0, 0.0, 1.0, 0.0]),
+            ([0.92, 0.9, 0.87],  [0.12, 0.0, 0.5, 5.0],  [0.38, 0.38, 0.42], [0.0, 0.0, 0.1, 0.4, 1.0, 0.0]),
+            ([0.12, 0.12, 0.13], [0.9, 0.0, 0.05, 0.0],  [0.0, 0.0, 0.0],    [0.0, 0.05, 0.0, 0.0, 1.0, 0.0]),
+            ([0.2, 0.32, 0.62],  [0.95, 0.0, 0.02, 1.0], [0.16, 0.26, 0.52], [0.1, 0.5, 0.0, 0.0, 1.0, 0.0]),
+            ([0.12, 0.45, 0.62], [0.05, 0.3, 1.0, 2.0],  [0.2, 0.6, 0.75],   [0.35, 0.5, 0.0, 0.5, 0.65, 0.0]),
+            ([0.95, 0.6, 0.2],   [1.0, 0.0, 0.0, 0.0],   [0.0, 0.0, 0.0],    [0.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
+            ([0.95, 0.95, 0.95], [0.02, 0.0, 1.0, 0.0],  [0.0, 0.0, 0.0],    [0.0, 0.1, 0.1, 1.0, 1.0, 0.0]),
+            ([0.22, 0.12, 0.07], [0.4, 0.0, 0.6, 9.0],   [0.3, 0.18, 0.1],   [0.1, 0.2, 0.0, 0.0, 1.0, 1.0]),
+            ([0.45, 0.45, 0.47], [0.7, 0.6, 0.3, 8.0],   [0.42, 0.2, 0.08],  [0.3, 0.0, 0.0, 0.0, 1.0, 0.0]),
+        ];
+        let &(color, [rough, metal, spec, pattern], c, [bump, rim, sss, coat, alpha, aniso]) = T.get(k)?;
+        let extra = [rough, metal, spec, pattern, 6.0, c[0], c[1], c[2], bump, rim, sss, coat, alpha, aniso];
+        Some(Material { color, extra, toon: if k == 11 { 3.0 } else { 0.0 }, ..Material::default() })
+    }
     pub fn pack(&self) -> [f32; Material::FLOATS] {
         let mut o = [0.0; Material::FLOATS];
         let v3 = [self.color, self.emission, self.ramp[0], self.ramp[1], self.ramp[2], self.mix];
@@ -75,16 +107,22 @@ impl Material {
         let v = |i: usize| [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]];
         Material {
             color: v(0), emission: v(1), ramp: [v(2), v(3), v(4)], mix: v(5), glow: a[18], toon: a[19], ramp_on: a[20] > 0.5,
-            ramp_mid: a[21], hue: a[22], sat: a[23], val: a[24], mix_factor: a[25],
+            ramp_mid: a[21], hue: a[22], sat: a[23], val: a[24], mix_factor: a[25], extra: PLAIN,
         }
     }
 
     /// خاصية برقم (ترتيب pack)، حتى الواجهة تعدلها
     pub fn set(&mut self, i: usize, v: f32) -> bool {
+        if i >= Material::FLOATS {
+            let Some(x) = self.extra.get_mut(i - Material::FLOATS) else { return false };
+            *x = v;
+            return true;
+        }
+        let extra = self.extra;
         let mut a = self.pack();
         let Some(x) = a.get_mut(i) else { return false };
         *x = v;
-        *self = Material::unpack(&a);
+        *self = Material { extra, ..Material::unpack(&a) };
         true
     }
 }
@@ -337,7 +375,7 @@ pub fn texture_dab(m: &mut Mesh, c: V3, radius: f32, strength: f32, kind: Fallof
     painted
 }
 
-/// بيانات عرض الخامات: [عدد الدفعات، لكل دفعة: عدد الرؤوس + 26 رقم خامة، ثم الرؤوس (موقع، عمودي، لون، uv)]
+/// بيانات عرض الخامات: [عدد الدفعات، لكل دفعة: عدد الرؤوس + 40 رقم خامة، ثم الرؤوس (موقع، عمودي، لون، uv)]
 pub fn preview(m: &Mesh, posed: Option<&(Vec<V3>, Vec<V3>)>) -> Vec<f32> {
     let (pos, nor) = posed.filter(|p| p.0.len() == m.pos.len()).map_or((&m.pos, &m.nor), |p| (&p.0, &p.1));
     let slot = |f: usize| m.paint.slot.get(f).copied().unwrap_or(0);
@@ -357,6 +395,7 @@ pub fn preview(m: &Mesh, posed: Option<&(Vec<V3>, Vec<V3>)>) -> Vec<f32> {
         let mut packed = mat.pack();
         packed[..3].copy_from_slice(&mat.surface(mat.color));
         out.extend(packed);
+        out.extend(mat.extra);
     }
     for &f in &order {
         for c in 0..3 {
@@ -368,4 +407,95 @@ pub fn preview(m: &Mesh, posed: Option<&(Vec<V3>, Vec<V3>)>) -> Vec<f32> {
         }
     }
     out
+}
+
+fn hash3(x: i32, y: i32, z: i32) -> f32 {
+    let mut h = (x.wrapping_mul(374_761_393) ^ y.wrapping_mul(668_265_263) ^ z.wrapping_mul(1_440_662_683)) as u32;
+    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+    ((h ^ (h >> 16)) & 0xffff) as f32 / 65535.0
+}
+
+fn value3(p: V3) -> f32 {
+    let i = p.map(|v| v.floor() as i32);
+    let f = p.map(|v| {
+        let t = v - v.floor();
+        t * t * (3.0 - 2.0 * t)
+    });
+    let c = |dx: i32, dy: i32, dz: i32| hash3(i[0] + dx, i[1] + dy, i[2] + dz);
+    let l = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    l(l(l(c(0, 0, 0), c(1, 0, 0), f[0]), l(c(0, 1, 0), c(1, 1, 0), f[0]), f[1]), l(l(c(0, 0, 1), c(1, 0, 1), f[0]), l(c(0, 1, 1), c(1, 1, 1), f[0]), f[1]), f[2])
+}
+
+/// قوة لون النقش (0..1) بنقطة، نفس فكرة المظلل (للخبز على الرؤوس)
+pub fn pattern_at(kind: u32, p: V3, scale: f32, normal: V3) -> f32 {
+    let q = p.map(|v| v * scale);
+    let fbm = |p: V3| value3(p) * 0.6 + value3(p.map(|v| v * 2.7)) * 0.3 + value3(p.map(|v| v * 6.1)) * 0.1;
+    match kind {
+        1 => (q.iter().map(|v| v.floor() as i32).sum::<i32>().rem_euclid(2)) as f32,
+        2 => ((fbm(q) - 0.35) * 2.5).clamp(0.0, 1.0),
+        3 => {
+            let row = (q[1] * 2.0).floor();
+            let u = (q[0] + q[2] + row * 0.5).rem_euclid(1.0);
+            let v = (q[1] * 2.0).rem_euclid(1.0);
+            (u < 0.06 || v < 0.12) as u8 as f32
+        }
+        4 => ((q[0] * q[0] + q[2] * q[2]).sqrt() * 2.0 + fbm(q) * 1.5).fract(),
+        5 => (1.0 - (q[0] + fbm(q) * 5.0).sin().abs()).powi(3),
+        6 => {
+            let i = q.map(|v| v.floor() as i32);
+            let mut best = 9.0f32;
+            for dx in -1..2 {
+                for dy in -1..2 {
+                    for dz in -1..2 {
+                        let c = [i[0] + dx, i[1] + dy, i[2] + dz];
+                        let s = [c[0] as f32 + hash3(c[0], c[1], c[2]), c[1] as f32 + hash3(c[1], c[2], c[0]), c[2] as f32 + hash3(c[2], c[0], c[1])];
+                        best = best.min(dist(s, q));
+                    }
+                }
+            }
+            best.clamp(0.0, 1.0)
+        }
+        8 => (((fbm(q) - 0.5) * 3.0 - normal[1] * 0.6).clamp(0.0, 1.0)).max(0.0),
+        9 => ((q[0] * 6.0 + fbm(q) * 2.0).sin() * 0.5 + 0.5).powi(2),
+        _ => 0.0,
+    }
+}
+
+/// يخبز النقش أو ظل الزوايا على ألوان الرؤوس (حتى يطلع ويا التصدير)
+pub fn bake(m: &mut Mesh, occlusion: bool) {
+    let n = m.pos.len();
+    let mut colors: Vec<V3> = (0..n).map(|v| m.paint.color(v)).collect();
+    let mut slot_of = vec![0u8; n];
+    for (f, t) in m.tris.iter().enumerate() {
+        for &v in t {
+            slot_of[v as usize] = m.paint.slot.get(f).copied().unwrap_or(0);
+        }
+    }
+    for v in 0..n {
+        if occlusion {
+            // التقعر: الجيران فوق مستوى الرأس يعني زاوية مظلمة
+            let near = m.near.get(v);
+            if near.is_empty() {
+                continue;
+            }
+            let k = near.iter().map(|&u| dot(norm(sub(m.pos[u as usize], m.pos[v])), m.nor[v])).sum::<f32>() / near.len() as f32;
+            colors[v] = colors[v].map(|c| c * (1.0 - (k * 1.6).clamp(0.0, 0.7)));
+        } else {
+            let mat = m.paint.material(slot_of[v]);
+            let e = mat.extra;
+            let k = pattern_at(e[3] as u32, m.pos[v], e[4], m.nor[v]);
+            let albedo = lerp(mat.surface(mat.color), [e[5], e[6], e[7]], k);
+            colors[v] = [0, 1, 2].map(|i| (colors[v][i] * albedo[i]).clamp(0.0, 1.0));
+        }
+    }
+    // اللون صار على الرؤوس: الخامة تبقى بيضاء وبدون نقش
+    if !occlusion {
+        if m.paint.materials.is_empty() {
+            m.paint.materials.push(Material::default());
+        }
+        for mat in &mut m.paint.materials {
+            (mat.color, mat.hue, mat.sat, mat.val, mat.mix_factor, mat.extra[3]) = ([1.0; 3], 0.0, 1.0, 1.0, 0.0, 0.0);
+        }
+    }
+    m.paint.colors = colors;
 }

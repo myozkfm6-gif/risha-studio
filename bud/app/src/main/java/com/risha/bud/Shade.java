@@ -44,6 +44,28 @@ final class Shade {
             "uniform float glow; uniform float toon; uniform float rampOn; uniform float rampMid; uniform float hasTex;\n" +
             "uniform sampler2D tex; uniform sampler2D shadowMap; uniform mat4 lightMat; uniform int shadowLight; uniform float soft;\n" +
             "uniform vec3 world; uniform int count; uniform vec4 lp[8]; uniform vec4 ld[8]; uniform vec4 lc[8];\n" +
+            "uniform vec4 m0; uniform vec4 m1; uniform vec4 m2; uniform vec2 m3; uniform float envKind;\n" +
+            "float h3(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }\n" +
+            "float vn3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);\n" +
+            " return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x), mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x), f.y),\n" +
+            "  mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x), mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x), f.y), f.z); }\n" +
+            "float fbm(vec3 p){ return vn3(p)*0.6 + vn3(p*2.7)*0.3 + vn3(p*6.1)*0.1; }\n" +
+            "float pattern(int k, vec3 q, vec3 n){\n" +
+            " if (k==1) return mod(floor(q.x)+floor(q.y)+floor(q.z), 2.0);\n" +
+            " if (k==2) return clamp((fbm(q)-0.35)*2.5, 0.0, 1.0);\n" +
+            " if (k==3) { float row = floor(q.y*2.0); float u = fract(q.x+q.z+row*0.5), v = fract(q.y*2.0); return (u<0.06||v<0.12) ? 1.0 : 0.0; }\n" +
+            " if (k==4) return fract(length(q.xz)*2.0 + fbm(q)*1.5);\n" +
+            " if (k==5) return pow(1.0 - abs(sin(q.x + fbm(q)*5.0)), 3.0);\n" +
+            " if (k==6) { vec3 i = floor(q); float best = 9.0; for (int x=-1;x<2;x++) for (int y=-1;y<2;y++) for (int z=-1;z<2;z++) {\n" +
+            "   vec3 c = i + vec3(x,y,z); best = min(best, distance(c + vec3(h3(c), h3(c.yzx), h3(c.zxy)), q)); } return clamp(best, 0.0, 1.0); }\n" +
+            " if (k==8) return clamp((fbm(q)-0.5)*3.0 - n.y*0.6, 0.0, 1.0);\n" +
+            " if (k==9) return pow(sin(q.x*6.0 + fbm(q)*2.0)*0.5+0.5, 2.0);\n" +
+            " return 0.0; }\n" +
+            "vec3 sky(vec3 d){ float u = clamp(d.y*0.5+0.5, 0.0, 1.0);\n" +
+            " if (envKind < 0.5) return mix(world*0.5, world*2.2 + 0.25, u);\n" +
+            " if (envKind < 1.5) return mix(vec3(0.25,0.24,0.26), vec3(1.0), u) + vec3(0.8)*pow(max(dot(d, normalize(vec3(0.5,0.6,0.6))),0.0), 24.0);\n" +
+            " if (envKind < 2.5) return mix(vec3(0.2,0.1,0.12), mix(vec3(1.0,0.5,0.2), vec3(0.2,0.25,0.55), clamp(d.y*2.0,0.0,1.0)), smoothstep(0.35,0.6,u));\n" +
+            " return mix(vec3(0.02,0.02,0.04), vec3(0.08,0.11,0.25), u) + vec3(0.6,0.65,0.8)*pow(max(dot(d, normalize(vec3(-0.4,0.7,0.3))),0.0), 80.0); }\n" +
             "float shadowAt(vec3 q, float slope){\n" +
             " vec4 s = lightMat * vec4(q,1.0); vec3 k = s.xyz / s.w * 0.5 + 0.5;\n" +
             " if (s.w <= 0.0 || k.x < 0.0 || k.x > 1.0 || k.y < 0.0 || k.y > 1.0 || k.z > 1.0) return 1.0;\n" +
@@ -54,25 +76,41 @@ final class Shade {
             "void main(){\n" +
             " vec3 n = normalize(wn); if (!gl_FrontFacing) n = -n;\n" +
             " vec3 v = normalize(eye - wp);\n" +
-            " vec3 surface = base * vc; if (hasTex > 0.5) surface *= texture(tex, uv).rgb;\n" +
+            " float rough = m0.x, metal = m0.y, gloss = m0.z; int pat = int(m0.w + 0.5); vec3 q = wp * m1.x;\n" +
+            " float alpha = m3.x; if (alpha < 0.999 && fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671,0.0058)))) > alpha) discard;\n" +
+            " float pk = pat > 0 ? pattern(pat, q, n) : 0.0;\n" +
+            " if (m2.x > 0.0) { float e = 0.02; float h0 = pat > 0 && pat != 7 ? pk : fbm(q*2.0);\n" +
+            "  vec3 g = vec3((pat>0&&pat!=7 ? pattern(pat, q+vec3(e,0,0), n) : fbm(q*2.0+vec3(e*2.0,0,0))) - h0,\n" +
+            "   (pat>0&&pat!=7 ? pattern(pat, q+vec3(0,e,0), n) : fbm(q*2.0+vec3(0,e*2.0,0))) - h0,\n" +
+            "   (pat>0&&pat!=7 ? pattern(pat, q+vec3(0,0,e), n) : fbm(q*2.0+vec3(0,0,e*2.0))) - h0) / e;\n" +
+            "  n = normalize(n - (g - n*dot(g,n)) * m2.x * 0.12); }\n" +
+            " vec3 surface = mix(base, m1.yzw, pk) * vc; if (hasTex > 0.5) surface *= texture(tex, uv).rgb;\n" +
+            " if (pat == 7) { vec3 w3 = pow(abs(n), vec3(4.0)); w3 /= w3.x+w3.y+w3.z; surface = base * vc * (texture(tex, fract(q.zy*0.25)).rgb*w3.x + texture(tex, fract(q.xz*0.25)).rgb*w3.y + texture(tex, fract(q.xy*0.25)).rgb*w3.z); }\n" +
+            " float shine = exp2(mix(8.0, 2.0, rough));\n" +
             " vec3 light = world * (0.65 + 0.35 * n.y); vec3 spec = vec3(0.0); float key = 0.0;\n" +
             " for (int i = 0; i < count; i++) {\n" +
             "  int kind = int(lp[i].w); vec3 l; float fall = 1.0;\n" +
             "  if (kind == 0) l = -ld[i].xyz;\n" +
             "  else { vec3 d = lp[i].xyz - wp; float len = length(d); l = d / max(len, 1e-4); fall = 1.0 / (1.0 + len * len * 0.35); }\n" +
             "  if (kind == 2) fall *= smoothstep(lc[i].w, mix(lc[i].w, 1.0, 0.25), dot(-l, ld[i].xyz));\n" +
-            "  float wrap = kind == 3 ? 0.35 * clamp(ld[i].w, 0.0, 1.0) : 0.0;\n" +
+            "  float wrap = (kind == 3 ? 0.35 * clamp(ld[i].w, 0.0, 1.0) : 0.0) + m2.z * 0.5;\n" +
             "  float diff = clamp((dot(n,l) + wrap) / (1.0 + wrap), 0.0, 1.0);\n" +
             "  float vis = i == shadowLight ? shadowAt(wp + n * 0.01, 1.0 - diff) : 1.0;\n" +
             "  vec3 e = lc[i].rgb * fall * vis;\n" +
             "  key += diff * fall * vis * max(lc[i].r, max(lc[i].g, lc[i].b));\n" +
             "  light += e * diff;\n" +
-            "  spec += e * pow(max(dot(n, normalize(l+v)), 0.0), 40.0) * 0.12; }\n" +
+            "  if (m2.z > 0.0) light += e * vec3(0.35, 0.08, 0.04) * m2.z * (1.0 - smoothstep(0.0, 0.45, abs(dot(n,l))));\n" +
+            "  vec3 h = normalize(l+v); float nh = max(dot(n, h), 0.0); float s_ = pow(nh, shine);\n" +
+            "  if (m3.y > 0.0) { vec3 t = normalize(vec3(0.0,1.0,0.0) - n*n.y + 1e-4); float th = dot(t, h); s_ = mix(s_, pow(sqrt(max(1.0 - th*th, 0.0)), shine*2.0) * step(0.0, dot(n,l)), m3.y); }\n" +
+            "  spec += e * (s_ * gloss + pow(nh, 300.0) * m2.w * 0.6); }\n" +
             " vec3 c;\n" +
             " float k = clamp(key, 0.0, 1.0);\n" +
             " if (toon > 1.5) { float step_ = floor(k * toon) / (toon - 1.0); k = clamp(step_, 0.0, 1.0); light = world + vec3(k); spec = vec3(0.0); }\n" +
             " if (rampOn > 0.5) c = (k < rampMid ? mix(r0, r1, k / max(rampMid,1e-3)) : mix(r1, r2, (k - rampMid) / max(1.0 - rampMid,1e-3))) * (hasTex > 0.5 ? texture(tex, uv).rgb : vec3(1.0)) * vc;\n" +
-            " else c = surface * light + spec;\n" +
+            " else { vec3 refl = sky(reflect(-v, n)); float fr = pow(1.0 - max(dot(n,v),0.0), 5.0);\n" +
+            "  c = surface * light * (1.0 - metal*0.85) + spec * mix(vec3(1.0), surface*2.0, metal)\n" +
+            "   + refl * surface * metal * (1.0 - rough*0.6) + refl * (fr * (m2.w*0.5 + (1.0-rough)*gloss*0.3)); }\n" +
+            " c += light * m2.y * pow(1.0 - max(dot(n,v),0.0), 2.0) * 0.7;\n" +
             " c += emission * glow;\n" +
             // الضوء العالي ينضغط بنعومة بدل ما يحترق أبيض
             " c = mix(c, 0.75 + 0.25 * (1.0 - exp(-(c - 0.75) / 0.25)), step(0.75, c));\n" +
@@ -172,7 +210,7 @@ final class Shade {
         it.version = o.version;
         it.paint = painted;
         it.data = Core.preview(core, index);
-        int groups = (int) it.data[0], start = 1 + groups * 27, floats = it.data.length - start;
+        int groups = (int) it.data[0], start = 1 + groups * 41, floats = it.data.length - start;
         ByteBuffer v = Viewport.direct(floats * 4);
         v.asFloatBuffer().put(it.data, start, floats);
         GLES30.glBindVertexArray(it.vao);
@@ -253,7 +291,7 @@ final class Shade {
             for (Item it : drawn) {
                 if (it == null) continue;
                 GLES30.glBindVertexArray(it.vao);
-                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, (it.data.length - 1 - (int) it.data[0] * 27) / 11);
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, (it.data.length - 1 - (int) it.data[0] * 41) / 11);
             }
         }
         size(w, h);
@@ -307,7 +345,7 @@ final class Shade {
             GLES30.glUniform1f(loc(main, "hasTex"), 1f);
             int first = 0, groups = (int) it.data[0];
             for (int g = 0; g < groups; g++) {
-                int p = 1 + g * 27, count = (int) it.data[p];
+                int p = 1 + g * 41, count = (int) it.data[p];
                 p++;
                 float[] m = it.data;
                 GLES30.glUniform3f(loc(main, "base"), m[p], m[p + 1], m[p + 2]);
@@ -319,6 +357,10 @@ final class Shade {
                 GLES30.glUniform1f(loc(main, "toon"), m[p + 19]);
                 GLES30.glUniform1f(loc(main, "rampOn"), m[p + 20]);
                 GLES30.glUniform1f(loc(main, "rampMid"), m[p + 21]);
+                GLES30.glUniform4f(loc(main, "m0"), m[p + 26], m[p + 27], m[p + 28], m[p + 29]);
+                GLES30.glUniform4f(loc(main, "m1"), m[p + 30], m[p + 31], m[p + 32], m[p + 33]);
+                GLES30.glUniform4f(loc(main, "m2"), m[p + 34], m[p + 35], m[p + 36], m[p + 37]);
+                GLES30.glUniform2f(loc(main, "m3"), m[p + 38], m[p + 39]);
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLES, first, count);
                 first += count;
             }

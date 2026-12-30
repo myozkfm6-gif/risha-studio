@@ -608,8 +608,8 @@ mod painting {
         assert!(s.command("material_assign", &[]));
         let p = paint::preview(&s.object().mesh, None);
         assert_eq!(p[0], 2.0);
-        assert_eq!(p[1 + 27], 9.0);
-        assert_eq!(p.len(), 1 + 2 * 27 + s.object().mesh.tris.len() * 3 * 11);
+        assert_eq!(p[1 + 41], 9.0);
+        assert_eq!(p.len(), 1 + 2 * 41 + s.object().mesh.tris.len() * 3 * 11);
         assert!(s.command("material_set", &[18.0, 2.0]) && s.object().mesh.paint.materials[1].glow == 2.0);
         assert!(s.command("material_color", &[5.0]) && s.object().mesh.paint.materials[1].mix == [0.0, 1.0, 0.0]);
         let mut m = Material { color: [1.0, 0.0, 0.0], ..Material::default() };
@@ -1297,4 +1297,23 @@ fn bvh_builds_skeleton_and_retargets() {
     let thigh = h.rig.bones.iter().position(|b| b.name == "الفخذ يسار").unwrap();
     assert!(h.rig.pose[thigh].rot[0].abs() > 0.5, "{:?}", h.rig.pose[thigh].rot);
     assert!(s.import("x.bvh", b"HIERARCHY ROOT a {").is_err());
+}
+
+#[test]
+fn materials_presets_bake_and_save() {
+    let mut s = crate::scene::Scene::new();
+    for k in 0..15 {
+        assert!(s.command("material_preset", &[k as f32]), "{k}");
+    }
+    assert!(!s.command("material_preset", &[15.0]));
+    assert!(s.command("material_preset", &[6.0]));
+    assert!(s.command("material_set", &[26.0, 0.77]));
+    let back = crate::scene::Scene::load(&s.save()).unwrap();
+    assert_eq!(back.objects[0].mesh.paint.materials[0].extra, s.objects[0].mesh.paint.materials[0].extra);
+    assert!(s.command("pattern_bake", &[]));
+    let c = &s.objects[0].mesh.paint.colors;
+    assert!(c.iter().any(|x| x[0] != c[0][0]) && c.iter().flatten().all(|v| v.is_finite()));
+    assert!(s.command("occlusion_bake", &[]));
+    let data = crate::paint::preview(&s.objects[0].mesh, None);
+    assert_eq!(data.len(), 1 + 41 + s.objects[0].mesh.tris.len() * 3 * 11);
 }
