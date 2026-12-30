@@ -1,6 +1,6 @@
 //! الواجهة ويا جافا (com.risha.bud.Core). كل النداءات من خيط الرسم.
 use crate::engine::Engine;
-use crate::mesh::{Mesh, CHUNK};
+use crate::mesh::CHUNK;
 use crate::ops::Region;
 use crate::scene::Scene;
 use jni::objects::{JByteArray, JByteBuffer, JClass, JFloatArray, JString};
@@ -32,14 +32,20 @@ fn bytes(env: &JNIEnv, data: &[u8]) -> jbyteArray {
     env.byte_array_from_slice(data).map(|a| a.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
-fn write(m: &Mesh, selected: &[bool], out: &mut [f32], from: usize, to: usize) {
+fn write(o: &crate::scene::Object, selected: &[bool], weights: bool, out: &mut [f32], from: usize, to: usize) {
+    let m = &o.mesh;
+    let (pos, nor) = o.posed.as_ref().filter(|p| p.0.len() == m.pos.len()).map_or((&m.pos, &m.nor), |p| (&p.0, &p.1));
+    let group = weights.then(|| o.deform.groups.get(o.deform.group)).flatten();
     for i in from..to.min(m.pos.len()).min(out.len() / STRIDE) {
         let at = i * STRIDE;
-        out[at..at + 3].copy_from_slice(&m.pos[i]);
-        out[at + 3..at + 6].copy_from_slice(&m.nor[i]);
+        out[at..at + 3].copy_from_slice(&pos[i]);
+        out[at + 3..at + 6].copy_from_slice(&nor[i]);
         out[at + 6] = m.mask[i];
         // صفر = عادي، -1 = محدد، غير ذلك رقم مجموعة الأوجه
-        out[at + 7] = if selected.get(i).copied().unwrap_or(false) {
+        // -2 وأقل = وزن للعرض الحراري
+        out[at + 7] = if weights {
+            -2.0 - group.and_then(|g| g.w.get(i)).copied().unwrap_or(0.0).clamp(0.0, 1.0)
+        } else if selected.get(i).copied().unwrap_or(false) {
             -1.0
         } else {
             m.faces.get(i).first().map_or(0.0, |&f| m.face_set[f as usize] as f32)
@@ -115,7 +121,7 @@ pub extern "system" fn Java_com_risha_bud_Core_fill(mut env: JNIEnv, _: JClass, 
     let Some(o) = e.scene.objects.get(index as usize) else { return };
     let sel = selection(e, index as usize);
     let (Some(v), Some(i), Some(l)) = (floats(&mut env, &vbo), floats(&mut env, &ibo), floats(&mut env, &lines)) else { return };
-    write(&o.mesh, &sel, v, 0, o.mesh.pos.len());
+    write(o, &sel, e.show_weights && index as usize == e.scene.active, v, 0, o.mesh.pos.len());
     for (k, t) in o.mesh.tris.iter().flatten().enumerate().take(i.len()) {
         i[k] = f32::from_bits(*t);
     }
@@ -134,13 +140,13 @@ pub extern "system" fn Java_com_risha_bud_Core_fill(mut env: JNIEnv, _: JClass, 
 fn publish(env: &mut JNIEnv, e: &Engine, changed: &[u32], vbo: &JByteBuffer, ids: &JByteBuffer) -> jint {
     let (Some(v), Some(out)) = (floats(env, vbo), floats(env, ids)) else { return 0 };
     let i = e.scene.active;
-    let m = &e.scene.objects[i].mesh;
+    let o = &e.scene.objects[i];
     let sel = selection(e, i);
     let mut chunks: Vec<usize> = changed.iter().map(|&i| i as usize / CHUNK).collect();
     chunks.dedup();
     chunks.truncate(out.len());
     for (k, &c) in chunks.iter().enumerate() {
-        write(m, &sel, v, c * CHUNK, (c + 1) * CHUNK);
+        write(o, &sel, e.show_weights, v, c * CHUNK, (c + 1) * CHUNK);
         out[k] = f32::from_bits(c as u32);
     }
     chunks.len() as jint
@@ -300,7 +306,7 @@ pub extern "system" fn Java_com_risha_bud_Core_scene(env: JNIEnv, _: JClass, h: 
 pub extern "system" fn Java_com_risha_bud_Core_preview(env: JNIEnv, _: JClass, h: jlong, index: jint) -> jni::sys::jfloatArray {
     let e = unsafe { engine(h) };
     let Some(o) = e.scene.objects.get(index as usize) else { return std::ptr::null_mut() };
-    float_array(&env, &crate::paint::preview(&o.mesh))
+    float_array(&env, &crate::paint::preview(&o.mesh, o.posed.as_ref()))
 }
 
 #[no_mangle]
@@ -334,4 +340,25 @@ pub extern "system" fn Java_com_risha_bud_Core_paint(mut env: JNIEnv, _: JClass,
         return 0;
     }
     unsafe { engine(h) }.paint([r[0], r[1], r[2]], [r[3], r[4], r[5]], start != 0, target as u32) as jboolean
+}
+
+/// حالة الهيكل والتحريك كـJSON
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_rig(env: JNIEnv, _: JClass, h: jlong) -> jstring {
+    let text = unsafe { engine(h) }.scene.rig_info();
+    env.new_string(text).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_bones(env: JNIEnv, _: JClass, h: jlong) -> jni::sys::jfloatArray {
+    float_array(&env, &unsafe { engine(h) }.scene.bone_lines())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_showWeights(_: JNIEnv, _: JClass, h: jlong, on: jboolean) {
+    let e = unsafe { engine(h) };
+    if e.show_weights != (on != 0) {
+        e.show_weights = on != 0;
+        e.scene.object().version += 1;
+    }
 }

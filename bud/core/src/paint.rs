@@ -338,7 +338,8 @@ pub fn texture_dab(m: &mut Mesh, c: V3, radius: f32, strength: f32, kind: Fallof
 }
 
 /// بيانات عرض الخامات: [عدد الدفعات، لكل دفعة: عدد الرؤوس + 26 رقم خامة، ثم الرؤوس (موقع، عمودي، لون، uv)]
-pub fn preview(m: &Mesh) -> Vec<f32> {
+pub fn preview(m: &Mesh, posed: Option<&(Vec<V3>, Vec<V3>)>) -> Vec<f32> {
+    let (pos, nor) = posed.filter(|p| p.0.len() == m.pos.len()).map_or((&m.pos, &m.nor), |p| (&p.0, &p.1));
     let slot = |f: usize| m.paint.slot.get(f).copied().unwrap_or(0);
     let mut order: Vec<usize> = (0..m.tris.len()).collect();
     order.sort_by_key(|&f| slot(f));
@@ -360,8 +361,8 @@ pub fn preview(m: &Mesh) -> Vec<f32> {
     for &f in &order {
         for c in 0..3 {
             let v = m.tris[f][c] as usize;
-            out.extend(m.pos[v]);
-            out.extend(m.nor[v]);
+            out.extend(pos[v]);
+            out.extend(nor[v]);
             out.extend(m.paint.color(v));
             out.extend(m.paint.uv.get(f * 3 + c).copied().unwrap_or([0.0; 2]));
         }

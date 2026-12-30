@@ -20,6 +20,10 @@ pub struct Object {
     /// سجل التراجع خاص بكل مجسم فما يضيع من تنتقل
     pub history: History,
     pub multires: Multires,
+    /// مجموعات الأوزان والأشكال
+    pub deform: crate::armature::Deform,
+    /// الرؤوس والعموديات بعد التشويه (للعرض)
+    pub posed: Option<(Vec<V3>, Vec<V3>)>,
 }
 
 #[derive(Default)]
@@ -42,6 +46,10 @@ pub struct Scene {
     pub color: V3,
     /// الكاميرات والأضواء والخط الزمني
     pub stage: Stage,
+    /// الهيكل العظمي والحركات
+    pub rig: crate::armature::Armature,
+    /// نعرض وضع الراحة (وقت النحت والتحرير)
+    pub show_rest: bool,
 }
 
 impl Scene {
@@ -55,7 +63,7 @@ impl Scene {
         self.next += 1;
         let same = self.objects.iter().filter(|o| o.name == name || o.name.starts_with(&format!("{name} "))).count();
         let name = if same == 0 { name.to_string() } else { format!("{name} {}", same + 1) };
-        self.objects.push(Object { id: self.next, name, visible: true, collection: "المشهد".into(), mesh, version: 1, history: History::default(), multires: Multires::default() });
+        self.objects.push(Object { id: self.next, name, visible: true, collection: "المشهد".into(), mesh, version: 1, history: History::default(), multires: Multires::default(), deform: Default::default(), posed: None });
         self.active = self.objects.len() - 1;
         self.selected.clear();
         self.next
@@ -95,6 +103,24 @@ impl Scene {
 
     /// أوامر الواجهة: اسم + أرقام. يرجع false إذا الأمر ما انطبق
     pub fn command(&mut self, name: &str, a: &[f32]) -> bool {
+        let done = self.run(name, a);
+        if done {
+            if name == "frame" {
+                self.animate(self.stage.frame as f32);
+            }
+            self.update_pose();
+        }
+        done
+    }
+
+    fn run(&mut self, name: &str, a: &[f32]) -> bool {
+        if name == "show_rest" {
+            self.show_rest = a.first().copied().unwrap_or(0.0) > 0.5;
+            return true;
+        }
+        if let Some(done) = self.rig_command(name, a) {
+            return done;
+        }
         let arg = |i: usize, d: f32| a.get(i).copied().filter(|v| v.is_finite()).unwrap_or(d);
         let axis = |i: usize| (arg(i, 0.0) as usize).min(2);
         let sel = self.selected.clone();
@@ -577,7 +603,7 @@ impl Scene {
 
     /// ملف المشروع: ترويسة، وبعدها كل مجسم
     pub fn save(&self) -> Vec<u8> {
-        let mut out = b"BUD3".to_vec();
+        let mut out = b"BUD4".to_vec();
         out.extend((self.objects.len() as u32).to_le_bytes());
         out.extend((self.active as u32).to_le_bytes());
         for o in &self.objects {
@@ -600,6 +626,8 @@ impl Scene {
             write_extra(&mut out, &o.mesh);
         }
         block(&mut out, &floats(self.stage.save().into_iter()));
+        let deform: Vec<&crate::armature::Deform> = self.objects.iter().map(|o| &o.deform).collect();
+        block(&mut out, &serde_json::to_vec(&(&self.rig, deform)).unwrap_or_default());
         out
     }
 
@@ -614,6 +642,7 @@ impl Scene {
         };
         let word = |b: &[u8]| u32::from_le_bytes(b.try_into().unwrap());
         let version = match take(4)? {
+            b"BUD4" => 4,
             b"BUD3" => 3,
             b"BUD2" => 2,
             b"BUD1" => 1,
@@ -678,7 +707,19 @@ impl Scene {
             let nums: Vec<f32> = take(n)?.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
             scene.stage = Stage::load(&nums).ok_or_else(bad)?;
         }
+        if version >= 4 {
+            let n = word(take(4)?) as usize;
+            let (rig, deform): (crate::armature::Armature, Vec<crate::armature::Deform>) = serde_json::from_slice(take(n)?).map_err(|_| bad())?;
+            if !rig.valid() {
+                return Err(bad());
+            }
+            scene.rig = rig;
+            for (o, d) in scene.objects.iter_mut().zip(deform) {
+                o.deform = d;
+            }
+        }
         scene.active = active.min(scene.objects.len() - 1);
+        scene.update_pose();
         Ok(scene)
     }
 

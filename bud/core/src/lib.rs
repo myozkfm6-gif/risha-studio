@@ -1,5 +1,9 @@
 //! نواة محرك «بُعد»
 pub mod blend;
+pub mod affine;
+pub mod anim;
+pub mod armature;
+pub mod rig;
 pub mod brush;
 pub mod cinema;
 pub mod curve;

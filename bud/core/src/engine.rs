@@ -13,6 +13,8 @@ pub struct Engine {
     live: Option<Live>,
     /// الضغط يغير الحجم، الضغط يغير القوة، الميل يغير القوة
     pen: [bool; 3],
+    /// نعرض أوزان المجموعة النشطة بالألوان
+    pub show_weights: bool,
 }
 
 struct Live {
@@ -34,7 +36,7 @@ fn on_plane(o: V3, d: V3, p: V3, n: V3) -> Option<V3> {
 
 impl Engine {
     pub fn new(scene: Scene) -> Engine {
-        Engine { scene, settings: Settings::default(), detail: 0.0, live: None, pen: [false; 3] }
+        Engine { scene, settings: Settings::default(), detail: 0.0, live: None, pen: [false; 3], show_weights: false }
     }
 
     /// الإعدادات كأرقام من الواجهة
@@ -222,6 +224,10 @@ impl Engine {
         let color = self.scene.color;
         let s = self.settings;
         let Some((p, _)) = self.scene.object().mesh.raycast(o, d) else { return false };
+        if target >= 2 {
+            // 2 يضيف وزن، 3 يمسح
+            return self.scene.weight_dab(p, s.radius, s.strength, target == 2);
+        }
         let index = self.scene.active;
         let object = &mut self.scene.objects[index];
         if target == 1 && (object.mesh.paint.texture.is_empty() || object.mesh.paint.uv.is_empty()) {

@@ -606,7 +606,7 @@ mod painting {
         assert_eq!((s.slot, s.object().mesh.paint.materials.len()), (1, 2));
         s.selected = vec![0, 1, 2];
         assert!(s.command("material_assign", &[]));
-        let p = paint::preview(&s.object().mesh);
+        let p = paint::preview(&s.object().mesh, None);
         assert_eq!(p[0], 2.0);
         assert_eq!(p[1 + 27], 9.0);
         assert_eq!(p.len(), 1 + 2 * 27 + s.object().mesh.tris.len() * 3 * 11);
@@ -770,5 +770,167 @@ mod cinematics {
         assert!(Stage::load(&[1.0, 2.0]).is_none() && Stage::load(&[f32::NAN; 400]).is_none());
         assert_eq!(Stage::load(&s.save()), Some(s));
         let _ = add([0.0; 3], [0.0; 3]);
+    }
+}
+
+mod rigging {
+    use crate::anim::Target;
+    use crate::math::*;
+    use crate::mesh::Mesh;
+    use crate::scene::Scene;
+
+    fn scene_with_arm() -> Scene {
+        let mut s = Scene::new();
+        assert!(s.command("bone_add", &[]));
+        // عظمين فوق بعض من -1 لحد 1
+        assert!(s.command("bone_head", &[0.0, -0.5, 0.0]));
+        assert!(s.command("bone_tail", &[0.0, 0.0, 0.0]));
+        assert!(s.command("bone_extrude", &[]));
+        assert!(s.command("bone_tail", &[0.0, 1.0 - s.rig.bones[1].tail[1], 0.0]));
+        s
+    }
+
+    /// مكان رأس القمة (بوضع الراحة) بعد التشويه
+    fn top(s: &Scene) -> V3 {
+        let o = &s.objects[0];
+        let i = (0..o.mesh.pos.len()).max_by(|&a, &b| o.mesh.pos[a][1].total_cmp(&o.mesh.pos[b][1])).unwrap();
+        o.posed.as_ref().map_or(o.mesh.pos[i], |p| p.0[i])
+    }
+
+    #[test]
+    fn auto_weights_bend_the_mesh() {
+        let mut s = scene_with_arm();
+        assert_eq!(s.rig.bones[1].parent, Some(0));
+        assert!(s.command("weight_auto", &[]));
+        let o = &s.objects[0];
+        for v in (0..o.mesh.pos.len()).step_by(97) {
+            let sum: f32 = o.deform.groups.iter().map(|g| g.w[v]).sum();
+            assert!((sum - 1.0).abs() < 0.01, "مجموع الأوزان {sum}");
+        }
+        assert!(o.posed.is_none());
+        assert!(s.command("bone_pick", &[1.0]));
+        assert!(s.command("pose_rotate", &[0.0, 0.0, 1.0, 1.2]));
+        let moved = s.objects[0].posed.as_ref().unwrap();
+        let far = moved.0.iter().zip(&s.objects[0].mesh.pos).map(|(a, b)| dist(*a, *b)).fold(0.0f32, f32::max);
+        assert!(far > 0.5, "ما انثنى: {far}");
+        assert!(moved.0.iter().flatten().all(|x| x.is_finite()));
+        // القمة تروح لليسار
+        assert!(moved.0.iter().map(|p| p[0]).fold(0.0f32, f32::min) < -0.85);
+        assert!(s.command("pose_clear", &[]));
+        assert!(s.objects[0].posed.is_none());
+    }
+
+    #[test]
+    fn ik_reaches_the_target_and_keeps_lengths() {
+        let mut s = scene_with_arm();
+        assert!(s.command("bone_add", &[]));
+        assert!(s.command("bone_head", &[0.5 - s.rig.bones[2].head[0], 0.5 - s.rig.bones[2].head[1], 0.0]));
+        assert!(s.command("bone_pick", &[1.0]));
+        assert!(s.command("bone_pick", &[2.0, 1.0]));
+        assert!(s.command("bone_pick", &[1.0, 1.0]));
+        assert!(s.command("bone_pick", &[1.0, 1.0]));
+        s.rig.active = 1;
+        assert!(s.command("con_add", &[0.0]));
+        assert_eq!(s.rig.bones[1].constraints[0].target, Some(2));
+        let m = s.bone_matrices(&s.rig.pose);
+        let tip = m[1].point([0.0, crate::rig::length(&s.rig.bones[1]), 0.0]);
+        assert!(dist(tip, m[2].t) < 0.02, "ما وصل: {tip:?} {:?}", m[2].t);
+        assert!((dist(m[1].t, m[0].t) - crate::rig::length(&s.rig.bones[0])).abs() < 0.01);
+    }
+
+    #[test]
+    fn keys_animate_bake_and_save() {
+        let mut s = scene_with_arm();
+        s.command("weight_auto", &[]);
+        s.command("bone_pick", &[1.0]);
+        s.command("frame", &[0.0]);
+        s.command("key", &[2.0]);
+        s.command("frame", &[20.0]);
+        s.command("pose_rotate", &[0.0, 0.0, 1.0, 1.0]);
+        s.command("key", &[2.0]);
+        s.command("frame", &[10.0]);
+        let mid = s.rig.pose[1].rot;
+        let size = len(mid);
+        assert!(size > 0.3 && size < 0.7, "{mid:?}");
+        s.command("interp", &[1.0]);
+        s.command("frame", &[0.0]);
+        assert!(len(s.rig.pose[1].rot) < 1e-4);
+        let low = top(&s);
+        s.command("frame", &[20.0]);
+        assert!(dist(low, top(&s)) > 0.2);
+        // حفظ وتحميل
+        let data = s.save();
+        let mut back = Scene::load(&data).unwrap();
+        assert_eq!(back.rig.bones.len(), 2);
+        assert_eq!(back.rig.actions[0].channels.len(), 3);
+        back.command("frame", &[20.0]);
+        assert!((len(back.rig.pose[1].rot) - 1.0).abs() < 0.05);
+        assert!(back.command("bake", &[]));
+        assert_eq!(back.rig.actions[0].channels.len(), 18);
+        assert!(back.rig_info().contains("channels"));
+        assert!(back.bone_lines().len() > 2 + 2 * 14);
+    }
+
+    #[test]
+    fn templates_generate_controls_and_mirror_pose() {
+        let mut s = Scene::new();
+        assert!(s.command("rig_template", &[0.0]));
+        let n = s.rig.bones.len();
+        assert!(n > 20);
+        assert!(s.rig.valid());
+        assert!(s.command("rig_generate", &[]));
+        assert!(s.rig.bones.len() > n);
+        assert!(s.rig.valid());
+        let hand = s.rig.bones.iter().position(|b| b.name == "تحكم اليد يمين").unwrap();
+        s.command("weight_auto", &[]);
+        s.command("bone_pick", &[hand as f32]);
+        assert!(s.command("pose_move", &[0.0, 0.5, 0.2]));
+        assert!(s.objects[0].posed.is_some());
+        s.command("pose_copy", &[]);
+        s.command("pose_paste_mirror", &[]);
+        let other = s.rig.bones.iter().position(|b| b.name == "تحكم اليد يسار").unwrap();
+        assert!((s.rig.pose[other].loc[0] + s.rig.pose[hand].loc[0]).abs() < 1e-5);
+        for k in 0..crate::rig::KINDS {
+            s.command("con_add", &[k as f32]);
+        }
+        assert!(s.objects[0].posed.as_ref().unwrap().0.iter().flatten().all(|x| x.is_finite()));
+        assert!(s.command("bone_delete", &[]));
+        assert!(s.rig.valid());
+    }
+
+    #[test]
+    fn shapes_paths_drivers_and_weights() {
+        let mut s = Scene::new();
+        assert!(s.command("shape_new", &[]));
+        for p in &mut s.objects[0].mesh.pos {
+            p[0] *= 2.0;
+        }
+        assert!(s.command("shape_done", &[]));
+        assert!(s.command("shape_value", &[0.0, 0.5]));
+        let w = s.objects[0].posed.as_ref().unwrap().0.iter().map(|p| p[0]).fold(0.0f32, f32::max);
+        assert!((w - 1.5).abs() < 0.02, "{w}");
+        assert!(s.command("shape_key", &[0.0]));
+        assert!(s.command("add_curve", &[0.0]));
+        s.select_object(1);
+        assert!(s.command("obj_path", &[1.0]));
+        assert!(s.command("obj_path_t", &[1.0]));
+        assert!(s.command("key_object", &[]));
+        let ch = s.rig.actions[0].channels.len();
+        assert_eq!(ch, 5);
+        assert!(s.command("driver", &[1.0, 0.0, 2.0, 1.0, 0.0]));
+        assert!(s.command("curve_flags", &[0.0, 1.0, 0.2]));
+        assert!(s.command("retime", &[2.0]));
+        assert!(s.command("frame", &[5.0]));
+        assert!(s.command("bone_add", &[]));
+        assert!(s.command("weight_gradient", &[]));
+        assert!(s.command("weight_mirror", &[]));
+        for c in ["weight_blur", "weight_smooth", "weight_normalize", "weight_clean", "weight_limit", "group_select", "group_lock"] {
+            assert!(s.command(c, &[]), "{c}");
+        }
+        s.add("مكعب", Mesh::cube(8));
+        s.select_object(1);
+        assert!(s.command("weight_transfer", &[]));
+        assert!(!s.objects.last().unwrap().deform.groups.is_empty());
+        let _ = Target { kind: 0, id: 0, prop: 0 };
     }
 }
