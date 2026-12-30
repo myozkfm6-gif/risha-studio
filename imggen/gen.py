@@ -3,9 +3,9 @@ from diffusers import StableDiffusionPipeline,LCMScheduler
 torch.set_num_threads(2); os.chdir(os.path.dirname(os.path.abspath(__file__))); os.makedirs('out',exist_ok=True)
 import shutil; shutil.rmtree('out',ignore_errors=True); os.makedirs('out')
 t=time.time()
-p=StableDiffusionPipeline.from_pretrained('Lykon/dreamshaper-8',torch_dtype=torch.float32,safety_checker=None)
+p=StableDiffusionPipeline.from_pretrained('Lykon/dreamshaper-8',torch_dtype=torch.bfloat16,safety_checker=None)
 p.scheduler=LCMScheduler.from_config(p.scheduler.config)
-p.enable_attention_slicing(); p.enable_vae_tiling()
+p.enable_attention_slicing(); p.vae.enable_tiling()
 p.load_lora_weights('latent-consistency/lcm-lora-sdv1-5'); p.fuse_lora()
 log={'load_seconds':round(time.time()-t),'images':[]}
 STYLE='flat 2d vector cartoon, adult animation style, bold clean black outlines, solid flat colors, no shading'
