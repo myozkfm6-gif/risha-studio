@@ -74,6 +74,8 @@ final class Shade {
             " if (rampOn > 0.5) c = (k < rampMid ? mix(r0, r1, k / max(rampMid,1e-3)) : mix(r1, r2, (k - rampMid) / max(1.0 - rampMid,1e-3))) * (hasTex > 0.5 ? texture(tex, uv).rgb : vec3(1.0)) * vc;\n" +
             " else c = surface * light + spec;\n" +
             " c += emission * glow;\n" +
+            // الضوء العالي ينضغط بنعومة بدل ما يحترق أبيض
+            " c = mix(c, 0.75 + 0.25 * (1.0 - exp(-(c - 0.75) / 0.25)), step(0.75, c));\n" +
             " o = vec4(c, 1.0); }");
         depth = Viewport.program(
             "#version 300 es\nlayout(location=0) in vec3 p; uniform mat4 mvp; void main(){ gl_Position = mvp * vec4(p,1.0); }",

@@ -6,7 +6,13 @@ P=com.risha.bud.bench
 adb install -r bud/app/build/outputs/apk/release/app-release.apk
 adb logcat -c
 adb shell am start -n $P/com.risha.bud.MainActivity
-sleep 20
+# ننتظر التطبيق يفتح بالعرض فعلاً (شاشة البداية طولية)
+for i in $(seq 1 30); do
+  sleep 4
+  adb exec-out screencap -p > /tmp/s.png
+  python3 -c "import struct,sys;d=open('/tmp/s.png','rb').read(24);w,h=struct.unpack('>II',d[16:24]);sys.exit(0 if w>h else 1)" && break
+done
+sleep 12
 adb shell input keyevent KEYCODE_ESCAPE
 sleep 3
 shot() { sleep 3; adb exec-out screencap -p > $out/$1.png; }
@@ -71,7 +77,7 @@ tap "480"
 save_dialog() { sleep 6; xy=$(find_xy "SAVE"); [ -z "$xy" ] && xy=$(find_xy "Save"); if [ -n "$xy" ]; then adb shell input tap $xy; else echo "MISSING save-button" >> $out/missing.txt; adb exec-out screencap -p > $out/dialog.png; fi; }
 tap "صيّر صورة PNG"; save_dialog; sleep 15
 adb pull -q /sdcard/Download/bud.png $out/16-still.png || echo "MISSING png" >> $out/missing.txt
-tap "صيّر فيديو MP4"; save_dialog; sleep 120
+tap "صيّر فيديو MP4"; save_dialog; sleep 200
 adb pull -q /sdcard/Download/bud.mp4 $out/video.mp4 || echo "MISSING mp4" >> $out/missing.txt
 tap "منحني"; tap "+ بيزيه"; sleep 3; shot 17-curve
 tap "عرض"; tap "صلب"; tap "عرض رباعي"; shot 18-quad

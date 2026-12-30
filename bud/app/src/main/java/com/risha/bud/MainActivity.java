@@ -372,7 +372,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     }
 
     private void handles() {
-        boolean on = tool >= 6;
+        boolean on = tool >= 6 && tool <= 8;
         gl.queueEvent(() -> vp.handles = on);
     }
 

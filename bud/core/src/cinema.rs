@@ -136,7 +136,7 @@ pub struct Light {
 
 impl Light {
     pub fn new(kind: u8) -> Light {
-        let power = [1.0, 6.0, 12.0, 6.0][kind.min(3) as usize];
+        let power = [1.0, 3.0, 4.0, 3.0][kind.min(3) as usize];
         Light { kind: kind.min(3), pos: [2.0, 2.5, 2.0], target: [0.0; 3], color: [1.0, 0.95, 0.88], power, radius: 0.3, angle: 0.8, shadow: true }
     }
 }
