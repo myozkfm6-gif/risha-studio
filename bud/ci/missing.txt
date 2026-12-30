@@ -6,5 +6,3 @@ MISSING صيّر فيديو MP4
 MISSING save-button
 MISSING mp4
 MISSING أوزان تلقائية لكل المجسمات
-MISSING ارسم وزن
-MISSING احسب المحاكاة من جديد
