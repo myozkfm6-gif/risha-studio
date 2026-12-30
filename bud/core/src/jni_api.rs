@@ -278,3 +278,60 @@ pub extern "system" fn Java_com_risha_bud_Core_exportFile(mut env: JNIEnv, _: JC
     let data = unsafe { engine(h) }.scene.export(&name);
     bytes(&env, &data)
 }
+
+fn float_array(env: &JNIEnv, v: &[f32]) -> jni::sys::jfloatArray {
+    let Ok(a) = env.new_float_array(v.len() as i32) else { return std::ptr::null_mut() };
+    let _ = env.set_float_array_region(&a, 0, v);
+    a.into_raw()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_state(env: JNIEnv, _: JClass, h: jlong) -> jni::sys::jfloatArray {
+    float_array(&env, &unsafe { engine(h) }.scene.state())
+}
+
+/// بيانات الرسم النهائي: الكاميرا والأضواء والإعدادات
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_scene(env: JNIEnv, _: JClass, h: jlong, frame: jfloat) -> jni::sys::jfloatArray {
+    float_array(&env, &unsafe { engine(h) }.scene.render_data(frame))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_preview(env: JNIEnv, _: JClass, h: jlong, index: jint) -> jni::sys::jfloatArray {
+    let e = unsafe { engine(h) };
+    let Some(o) = e.scene.objects.get(index as usize) else { return std::ptr::null_mut() };
+    float_array(&env, &crate::paint::preview(&o.mesh))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_texture(env: JNIEnv, _: JClass, h: jlong, index: jint) -> jni::sys::jbyteArray {
+    let e = unsafe { engine(h) };
+    match e.scene.objects.get(index as usize) {
+        Some(o) if !o.mesh.paint.texture.is_empty() => env.byte_array_from_slice(&o.mesh.paint.texture).map(|a| a.into_raw()).unwrap_or(std::ptr::null_mut()),
+        _ => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_setTexture(env: JNIEnv, _: JClass, h: jlong, rgba: JByteArray, w: jint, hh: jint) -> jboolean {
+    let Ok(data) = env.convert_byte_array(&rgba) else { return 0 };
+    let e = unsafe { engine(h) };
+    if w <= 0 || hh <= 0 {
+        return 0;
+    }
+    e.scene.command("texture_new", &[]);
+    let o = e.scene.object();
+    let ok = crate::paint::set_texture(&mut o.mesh, &data, w as usize, hh as usize);
+    o.version += 1;
+    ok as jboolean
+}
+
+/// target: 0 رؤوس، 1 صورة
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_paint(mut env: JNIEnv, _: JClass, h: jlong, ray: JFloatArray, start: jboolean, target: jint) -> jboolean {
+    let r = array(&mut env, &ray);
+    if r.len() < 6 {
+        return 0;
+    }
+    unsafe { engine(h) }.paint([r[0], r[1], r[2]], [r[3], r[4], r[5]], start != 0, target as u32) as jboolean
+}

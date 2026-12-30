@@ -18,6 +18,12 @@ final class Core {
     static native int region(long h, int kind, float[] points, float[] mvp, float w, float hh, int what);
     static native int pickPoint(long h, float[] ray, int mode, boolean add);
     static native float[] overlay(long h);
+    static native float[] state(long h);
+    static native float[] scene(long h, float frame);
+    static native float[] preview(long h, int index);
+    static native byte[] texture(long h, int index);
+    static native boolean setTexture(long h, byte[] rgba, int w, int hh);
+    static native boolean paint(long h, float[] ray, boolean start, int target);
     static native byte[] save(long h);
     static native boolean load(long h, byte[] data);
     static native String importFile(long h, String name, byte[] data);

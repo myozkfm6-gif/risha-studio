@@ -4,6 +4,12 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -41,7 +47,9 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private static final String[] BRUSH = {"رفع", "حاد", "طين", "شرائط", "طبقة", "نفخ", "كتلة", "تجعيد", "قرص",
             "مسك", "مرن", "خطاف", "تنعيم", "تسوية", "كشط", "ملء", "قناع", "ثني", "قماش"};
     private static final String[] TEXTURE = {"بدون", "حبيبات", "خطوط", "مربعات", "ضوضاء"};
-    private static final String[] TABS = {"نحت", "قناع", "تحرير", "مجسم", "مشهد", "عرض"};
+    private static final String[] TABS = {"نحت", "قناع", "تحرير", "مجسم", "مشهد", "عرض", "تلوين", "كاميرا", "إضاءة", "منحني"};
+    private static final String[] MODES = {"صلب", "خامات", "مصير"};
+    private static final int[] SWATCH = {0xFFD9402E, 0xFFF28C28, 0xFFF2C744, 0xFF4CAF50, 0xFF2E86DE, 0xFF8E44AD, 0xFFF2C9A5, 0xFF8D5A3B, 0xFFFFFFFF, 0xFF9E9E9E, 0xFF424242, 0xFF101010};
     private static final String[] FALLOFF = {"ناعم", "كروي", "خطي", "حاد", "ثابت"};
     private static final String[] AXIS = {"X", "Y", "Z"};
 
@@ -61,10 +69,16 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private float flatAngle = 0.1f, editAmount = 0.2f, voxel = 0.04f;
     private boolean addSelect = true;
 
-    private boolean sculpting, rotating;
+    private boolean sculpting, rotating, dragging;
     private float lastX, lastY, lastSpan, downX, downY;
     private int fingers;
     private String exportName;
+    private final Button[] tabKeys = new Button[TABS.length];
+    private final float[] hsv = {6, 0.79f, 0.85f};
+    private boolean follow, rendering;
+    private int curveAt;
+    private final Handler clock = new Handler(Looper.getMainLooper());
+    private Runnable playing;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -111,12 +125,20 @@ public final class MainActivity extends Activity implements Viewport.Listener {
 
         tabs = new LinearLayout(this);
         tabs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        tabs.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = null;
         for (int i = 0; i < TABS.length; i++) {
             final int k = i;
+            if (i % 5 == 0) {
+                row = new LinearLayout(this);
+                row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                tabs.addView(row);
+            }
             Button t = key(TABS[i], v -> show(k));
             t.setTextSize(11);
             t.setPadding(0, 0, 0, 0);
-            tabs.addView(t, new LinearLayout.LayoutParams(0, dp(34), 1));
+            row.addView(t, new LinearLayout.LayoutParams(0, dp(30), 1));
+            tabKeys[i] = t;
         }
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -156,10 +178,24 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 fingers = 1;
-                sculpting = rotating = false;
+                sculpting = rotating = dragging = false;
                 downX = x;
                 downY = y;
-                if (tool >= 6) {
+                if (tool == 9 || tool == 10) {
+                    int target = tool - 9;
+                    gl.queueEvent(() -> {
+                        boolean hit = vp.paint(x, y, true, target);
+                        runOnUiThread(() -> { if (fingers == 1) { sculpting = hit; rotating = !hit; } });
+                    });
+                } else if (tool == 11) {
+                    gl.queueEvent(() -> {
+                        int p = vp.curvePoint(x, y, dp(32));
+                        runOnUiThread(() -> {
+                            if (p >= 0) { curveAt = p; dragging = true; show(tab); }
+                            else rotating = true;
+                        });
+                    });
+                } else if (tool >= 6) {
                     lasso.held = lasso.hit(x, y, dp(30));
                     lasso.dragX = lasso.dragY = 0;
                     rotating = lasso.held < 0;
@@ -179,8 +215,8 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
                 fingers = 2;
-                if (sculpting) gl.queueEvent(() -> vp.stroke(2, 0, 0, 0, 0));
-                sculpting = false;
+                if (sculpting && tool == 0) gl.queueEvent(() -> vp.stroke(2, 0, 0, 0, 0));
+                sculpting = dragging = false;
                 lasso.held = -1;
                 rotating = true;
                 lasso.points.clear();
@@ -195,6 +231,9 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                 } else if (tool == 2 && fingers == 1 && !lasso.points.isEmpty()) {
                     lasso.points.add(new float[]{x, y});
                     lasso.invalidate();
+                } else if (sculpting && fingers == 1 && (tool == 9 || tool == 10)) {
+                    int target = tool - 9;
+                    gl.queueEvent(() -> vp.paint(x, y, false, target));
                 } else if (sculpting && fingers == 1) {
                     float pressure = e.getPressure(), tilt = e.getAxisValue(MotionEvent.AXIS_TILT);
                     gl.queueEvent(() -> vp.stroke(1, x, y, pressure, tilt));
@@ -220,7 +259,17 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                if (sculpting) gl.queueEvent(() -> { vp.stroke(2, 0, 0, 0, 0); vp.refresh(); });
+                boolean turned = rotating;
+                if (dragging) {
+                    float dx = x - downX, dy = y - downY;
+                    int point = curveAt;
+                    gl.queueEvent(() -> {
+                        float[] d = vp.dragWorld(dx, dy);
+                        Core.command(vp.core, "curve_point_move", new float[]{point, d[0], d[1], d[2]});
+                        vp.refresh();
+                    });
+                } else if (sculpting && (tool == 9 || tool == 10)) gl.queueEvent(vp::refresh);
+                else if (sculpting) gl.queueEvent(() -> { vp.stroke(2, 0, 0, 0, 0); vp.refresh(); });
                 else if (lasso.held >= 0) applyHandle();
                 else if (tool >= 3 && tool <= 5 && fingers == 1 && Math.hypot(x - downX, y - downY) < dp(8)) {
                     int mode = tool - 3;
@@ -239,8 +288,12 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                         vp.refresh();
                     });
                 }
+                if (follow && turned) gl.queueEvent(() -> {
+                    Core.command(vp.core, "cam_view", vp.eyeTarget());
+                    vp.refresh();
+                });
                 fingers = 0;
-                sculpting = rotating = false;
+                sculpting = rotating = dragging = false;
                 break;
         }
         lastX = cx;
@@ -284,7 +337,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
             vp.refresh();
             runOnUiThread(() -> {
                 if (!ok) toast("ما انطبق الأمر");
-                if (tab == 4 || tab == 2) show(tab);
+                if (tab > 0) show(tab);
             });
         });
     }
@@ -299,7 +352,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private void show(int which) {
         if (which != tab) tool = 0;
         tab = which;
-        for (int i = 0; i < tabs.getChildCount(); i++) paint((Button) tabs.getChildAt(i), i == which);
+        for (int i = 0; i < tabKeys.length; i++) paint(tabKeys[i], i == which);
         panel.removeAllViews();
         handles();
         switch (which) {
@@ -308,8 +361,14 @@ public final class MainActivity extends Activity implements Viewport.Listener {
             case 2: editTab(); break;
             case 3: objectTab(); break;
             case 4: sceneTab(); break;
-            default: viewTab();
+            case 5: viewTab(); break;
+            case 6: paintTab(); break;
+            case 7: cameraTab(); break;
+            case 8: lightTab(); break;
+            default: curveTab();
         }
+        boolean marks = which == 8 || which == 9;
+        gl.queueEvent(() -> vp.marks = marks);
     }
 
     private void handles() {
@@ -529,7 +588,25 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         });
     }
 
+    private void view(Runnable change) {
+        gl.queueEvent(() -> {
+            change.run();
+            runOnUiThread(() -> { show(tab); lasso.invalidate(); });
+        });
+    }
+
     private void viewTab() {
+        title("طريقة العرض");
+        GridLayout modes = grid(3);
+        for (int i = 0; i < 3; i++) {
+            final int k = i;
+            paint(cell(modes, MODES[i], 3, v -> view(() -> vp.mode = k)), vp.mode == i);
+        }
+        Button four = button("عرض رباعي", () -> { lasso.quadLines = !vp.quad; view(() -> vp.quad = !vp.quad); });
+        paint(four, vp.quad);
+        GridLayout f = grid(2);
+        cell(f, "وسّط المجسم", 2, v -> gl.queueEvent(() -> vp.frameObjects(false)));
+        cell(f, "وسّط الكل", 2, v -> gl.queueEvent(() -> vp.frameObjects(true)));
         flag("عرض سلكي", vp.wire, () -> vp.wire = !vp.wire);
         flag("أشعة سينية", vp.xray, () -> vp.xray = !vp.xray);
         flag("شبكة الأرض", vp.grid, () -> vp.grid = !vp.grid);
@@ -543,7 +620,367 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         angle(g, "يسار", (float) Math.PI / 2, 0);
         angle(g, "فوق", 0, 1.55f);
         angle(g, "تحت", 0, -1.55f);
-        button("توسيط", () -> gl.queueEvent(() -> { vp.panX = vp.panY = 0; vp.dist = 4; }));
+        button("رجّع العرض", () -> gl.queueEvent(() -> { vp.panX = vp.panY = 0; vp.dist = 4; vp.pivot[0] = vp.pivot[1] = vp.pivot[2] = 0; }));
+    }
+
+    // ───────────── التلوين ─────────────
+
+    /** مزلاج ينطبق من ترفع إصبعك (خطوة تراجع وحدة) */
+    private void commit(String name, float now, float min, float max, Value value) {
+        TextView t = label(String.format(Locale.US, "%s: %.2f", name, now), 11, Color.LTGRAY);
+        panel.addView(t);
+        SeekBar s = new SeekBar(this);
+        s.setMax(400);
+        s.setProgress(Math.round((now - min) / (max - min) * 400));
+        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            float v = now;
+            @Override public void onProgressChanged(SeekBar b, int p, boolean user) {
+                v = min + (max - min) * p / 400f;
+                t.setText(String.format(Locale.US, "%s: %.2f", name, v));
+            }
+            @Override public void onStartTrackingTouch(SeekBar b) {}
+            @Override public void onStopTrackingTouch(SeekBar b) { value.set(v); }
+        });
+        panel.addView(s);
+    }
+
+    private void flip(String name, boolean on, String command, float key) {
+        paint(button(name, () -> command(command, key, on ? 0 : 1)), on);
+    }
+
+    private void useColor() {
+        int c = Color.HSVToColor(hsv);
+        command("color", Color.red(c) / 255f, Color.green(c) / 255f, Color.blue(c) / 255f);
+    }
+
+    private void colorPicker() {
+        float[] st = vp.state;
+        View sample = new View(this);
+        sample.setBackgroundColor(Color.rgb(Math.round(st[2] * 255), Math.round(st[3] * 255), Math.round(st[4] * 255)));
+        panel.addView(sample, new LinearLayout.LayoutParams(-1, dp(22)));
+        GridLayout g = grid(6);
+        for (int c : SWATCH) {
+            Button b = cell(g, "", 6, v -> { Color.colorToHSV(c, hsv); useColor(); });
+            b.setBackgroundColor(c);
+        }
+        commit("الصبغة", hsv[0], 0, 359, v -> { hsv[0] = v; useColor(); });
+        commit("الإشباع", hsv[1], 0, 1, v -> { hsv[1] = v; useColor(); });
+        commit("الإضاءة", hsv[2], 0, 1, v -> { hsv[2] = v; useColor(); });
+    }
+
+    private void paintTool(String name, int which) {
+        paint(button(name, () -> {
+            tool = tool == which ? 0 : which;
+            gl.queueEvent(() -> { if (vp.mode == 0) vp.mode = 1; });
+            show(tab);
+        }), tool == which);
+    }
+
+    private void paintTab() {
+        float[] st = vp.state;
+        title("اللون");
+        colorPicker();
+        title("تلوين بالإصبع");
+        paintTool("على الرؤوس", 9);
+        paintTool("على الصورة", 10);
+        slider("حجم الفرشاة", 1, 0.03f, 1.0f);
+        slider("القوة", 2, 0.02f, 1f);
+        GridLayout f = grid(2);
+        commandCell(f, "عبّي اللون", "color_fill");
+        commandCell(f, "امسح الألوان", "color_clear");
+        title("صورة المجسم");
+        commandButton("صورة جديدة بهذا اللون", "texture_new");
+        button("استيراد صورة", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), 5));
+        commandButton("احذف الصورة", "texture_remove");
+        title("فرد UV");
+        commandButton("فرد ذكي", "smart_uv");
+        commandButton("فرد حسب الدرزات", "unwrap");
+        GridLayout u = grid(2);
+        commandCell(u, "علّم درز", "seam_mark");
+        commandCell(u, "امسح الدرز", "seam_clear");
+        title("خانات الخامة");
+        GridLayout m = grid(4);
+        int slots = Math.max(1, (int) st[1]);
+        for (int i = 0; i < slots; i++) {
+            final int k = i;
+            paint(cell(m, String.valueOf(i + 1), 4, v -> command("slot", k)), (int) st[0] == i);
+        }
+        cell(m, "+", 4, v -> command("material_add"));
+        commandButton("أسند للمحدد (أو الكل)", "material_assign");
+        title("خاصية الخامة (اللون من فوق)");
+        GridLayout c = grid(2);
+        String[] keys = {"لون الأساس", "لون الإشعاع", "تدرج: ظل", "تدرج: وسط", "تدرج: ضوء", "لون المزج"};
+        for (int i = 0; i < keys.length; i++) commandCell(c, keys[i], "material_color", i);
+        int at = 11;
+        commit("قوة الإشعاع", st[at + 18], 0, 3, v -> command("material_set", 18, v));
+        commit("درجات كرتونية (0 = ناعم)", st[at + 19], 0, 6, v -> command("material_set", 19, Math.round(v)));
+        flip("تدرج لوني شغال", st[at + 20] > 0.5f, "material_set", 20);
+        commit("وسط التدرج", st[at + 21], 0.05f, 0.95f, v -> command("material_set", 21, v));
+        commit("تغيير الصبغة", st[at + 22], -0.5f, 0.5f, v -> command("material_set", 22, v));
+        commit("الإشباع", st[at + 23], 0, 2, v -> command("material_set", 23, v));
+        commit("السطوع", st[at + 24], 0, 2, v -> command("material_set", 24, v));
+        commit("نسبة المزج", st[at + 25], 0, 1, v -> command("material_set", 25, v));
+    }
+
+    // ───────────── الكاميرا والخط الزمني ─────────────
+
+    private void pair(GridLayout g, String name, int kind, float amount) {
+        commandCell(g, name + " −", "cam_rig", kind, -amount);
+        commandCell(g, name + " +", "cam_rig", kind, amount);
+    }
+
+    private void stop() {
+        if (playing == null) return;
+        clock.removeCallbacks(playing);
+        playing = null;
+        gl.queueEvent(() -> {
+            vp.playing = false;
+            Core.command(vp.core, "frame", new float[]{vp.frame});
+            vp.refresh();
+            runOnUiThread(() -> show(tab));
+        });
+    }
+
+    private void play() {
+        if (playing != null) { stop(); return; }
+        int end = (int) vp.state[8];
+        playing = new Runnable() {
+            @Override public void run() {
+                gl.queueEvent(() -> {
+                    vp.playing = true;
+                    vp.frame = vp.frame >= end ? 0 : vp.frame + 1;
+                    vp.stale();
+                });
+                clock.postDelayed(this, 42);
+            }
+        };
+        clock.post(playing);
+        show(tab);
+    }
+
+    private void cameraTab() {
+        float[] st = vp.state;
+        Button see = button("منظور الكاميرا", () -> view(() -> vp.through = !vp.through));
+        paint(see, vp.through);
+        lasso.dim = true;
+        Button lock = button("الكاميرا تتبع العرض", () -> { follow = !follow; if (follow) gl.queueEvent(() -> vp.through = false); show(tab); });
+        paint(lock, follow);
+        button("خلي الكاميرا مكان العرض", () -> gl.queueEvent(() -> {
+            Core.command(vp.core, "cam_view", vp.eyeTarget());
+            vp.refresh();
+        }));
+        GridLayout guides = grid(2);
+        paint(cell(guides, "قاعدة الثلث", 2, v -> { lasso.thirds = !lasso.thirds; lasso.invalidate(); show(tab); }), lasso.thirds);
+        paint(cell(guides, "خطوط التكوين", 2, v -> { lasso.cross = !lasso.cross; lasso.invalidate(); show(tab); }), lasso.cross);
+        title("الخط الزمني — إطار " + (int) st[7] + " من " + (int) st[8]);
+        commit("الإطار", st[7], 0, st[8], v -> command("frame", Math.round(v)));
+        commit("طول المشهد", st[8], 1, 480, v -> command("frame_end", Math.round(v)));
+        button(playing != null ? "وقّف" : "شغّل", this::play);
+        GridLayout t = grid(2);
+        commandCell(t, "مفتاح كاميرا", "cam_key");
+        commandCell(t, "امسح المفتاح", "cam_key_delete");
+        commandCell(t, "علامة تبديل", "marker_set");
+        commandCell(t, "امسح العلامة", "marker_delete");
+        title("مفاتيح: " + (int) st[65] + " • علامات: " + (int) st[66]);
+        title("الكاميرات");
+        GridLayout c = grid(4);
+        for (int i = 0; i < (int) st[6]; i++) {
+            final int k = i;
+            paint(cell(c, String.valueOf(i + 1), 4, v -> command("cam_pick", k)), (int) st[5] == i);
+        }
+        cell(c, "+", 4, v -> command("cam_add"));
+        commandButton("احذف الكاميرا", "cam_remove");
+        title("العدسة");
+        commit("البعد البؤري (ملم)", st[37], 12, 200, v -> command("cam_set", 0, v));
+        flip("منظور متوازي", st[38] > 0.5f, "cam_set", 1);
+        commit("مقياس المتوازي", st[39], 0.5f, 10, v -> command("cam_set", 2, v));
+        flip("عمق الميدان (يبين بالمصير)", st[40] > 0.5f, "cam_set", 3);
+        commit("فتحة العدسة", st[41], 0, 2, v -> command("cam_set", 4, v));
+        GridLayout l = grid(2);
+        commandCell(l, "ركز على النشط", "cam_link", 0, 1);
+        commandCell(l, "فك التركيز", "cam_link", 0, 0);
+        commandCell(l, "تتبع النشط", "cam_link", 1, 1);
+        commandCell(l, "فك التتبع", "cam_link", 1, 0);
+        title("مسار (المنحني النشط)");
+        GridLayout p = grid(2);
+        commandCell(p, "امشي عليه", "cam_link", 2, 1);
+        commandCell(p, "فك المسار", "cam_link", 2, 0);
+        commandButton("مشّيها من البداية للنهاية", "cam_follow_keys");
+        commit("مكانها على المسار", st[44], 0, 1, v -> command("cam_set", 7, v));
+        title("اهتزاز");
+        commit("قوة الاهتزاز", st[42], 0, 0.2f, v -> command("cam_set", 5, v));
+        commit("سرعة الاهتزاز", st[43], 0.1f, 6, v -> command("cam_set", 6, v));
+        title("حركات");
+        GridLayout r = grid(2);
+        pair(r, "دولي", 0, 0.3f);
+        pair(r, "جانبي", 1, 0.2f);
+        pair(r, "رافعة", 2, 0.2f);
+        pair(r, "استدارة", 3, 0.12f);
+        pair(r, "إمالة", 4, 0.1f);
+        pair(r, "ميلان", 5, 0.1f);
+    }
+
+    // ───────────── الإضاءة والتصيير ─────────────
+
+    private void lightTab() {
+        float[] st = vp.state;
+        button("وضع المصير", () -> view(() -> vp.mode = 2));
+        title("أضف ضوء");
+        GridLayout a = grid(2);
+        String[] kinds = {"شمس", "نقطة", "موجه", "مساحة"};
+        for (int i = 0; i < 4; i++) commandCell(a, kinds[i], "light_add", i);
+        title("الأضواء (النقاط الصفرة)");
+        GridLayout l = grid(4);
+        for (int i = 0; i < (int) st[10]; i++) {
+            final int k = i;
+            paint(cell(l, String.valueOf(i + 1), 4, v -> command("light_pick", k)), (int) st[9] == i);
+        }
+        if (st[10] > 0) {
+            commit("القوة", st[45], 0, 30, v -> command("light_set", 0, v));
+            commit("نصف القطر", st[46], 0.01f, 3, v -> command("light_set", 1, v));
+            commit("زاوية الموجه", st[47], 0.05f, 1.5f, v -> command("light_set", 2, v));
+            flip("يرمي ظل", st[48] > 0.5f, "light_set", 3);
+            GridLayout m = grid(3);
+            for (int i = 0; i < 3; i++) {
+                commandCell(m, AXIS[i] + " +", "light_move", i, 0.4f);
+            }
+            for (int i = 0; i < 3; i++) {
+                commandCell(m, AXIS[i] + " −", "light_move", i, -0.4f);
+            }
+            commandButton("احذف الضوء", "light_remove");
+        }
+        title("اللون");
+        colorPicker();
+        commandButton("لوّن الضوء المختار", "light_color");
+        commandButton("لوّن العالم", "world_color");
+        commit("إضاءة العالم", st[56], 0, 4, v -> command("render_set", 7, v));
+        title("التصيير");
+        flip("ظلال محيطة", st[49] > 0.5f, "render_set", 0);
+        flip("ظل التماس", st[50] > 0.5f, "render_set", 1);
+        flip("خرائط الظل", st[51] > 0.5f, "render_set", 2);
+        commit("نعومة الظل", st[52], 0, 4, v -> command("render_set", 3, v));
+        commit("ضبابية الحركة (عينات)", st[53], 1, 16, v -> command("render_set", 4, Math.round(v)));
+        flip("خلفية شفافة (للصورة)", st[54] > 0.5f, "render_set", 5);
+        flip("خطوط رسم", st[55] > 0.5f, "render_set", 6);
+        title("قياس الناتج");
+        GridLayout size = grid(2);
+        String[] sizes = {"720 عرضي", "1080 عرضي", "720 طولي", "مربع", "480"};
+        for (int i = 0; i < sizes.length; i++) commandCell(size, sizes[i], "render_set", 8, i);
+        button("صيّر صورة PNG", () -> create("image/png", "bud.png", 3));
+        button("صيّر فيديو MP4", () -> create("video/mp4", "bud.mp4", 4));
+    }
+
+    private void create(String type, String name, int request) {
+        stop();
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(type).putExtra(Intent.EXTRA_TITLE, name), request);
+    }
+
+    private void curveTab() {
+        float[] st = vp.state;
+        int points = (int) st[67];
+        GridLayout g = grid(2);
+        commandCell(g, "+ بيزيه", "add_curve", 1);
+        commandCell(g, "+ مسار", "add_curve", 0);
+        if (points == 0) {
+            title("اختار منحني من «مشهد» أو ضيف واحد");
+            return;
+        }
+        curveAt = Math.min(curveAt, points - 1);
+        paint(button("اسحب النقاط بإصبعك", () -> { tool = tool == 11 ? 0 : 11; show(tab); }), tool == 11);
+        title("النقطة " + (curveAt + 1) + " من " + points);
+        GridLayout p = grid(2);
+        cell(p, "السابقة", 2, v -> { curveAt = (curveAt + points - 1) % points; show(tab); });
+        cell(p, "التالية", 2, v -> { curveAt = (curveAt + 1) % points; show(tab); });
+        commandCell(p, "زيد نقطة", "curve_point_add", curveAt);
+        commandCell(p, "احذف النقطة", "curve_point_remove", curveAt);
+        commit("نصف القطر", 1, 0, 4, v -> command("curve_point", curveAt, 0, v));
+        commit("الميلان", 0, -3.14f, 3.14f, v -> command("curve_point", curveAt, 1, v));
+        title("شكل المنحني");
+        commit("السمك", 0.08f, 0.01f, 0.5f, v -> command("curve_set", 0, v));
+        commit("السحب (شريط)", 0, 0, 0.6f, v -> command("curve_set", 1, v));
+        GridLayout o = grid(2);
+        commandCell(o, "سكّره", "curve_set", 2, 1);
+        commandCell(o, "افتحه", "curve_set", 2, 0);
+        commandButton("حوّله لمجسم", "curve_to_mesh");
+    }
+
+    // ───────────── تصيير الناتج ─────────────
+
+    private void save(Uri uri, boolean video) {
+        if (rendering) return;
+        rendering = true;
+        toast("بدا التصيير…");
+        gl.queueEvent(() -> {
+            String done;
+            try {
+                float[] s = Core.scene(vp.core, vp.frame);
+                int at = 19 + (int) s[18] * 13, w = (int) s[at + 7], h = (int) s[at + 8];
+                if (!video) {
+                    Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                    b.copyPixelsFromBuffer(vp.render(vp.frame, w, h));
+                    Matrix flip = new Matrix();
+                    flip.postScale(1, -1);
+                    Bitmap up = Bitmap.createBitmap(b, 0, 0, w, h, flip, false);
+                    try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                        up.compress(Bitmap.CompressFormat.PNG, 100, out);
+                    }
+                    done = "انحفظت الصورة";
+                } else {
+                    int end = (int) vp.state[8];
+                    try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(uri, "rwt")) {
+                        Video out = new Video(fd.getFileDescriptor(), w, h, 24);
+                        for (int f = 0; f <= end; f++) {
+                            out.frame(vp.render(f, w, h), w, h);
+                            if (f % 6 == 0) {
+                                int now = f;
+                                runOnUiThread(() -> status.setText("تصيير " + now + " / " + end));
+                            }
+                        }
+                        out.finish();
+                    }
+                    done = "انحفظ الفيديو";
+                }
+            } catch (Exception | OutOfMemoryError e) {
+                done = "ما خلص التصيير: " + e.getClass().getSimpleName();
+            }
+            String message = done;
+            vp.stale();
+            runOnUiThread(() -> { rendering = false; toast(message); status.setText(message); });
+        });
+    }
+
+    private void importImage(Uri uri) {
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            try (InputStream in = getContentResolver().openInputStream(uri)) { BitmapFactory.decodeStream(in, null, o); }
+            o.inSampleSize = 1;
+            while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 1024) o.inSampleSize *= 2;
+            o.inJustDecodeBounds = false;
+            Bitmap b;
+            try (InputStream in = getContentResolver().openInputStream(uri)) { b = BitmapFactory.decodeStream(in, null, o); }
+            if (b == null) { toast("مو صورة"); return; }
+            int w = b.getWidth(), h = b.getHeight();
+            int[] px = new int[w * h];
+            b.getPixels(px, 0, w, 0, 0, w, h);
+            byte[] rgba = new byte[w * h * 4];
+            for (int i = 0; i < px.length; i++) {
+                rgba[i * 4] = (byte) (px[i] >> 16);
+                rgba[i * 4 + 1] = (byte) (px[i] >> 8);
+                rgba[i * 4 + 2] = (byte) px[i];
+                rgba[i * 4 + 3] = (byte) (px[i] >> 24);
+            }
+            gl.queueEvent(() -> {
+                boolean ok = Core.setTexture(vp.core, rgba, w, h);
+                vp.mode = Math.max(1, vp.mode);
+                vp.refresh();
+                runOnUiThread(() -> toast(ok ? "انحطت الصورة" : "ما انحطت"));
+            });
+        } catch (IOException e) {
+            toast("ما انقرا الملف");
+        }
     }
 
     // ───────────── المشاريع والملفات ─────────────
@@ -665,7 +1102,11 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        if (request == 1) {
+        if (request == 3 || request == 4) {
+            save(uri, request == 4);
+        } else if (request == 5) {
+            importImage(uri);
+        } else if (request == 1) {
             String name = "";
             try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
                 if (c != null && c.moveToFirst()) name = c.getString(0);
@@ -698,6 +1139,13 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         }
     }
 
+    @Override public void framing(float[] box) {
+        runOnUiThread(() -> {
+            lasso.box = box;
+            lasso.invalidate();
+        });
+    }
+
     @Override public void gizmo(float[] points) {
         runOnUiThread(() -> {
             lasso.handles = points;
@@ -710,6 +1158,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     }
 
     @Override protected void onPause() {
+        stop();
         // حفظ تلقائي: يرجع نفس المشهد من تفتح التطبيق
         gl.queueEvent(() -> write(autosave(), Core.save(vp.core)));
         super.onPause();

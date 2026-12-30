@@ -19,6 +19,9 @@ final class Gesture extends View {
     int held = -1;
     float dragX, dragY;
     private final Paint arm = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** إطار الكاميرا {x,y,w,h} أو null */
+    float[] box;
+    boolean thirds, cross, dim, quadLines;
 
     Gesture(Context c) {
         super(c);
@@ -60,6 +63,42 @@ final class Gesture extends View {
         }
     }
 
+    /** الإطار المعتم حوالين صورة الكاميرا وخطوط التكوين */
+    private void drawFrame(Canvas c) {
+        arm.setStrokeWidth(2);
+        if (quadLines) {
+            arm.setColor(0xFF5B8CFF);
+            c.drawLine(getWidth() / 2f, 0, getWidth() / 2f, getHeight(), arm);
+            c.drawLine(0, getHeight() / 2f, getWidth(), getHeight() / 2f, arm);
+        }
+        float[] b = box != null ? box : (thirds || cross ? new float[]{0, 0, getWidth(), getHeight()} : null);
+        if (b == null) return;
+        float x = b[0], y = b[1], r = x + b[2], u = y + b[3];
+        if (box != null && dim) {
+            arm.setColor(0x99000000);
+            c.drawRect(0, 0, getWidth(), y, arm);
+            c.drawRect(0, u, getWidth(), getHeight(), arm);
+            c.drawRect(0, y, x, u, arm);
+            c.drawRect(r, y, getWidth(), u, arm);
+            arm.setColor(0xFFFFFFFF);
+            float[] edges = {x, y, r, y, r, y, r, u, r, u, x, u, x, u, x, y};
+            c.drawLines(edges, arm);
+        }
+        arm.setColor(0x80FFFFFF);
+        if (thirds) {
+            for (int i = 1; i < 3; i++) {
+                c.drawLine(x + b[2] * i / 3, y, x + b[2] * i / 3, u, arm);
+                c.drawLine(x, y + b[3] * i / 3, r, y + b[3] * i / 3, arm);
+            }
+        }
+        if (cross) {
+            c.drawLine(x, y, r, u, arm);
+            c.drawLine(x, u, r, y, arm);
+            c.drawLine(x + b[2] / 2, y, x + b[2] / 2, u, arm);
+            c.drawLine(x, y + b[3] / 2, r, y + b[3] / 2, arm);
+        }
+    }
+
     float[] flat() {
         float[] out = new float[points.size() * 2];
         for (int i = 0; i < points.size(); i++) {
@@ -70,6 +109,7 @@ final class Gesture extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
+        drawFrame(c);
         if (handles != null) drawHandles(c);
         if (points.size() < 2) return;
         float[] a = points.get(0), b = points.get(points.size() - 1);

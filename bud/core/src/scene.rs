@@ -524,6 +524,50 @@ impl Scene {
         self.stage.pack(frame, &|id| self.center_of(id), &path)
     }
 
+    /// أرقام الواجهة: الاختيارات الحالية وقيمها
+    pub fn state(&self) -> Vec<f32> {
+        let st = &self.stage;
+        let m = &self.objects[self.active].mesh;
+        let cam = &st.cameras[st.camera.min(st.cameras.len() - 1)];
+        let light = st.lights.get(st.light);
+        let mut o = vec![
+            self.slot as f32, m.paint.materials.len() as f32, self.color[0], self.color[1], self.color[2],
+            st.camera as f32, st.cameras.len() as f32, st.frame as f32, st.end as f32, st.light as f32, st.lights.len() as f32,
+        ];
+        o.extend(m.paint.material(self.slot as u8).pack());
+        // 37: الكاميرا
+        o.extend([cam.focal, cam.ortho as u8 as f32, cam.ortho_scale, cam.dof as u8 as f32, cam.aperture, cam.shake, cam.shake_speed, cam.path_offset]);
+        // 45: الضوء
+        o.extend(light.map_or([0.0; 4], |l| [l.power, l.radius, l.angle, l.shadow as u8 as f32]));
+        // 49: التصيير
+        o.extend([st.ao as u8 as f32, st.contact as u8 as f32, st.shadows as u8 as f32, st.softness, st.blur as f32,
+            st.transparent as u8 as f32, st.line_art as u8 as f32, st.world_power]);
+        // 57: المجسم النشط ثم الكل (مركز ونصف قطر)
+        let sphere = |lo: V3, hi: V3| { let c = mul(add(lo, hi), 0.5); [c[0], c[1], c[2], dist(lo, hi) * 0.5] };
+        let (lo, hi) = m.bounds();
+        o.extend(sphere(lo, hi));
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for x in self.objects.iter().filter(|x| x.visible) {
+            let (a, b) = x.mesh.bounds();
+            for i in 0..3 {
+                lo[i] = lo[i].min(a[i]);
+                hi[i] = hi[i].max(b[i]);
+            }
+        }
+        if lo[0] > hi[0] {
+            (lo, hi) = ([-1.0; 3], [1.0; 3]);
+        }
+        o.extend(sphere(lo, hi));
+        // 65: علامات الكاميرا ومفاتيحها على الخط الزمني
+        o.push(cam.keys.len() as f32);
+        o.push(st.markers.len() as f32);
+        // 67: نقاط المنحني
+        let points = m.curve.as_ref().map(|c| c.points.as_slice()).unwrap_or(&[]);
+        o.push(points.len() as f32);
+        o.extend(points.iter().flat_map(|p| p.co));
+        o
+    }
+
     fn mask(&mut self, op: ops::MaskOp) {
         let before = self.objects[self.active].mesh.clone();
         self.objects[self.active].history.whole("قناع", &before);

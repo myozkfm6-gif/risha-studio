@@ -217,6 +217,26 @@ impl Engine {
         self.scene.picked.len()
     }
 
+    /// تلوين: target 0 على الرؤوس، 1 على الصورة. يرجع true إذا تلون شي
+    pub fn paint(&mut self, o: V3, d: V3, start: bool, target: u32) -> bool {
+        let color = self.scene.color;
+        let s = self.settings;
+        let Some((p, _)) = self.scene.object().mesh.raycast(o, d) else { return false };
+        let index = self.scene.active;
+        let object = &mut self.scene.objects[index];
+        if target == 1 && (object.mesh.paint.texture.is_empty() || object.mesh.paint.uv.is_empty()) {
+            return false;
+        }
+        if start {
+            object.history.whole("تلوين", &object.mesh);
+        }
+        if target == 1 {
+            crate::paint::texture_dab(&mut object.mesh, p, s.radius, s.strength, s.falloff, color) > 0
+        } else {
+            !crate::paint::vertex_dab(&mut object.mesh, p, s.radius, s.strength, s.falloff, color).is_empty()
+        }
+    }
+
     /// قناع/تحديد بمنطقة على الشاشة. what: 0 قناع، 1 مسح قناع، 2 مجموعة أوجه، 3 تحديد أوجه
     pub fn region(&mut self, r: &ops::Region, mvp: &[f32; 16], w: f32, h: f32, what: u32) -> usize {
         let i = self.scene.active;

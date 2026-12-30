@@ -60,6 +60,21 @@ tap "حفظ نسخة"
 adb shell input keyevent KEYCODE_HOME; sleep 3; adb shell am force-stop $P
 adb shell am start -n $P/com.risha.bud.MainActivity; sleep 8; tap "مشهد"
 shot 08-reopen
+# ───── الدفعة الثانية ─────
+tap "مشروع جديد"; tap "إي"; sleep 3
+stroke() { adb shell input swipe $((W*$1/100)) $((H*$2/100)) $((W*$3/100)) $((H*$4/100)) 900; sleep 1; }
+tap "تلوين"; tap "على الرؤوس"; stroke 30 45 45 55; stroke 30 60 45 40; shot 12-vertex-paint
+tap "صورة جديدة بهذا اللون"; sleep 3; tap "على الصورة"; stroke 33 50 40 50; shot 13-texture
+tap "كاميرا"; tap "منظور الكاميرا"; tap "قاعدة الثلث"; shot 14-camera
+tap "إضاءة"; tap "وضع المصير"; tap "نقطة"; tap "موجه"; sleep 3; shot 15-rendered
+tap "480"
+save_dialog() { sleep 6; xy=$(find_xy "SAVE"); [ -z "$xy" ] && xy=$(find_xy "Save"); if [ -n "$xy" ]; then adb shell input tap $xy; else echo "MISSING save-button" >> $out/missing.txt; adb exec-out screencap -p > $out/dialog.png; fi; }
+tap "صيّر صورة PNG"; save_dialog; sleep 15
+adb pull -q /sdcard/Download/bud.png $out/16-still.png || echo "MISSING png" >> $out/missing.txt
+tap "صيّر فيديو MP4"; save_dialog; sleep 120
+adb pull -q /sdcard/Download/bud.mp4 $out/video.mp4 || echo "MISSING mp4" >> $out/missing.txt
+tap "منحني"; tap "+ بيزيه"; sleep 3; shot 17-curve
+tap "عرض"; tap "صلب"; tap "عرض رباعي"; shot 18-quad
 adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F > $out/log.txt
 adb shell pidof $P > $out/alive.txt || echo DEAD > $out/alive.txt
 rm -f $out/ui.xml

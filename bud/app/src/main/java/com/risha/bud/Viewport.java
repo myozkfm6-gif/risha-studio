@@ -16,6 +16,8 @@ final class Viewport implements GLSurfaceView.Renderer {
         void changed(String info, float fps);
         /** مقابض وضع المجسم على الشاشة: المركز ثم رأس كل محور (x,y)، أو null */
         void gizmo(float[] points);
+        /** إطار صورة الكاميرا على الشاشة أو null */
+        void framing(float[] box);
     }
 
     static final class Obj {
@@ -54,6 +56,19 @@ final class Viewport implements GLSurfaceView.Renderer {
     private float[] over = new float[4], lastHandles;
     private int overVao, overBuf, uSize;
     static final float ARM = 0.8f;
+    /** 0 صلب، 1 خامات، 2 مصير */
+    int mode;
+    /** ننظر من الكاميرا */
+    boolean through;
+    boolean quad;
+    float frame;
+    float[] state = new float[80];
+    final float[] pivot = new float[3];
+    final Shade shade = new Shade();
+    /** الأضواء ونقاط المنحني على الشاشة */
+    boolean marks;
+    private float[] stage, lastBox;
+    boolean playing;
 
     Viewport(Listener l) { listener = l; }
 
@@ -81,6 +96,9 @@ final class Viewport implements GLSurfaceView.Renderer {
             objects.add(o);
         }
         over = Core.overlay(core);
+        state = Core.state(core);
+        if (!playing) frame = state[7];
+        stage = null;
         String last = lines[lines.length - 1];
         history = last.isEmpty() ? new String[0] : last.split("\t");
         dirty = true;
@@ -90,6 +108,7 @@ final class Viewport implements GLSurfaceView.Renderer {
     void reset() {
         for (Gpu g : gpu.values()) release(g);
         gpu.clear();
+        shade.forget();
         refresh();
     }
 
@@ -123,6 +142,7 @@ final class Viewport implements GLSurfaceView.Renderer {
         overVao = id[0];
         overBuf = id[1];
         buildGrid();
+        shade.create();
         dirty = true;
     }
 
@@ -164,12 +184,97 @@ final class Viewport implements GLSurfaceView.Renderer {
         Matrix.translateM(view, 0, panX, panY, -dist);
         Matrix.rotateM(view, 0, (float) Math.toDegrees(pitch), 1, 0, 0);
         Matrix.rotateM(view, 0, (float) Math.toDegrees(yaw), 0, 1, 0);
+        Matrix.translateM(view, 0, -pivot[0], -pivot[1], -pivot[2]);
+        if (through && !quad) cameraView(stageData(), aspect);
         Matrix.multiplyMM(mvp, 0, proj, 0, view, 0);
         Matrix.invertM(inv, 0, mvp, 0);
     }
 
+    float[] stageData() {
+        if (stage == null) stage = Core.scene(core, frame);
+        return stage;
+    }
+
+    /** يعيد حساب بيانات الإطار بعد تغيير */
+    void stale() { stage = null; }
+
+    /** مستطيل صورة الكاميرا داخل الشاشة (x,y,w,h) بحسب نسبة التصيير */
+    float[] passepartout() {
+        float[] s = stageData();
+        int at = 19 + (int) s[18] * 13;
+        float want = s[at + 7] / s[at + 8], w = width, h = width / want;
+        if (h > height) {
+            h = height;
+            w = h * want;
+        }
+        return new float[]{(width - w) / 2, (height - h) / 2, w, h};
+    }
+
+    /** مصفوفات الكاميرا من بيانات النواة. framed: نصغر حتى يبين إطار التصوير */
+    private void cameraView(float[] s, float aspect) {
+        Matrix.setLookAtM(view, 0, s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8]);
+        float[] box = passepartout();
+        float k = height / box[3];
+        if (s[10] > 0.5f) {
+            float half = s[11] / 2 * k;
+            Matrix.orthoM(proj, 0, -half * aspect, half * aspect, -half, half, 0.05f, 60f);
+        } else {
+            float fov = (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(s[9]) / 2) * k));
+            Matrix.perspectiveM(proj, 0, fov, aspect, 0.05f, 60f);
+        }
+    }
+
+    /** عين وهدف العرض الحالي (لقفل الكاميرا على العرض) */
+    float[] eyeTarget() {
+        camera();
+        float[] back = new float[16], e = new float[4], t = new float[4];
+        Matrix.invertM(back, 0, view, 0);
+        Matrix.multiplyMV(e, 0, back, 0, new float[]{0, 0, 0, 1}, 0);
+        Matrix.multiplyMV(t, 0, back, 0, new float[]{0, 0, -dist, 1}, 0);
+        return new float[]{e[0], e[1], e[2], t[0], t[1], t[2]};
+    }
+
+    /** يوسط العرض على المجسم النشط (all = الكل) */
+    void frameObjects(boolean all) {
+        int at = all ? 61 : 57;
+        System.arraycopy(state, at, pivot, 0, 3);
+        panX = panY = 0;
+        dist = Math.max(1.2f, Math.min(20f, state[at + 3] * 2.6f));
+    }
+
+    private static final float[][] QUAD = {{0, 1.55f}, {0, 0}, {(float) -Math.PI / 2, 0}};
+
+    /** بالعرض الرباعي: يضبط الكاميرا لربع ويرجع (x,y,w,h) من فوق */
+    private int[] quadrant(int i) {
+        int w = width / 2, h = height / 2;
+        return new int[]{(i % 2) * w, (i / 2) * h, w, h};
+    }
+
     /** شعاع من نقطة الشاشة: أصل واتجاه */
     float[] ray(float x, float y) {
+        if (quad) {
+            int i = (x >= width / 2 ? 1 : 0) + (y >= height / 2 ? 2 : 0);
+            int[] q = quadrant(i);
+            int fw = width, fh = height;
+            float oy = yaw, op = pitch;
+            boolean oo = ortho;
+            if (i < 3) {
+                yaw = QUAD[i][0];
+                pitch = QUAD[i][1];
+                ortho = true;
+            }
+            width = q[2];
+            height = q[3];
+            quad = false;
+            float[] r = ray(x - q[0], y - q[1]);
+            quad = true;
+            width = fw;
+            height = fh;
+            yaw = oy;
+            pitch = op;
+            ortho = oo;
+            return r;
+        }
         camera();
         float nx = 2 * x / width - 1, ny = 1 - 2 * y / height;
         float[] a = new float[4], b = new float[4];
@@ -214,6 +319,14 @@ final class Viewport implements GLSurfaceView.Renderer {
         return n >= 0;
     }
 
+    /** تلوين بنقطة الشاشة */
+    boolean paint(float x, float y, boolean start, int target) {
+        if (!Core.paint(core, ray(x, y), start, target)) return false;
+        shade.painted++;
+        dirty = true;
+        return true;
+    }
+
     private void release(Gpu g) {
         GLES30.glDeleteVertexArrays(2, g.vao, 0);
         GLES30.glDeleteBuffers(3, g.buf, 0);
@@ -252,7 +365,106 @@ final class Viewport implements GLSurfaceView.Renderer {
     }
 
     @Override public void onDrawFrame(GL10 gl) {
-        camera();
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        if (quad) {
+            int fw = width, fh = height;
+            float oy = yaw, op = pitch;
+            boolean oo = ortho;
+            GLES30.glEnable(GLES30.GL_SCISSOR_TEST);
+            for (int i = 0; i < 4; i++) {
+                quad = false;
+                width = fw;
+                height = fh;
+                quad = true;
+                int[] q = quadrant(i);
+                yaw = i < 3 ? QUAD[i][0] : oy;
+                pitch = i < 3 ? QUAD[i][1] : op;
+                ortho = i < 3 || oo;
+                width = q[2];
+                height = q[3];
+                int gy = fh - q[1] - q[3];
+                GLES30.glViewport(q[0], gy, q[2], q[3]);
+                GLES30.glScissor(q[0] + 1, gy + 1, q[2] - 2, q[3] - 2);
+                camera();
+                solid();
+                width = fw;
+                height = fh;
+            }
+            GLES30.glDisable(GLES30.GL_SCISSOR_TEST);
+            yaw = oy;
+            pitch = op;
+            ortho = oo;
+            GLES30.glViewport(0, 0, width, height);
+            camera();
+        } else {
+            GLES30.glViewport(0, 0, width, height);
+            camera();
+            if (mode == 0) solid();
+            else shaded();
+            drawOverlay();
+            drawMarks();
+        }
+        GLES30.glBindVertexArray(0);
+        postHandles();
+        float[] box = through && !quad ? passepartout() : null;
+        if (!java.util.Arrays.equals(box, lastBox)) {
+            lastBox = box;
+            listener.framing(box);
+        }
+        frames++;
+        long t = System.nanoTime();
+        if (dirty || t - since > 1_000_000_000L) {
+            if (t - since > 200_000_000L) {
+                fps = frames * 1e9f / (t - since);
+                frames = 0;
+                since = t;
+            }
+            dirty = false;
+            listener.changed(summary(), fps);
+        }
+    }
+
+    private void shaded() {
+        float[] eye = eyeTargetOnly();
+        boolean cam = through;
+        shade.draw(this, stageData(), view, proj, eye, 0.05f, 60f, cam ? stage[10] > 0.5f : ortho, 0, 0, 0, width, height, mode == 2, 1f);
+    }
+
+    private float[] eyeTargetOnly() {
+        float[] back = new float[16], e = new float[4];
+        Matrix.invertM(back, 0, view, 0);
+        Matrix.multiplyMV(e, 0, back, 0, new float[]{0, 0, 0, 1}, 0);
+        return e;
+    }
+
+    /** يصيّر إطار بحجم التصيير من الكاميرا ويرجع بكسلاته (السطر الأول جوه) */
+    ByteBuffer render(float at, int w, int h) {
+        int[] fbo = new int[1], tex = new int[1];
+        GLES30.glGenFramebuffers(1, fbo, 0);
+        GLES30.glGenTextures(1, tex, 0);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[0]);
+        GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, w, h);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0]);
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex[0], 0);
+        float[] first = Core.scene(core, at);
+        int blur = (int) first[19 + (int) first[18] * 13 + 4];
+        for (int k = 0; k < blur; k++) {
+            float[] s = k == 0 ? first : Core.scene(core, at + k / (float) blur * 0.5f);
+            Matrix.setLookAtM(view, 0, s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8]);
+            if (s[10] > 0.5f) Matrix.orthoM(proj, 0, -s[11] / 2 * w / h, s[11] / 2 * w / h, -s[11] / 2, s[11] / 2, 0.05f, 60f);
+            else Matrix.perspectiveM(proj, 0, s[9], w / (float) h, 0.05f, 60f);
+            shade.draw(this, s, view, proj, new float[]{s[0], s[1], s[2]}, 0.05f, 60f, s[10] > 0.5f, fbo[0], 0, 0, w, h, true, 1f / (k + 1));
+        }
+        ByteBuffer out = direct(w * h * 4);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0]);
+        GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, out);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        GLES30.glDeleteFramebuffers(1, fbo, 0);
+        GLES30.glDeleteTextures(1, tex, 0);
+        return out;
+    }
+
+    private void solid() {
         GLES30.glClearColor(0.11f, 0.12f, 0.14f, 1);
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
         GLES30.glEnable(GLES30.GL_DEPTH_TEST);
@@ -289,20 +501,57 @@ final class Viewport implements GLSurfaceView.Renderer {
         }
         GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL);
         GLES30.glDisable(GLES30.GL_BLEND);
-        drawOverlay();
-        GLES30.glBindVertexArray(0);
-        postHandles();
-        frames++;
-        long t = System.nanoTime();
-        if (dirty || t - since > 1_000_000_000L) {
-            if (t - since > 200_000_000L) {
-                fps = frames * 1e9f / (t - since);
-                frames = 0;
-                since = t;
+    }
+
+    /** أماكن الأضواء (أصفر) ونقاط المنحني (أزرق) */
+    private void drawMarks() {
+        if (!marks) return;
+        float[] s = stageData();
+        int lights = (int) s[18], curve = (int) state[67];
+        if (lights + curve == 0) return;
+        ByteBuffer b = direct((lights + curve) * 12);
+        for (int i = 0; i < lights; i++) for (int k = 0; k < 3; k++) b.putFloat(s[19 + i * 13 + 1 + k]);
+        for (int i = 0; i < curve * 3; i++) b.putFloat(state[68 + i]);
+        b.flip();
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST);
+        GLES30.glUseProgram(prog);
+        GLES30.glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
+        GLES30.glBindVertexArray(overVao);
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, overBuf);
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, b.limit(), b, GLES30.GL_DYNAMIC_DRAW);
+        GLES30.glEnableVertexAttribArray(0);
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, 0);
+        GLES30.glUniform1f(uSize, 22f);
+        GLES30.glUniform4f(uFlat, 1f, 0.92f, 0.3f, 1);
+        GLES30.glDrawArrays(GLES30.GL_POINTS, 0, lights);
+        GLES30.glUniform4f(uFlat, 0.3f, 0.75f, 1f, 1);
+        GLES30.glDrawArrays(GLES30.GL_POINTS, lights, curve);
+    }
+
+    /** أقرب نقطة منحني للمسة، أو -1 */
+    int curvePoint(float x, float y, float radius) {
+        camera();
+        int best = -1, n = (int) state[67];
+        float[] p = new float[4];
+        for (int i = 0; i < n; i++) {
+            Matrix.multiplyMV(p, 0, mvp, 0, new float[]{state[68 + i * 3], state[69 + i * 3], state[70 + i * 3], 1}, 0);
+            float d = (float) Math.hypot((p[0] / p[3] + 1) * width / 2 - x, (1 - p[1] / p[3]) * height / 2 - y);
+            if (p[3] > 0 && d < radius) {
+                radius = d;
+                best = i;
             }
-            dirty = false;
-            listener.changed(summary(), fps);
         }
+        return best;
+    }
+
+    /** إزاحة بفضاء العالم لسحبة على الشاشة */
+    float[] dragWorld(float dx, float dy) {
+        camera();
+        float k = dist * 0.63f / height;
+        float[] back = new float[16], d = new float[4];
+        Matrix.invertM(back, 0, view, 0);
+        Matrix.multiplyMV(d, 0, back, 0, new float[]{dx * k, -dy * k, 0, 0}, 0);
+        return d;
     }
 
     /** خطوط الطوبولوجيا الجديدة والرؤوس المحددة، فوق كل شي */
@@ -314,6 +563,8 @@ final class Viewport implements GLSurfaceView.Renderer {
         b.flip();
         int lines = (int) over[0], total = floats / 3;
         GLES30.glDisable(GLES30.GL_DEPTH_TEST);
+        GLES30.glUseProgram(prog);
+        GLES30.glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
         GLES30.glBindVertexArray(overVao);
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, overBuf);
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, floats * 4, b, GLES30.GL_DYNAMIC_DRAW);
@@ -329,7 +580,7 @@ final class Viewport implements GLSurfaceView.Renderer {
 
     private void postHandles() {
         float[] out = null;
-        if (handles && over.length >= 4) {
+        if (handles && !quad && over.length >= 4) {
             out = new float[8];
             float[] p = new float[4];
             for (int i = 0; i < 4; i++) {
@@ -353,7 +604,7 @@ final class Viewport implements GLSurfaceView.Renderer {
         return o.name + "  •  " + o.tris + " مثلث" + (selected > 0 ? "  •  محدد " + selected : "");
     }
 
-    private static int program(String vs, String fs) {
+    static int program(String vs, String fs) {
         int p = GLES30.glCreateProgram();
         for (int k = 0; k < 2; k++) {
             int s = GLES30.glCreateShader(k == 0 ? GLES30.GL_VERTEX_SHADER : GLES30.GL_FRAGMENT_SHADER);
