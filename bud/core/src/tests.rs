@@ -355,3 +355,51 @@ mod editing {
         assert_eq!(edit::snap([0.26, -0.26, 1.01], 0.25), [0.25, -0.25, 1.0]);
     }
 }
+
+mod scene {
+    use crate::scene::Scene;
+
+    #[test]
+    fn every_command_runs_undoes_and_survives_save() {
+        let mut s = Scene::new();
+        assert!(s.command("add_cube", &[8.0]));
+        for (name, args) in [
+            ("remesh", vec![0.08]), ("subdivide", vec![1.0]), ("decimate", vec![0.4]), ("merge", vec![0.001]),
+            ("fill_holes", vec![]), ("solidify", vec![0.05]), ("mirror", vec![0.0]), ("array", vec![2.0, 0.0, 2.5]),
+            ("bend", vec![1.0, 1.0, 0.6]), ("twist", vec![1.0, 0.8]), ("filter", vec![1.0, 0.3]),
+            ("filter", vec![8.0, 0.3]), ("cloth_filter", vec![0.03]), ("bisect", vec![1.0, 0.0, 0.0]),
+        ] {
+            assert!(s.command(name, &args), "{name}");
+            assert!(s.object().mesh.pos.iter().flatten().all(|c| c.is_finite()), "{name}");
+            assert!(s.command("undo", &[]) && s.command("redo", &[]), "{name}");
+        }
+        s.selected = vec![0, 1];
+        for name in ["extrude", "extrude_normals", "inset", "shrink_fatten", "loop_cut"] {
+            s.selected = vec![0, 1];
+            assert!(s.command(name, &[0.1]), "{name}");
+        }
+        s.object().mesh.mask.iter_mut().take(60).for_each(|k| *k = 1.0);
+        for name in ["pose", "mask_smooth", "mask_expand", "mask_contract", "mask_invert", "mask_invert", "faceset_from_mask"] {
+            assert!(s.command(name, &[]), "{name}");
+        }
+        let sphere = s.objects[0].id;
+        for name in ["union", "add_sphere", "duplicate"] {
+            assert!(s.command(name, &[sphere as f32, 0.08]), "{name}");
+        }
+        assert!(!s.command("nothing", &[]));
+        let back = Scene::load(&s.save()).unwrap();
+        assert_eq!(back.objects.len(), s.objects.len());
+        assert_eq!(back.save(), s.save());
+        for f in ["a.obj", "a.stl", "a.glb"] {
+            let data = s.export(f);
+            let n = s.objects.len();
+            s.import(f, &data).unwrap();
+            assert_eq!(s.objects.len(), n + 1);
+        }
+        assert!(s.import("a.fbx", b"x").is_err());
+        let file = s.save();
+        for cut in [0, 3, 11, file.len() / 2, file.len() - 1] {
+            assert!(Scene::load(&file[..cut]).is_err());
+        }
+    }
+}

@@ -7,6 +7,7 @@ pub mod math;
 pub mod mesh;
 pub mod ops;
 pub mod remesh;
+pub mod scene;
 #[cfg(test)]
 mod tests;
 
