@@ -1025,3 +1025,14 @@ mod simulation {
         assert!(r.rig_info().contains("joints"));
     }
 }
+
+#[test]
+fn bud_project_imports_with_colors() {
+    let mut a = crate::scene::Scene::new();
+    a.object().mesh.paint.colors = vec![[0.1, 0.7, 0.3]; a.object().mesh.pos.len()];
+    let data = a.save();
+    let mut b = crate::scene::Scene::new();
+    b.import("قط.bud", &data).unwrap();
+    assert_eq!(b.objects.len(), 2);
+    assert!((b.objects[1].mesh.paint.colors[0][1] - 0.7).abs() < 0.01);
+}

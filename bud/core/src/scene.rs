@@ -747,6 +747,16 @@ impl Scene {
         if lower.ends_with(".blend") {
             return self.import_blend(data);
         }
+        // مشروع «بُعد»: نضيف مجسماته للمشهد الحالي بألوانها
+        if lower.ends_with(".bud") {
+            let other = Scene::load(data)?;
+            for o in other.objects {
+                let paint = o.mesh.paint.clone();
+                self.add(&o.name, o.mesh);
+                self.object().mesh.paint = paint;
+            }
+            return Ok(());
+        }
         let mut mesh = if lower.ends_with(".obj") {
             io::from_obj(&String::from_utf8_lossy(data))?
         } else if lower.ends_with(".stl") {
@@ -754,7 +764,7 @@ impl Scene {
         } else if lower.ends_with(".glb") {
             io::from_glb(data)?
         } else {
-            return Err("الصيغ المدعومة: BLEND و OBJ و STL و GLB".into());
+            return Err("الصيغ المدعومة: BUD و BLEND و OBJ و STL و GLB".into());
         };
         // نوسطه ونخليه بحجم المشهد
         let (lo, hi) = mesh.bounds();
