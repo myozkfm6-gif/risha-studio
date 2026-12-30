@@ -1,0 +1,23 @@
+name: stop-image-trial
+on:
+  push:
+    branches: [claude/clever-curie-rvmbut]
+    paths: ['.github/workflows/stop.yml']
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          SSHPASS: ${{ secrets.SERVER_PASS }}
+        run: |
+          H="${{ secrets.SERVER_HOST }}"; P="${{ secrets.SERVER_PORT }}"; U="${{ secrets.SERVER_USER }}"
+          command -v sshpass >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq sshpass >/dev/null; }
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          for i in 1 2 3 4 5 6 7 8 9 10; do ssh-keyscan -T 10 -p "$P" "$H" > ~/.ssh/known_hosts 2>/dev/null || true; test -s ~/.ssh/known_hosts && break; sleep 5; done
+          sshpass -e ssh -p "$P" "$U@$H" bash -s <<'R'
+          # أولاً سكربت التكرار (أبو العملية) حتى ما يعيد التشغيل
+          for p in $(pgrep -f '^/opt/imggen-test/venv/bin/python'); do kill $(ps -o ppid= -p $p) $p 2>/dev/null || true; done
+          sleep 5
+          echo "REMAINING=$(pgrep -fc '^/opt/imggen-test/venv/bin/python')"
+          R
