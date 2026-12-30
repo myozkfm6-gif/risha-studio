@@ -52,6 +52,12 @@ pub struct Shape {
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Deform {
+    /// مجموعات UV محفوظة
+    pub uv_sets: Vec<Vec<[f32; 2]>>,
+    /// أشكال تصحيحية: (رقم الشكل، العظم، زاوية الامتلاء)
+    pub drives: Vec<(usize, String, f32)>,
+    /// الأصل الكامل وقت عرض تفاصيل أقل
+    pub full: Option<Box<crate::sim::Base>>,
     /// مكدس المعدلات والأصل الي يتطبق عليه
     pub nodes: Vec<crate::sim::Node>,
     pub base_mesh: Option<crate::sim::Base>,
@@ -238,6 +244,8 @@ pub fn template(kind: &str, lo: V3, hi: V3) -> Vec<Bone> {
     };
     let face = |add_bone: &mut dyn FnMut(&str, Option<usize>, V3, V3, bool) -> usize, head: Option<usize>| {
         add_bone("الفك", head, at(0.0, 0.87, 0.02), at(0.0, 0.84, 0.14), false);
+        let back = add_bone("اللسان 1", head, at(0.0, 0.858, 0.04), at(0.0, 0.858, 0.08), false);
+        add_bone("اللسان 2", Some(back), at(0.0, 0.858, 0.08), at(0.0, 0.858, 0.12), true);
         add_bone("الشفة العليا", head, at(0.0, 0.875, 0.1), at(0.0, 0.875, 0.15), false);
         add_bone("الشفة السفلى", head, at(0.0, 0.855, 0.1), at(0.0, 0.855, 0.15), false);
         for (side, n) in [(1.0f32, "يمين"), (-1.0, "يسار")] {
@@ -365,7 +373,17 @@ impl Scene {
                 o.version += 1;
                 continue;
             }
-            let shapes: Vec<&Shape> = d.shapes.iter().filter(|s| s.pos.len() == n && s.value.abs() > 1e-4).collect();
+            // الأشكال التصحيحية تاخذ قوتها من انثناء عظمها
+            let driven = |i: usize, own: f32| {
+                d.drives.iter().find(|x| x.0 == i).and_then(|x| {
+                    let b = self.rig.bones.iter().position(|b| b.name == x.1)?;
+                    let r = self.rig.pose.get(b)?.rot;
+                    let angle = r[0].abs().max(r[2].abs());
+                    Some((angle / x.2.abs()).clamp(0.0, 1.0))
+                }).unwrap_or(own)
+            };
+            let shapes: Vec<(&Shape, f32)> = d.shapes.iter().enumerate().filter(|(_, s)| s.pos.len() == n)
+                .map(|(i, s)| (s, driven(i, s.value))).filter(|x| x.1.abs() > 1e-4).collect();
             let along = curves.iter().find(|c| c.0 == d.path).map(|c| sub(c.1.along(d.path_t), c.1.along(0.0)));
             let offset = add(d.offset, along.unwrap_or([0.0; 3]));
             let bound: Vec<(usize, &[f32])> = match &skin {
@@ -387,9 +405,9 @@ impl Scene {
                 continue;
             }
             let mut pos = o.mesh.pos.clone();
-            for s in &shapes {
+            for &(s, value) in &shapes {
                 for v in 0..n {
-                    pos[v] = add(pos[v], mul(sub(s.pos[v], o.mesh.pos[v]), s.value));
+                    pos[v] = add(pos[v], mul(sub(s.pos[v], o.mesh.pos[v]), value));
                 }
             }
             if let Some(skin) = &skin {

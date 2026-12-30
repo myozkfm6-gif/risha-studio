@@ -87,10 +87,12 @@ pub struct World {
     pub floor_on: bool,
     pub fields: Vec<Field>,
     pub joints: Vec<Joint>,
+    /// معلومات المشروع واللقطات
+    pub meta: crate::studio::Meta,
 }
 
 impl Default for World {
-    fn default() -> World { World { gravity: 4.0, floor: -1.6, floor_on: true, fields: Vec::new(), joints: Vec::new() } }
+    fn default() -> World { World { gravity: 4.0, floor: -1.6, floor_on: true, fields: Vec::new(), joints: Vec::new(), meta: Default::default() } }
 }
 
 /// عشوائية ثابتة: نفس الإعدادات تعطي نفس النتيجة دائماً

@@ -1392,3 +1392,90 @@ fn grade_saves_and_tracer_renders_a_lit_sphere() {
     assert_ne!(px(32, 18), px(1, 1));
     assert!(px(32, 18).iter().any(|&v| v > 20));
 }
+
+#[test]
+fn formats_round_trip() {
+    use crate::scene::Scene;
+    let mut s = Scene::new();
+    s.command("gen_cylinder", &[]);
+    s.command("rig_template", &[1.0]);
+    s.stage.end = 12;
+    s.command("cycle", &[5.0]);
+    let fbx = s.export("a.fbx");
+    let meshes = crate::formats::from_fbx(&fbx).unwrap();
+    assert_eq!(meshes.len(), 2);
+    assert_eq!(meshes[1].tris.len(), s.objects[1].mesh.tris.len());
+    let usda = s.export("a.usda");
+    let back = crate::formats::from_usda(std::str::from_utf8(&usda).unwrap()).unwrap();
+    assert_eq!(back[1].pos.len(), s.objects[1].mesh.pos.len());
+    let zip = s.export("a.3mf");
+    assert!(zip.starts_with(b"PK\x03\x04") && zip.windows(4).any(|w| w == b"PK\x05\x06"));
+    std::fs::write(std::env::temp_dir().join("bud_test.3mf"), &zip).unwrap();
+    assert!(s.export("a.mdd").len() > s.objects[1].mesh.pos.len() * 12);
+    let mut t = Scene::new();
+    t.import("x.fbx", &fbx).unwrap();
+    t.import("x.usda", &usda).unwrap();
+    assert_eq!(t.objects.len(), 5);
+    for bad in [&fbx[..40], &b"Kaydara FBX Binary  \x00\x1a\x00\xe8\x1c\x00\x00\xff\xff\xff\x7f\x01\x00\x00\x00\x00\x00\x00\x00\x00"[..]] {
+        assert!(t.import("y.fbx", bad).is_err());
+    }
+}
+
+#[test]
+fn studio_tools_work() {
+    use crate::scene::Scene;
+    let mut s = Scene::new();
+    assert_eq!(s.run_script("# تجربة\ngen_asset 0\nكرر 3\n  light_add 1\nانتهى\nما_موجود"), "انتفذ 4 • ما اشتغل: سطر 6: ما_موجود");
+    assert!(s.command("shot_add", &[0.0, 24.0]) && s.command("shot_add", &[24.0, 48.0]) && s.command("shot_status", &[1.0]) && s.command("shot_pick", &[1.0]));
+    s.set_info("مشهدي", "أنا", "ملاحظة");
+    let back = Scene::load(&s.save()).unwrap();
+    assert_eq!((back.world.meta.shots.len(), back.world.meta.title.as_str()), (2, "مشهدي"));
+    assert!(s.command("shot_delete", &[0.0]));
+    // نص مجسم مسدود
+    let mut mask = vec![0u8; 64];
+    for i in [9, 10, 11, 17, 25, 26, 27] { mask[i] = 255; }
+    assert!(s.add_relief(&mask, 8, 8, 0.2));
+    let m = &s.objects.last().unwrap().mesh;
+    assert!(crate::tools::boundary_loops(m).is_empty() && crate::tools::volume(m) > 0.0);
+    // ملصق، تسطيح، قص
+    let mut s = Scene::new();
+    assert!(s.add_decal(&vec![200u8; 16 * 16 * 4], 16, 0.8));
+    assert!(s.command("shade_flat", &[]));
+    assert!(s.command("shade_smooth", &[]));
+    let n = s.objects[0].mesh.tris.len();
+    let top: Vec<u32> = (0..s.objects[0].mesh.pos.len() as u32).filter(|&v| s.objects[0].mesh.pos[v as usize][1] > 0.7).collect();
+    for v in top { s.objects[0].mesh.mask[v as usize] = 1.0; }
+    assert!(s.command("trim_masked", &[1.0]));
+    assert!(s.objects[0].mesh.tris.len() < n);
+    assert!(s.command("align", &[0.0]));
+    assert!((s.objects[0].mesh.bounds().0[1] - s.world.floor).abs() < 1e-4);
+    assert!(s.command("lod_show", &[2.0]));
+    let low = s.objects[0].mesh.tris.len();
+    assert!(s.command("lod_show", &[0.0]) && s.objects[0].mesh.tris.len() > low);
+    assert!(s.command("smart_uv", &[]));
+    assert!(s.command("uv_keep", &[]) && s.command("uv_relax", &[5.0]) && s.command("uv_swap", &[0.0]));
+    // حلقة 16 رأس تنسد برقعة
+    let mut m = crate::gen::plane(2.0, 4);
+    let ring = crate::tools::boundary_loops(&m);
+    assert_eq!(ring[0].len(), 16);
+    let mut open = crate::gen::cylinder(0.5, 1.0, 16);
+    let caps: Vec<usize> = (0..open.tris.len()).filter(|&f| open.tris[f].iter().all(|&v| open.pos[v as usize][1] > 0.99)).collect();
+    if !caps.is_empty() && crate::extra::delete_faces(&mut open, &caps) {
+        assert!(crate::studio::grid_fill(&mut open));
+    }
+    assert!(crate::studio::grid_fill(&mut m));
+    // ظلال الحركة والمسار والشكل التصحيحي
+    let mut s = Scene::new();
+    s.command("rig_template", &[1.0]);
+    s.command("weight_auto", &[]);
+    s.stage.end = 24;
+    assert!(s.command("cycle", &[5.0]));
+    s.rig.active = s.rig.bones.len() - 1;
+    assert!(s.command("trail_add", &[]));
+    s.active = 0;
+    assert!(s.command("onion_add", &[4.0, 2.0]));
+    assert_eq!(s.objects.iter().filter(|o| o.name.starts_with(crate::studio::GHOST)).count(), 4);
+    assert!(s.command("onion_clear", &[]));
+    assert!(s.command("facs_make", &[]) && s.command("shape_drive", &[0.0, 1.0]));
+    s.update_pose();
+}

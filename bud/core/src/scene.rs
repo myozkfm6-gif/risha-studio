@@ -126,6 +126,9 @@ impl Scene {
             self.show_rest = a.first().copied().unwrap_or(0.0) > 0.5;
             return true;
         }
+        if let Some(done) = self.studio_command(name, a) {
+            return done;
+        }
         if let Some(done) = self.sim_command(name, a) {
             return done;
         }
@@ -817,6 +820,10 @@ impl Scene {
             self.update_pose();
             return Ok(());
         }
+        if lower.ends_with(".fbx") || lower.ends_with(".usda") || lower.ends_with(".usd") {
+            let parts = if lower.ends_with(".fbx") { crate::formats::from_fbx(data)? } else { crate::formats::from_usda(&String::from_utf8_lossy(data))? };
+            return self.import_parts(parts);
+        }
         if lower.ends_with(".bvh") {
             return self.import_bvh(file, data);
         }
@@ -838,6 +845,28 @@ impl Scene {
         }
         mesh.rebuild();
         self.add("مستورد", mesh);
+        Ok(())
+    }
+
+    /// مجسمات ملف خارجي: نوسطها سوية ونخليها بحجم المشهد
+    fn import_parts(&mut self, parts: Vec<Mesh>) -> Result<(), String> {
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for m in &parts {
+            let (a, b) = m.bounds();
+            for i in 0..3 {
+                lo[i] = lo[i].min(a[i]);
+                hi[i] = hi[i].max(b[i]);
+            }
+        }
+        let c = mul(add(lo, hi), 0.5);
+        let k = 2.0 / (0..3).map(|i| hi[i] - lo[i]).fold(1e-6, f32::max);
+        for mut m in parts.into_iter().take(200) {
+            for p in &mut m.pos {
+                *p = mul(sub(*p, c), k);
+            }
+            m.rebuild();
+            self.add("مستورد", m);
+        }
         Ok(())
     }
 
@@ -876,6 +905,16 @@ impl Scene {
             io::to_obj(&list).into_bytes()
         } else if lower.ends_with(".stl") {
             io::to_stl(&list.iter().map(|x| x.1).collect::<Vec<_>>())
+        } else if lower.ends_with(".3mf") {
+            crate::formats::to_3mf(&list)
+        } else if lower.ends_with(".usda") {
+            crate::formats::to_usda(self).into_bytes()
+        } else if lower.ends_with(".fbx") {
+            crate::formats::to_fbx(self)
+        } else if lower.ends_with(".mdd") {
+            let o = &self.objects[self.active];
+            let still = vec![o.mesh.pos.clone()];
+            crate::formats::to_mdd(if o.cache.is_empty() { &still } else { &o.cache })
         } else {
             io::to_glb(&list)
         }
@@ -972,6 +1011,12 @@ impl Scene {
             "material": self.objects[self.active].mesh.paint.material(self.slot as u8).extra,
             "light": self.stage.light,
             "cursor": self.cursor,
+            "shots": self.world.meta.shots.iter().map(|s| serde_json::json!({"name": s.name, "start": s.start, "end": s.end, "status": s.status})).collect::<Vec<_>>(),
+            "title": self.world.meta.title,
+            "author": self.world.meta.author,
+            "note": self.world.meta.note,
+            "shapes": o.deform.shapes.iter().map(|s| s.name.clone()).collect::<Vec<_>>(),
+            "uv_sets": o.deform.uv_sets.len(),
         }).to_string()
     }
 }

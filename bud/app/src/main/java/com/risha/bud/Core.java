@@ -36,4 +36,8 @@ final class Core {
     static native void traceStep(long t, int samples);
     static native byte[] traceImage(long t, boolean denoise);
     static native void traceEnd(long t);
+    static native String script(long h, String text);
+    static native void info3(long h, String title, String author, String note);
+    static native boolean relief(long h, byte[] mask, int width, int height, float depth);
+    static native boolean decal(long h, byte[] rgba, int side, float size);
 }
