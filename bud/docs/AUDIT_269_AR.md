@@ -2,7 +2,7 @@
 
 الحالة من قراءة الكود واختبارات النواة. «مبسّط» يعني تشتغل بس أبسط من بلندر. ما انجربت كل ميزة على تلفون.
 
-موجود 177 • مبسّط 57 • جزئي 15 • ناقص 20
+موجود 180 • مبسّط 84 • جزئي 2 • ناقص 3
 
 | # | الميزة | الحالة |
 |---|---|---|
@@ -39,7 +39,7 @@
 | 31 | Surface Noise | موجود |
 | 32 | Skin Pores and Wrinkles | موجود |
 | 33 | Anatomy Reference Overlay | موجود |
-| 34 | Sculpt Layers Blend | جزئي (أشكال بقيم، بدون أنماط مزج) |
+| 34 | Sculpt Layers Blend | موجود |
 | 35 | Sculpt Undo History | موجود |
 | 36 | Primitive Meshes | موجود |
 | 37 | Vertex / Edge / Face Selection | موجود |
@@ -75,46 +75,46 @@
 | 67 | Landscape Scatter | موجود |
 | 68 | Foliage / Tree Generator | موجود |
 | 69 | Procedural Geometry Nodes | مبسّط (مكدس معدلات، مو عقد) |
-| 70 | Instances and Collection Instancing | جزئي (نسخ مرتبطة، بدون رسم instanced) |
-| 71 | Geometry Attributes | ناقص |
-| 72 | CAD Precision Tools | جزئي (أرقام دقيقة وقياسات، بدون قيود هندسية) |
+| 70 | Instances and Collection Instancing | مبسّط (نسخ خفيفة لحد 63، تظهر بالمعاينة والتصيير العادي فقط) |
+| 71 | Geometry Attributes | مبسّط (خصائص ارتفاع وتقوس وقناع وضوضاء ومسافة) |
+| 72 | CAD Precision Tools | مبسّط (قيود طول ومحاذاة وزاوية وتساوي) |
 | 73 | Snapping and Alignment | موجود |
 | 74 | 3D Cursor / Pivot Control | موجود |
 | 75 | Scene Collections and Outliner | موجود |
-| 76 | Linked / Referenced Assets | جزئي (داخل المشهد فقط) |
+| 76 | Linked / Referenced Assets | مبسّط (ملف أصل بالتطبيق وتحديث يدوي) |
 | 77 | UV Unwrap | موجود |
 | 78 | UV Seams | موجود |
 | 79 | UV Pack Islands | موجود |
 | 80 | UV Sculpt Relax / Pinch | موجود |
 | 81 | Multiple UV Maps | مبسّط (4 مجموعات) |
 | 82 | Texture Painting | موجود |
-| 83 | Texture Projection Painting | جزئي (ملصق، مو رسم إسقاطي بالفرشاة) |
+| 83 | Texture Projection Painting | مبسّط (يسقط الصورة كلها من زاوية العرض، مو بالفرشاة) |
 | 84 | PBR Material System | مبسّط (تقريبي) |
 | 85 | Principled BSDF Shader | مبسّط (تقريبي) |
-| 86 | Shader Node Editor | ناقص |
+| 86 | Shader Node Editor | مبسّط (قائمة عقد تنطبخ ألوان رؤوس) |
 | 87 | Base Color / Albedo | موجود |
-| 88 | Roughness Map | جزئي (قيمة، مو خريطة صورة) |
-| 89 | Metallic Map | جزئي (قيمة، مو خريطة صورة) |
-| 90 | Normal Map | ناقص |
-| 91 | Bump / Displacement Map | جزئي (بروز من النقش فقط) |
+| 88 | Roughness Map | مبسّط (خريطة صورة لكل مجسم، مو لكل خامة) |
+| 89 | Metallic Map | مبسّط (خريطة صورة لكل مجسم، مو لكل خامة) |
+| 90 | Normal Map | مبسّط (خريطة لكل مجسم) |
+| 91 | Bump / Displacement Map | مبسّط (بروز من النقش أو من صورة) |
 | 92 | Ambient Occlusion | موجود |
 | 93 | Subsurface Scattering | مبسّط (تقريبي) |
-| 94 | Translucency | جزئي (شفافية منقطة) |
+| 94 | Translucency | مبسّط (ضوء ينفذ من الخلف، لكل مجسم) |
 | 95 | Procedural Textures | موجود |
 | 96 | Triplanar Mapping | موجود |
 | 97 | Decal System | مبسّط (ينطبع على ألوان الرؤوس) |
 | 98 | Vertex Color Painting | موجود |
 | 99 | Material Slots | موجود |
 | 100 | Material Library | مبسّط (15 خامة جاهزة) |
-| 101 | Layered Materials | ناقص |
+| 101 | Layered Materials | مبسّط (طبقة خامة فوق خامة بقناع) |
 | 102 | Skin Shader | مبسّط (تقريبي) |
 | 103 | Eye Shader | مبسّط (تقريبي) |
 | 104 | Hair Shader | مبسّط (تقريبي) |
 | 105 | Fabric Shader | مبسّط (تقريبي) |
 | 106 | Weathering and Dirt Masks | موجود |
 | 107 | Texture Baking | مبسّط (على ألوان الرؤوس) |
-| 108 | UDIM Tiles | ناقص |
-| 109 | Texture Resolution Management | ناقص |
+| 108 | UDIM Tiles | مبسّط (تصدير الأطلس كأربع قطع فقط) |
+| 109 | Texture Resolution Management | موجود |
 | 110 | 3D Armature | موجود |
 | 111 | Bone Parenting | موجود |
 | 112 | Automatic Skinning / Weights | موجود |
@@ -138,7 +138,7 @@
 | 130 | Jaw and Tongue Rig | موجود |
 | 131 | Muscle System | مبسّط |
 | 132 | Muscle Bulge Deformation | مبسّط |
-| 133 | Skin Sliding | ناقص |
+| 133 | Skin Sliding | مبسّط (إرخاء الجلد بعد الربط) |
 | 134 | Volume Preservation | موجود |
 | 135 | Dual Quaternion Skinning | موجود |
 | 136 | Pose Space Deformation | مبسّط (أشكال تنربط بانثناء العظم) |
@@ -186,8 +186,8 @@
 | 178 | Cloth Pinning | موجود |
 | 179 | Soft Body | موجود |
 | 180 | Hair Dynamics | موجود |
-| 181 | Hair Grooming Curves | ناقص |
-| 182 | Fur and Feathers | جزئي (خصلات، بدون ريش) |
+| 181 | Hair Grooming Curves | مبسّط (توليد خصلات بإعدادات، بدون تمشيط بالإيد) |
+| 182 | Fur and Feathers | مبسّط (خصلات وريش كمجسمات) |
 | 183 | Particle System | موجود |
 | 184 | Particle Collision | موجود |
 | 185 | Fluid Simulation | مبسّط (جسيمات) |
@@ -203,7 +203,7 @@
 | 195 | Simulation Cache Controls | موجود |
 | 196 | Physics to Keyframes | موجود |
 | 197 | Destruction / Fracture | مبسّط (قطع صلبة) |
-| 198 | Geometry Nodes Simulation | ناقص |
+| 198 | Geometry Nodes Simulation | مبسّط (خمس قواعد محاكاة إطار بإطار) |
 | 199 | Crowd Simulation | مبسّط (نسخ تمشي) |
 | 200 | Vehicle Physics | مبسّط (سيارة بسيطة على التضاريس) |
 | 201 | 3D Camera Object | موجود |
@@ -235,8 +235,8 @@
 | 227 | ACES Color Pipeline | مبسّط (منحنى تقريبي) |
 | 228 | Render Layers / View Layers | مبسّط (طبقات عرض) |
 | 229 | Render Passes | مبسّط |
-| 230 | Cryptomatte | جزئي (طبقة رقم المجسم فقط) |
-| 231 | Compositor Nodes | ناقص |
+| 230 | Cryptomatte | مبسّط (صورة قناع لكل مجسم) |
+| 231 | Compositor Nodes | مبسّط (سلسلة عشر مؤثرات على التصيير) |
 | 232 | Eevee-style Real-time Renderer | موجود |
 | 233 | Path Tracing Renderer | موجود |
 | 234 | Denoising | موجود |
@@ -245,31 +245,31 @@
 | 237 | Scene Hierarchy | موجود |
 | 238 | Multiple Scenes | مبسّط (ملفات مشاهد) |
 | 239 | Asset Browser | مبسّط (قائمة أصول) |
-| 240 | Asset Catalogs | ناقص |
-| 241 | Linked Libraries | ناقص |
+| 240 | Asset Catalogs | مبسّط (أقسام وأصول داخل التطبيق) |
+| 241 | Linked Libraries | مبسّط (استيراد من الكتالوج وتحديث يدوي) |
 | 242 | Proxy / Low-Resolution Preview | مبسّط (تقليل يدوي) |
 | 243 | Level of Detail (LOD) | مبسّط (يدوي، 3 مستويات) |
-| 244 | Frustum Culling | ناقص |
-| 245 | Occlusion Culling | ناقص |
-| 246 | Mesh Instancing | ناقص |
+| 244 | Frustum Culling | موجود |
+| 245 | Occlusion Culling | جزئي (ترتيب من القريب للبعيد بس، بدون إخفاء حقيقي للمحجوب) |
+| 246 | Mesh Instancing | مبسّط (رسم instanced للنسخ الخفيفة) |
 | 247 | GPU Viewport Rendering | موجود |
-| 248 | Adaptive Performance | ناقص |
-| 249 | Large Scene Streaming | ناقص |
+| 248 | Adaptive Performance | مبسّط (يطفي الظلال وقت الحركة البطيئة) |
+| 249 | Large Scene Streaming | ناقص (المجسمات المخفية بس ما تنرسم، ماكو تحميل بالتدريج) |
 | 250 | Undo / Redo for 3D | موجود |
 | 251 | Autosave and Recovery | موجود |
 | 252 | Project Versioning | موجود |
 | 253 | OBJ Import / MTL | موجود |
-| 254 | FBX Import | جزئي (المجسمات فقط) |
-| 255 | glTF / GLB Import and Export | جزئي (بدون حركة) |
-| 256 | USD / USDZ Pipeline | جزئي (USDA النصي فقط) |
+| 254 | FBX Import | جزئي (مجسمات وعظام وأوزان، بدون حركة) |
+| 255 | glTF / GLB Import and Export | مبسّط (يصدّر حركة كأشكال؛ الاستيراد بدون حركة) |
+| 256 | USD / USDZ Pipeline | مبسّط (USDZ للتصدير) |
 | 257 | Alembic Cache | ناقص (يوجد بداله MDD) |
 | 258 | STL Export | موجود |
 | 259 | 3MF Export | موجود |
-| 260 | FBX Animation Export | جزئي (عظام وحركة بدون أوزان الربط) |
+| 260 | FBX Animation Export | مبسّط (أوزان وعظام؛ ما انجربت ببلندر) |
 | 261 | Motion Capture BVH | موجود |
 | 262 | USD Shot Assembly | مبسّط (اللقطات تنكتب بملف USDA) |
 | 263 | Python / Scripting API | مبسّط (سكربت أوامر، مو Python) |
-| 264 | Plugin / Extension API | ناقص |
+| 264 | Plugin / Extension API | مبسّط (سكربتات أوامر محفوظة) |
 | 265 | Batch Processing | مبسّط (تكرار بالسكربت وطابور الرندر) |
 | 266 | Production Metadata | موجود |
 | 267 | Shot Manager | موجود |
