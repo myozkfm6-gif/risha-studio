@@ -52,6 +52,11 @@ pub struct Shape {
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Deform {
+    /// مكدس المعدلات والأصل الي يتطبق عليه
+    pub nodes: Vec<crate::sim::Node>,
+    pub base_mesh: Option<crate::sim::Base>,
+    /// نسخة مرتبطة: (رقم الأصل، الإزاحة، إصدار الأصل)
+    pub link: Option<(u32, V3, u32)>,
     pub muscles: Vec<crate::motion::Muscle>,
     pub groups: Vec<Group>,
     pub group: usize,
@@ -373,7 +378,8 @@ impl Scene {
             } else {
                 Vec::new()
             };
-            let moves = show && (!shapes.is_empty() || offset != [0.0; 3] || !bound.is_empty() || !envelopes.is_empty());
+            let wave = d.nodes.iter().filter(|x| x.kind == 8).map(|x| x.amount).next();
+            let moves = show && (wave.is_some() || !shapes.is_empty() || offset != [0.0; 3] || !bound.is_empty() || !envelopes.is_empty());
             if !moves {
                 if o.posed.take().is_some() {
                     o.version += 1;
@@ -425,6 +431,12 @@ impl Scene {
             }
             for p in &mut pos {
                 *p = add(*p, offset);
+            }
+            if let Some(amount) = wave {
+                let t = self.stage.frame as f32 * 0.25;
+                for p in &mut pos {
+                    p[1] += amount * ((p[0] * 3.0 + t).sin() + (p[2] * 2.3 + t * 1.3).sin()) * 0.5;
+                }
             }
             let nor = normals(&o.mesh, &pos);
             o.posed = Some((pos, nor));

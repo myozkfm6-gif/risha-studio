@@ -1317,3 +1317,59 @@ fn materials_presets_bake_and_save() {
     let data = crate::paint::preview(&s.objects[0].mesh, None);
     assert_eq!(data.len(), 1 + 41 + s.objects[0].mesh.tris.len() * 3 * 11);
 }
+
+#[test]
+fn simulations_run_and_stay_finite() {
+    use crate::scene::Scene;
+    let finite = |s: &Scene| s.objects.iter().all(|o| o.mesh.pos.iter().chain(o.cache.iter().flatten()).all(|p| p.iter().all(|v| v.is_finite())));
+    let mut s = Scene::new();
+    s.stage.end = 24;
+    assert!(s.command("cursor_set", &[0.0, 2.0, 0.0]));
+    assert!(s.command("fluid_sim", &[200.0, 0.8, 0.07]));
+    let o = s.objects.last().unwrap();
+    assert_eq!(o.cache.len(), 25);
+    // السائل ينزل ويبقى داخل الحوض
+    let low = o.cache[24].iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+    assert!(low > -0.1 && low < 0.8, "{low}");
+    assert!(o.cache[24].iter().all(|p| p[0].abs() < 1.0 && p[2].abs() < 1.0));
+    s.stage.frame = 24;
+    assert!(s.command("liquid_mesh", &[]));
+    for c in ["smoke_sim", "fire_sim", "cloud_add", "vehicle_add"] {
+        assert!(s.command(c, &[]), "{c}");
+    }
+    assert!(finite(&s));
+    let car = s.objects.iter().find(|o| o.name == "سيارة").unwrap();
+    let z = |f: usize| car.cache[f].iter().map(|p| p[2]).sum::<f32>() / car.cache[f].len() as f32;
+    assert!(z(24) - z(0) > 2.0);
+    assert!(Scene::load(&s.save()).is_ok());
+
+    let mut s = Scene::new();
+    s.stage.end = 20;
+    assert!(s.command("fracture", &[8.0, 2.0]));
+    let shards = s.objects.len() - 1;
+    assert!(shards >= 4);
+    assert!(s.command("phys_bake", &[]));
+    assert!(s.command("phys_keys", &[]), "keys");
+    assert!(s.rig.bones.len() >= 4 && s.objects[1].cache.is_empty());
+    s.animate(20.0);
+    s.update_pose();
+    assert!(finite(&s));
+
+    let mut s = Scene::new();
+    assert!(s.command("crowd_add", &[6.0, 1.5]));
+    assert_eq!(s.objects.len(), 7);
+    s.active = 0;
+    assert!(s.command("link_add", &[2.0, 3.0]));
+    assert!(s.command("twist", &[0.5]) || s.command("subdivide", &[]));
+    assert!(s.command("link_update", &[]));
+    assert_eq!(s.objects[7].mesh.tris.len(), s.objects[0].mesh.tris.len());
+    let before = s.objects[0].mesh.tris.len();
+    assert!(s.command("node_add", &[1.0, 0.2]));
+    assert!(s.command("node_add", &[2.0, 3.0]));
+    assert_eq!(s.objects[0].mesh.tris.len(), before * 3);
+    assert!(s.command("node_set", &[1.0, 2.0]));
+    assert_eq!(s.objects[0].mesh.tris.len(), before * 2);
+    assert!(s.command("node_delete", &[1.0]) && s.command("node_delete", &[0.0]));
+    assert_eq!(s.objects[0].mesh.tris.len(), before);
+    assert!(finite(&s));
+}

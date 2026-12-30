@@ -10,6 +10,7 @@ pub mod rig;
 pub mod brush;
 mod bvh;
 pub mod motion;
+pub mod sim;
 pub mod cinema;
 pub mod curve;
 pub mod paint;

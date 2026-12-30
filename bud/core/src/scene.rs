@@ -126,6 +126,9 @@ impl Scene {
             self.show_rest = a.first().copied().unwrap_or(0.0) > 0.5;
             return true;
         }
+        if let Some(done) = self.sim_command(name, a) {
+            return done;
+        }
         if let Some(done) = self.motion_command(name, a) {
             return done;
         }
