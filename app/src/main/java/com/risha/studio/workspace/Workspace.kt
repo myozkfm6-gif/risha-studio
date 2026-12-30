@@ -876,17 +876,20 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                     // أول شي تختار اللغة (المحرك الي راح يفتح الملف)، وبعدها الصيغة
                     Text("اللغة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                     val hasRig = s.meta.containsKey("moho_rig")
-                    val foreign = fmt == Format.Moho || fmt == Format.MohoRig || fmt == Format.Adobe || fmt == Format.Blender
+                    val hasBones = s.bones.isNotEmpty()
+                    val moho = fmt == Format.Moho || fmt == Format.MohoRig || fmt == Format.MohoBones
+                    val foreign = moho || fmt == Format.Adobe || fmt == Format.Blender
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(!foreign, { if (foreign) fmt = Format.Mp4 }, { Text("ريشة (فيديو وصور ومشروع)", fontSize = 13.sp) }, enabled = progress == null)
-                        FilterChip(fmt == Format.Moho || fmt == Format.MohoRig, { fmt = if (hasRig) Format.MohoRig else Format.Moho }, { Text("موهو", fontSize = 13.sp) }, enabled = progress == null)
+                        FilterChip(moho, { if (!moho) fmt = if (hasRig) Format.MohoRig else if (hasBones) Format.MohoBones else Format.Moho }, { Text("موهو", fontSize = 13.sp) }, enabled = progress == null)
                         FilterChip(fmt == Format.Adobe, { fmt = Format.Adobe }, { Text("أدوبي", fontSize = 13.sp) }, enabled = progress == null)
                         FilterChip(fmt == Format.Blender, { fmt = Format.Blender }, { Text("بلندر", fontSize = 13.sp) }, enabled = progress == null)
                     }
                     if (foreign) {
                         // مشروع جاي من موهو: يرجع ملفه الأصلي بعظامه، أو رسم جاهز بدون عظام
-                        if (hasRig && (fmt == Format.Moho || fmt == Format.MohoRig)) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(fmt == Format.MohoRig, { fmt = Format.MohoRig }, { Text("🦴 بالعظام (الملف الأصلي)", fontSize = 13.sp) }, enabled = progress == null)
+                        if ((hasRig || hasBones) && moho) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (hasRig) FilterChip(fmt == Format.MohoRig, { fmt = Format.MohoRig }, { Text("بالعظام (الملف الأصلي)", fontSize = 13.sp) }, enabled = progress == null)
+                            if (hasBones) FilterChip(fmt == Format.MohoBones, { fmt = Format.MohoBones }, { Text("بالعظام (من ريشة)", fontSize = 13.sp) }, enabled = progress == null)
                             FilterChip(fmt == Format.Moho, { fmt = Format.Moho }, { Text("رسم جاهز بدون عظام", fontSize = 13.sp) }, enabled = progress == null)
                         }
                         Text(fmt.label, fontSize = 12.sp, color = Brand.DeepPurple, fontWeight = FontWeight.Bold)
@@ -898,6 +901,12 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                             "✔ العظام الي ما لمستها تبقى بمفاتيحها الأصلية",
                             "✘ الرسم الجديد وتعديل الألوان والنقاط بريشة ما ينتقل",
                             "✘ العظام الي ضفتها بريشة ما تنتقل",
+                        ) else if (fmt == Format.MohoBones) listOf(
+                            "✔ العظام بنفس أسمائها وتسلسلها، والرسم مربوط بيها",
+                            "✔ الحركة على الخط الزمني تصير مفاتيح قابلة للتعديل",
+                            "✔ عصي التحكم والعظام الذكية تصير Smart Bones",
+                            "✘ موهو ما بي أوزان ناعمة: إذا العميل حرّك حركة جديدة، المفاصل تنثني أصلب من ريشة",
+                            "✘ الصور الملصقة والمؤثرات والتدرج والظل الداخلي والكاميرا ما تنتقل",
                         ) else buildList {
                             add("✔ الرسم والألوان وترتيب الطبقات وشفافيتها")
                             add("✔ الحركة كاملة إطار بإطار (مطابقة لريشة)")
@@ -907,7 +916,7 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                             add("✘ مؤثرات الطبقات ما تنتقل")
                         }
                         lines.forEach { Text(it, fontSize = 12.sp, color = if (it.startsWith("✔")) Color(0xFF2E7D32) else Brand.RoosterRed) }
-                        Text(when (fmt) { Format.Moho, Format.MohoRig -> "افتحه بموهو من ملف ← فتح."; Format.Adobe -> "فك الضغط: مجلد svg بيه إطار لكل صورة، وملف animation_lottie.json يفتح بـ After Effects (Bodymovin) أو أي مشغل Lottie."; else -> "ببلندر: Scripting ← Open ← اختار الملف ← Run Script." }, fontSize = 11.sp, color = Brand.Muted)
+                        Text(when (fmt) { Format.Moho, Format.MohoRig, Format.MohoBones -> "افتحه بموهو من ملف ← فتح."; Format.Adobe -> "فك الضغط: مجلد svg بيه إطار لكل صورة، وملف animation_lottie.json يفتح بـ After Effects (Bodymovin) أو أي مشغل Lottie."; else -> "ببلندر: Scripting ← Open ← اختار الملف ← Run Script." }, fontSize = 11.sp, color = Brand.Muted)
                     } else {
                     Text("وين تنشره؟", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

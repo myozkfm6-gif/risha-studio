@@ -48,6 +48,11 @@ fn add_delta(doc: &Document, pose: &mut Pose, target: Target, channel: Channel, 
             match channel {
                 Channel::Opacity => pose.layer_opacity[i] = (pose.layer_opacity[i] + d).clamp(0.0, 1.0),
                 Channel::Z => pose.layer_z[i] += d,
+                // عصا النظر تحرك طبقة البؤبؤ نفسها
+                Channel::X => pose.layer_move[i][0] += d,
+                Channel::Y => pose.layer_move[i][1] += d,
+                Channel::Rot => pose.layer_move[i][2] += d,
+                Channel::Sx => pose.layer_move[i][3] += d,
                 _ => {}
             }
         }

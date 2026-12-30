@@ -1663,7 +1663,7 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                     let t0 = c.frame_of as f64;
                     let now: Vec<Stroke> = with_time(t0, || mesh_layer(c, l, lbone, styles, false, chain, &mut st)).into_iter().filter(|s| !c.inter.contains(&s.id)).collect();
                     if now.len() == strokes.len() && now.iter().zip(&strokes).all(|(a, b)| a.points.len() == b.points.len()) {
-                        for (a, b) in strokes.iter_mut().zip(&now) { for (p, q) in a.points.iter_mut().zip(&b.points) { p.x = q.x; p.y = q.y; } }
+                        for (a, b) in strokes.iter_mut().zip(&now) { for (p, q) in a.points.iter_mut().zip(&b.points) { p.x = q.x; p.y = q.y; } a.skin = b.skin.clone(); }
                     }
                 }
                 if pts_anim && c.frames > 1 {
@@ -1678,6 +1678,19 @@ fn layers<'a>(c: &mut Ctx, ls: &'a [Value], group: Option<String>, parent_bone: 
                         prev = pts;
                         layer.cells.push(Cell { frame: r, strokes: now });
                         c.cells += 1;
+                    }
+                }
+                // النقاط المتحركة صارت خلايا، ولكل خلية ضربات بأرقام جديدة: العظمة الذكية لازم تنطبق عليها هم
+                // حد للذاكرة: ملف ثقيل (خلايا × حالات × نقاط كثيرة) يبقى مثل قبل (الحركة الذكية على أول خلية)
+                let weight: usize = c.im.doc.smart_bones.iter().map(|sb| sb.samples.iter().map(|s| s.points.iter().filter(|p| strokes.iter().any(|x| x.id == p.0)).map(|p| p.1.len()).sum::<usize>()).sum::<usize>()).sum::<usize>() * layer.cells.len().saturating_sub(1);
+                for sb in c.im.doc.smart_bones.iter_mut().filter(|_| weight < 300_000) {
+                    for smp in sb.samples.iter_mut() {
+                        let mut extra = Vec::new();
+                        for (k, s0) in strokes.iter().enumerate() {
+                            let Some((_, off)) = smp.points.iter().find(|x| x.0 == s0.id) else { continue };
+                            extra.extend(layer.cells.iter().skip(1).filter_map(|cell| cell.strokes.get(k)).filter(|s| s.points.len() == off.len()).map(|s| (s.id, off.clone())));
+                        }
+                        smp.points.extend(extra);
                     }
                 }
                 layer.cells[0].strokes = strokes;

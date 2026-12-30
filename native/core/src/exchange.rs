@@ -123,7 +123,7 @@ pub fn simplify(p: &[(f32, f32)], tol: f32) -> Vec<(f32, f32)> {
 }
 
 /// النقاط الي لازم تبقى حتى المضلع ما يبتعد أكثر من `tol` عن شكله. `None` = كلها.
-fn keep_mask(p: &[(f32, f32)], tol: f32) -> Option<Vec<bool>> {
+pub(crate) fn keep_mask(p: &[(f32, f32)], tol: f32) -> Option<Vec<bool>> {
     if p.len() <= 4 { return None; }
     fn dp(p: &[(f32, f32)], a: usize, b: usize, tol: f32, keep: &mut Vec<bool>) {
         let mut stack = vec![(a, b)];
@@ -376,13 +376,13 @@ fn notes_of(frames: &[Vec<VLayer>], target: Target) -> Notes {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Target { Adobe, Blender, Moho, MohoRig }
+pub enum Target { Adobe, Blender, Moho, MohoRig, MohoBones }
 
 impl Target {
     pub fn parse(s: &str) -> Option<Target> {
-        match s { "adobe" => Some(Target::Adobe), "blender" => Some(Target::Blender), "moho" => Some(Target::Moho), "moho_rig" => Some(Target::MohoRig), _ => None }
+        match s { "adobe" => Some(Target::Adobe), "blender" => Some(Target::Blender), "moho" => Some(Target::Moho), "moho_rig" => Some(Target::MohoRig), "moho_bones" => Some(Target::MohoBones), _ => None }
     }
-    pub fn name(&self) -> &'static str { match self { Target::Adobe => "أدوبي", Target::Blender => "بلندر", Target::Moho | Target::MohoRig => "موهو" } }
+    pub fn name(&self) -> &'static str { match self { Target::Adobe => "أدوبي", Target::Blender => "بلندر", Target::Moho | Target::MohoRig | Target::MohoBones => "موهو" } }
 }
 
 /// النتيجة: الملف (بايتات) + اسم امتداده + ملاحظات صريحة بالي ما انتقل.
@@ -390,6 +390,7 @@ pub struct Exported { pub bytes: Vec<u8>, pub ext: &'static str, pub notes: Vec<
 
 pub fn export(doc: &Document, raw_assets: &HashMap<u64, Vec<u8>>, target: Target, mut progress: impl FnMut(f32)) -> Result<Exported, String> {
     if target == Target::MohoRig { let flat = crate::facing::baked(doc); let r = crate::import::moho_back::export(flat.as_ref().unwrap_or(doc), raw_assets); progress(1.0); return r; }
+    if target == Target::MohoBones { return crate::moho_bones::export(doc, progress); }
     let n = doc.frames.max(1);
     let mut frames = Vec::with_capacity(n as usize);
     for f in 0..n {
@@ -416,7 +417,7 @@ pub fn export(doc: &Document, raw_assets: &HashMap<u64, Vec<u8>>, target: Target
             z.add("اقرأني.txt", readme.as_bytes())?;
             Exported { bytes: z.finish()?, ext: "zip", notes: notes.clone(), frames: n }
         }
-        Target::MohoRig => unreachable!("رجعنا فوگ"),
+        Target::MohoRig | Target::MohoBones => unreachable!("رجعنا فوگ"),
         Target::Blender => Exported { bytes: blender_py(doc, &frames, |x| progress(0.6 + 0.4 * x))?.into_bytes(), ext: "py", notes: notes.clone(), frames: n },
         Target::Moho => {
             let mut z = Zipper::new();
@@ -670,7 +671,7 @@ fn passes(fl: &[VLayer]) -> Vec<((usize, usize), &VLayer)> {
 fn pass_name(name: &str, pass: usize) -> String { match pass { 0 => name.to_string(), 1 => format!("{name} (ظل)"), k => format!("{name} (ظل {k})") } }
 
 /// أقل مفاتيح تعيد حركة النقطة بفرق أقل من `tol` بكسل: موهو يوصل بين المفاتيح بخط مستقيم، فالواگف والماشي بسرعة ثابتة يكفيه مفتاحين.
-fn key_frames(v: &[(f32, f32)], tol: f32) -> Vec<usize> {
+pub(crate) fn key_frames(v: &[(f32, f32)], tol: f32) -> Vec<usize> {
     let mut keep = vec![false; v.len()];
     keep[0] = true;
     if v.iter().all(|p| (p.0 - v[0].0).hypot(p.1 - v[0].1) <= tol * 0.5) { return vec![0]; }
@@ -814,7 +815,7 @@ pub fn moho_project(doc: &Document, frames: &[Vec<VLayer>], out: &mut dyn std::i
     Ok(out.n)
 }
 
-fn r5(v: f32) -> f64 { (v as f64 * 100000.0).round() / 100000.0 }
+pub(crate) fn r5(v: f32) -> f64 { (v as f64 * 100000.0).round() / 100000.0 }
 
 #[cfg(test)]
 mod tests {

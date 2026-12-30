@@ -141,6 +141,23 @@ fn prepared(doc: &Document, ctx: &FrameCtx, s: &Stroke, frame: f32, d: Option<&c
     t
 }
 
+/// خطوط طبقة بإطار مثل ما تنرسم بالضبط (بإحداثيات المشهد، بدون كاميرا): للتصدير.
+pub(crate) fn final_strokes(doc: &Document, ctx: &FrameCtx, li: usize, fi: u32) -> Vec<(Option<Stroke>, Vec<(f32, f32)>)> {
+    let layer = &doc.layers[li];
+    let src = cell_source(doc, layer);
+    let Some(ci) = Document::cell_index_at(src, fi) else { return vec![] };
+    let ho = if layer.hook_to.is_some() { doc.hook_offset(layer, fi as f32) } else { (0.0, 0.0) };
+    let lm = layer_motion(layer, ctx.pose.layer_move[li]);
+    let bent = crate::plus::deform(doc, ctx, layer, fi as f32);
+    src.cells[ci].strokes.iter().map(|s| {
+        let tint = prepared(doc, ctx, s, fi as f32, bent.as_ref());
+        let mut pts = posed_points(doc, ctx, src, tint.as_ref().unwrap_or(s));
+        if let Some(m) = &lm { for p in pts.iter_mut() { let (x, y) = m.apply(p.0, p.1); p.0 = x; p.1 = y; } }
+        for p in pts.iter_mut() { p.0 += ho.0; p.1 += ho.1; }
+        (tint, pts.iter().map(|p| (p.0, p.1)).collect())
+    }).collect()
+}
+
 /// نقاط الخط بعد التشويه.
 pub fn posed_points(doc: &Document, ctx: &FrameCtx, layer: &Layer, s: &Stroke) -> Vec<(f32, f32, f32)> {
     if !ctx.warps.is_empty() && !layer.ground {

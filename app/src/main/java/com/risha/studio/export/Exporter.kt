@@ -29,6 +29,8 @@ enum class Format(val label: String, val ext: String, val mime: String) {
     Moho("ملف موهو .moho (يفتح بـ Moho)", "moho", "application/zip"),
     /** الملف الأصلي الي انستورد من موهو، يرجع بعظامه وحركة ريشة (native/core/src/import/moho_back.rs). */
     MohoRig("ملف موهو الأصلي بعظامه + حركتك من ريشة", "moho", "application/zip"),
+    /** هيكل موهو حقيقي مبني من عظام ريشة (native/core/src/moho_bones.rs). */
+    MohoBones("ملف موهو .moho بالعظام والحركة وعصي التحكم", "moho", "application/zip"),
     Adobe("حزمة أدوبي: صور SVG لكل إطار + حركة Lottie (After Effects)", "zip", "application/zip"),
     Blender("سكربت بلندر .py (يبني رسم Grease Pencil بحركته)", "py", "text/x-python"),
 }
@@ -171,8 +173,8 @@ object Exporter {
                 lastNote = "انبنى الرسم من ${ids.size} خط"
             }
             Format.Risha -> file.writeBytes(p.saveBytes())
-            Format.Moho, Format.MohoRig, Format.Adobe, Format.Blender -> {
-                val target = when (f) { Format.Moho -> "moho"; Format.MohoRig -> "moho_rig"; Format.Adobe -> "adobe"; else -> "blender" }
+            Format.Moho, Format.MohoRig, Format.MohoBones, Format.Adobe, Format.Blender -> {
+                val target = when (f) { Format.Moho -> "moho"; Format.MohoRig -> "moho_rig"; Format.MohoBones -> "moho_bones"; Format.Adobe -> "adobe"; else -> "blender" }
                 // التقدّم يجي من المحرك أثناء التصدير
                 val poll = Thread { try { while (!Thread.currentThread().isInterrupted) { progress(com.risha.studio.engine.Native.nExportProgress() * 0.98f); Thread.sleep(150) } } catch (_: InterruptedException) {} }
                 poll.start()
