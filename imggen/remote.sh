@@ -8,5 +8,15 @@ python3 -c 'import venv,ensurepip' 2>/dev/null || { apt-get update -qq && apt-ge
 $D/venv/bin/pip install -q --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
 $D/venv/bin/pip install -q --no-cache-dir diffusers transformers accelerate peft safetensors pillow
 C=0,1; [ "$(nproc)" -lt 2 ] && C=0
+S=$D/swapfile
+cleanup(){ swapoff $S 2>/dev/null || true; rm -f $S; }
+trap cleanup EXIT
+cleanup; fallocate -l 6G $S && chmod 600 $S && mkswap $S >/dev/null && swapon $S && echo "SPEC temp swap on" || echo "SPEC swap not possible"
+echo 900 > /proc/self/oom_score_adj 2>/dev/null || true   # إذا ضاقت الذاكرة نموت احنه مو البوت
+echo "SPEC services: $(systemctl is-active risha-bot risha-mcp | tr '\n' ' ')"
+set +e
 HF_HOME=$D/hf nice -n 10 taskset -c $C $D/venv/bin/python $D/gen.py
+RC=$?; set -e
+echo "SPEC exit=$RC services after: $(systemctl is-active risha-bot risha-mcp | tr '\n' ' ')"
+[ -f $D/out/log.json ] && echo "SPEC log $(cat $D/out/log.json)"
 tar czf /tmp/imggen-out.tgz -C $D out
