@@ -152,13 +152,17 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                 tabs.addView(row);
             }
             Button t = key(TABS[i], v -> show(k));
-            t.setTextSize(11);
-            t.setPadding(0, dp(2), 0, 0);
-            t.setCompoundDrawables(null, Icons.of(TABS[i], dp(16)), null, null);
+            t.setTextSize(9);
+            t.setIncludeFontPadding(false);
+            t.setMaxLines(1);
+            t.setPadding(0, dp(2), 0, dp(1));
+            t.setCompoundDrawables(null, Icons.of(TABS[i], dp(14)), null, null);
             t.setCompoundDrawablePadding(0);
-            row.addView(t, new LinearLayout.LayoutParams(0, dp(40), 1));
+            row.addView(t, new LinearLayout.LayoutParams(0, dp(34), 1));
             tabKeys[i] = t;
         }
+        // الصف الأخير ناقص تبويب: فراغ حتى يبقى العرض متساوي
+        for (int i = TABS.length; i % 7 != 0; i++) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);

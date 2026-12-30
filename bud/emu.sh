@@ -31,8 +31,8 @@ tap() {
   xy=$(find_xy "$1")
   for dir in up up up up up up up down down down down down down down down down down; do
     [ -n "$xy" ] && break
-    if [ $dir = up ]; then adb shell input swipe $((W*76/100)) $((H*80/100)) $((W*76/100)) $((H*35/100)) 500
-    else adb shell input swipe $((W*76/100)) $((H*35/100)) $((W*76/100)) $((H*80/100)) 500; fi
+    if [ $dir = up ]; then adb shell input swipe $((W*76/100)) $((H*82/100)) $((W*76/100)) $((H*45/100)) 500
+    else adb shell input swipe $((W*76/100)) $((H*45/100)) $((W*76/100)) $((H*82/100)) 500; fi
     sleep 1; xy=$(find_xy "$1")
   done
   if [ -n "$xy" ]; then adb shell input tap $xy; else echo "MISSING $1" >> $out/missing.txt; fi
