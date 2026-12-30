@@ -213,3 +213,14 @@ impl Multires {
         true
     }
 }
+
+/// تدوير حول نقطة الأصل على محور
+pub fn transform_origin(m: &mut Mesh, axis: usize, angle: f32) {
+    let (s, c) = angle.sin_cos();
+    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+    for p in &mut m.pos {
+        let (x, y) = (p[u], p[v]);
+        p[u] = x * c - y * s;
+        p[v] = x * s + y * c;
+    }
+}

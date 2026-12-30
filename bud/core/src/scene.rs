@@ -46,6 +46,8 @@ pub struct Scene {
     pub slot: usize,
     /// لون التلوين الحالي
     pub color: V3,
+    /// مؤشر 3D: مكان المجسمات الجديدة ومركز التدوير
+    pub cursor: V3,
     /// الكاميرات والأضواء والخط الزمني
     pub stage: Stage,
     /// الهيكل العظمي والحركات
@@ -123,6 +125,9 @@ impl Scene {
             return true;
         }
         if let Some(done) = self.rig_command(name, a) {
+            return done;
+        }
+        if let Some(done) = self.build_command(name, a) {
             return done;
         }
         let arg = |i: usize, d: f32| a.get(i).copied().filter(|v| v.is_finite()).unwrap_or(d);

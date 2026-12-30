@@ -1081,3 +1081,133 @@ fn bud_import_keeps_bones_weights_and_motion() {
         assert!(b.objects.last().unwrap().posed.is_some());
     }
 }
+
+fn closed(m: &crate::mesh::Mesh) -> bool {
+    crate::tools::boundary_loops(m).is_empty()
+}
+
+#[test]
+fn generators_make_valid_meshes() {
+    let mut s = crate::scene::Scene::new();
+    let cmds: [(&str, &[f32]); 16] = [
+        ("gen_plane", &[]), ("gen_cylinder", &[]), ("gen_cone", &[]), ("gen_torus", &[]), ("gen_wall", &[]),
+        ("gen_door", &[]), ("gen_window", &[]), ("gen_stairs", &[]), ("gen_roof", &[3.0, 2.0, 1.0, 0.0]),
+        ("gen_roof", &[3.0, 2.0, 1.0, 1.0]), ("gen_room", &[]), ("gen_city", &[2.0, 3.0]), ("gen_terrain", &[8.0, 40.0]),
+        ("gen_tree", &[]), ("gen_rock", &[]), ("gen_asset", &[2.0]),
+    ];
+    for (c, a) in cmds {
+        let before = s.objects.len();
+        assert!(s.command(c, a), "{c}");
+        assert_eq!(s.objects.len(), before + 1, "{c}");
+        let m = &s.objects.last().unwrap().mesh;
+        assert!(m.pos.iter().all(|p| p.iter().all(|x| x.is_finite())), "{c}");
+        assert!(m.tris.iter().all(|t| t.iter().all(|&v| (v as usize) < m.pos.len())), "{c}");
+        assert!(m.paint.colors.is_empty() || m.paint.colors.len() == m.pos.len(), "{c}");
+    }
+    for k in 0..crate::gen::ASSETS.len() {
+        assert!(s.command("gen_asset", &[k as f32]));
+    }
+    // الأشكال الأساسية وجهها لبرّه
+    for m in [crate::gen::cylinder(0.5, 1.0, 20), crate::gen::torus(0.6, 0.2, 24), crate::gen::rock(4), crate::gen::door(0.8, 1.4, 0.1)] {
+        assert!(crate::tools::volume(&m) > 0.0);
+    }
+    assert!(closed(&crate::gen::torus(0.6, 0.2, 24)));
+    // المشروع ينحفظ ويرجع
+    assert!(crate::scene::Scene::load(&s.save()).is_ok());
+}
+
+#[test]
+fn generated_house_parts_face_outward() {
+    let mut b = crate::gen::Build::default();
+    b.cuboid([-1.0, 0.0, -1.0], [1.0, 1.0, 1.0], [1.0; 3]);
+    assert!((crate::tools::volume(&b.mesh()) - 4.0).abs() < 1e-4);
+    let w = crate::gen::walls_along(&[[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, 2.0]], false, 1.0, 0.2);
+    assert!(crate::tools::volume(&w) > 0.7);
+}
+
+#[test]
+fn scatter_stands_items_on_ground() {
+    let ground = crate::gen::terrain(6.0, 30, 1.0, 2);
+    let item = crate::gen::rock(1);
+    let m = crate::gen::scatter(&item, &ground, 25, 1, 0.2).unwrap();
+    assert_eq!(m.tris.len(), item.tris.len() * 25);
+}
+
+#[test]
+fn normals_bridge_knife_merge_dissolve_slide() {
+    use crate::tools;
+    let mut m = crate::mesh::Mesh::cube(6);
+    let v = tools::volume(&m);
+    let some: Vec<usize> = (0..m.tris.len()).step_by(3).collect();
+    tools::flip(&mut m, &some);
+    assert!(tools::recalculate(&mut m) > 0);
+    assert!((tools::volume(&m) - v).abs() < 1e-3);
+    // جسر: حلقتين متوازيتين يصيرن أنبوب
+    let ring = |y: f32, n: usize| (0..n).map(|i| {
+        let t = i as f32 / n as f32 * std::f32::consts::TAU;
+        [t.cos(), y, -t.sin()]
+    }).collect::<Vec<_>>();
+    let mut pos = ring(0.0, 12);
+    pos.extend(ring(1.0, 12));
+    pos.push([0.0, 0.0, 0.0]);
+    pos.push([0.0, 1.0, 0.0]);
+    let mut tris = Vec::new();
+    for i in 0..12u32 {
+        let j = (i + 1) % 12;
+        tris.push([24, j, i]);
+        tris.push([25, 12 + i, 12 + j]);
+    }
+    let caps = crate::mesh::Mesh::new(pos, tris);
+    let loops = tools::boundary_loops(&caps);
+    assert_eq!(loops.len(), 2);
+    let mut tube = caps.clone();
+    tools::bridge(&mut tube, &loops[0], &loops[1]);
+    assert!(closed(&tube));
+    assert!(tools::volume(&tube).abs() > 2.5);
+    // سكين على وجه المكعب الأمامي
+    let mut k = crate::mesh::Mesh::cube(4);
+    let n = k.tris.len();
+    assert!(tools::knife(&mut k, [-0.75, -1.0, 1.0], [0.75, 1.0, 1.0], [0.0, 0.0, 1.0]) > 0);
+    assert!(k.tris.len() > n && closed(&k));
+    // دمج وإذابة يبقن المجسم مسدود
+    let mut d = crate::mesh::Mesh::sphere(10);
+    let count = d.pos.len();
+    assert!(tools::dissolve(&mut d, &[5]));
+    assert_eq!(d.pos.len(), count - 1);
+    assert!(closed(&d));
+    let near = d.near.get(3)[0];
+    assert!(tools::merge_verts(&mut d, &[3, near]));
+    let p = d.pos[0];
+    assert!(tools::slide(&mut d, &[0], 0.4));
+    assert!(crate::math::dist(p, d.pos[0]) > 1e-4);
+}
+
+#[test]
+fn hide_reveal_shrinkwrap_lattice_size_cursor() {
+    let mut s = crate::scene::Scene::new();
+    let tris = s.objects[0].mesh.tris.len();
+    s.selected = (0..200).collect();
+    assert!(s.command("hide_sel", &[]));
+    assert_eq!(s.objects[0].mesh.tris.len(), tris - 200);
+    assert!(!s.objects[1].visible);
+    assert!(s.command("reveal_all", &[]));
+    assert_eq!((s.objects.len(), s.objects[0].mesh.tris.len()), (1, tris));
+    assert!(closed(&s.objects[0].mesh));
+    assert!(s.command("dimensions", &[3.0, 0.0, 1.0]));
+    let (lo, hi) = s.objects[0].mesh.bounds();
+    assert!((hi[0] - lo[0] - 3.0).abs() < 1e-3 && (hi[2] - lo[2] - 1.0).abs() < 1e-3);
+    assert!(s.command("lattice", &[1.0, 2.0, 1.0, 0.0, 1.0, 0.0]));
+    assert!(s.objects[0].mesh.bounds().1[1] > hi[1] + 0.1);
+    assert!(s.command("cursor_set", &[2.0, 0.0, 0.0]));
+    assert!(s.command("gen_cylinder", &[]));
+    let (lo, hi) = s.objects[1].mesh.bounds();
+    assert!(((lo[0] + hi[0]) / 2.0 - 2.0).abs() < 1e-3);
+    // غلاف صغير ينلف على كرة
+    let mut m = crate::mesh::Mesh::sphere(8);
+    let ball = crate::mesh::Mesh::sphere(20);
+    for p in &mut m.pos {
+        *p = crate::math::mul(*p, 1.6);
+    }
+    crate::tools::shrinkwrap(&mut m, &ball, 0.1);
+    assert!(m.pos.iter().all(|p| (crate::math::len(*p) - 1.1).abs() < 0.03));
+}

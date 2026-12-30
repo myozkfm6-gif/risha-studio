@@ -1,5 +1,8 @@
 //! نواة محرك «بُعد»
 pub mod blend;
+mod build_cmd;
+pub mod gen;
+pub mod tools;
 pub mod affine;
 pub mod anim;
 pub mod armature;
