@@ -1,4 +1,0 @@
-MISSING 480
-MISSING صيّر صورة PNG
-MISSING save-button
-MISSING png
