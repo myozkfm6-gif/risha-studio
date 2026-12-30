@@ -24,12 +24,9 @@ tap() { xy=$(find_xy "$1"); if [ -n "$xy" ]; then adb shell input tap $xy; else 
 shot 0-open
 read W H < <(python3 -c "import struct;d=open('$out/0-open.png','rb').read(24);print(*struct.unpack('>II',d[16:24]))")
 orbit() { adb shell input swipe $((W*10/100)) $((H*50/100)) $((W*$1/100)) $((H*$2/100)) 900; sleep 3; }
-tap "عرض"; tap "وسّط الكل"
-tap "تلوين"; shot 1-front
-orbit 22 60; shot 2-three-quarter
-tap "مشهد"; shot 3-parts
-tap "عرض"; tap "عرض سلكي"; shot 4-wire
-tap "عرض سلكي"; tap "نحت"; shot 5-clay
-tap "إضاءة"; tap "وضع المصير"; shot 6-render
-orbit 30 50; shot 7-side
+tap "عرض"; tap "وسّط الكل"; tap "خامات"; shot 1-wood
+tap "إضاءة"; tap "وضع المصير"; shot 2-render-front
+tap "وضع المصير"; tap "عرض"; tap "خامات"; orbit 16 53; shot 3-wood-angle
+tap "مشهد"; shot 4-parts
+tap "عرض"; tap "صلب"; tap "عرض سلكي"; shot 5-wire
 adb shell pidof $P > $out/alive.txt || echo DEAD > $out/alive.txt
