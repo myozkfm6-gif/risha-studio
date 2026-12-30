@@ -29,7 +29,7 @@ P
 }
 tap() {
   xy=$(find_xy "$1")
-  for dir in up up up down down down down down; do
+  for dir in up up up up up up up down down down down down down down down down down; do
     [ -n "$xy" ] && break
     if [ $dir = up ]; then adb shell input swipe $((W*76/100)) $((H*80/100)) $((W*76/100)) $((H*35/100)) 500
     else adb shell input swipe $((W*76/100)) $((H*35/100)) $((W*76/100)) $((H*80/100)) 500; fi
