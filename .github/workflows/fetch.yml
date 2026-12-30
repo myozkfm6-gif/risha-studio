@@ -18,7 +18,8 @@ jobs:
           command -v sshpass >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq sshpass >/dev/null; }
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           for i in 1 2 3 4 5 6 7 8 9 10; do ssh-keyscan -T 10 -p "$P" "$H" > ~/.ssh/known_hosts 2>/dev/null || true; test -s ~/.ssh/known_hosts && break; sleep 5; done
-          sshpass -e ssh -p "$P" "$U@$H" 'tar czf - -C /opt/imggen-test out' > /tmp/out.tgz
+          sshpass -e ssh -p "$P" "$U@$H" 'find /opt/imggen-test /root -name "lion*" -o -name log.json 2>/dev/null | grep -v venv >&2; ls -la --time-style=+%T /opt/imggen-test /opt/imggen-test/out >&2; pgrep -af gen.py >&2; tar czf - -C /opt/imggen-test out 2>/dev/null' > /tmp/out.tgz 2>/tmp/ls.txt || true
+          cat /tmp/ls.txt > /tmp/note.txt; openssl cms -encrypt -binary -aes-256-cbc -outform DER -in /tmp/note.txt -out imggen/note.cms imggen/cert.pem
           openssl cms -encrypt -binary -aes-256-cbc -outform DER -in /tmp/out.tgz -out imggen/partial.cms imggen/cert.pem
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git add imggen/partial.cms; git commit -qm "images so far (encrypted)"; git pull -q --rebase; git push -q
+          git add imggen/partial.cms imggen/note.cms; git commit -qm "images so far (encrypted)"; git pull -q --rebase; git push -q
