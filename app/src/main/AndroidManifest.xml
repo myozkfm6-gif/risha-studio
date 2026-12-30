@@ -63,6 +63,14 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <!-- «بُعد»: محرك النحت والتحريك ثلاثي الأبعاد -->
+        <activity
+            android:name="com.risha.bud.MainActivity"
+            android:exported="false"
+            android:process=":bud"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <service
             android:name=".export.ExportService"
             android:exported="false"

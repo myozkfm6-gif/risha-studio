@@ -322,6 +322,15 @@ private fun HomeTab(store: ProjectStore, entries: List<ProjectEntry>, query: Str
                 Start(Ic.Folder, "استيراد", Modifier.weight(1f)) { onImport() }
             }
         }
+        Spacer(Modifier.height(10.dp))
+        // المحرك الثاني
+        Row(Modifier.fillMaxWidth().press { ctx.startActivity(android.content.Intent(ctx, com.risha.bud.MainActivity::class.java)) }.clip(feather(20)).background(Brand.DeepPurple).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Ic.Bone, Brand.Yolk, 28.dp); Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("بُعد", color = Color.White, style = TextStyle(fontFamily = Display, fontSize = 19.sp))
+                Text("محرك ثلاثي الأبعاد: نحت وتلوين وعظام وتحريك وفيزياء", color = Color.White, fontSize = 13.sp)
+            }
+        }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth().height(48.dp).clip(feather(16)).background(Brand.Surface).border(1.dp, Brand.Line, feather(16)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Ic.Search, Brand.Muted, 20.dp); Spacer(Modifier.width(8.dp))

@@ -50,7 +50,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private static final String[] BRUSH = {"رفع", "حاد", "طين", "شرائط", "طبقة", "نفخ", "كتلة", "تجعيد", "قرص",
             "مسك", "مرن", "خطاف", "تنعيم", "تسوية", "كشط", "ملء", "قناع", "ثني", "قماش"};
     private static final String[] TEXTURE = {"بدون", "حبيبات", "خطوط", "مربعات", "ضوضاء"};
-    private static final String[] TABS = {"نحت", "قناع", "تحرير", "مجسم", "مشهد", "عرض", "تلوين", "كاميرا", "إضاءة", "منحني", "عظام", "تحريك"};
+    private static final String[] TABS = {"نحت", "قناع", "تحرير", "مجسم", "مشهد", "عرض", "تلوين", "كاميرا", "إضاءة", "منحني", "عظام", "تحريك", "فيزياء"};
     private static final String[] MODES = {"صلب", "خامات", "مصير"};
     private static final int[] SWATCH = {0xFFD9402E, 0xFFF28C28, 0xFFF2C744, 0xFF4CAF50, 0xFF2E86DE, 0xFF8E44AD, 0xFFF2C9A5, 0xFF8D5A3B, 0xFFFFFFFF, 0xFF9E9E9E, 0xFF424242, 0xFF101010};
     private static final String[] FALLOFF = {"ناعم", "كروي", "خطي", "حاد", "ثابت"};
@@ -153,8 +153,10 @@ public final class MainActivity extends Activity implements Viewport.Listener {
             }
             Button t = key(TABS[i], v -> show(k));
             t.setTextSize(11);
-            t.setPadding(0, 0, 0, 0);
-            row.addView(t, new LinearLayout.LayoutParams(0, dp(30), 1));
+            t.setPadding(0, dp(2), 0, 0);
+            t.setCompoundDrawables(null, Icons.of(TABS[i], dp(16)), null, null);
+            t.setCompoundDrawablePadding(0);
+            row.addView(t, new LinearLayout.LayoutParams(0, dp(40), 1));
             tabKeys[i] = t;
         }
         panel = new LinearLayout(this);
@@ -414,7 +416,8 @@ public final class MainActivity extends Activity implements Viewport.Listener {
             case 8: lightTab(); break;
             case 9: curveTab(); break;
             case 10: boneTab(); break;
-            default: animTab();
+            case 11: animTab(); break;
+            default: physicsTab();
         }
         sync();
         boolean marks = which == 8 || which == 9;
@@ -987,7 +990,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private void sync() {
         boolean rest = tab <= 3 || (tab == 10 && (tool == 15 || tool >= 16));
         boolean weights = tab == 10 && tool >= 16;
-        boolean bones = tab >= 10;
+        boolean bones = tab == 10 || tab == 11;
         if (rest != restSent || weights != weightsSent) {
             restSent = rest;
             weightsSent = weights;
@@ -1297,6 +1300,137 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         commandButton("احذف المنحني", "curve_delete", i);
     }
 
+    // ───────────── الفيزياء ─────────────
+
+    private static final String[] PHYSICS = {"بدون", "صلب فعال", "صلب ثابت", "جسم مرن", "قماش"};
+    private static final String[] COLLIDERS = {"كرة", "صندوق", "غلاف محدب", "الشبكة نفسها"};
+    private static final String[] FIELDS = {"رياح", "اضطراب", "دوامة", "دفع من نقطة"};
+
+    private void phys(JSONObject set, String name, String key, int field, float min, float max) {
+        commit(name, (float) set.optDouble(key), min, max, v -> command("phys_set", field, v));
+    }
+
+    private void physSwitch(JSONObject set, String name, String key, int field) {
+        boolean on = set.optBoolean(key);
+        paint(button(name, () -> command("phys_set", field, on ? 0 : 1)), on);
+    }
+
+    private void physicsTab() {
+        JSONObject info = rig().optJSONObject("physics");
+        if (info == null) return;
+        JSONObject set = info.optJSONObject("set");
+        if (set == null) return;
+        int kind = set.optInt("kind");
+        button(info.optBoolean("baked") ? "احسب المحاكاة من جديد" : "احسب المحاكاة", () -> {
+            stop();
+            toast("دا يحسب…");
+            command("phys_bake");
+        });
+        GridLayout top = grid(2);
+        cell(top, playing != null ? "وقّف" : "شغّل", 2, v -> play());
+        commandCell(top, "امسح النتيجة", "phys_free");
+        commit("الإطار", vp.state[7], 0, vp.state[8], v -> command("frame", Math.round(v)));
+        commit("طول المشهد", vp.state[8], 1, 480, v -> command("frame_end", Math.round(v)));
+        if (kind < 5) {
+            title("نوع المجسم النشط");
+            GridLayout g = grid(2);
+            for (int i = 0; i < PHYSICS.length; i++) {
+                int k = i;
+                paint(cell(g, PHYSICS[i], 2, v -> command("phys_type", k)), kind == i);
+            }
+        } else title(kind == 5 ? "مجسم جسيمات" : "مجسم شعر");
+        if (kind >= 1 && kind <= 4) {
+            button("شكل التصادم: " + COLLIDERS[Math.min(3, set.optInt("shape"))], () -> command("phys_set", 3, (set.optInt("shape") + 1) % 4));
+            phys(set, "الاحتكاك", "friction", 1, 0, 1);
+        }
+        if (kind == 0) physSwitch(set, "القماش يصطدم بيه", "collide", 13);
+        if (kind == 1 || kind == 2) {
+            phys(set, "الكتلة", "mass", 0, 0.1f, 20);
+            phys(set, "الارتداد", "bounce", 2, 0, 1);
+        }
+        if (kind == 3 || kind == 4) {
+            title("التثبيت: ارسم قناع على الأجزاء الثابتة");
+            phys(set, "دقة الحساب (خطوات)", "quality", 10, 2, 40);
+            phys(set, "مقاومة الشد", "tension", 4, 0, 1);
+            phys(set, "مقاومة الانضغاط", "compression", 5, 0, 1);
+            phys(set, "مقاومة القص", "shear", 6, 0, 1);
+            phys(set, "مقاومة الانثناء", "bending", 7, 0, 1);
+            phys(set, "يحافظ على الشكل (هدف)", "goal", 8, 0, 1);
+            phys(set, "لزوجة الهواء", "air", 9, 0, 5);
+            phys(set, "نوابض الخياطة", "sewing", 12, 0, 1);
+            physSwitch(set, "ما يخترق نفسه", "self_collision", 11);
+        }
+        if (kind == 5) {
+            phys(set, "العدد", "count", 14, 1, 2000);
+            phys(set, "العمر (إطار)", "lifetime", 15, 1, 240);
+            phys(set, "السرعة", "speed", 16, 0, 8);
+            phys(set, "العشوائية", "random", 17, 0, 2);
+            phys(set, "الحجم", "size", 18, 0.005f, 0.3f);
+            phys(set, "الدوران", "spin", 19, 0, 30);
+            phys(set, "يبدي بالإطار", "from", 20, 0, vp.state[8]);
+            phys(set, "ينتهي بالإطار", "to", 21, 0, vp.state[8]);
+            phys(set, "الارتداد", "bounce", 2, 0, 1);
+        }
+        if (kind == 6) {
+            phys(set, "عدد الخصل", "count", 14, 1, 1500);
+            phys(set, "الطول", "length", 22, 0.02f, 2);
+            phys(set, "المقاطع", "segments", 23, 2, 12);
+            phys(set, "السمك", "size", 18, 0.005f, 0.2f);
+            phys(set, "التجمع", "clump", 24, 0, 1);
+        }
+        title("أضف على المجسم النشط");
+        GridLayout add = grid(2);
+        commandCell(add, "جسيمات", "phys_particles");
+        commandCell(add, "شعر", "phys_hair");
+
+        if (kind == 1) {
+            title("مفاصل ونوابض");
+            JSONArray others = info.optJSONArray("others");
+            commandButton("مفصل ويا العالم", "joint_add", 0, 0);
+            commandButton("نابض ويا العالم", "joint_add", 1, 0);
+            for (int i = 0; others != null && i < others.length(); i++) {
+                JSONObject o = others.optJSONObject(i);
+                GridLayout g = grid(2);
+                commandCell(g, "مفصل ← " + o.optString("name"), "joint_add", 0, o.optInt("id"));
+                commandCell(g, "نابض ← " + o.optString("name"), "joint_add", 1, o.optInt("id"));
+            }
+        }
+        JSONArray joints = info.optJSONArray("joints");
+        for (int i = 0; joints != null && i < joints.length(); i++) {
+            int n = i;
+            JSONObject j = joints.optJSONObject(i);
+            title((j.optInt("kind") == 0 ? "مفصل: " : "نابض: ") + j.optString("a") + " ← " + j.optString("b"));
+            if (j.optInt("kind") == 0) button("المحور: " + AXIS[Math.min(2, j.optInt("axis"))], () -> command("joint_set", n, 0, (j.optInt("axis") + 1) % 3));
+            else commit("قوة النابض", (float) j.optDouble("stiffness"), 0, 3, v -> command("joint_set", n, 1, v));
+            commandButton("احذفه", "joint_remove", i);
+        }
+
+        title("العالم");
+        commit("الجاذبية", (float) info.optDouble("gravity"), 0, 12, v -> command("phys_world", 0, v));
+        commit("مستوى الأرضية", (float) info.optDouble("floor"), -4, 1, v -> command("phys_world", 1, v));
+        boolean floor = info.optBoolean("floorOn");
+        paint(button("الأرضية", () -> command("phys_world", 2, floor ? 0 : 1)), floor);
+        title("مجالات القوة");
+        GridLayout f = grid(2);
+        for (int i = 0; i < FIELDS.length; i++) commandCell(f, "+ " + FIELDS[i], "field_add", i);
+        JSONArray fields = info.optJSONArray("fields");
+        for (int i = 0; fields != null && i < fields.length(); i++) {
+            int n = i;
+            JSONObject x = fields.optJSONObject(i);
+            title(FIELDS[Math.min(3, x.optInt("kind"))]);
+            commit("القوة", (float) x.optDouble("strength"), -10, 10, v -> command("field_set", n, 0, v));
+            if (x.optInt("kind") == 0) commit("الاتجاه", (float) x.optDouble("angle"), -3.14f, 3.14f, v -> command("field_set", n, 1, v));
+            if (x.optInt("kind") >= 2) {
+                JSONArray at = x.optJSONArray("pos");
+                for (int a = 0; a < 3; a++) {
+                    int axis = a;
+                    commit("مكانه " + AXIS[a], (float) at.optDouble(a), -3, 3, v -> command("field_set", n, 2 + axis, v));
+                }
+            }
+            commandButton("احذف المجال", "field_remove", i);
+        }
+    }
+
     // ───────────── تصيير الناتج ─────────────
 
     private void save(Uri uri, boolean video) {
@@ -1604,6 +1738,9 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private void bar(LinearLayout to, String text, Runnable r) {
         Button b = key(text, v -> r.run());
         b.setPadding(dp(12), 0, dp(12), 0);
+        android.graphics.drawable.Drawable icon = Icons.of(text, dp(16));
+        if (icon != null) b.setCompoundDrawablesRelative(icon, null, null, null);
+        b.setCompoundDrawablePadding(dp(6));
         to.addView(b, new LinearLayout.LayoutParams(-2, dp(36)));
     }
 

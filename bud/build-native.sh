@@ -12,6 +12,7 @@ for p in "${@:-arm64-v8a armeabi-v7a}"; do for abi in $p; do
   esac
   v=$(echo $t | tr 'a-z-' 'A-Z_')
   env "CARGO_TARGET_${v}_LINKER=$BIN/$c-clang" cargo build --release --target $t
-  mkdir -p ../app/src/main/jniLibs/$abi
-  cp "${CARGO_TARGET_DIR:-target}/$t/release/libbud.so" ../app/src/main/jniLibs/$abi/
+  out=${BUD_OUT:-../app/src/main/jniLibs}/$abi
+  mkdir -p "$out"
+  cp "${CARGO_TARGET_DIR:-target}/$t/release/libbud.so" "$out/"
 done; done

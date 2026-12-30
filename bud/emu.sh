@@ -89,6 +89,11 @@ tap "ارسم وزن"; stroke 35 45 40 55; sleep 2; shot 21-weights
 tap "تحريك"; tap "مفتاح (الكل)"; tap "تسجيل تلقائي"; tap "دوب شيت"; sleep 3; shot 22-dopesheet
 tap "تدوير"; adb shell input swipe $((W*30/100)) $((H*35/100)) $((W*42/100)) $((H*55/100)) 900; sleep 3; shot 23-pose
 tap "محرر المنحنيات"; sleep 3; shot 24-graph
+# ───── الدفعة الرابعة: الفيزياء ─────
+tap "مشروع جديد"; tap "إي"; sleep 3
+tap "فيزياء"; tap "شعر"; sleep 2; tap "احسب المحاكاة من جديد"; tap "احسب المحاكاة"; sleep 20; tap "شغّل"; sleep 4; shot 25-hair; tap "وقّف"
+tap "مشروع جديد"; tap "إي"; sleep 3
+tap "فيزياء"; tap "صلب فعال"; tap "احسب المحاكاة"; sleep 10; tap "شغّل"; sleep 8; shot 26-rigid
 adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F > $out/log.txt
 adb shell pidof $P > $out/alive.txt || echo DEAD > $out/alive.txt
 rm -f $out/ui.xml

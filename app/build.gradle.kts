@@ -122,6 +122,20 @@ val rustAndroid by tasks.registering(Exec::class) {
 android.sourceSets["main"].jniLibs.srcDir(jniOut)
 if (!fastTests) tasks.named("preBuild") { dependsOn(rustAndroid) }
 
+// ───── «بُعد»: المحرك الثاني (ثلاثي الأبعاد). كوده بمجلد bud/ ويدخل التطبيق بشاشته وبعملية مستقلة ─────
+val budDir = rootProject.file("bud")
+val budOut = layout.buildDirectory.dir("generated/bud-jni")
+val budAndroid by tasks.registering(Exec::class) {
+    inputs.dir(budDir.resolve("core/src")); inputs.files(budDir.resolve("core/Cargo.toml"), budDir.resolve("build-native.sh"))
+    outputs.dir(budOut)
+    environment("NDK", android.ndkDirectory.path)
+    environment("BUD_OUT", budOut.get().asFile.path)
+    commandLine(listOf("bash", budDir.resolve("build-native.sh").path) + abis.keys)
+}
+android.sourceSets["main"].java.srcDir(budDir.resolve("app/src/main/java"))
+android.sourceSets["main"].jniLibs.srcDir(budOut)
+if (!fastTests) tasks.named("preBuild") { dependsOn(budAndroid) }
+
 // ───── أمثلة موهو: تنبني من ملفاتها الأصلية بمستورد ريشة الحالي ويا كل بناء ─────
 // أي إصلاح بالمستورد يوصل للأمثلة المرفقة بنفس النسخة (examples-src/moho → assets/examples)
 val mohoSrc = rootProject.file("examples-src/moho")
