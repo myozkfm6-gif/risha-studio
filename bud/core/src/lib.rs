@@ -17,6 +17,7 @@ pub mod formats;
 pub mod cinema;
 pub mod curve;
 pub mod paint;
+pub mod pro;
 pub mod edit;
 pub mod engine;
 pub mod extra;

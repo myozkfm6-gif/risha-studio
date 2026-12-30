@@ -1479,3 +1479,63 @@ fn studio_tools_work() {
     assert!(s.command("facs_make", &[]) && s.command("shape_drive", &[0.0, 1.0]));
     s.update_pose();
 }
+
+#[test]
+fn pro_tools_attributes_cad_groom_layers() {
+    use crate::scene::Scene;
+    let mut s = Scene::new();
+    let n = s.object().mesh.pos.len();
+    assert!(s.command("attr_new", &[0.0]));
+    assert!(s.command("attr_mask", &[0.0]));
+    assert!(s.object().mesh.mask.iter().any(|&v| v > 0.9) && s.object().mesh.mask.iter().any(|&v| v < 0.1));
+    assert!(s.command("attr_show", &[0.0]));
+    assert_eq!(s.object().mesh.paint.colors.len(), n);
+    s.picked = vec![0, 1];
+    assert!(s.command("cad_add", &[0.0, 0.5]));
+    let p = &s.object().mesh.pos;
+    assert!((crate::math::dist(p[0], p[1]) - 0.5).abs() < 1e-4);
+    assert!(s.command("material_layer", &[2.0, -1.0, 1.0]));
+    s.object().mesh.mask.iter_mut().for_each(|m| *m = 0.0);
+    let before = s.objects.len();
+    assert!(s.command("groom", &[200.0]));
+    assert!(s.command("feathers", &[50.0]) && s.objects.len() == before + 2);
+    assert!(s.objects.iter().all(|o| o.mesh.pos.iter().all(|p| p.iter().all(|v| v.is_finite()))));
+    // انزلاق الجلد وأنماط الأشكال
+    s.active = 0;
+    assert!(s.command("shape_new", &[0.0]) && s.command("shape_done", &[]));
+    assert!(s.command("shape_mode", &[0.0]) && s.object().deform.shapes[0].mode == 1);
+    assert!(s.command("skin_slide", &[0.5]));
+}
+
+#[test]
+fn formats_skin_usdz_and_animated_glb() {
+    use crate::scene::Scene;
+    let mut s = Scene::new();
+    let n = s.object().mesh.pos.len();
+    s.rig.bones.push(crate::rig::Bone { name: "أ".into(), head: [0.0, -1.0, 0.0], tail: [0.0, 0.0, 0.0], segments: 1, ease_in: 1.0, ease_out: 1.0, radius: 0.1, ..Default::default() });
+    s.rig.bones.push(crate::rig::Bone { name: "ب".into(), parent: Some(0), head: [0.0, 0.0, 0.0], tail: [0.0, 1.0, 0.0], segments: 1, ease_in: 1.0, ease_out: 1.0, radius: 0.1, ..Default::default() });
+    s.rig.pose.resize_with(2, Default::default);
+    let w: Vec<f32> = s.object().mesh.pos.iter().map(|p| if p[1] > 0.0 { 1.0 } else { 0.0 }).collect();
+    s.object().deform.groups.push(crate::armature::Group { name: "ب".into(), w: w.clone(), locked: false });
+    let fbx = s.export("a.fbx");
+    let (bones, weights) = crate::formats::fbx_rig(&fbx).expect("هيكل");
+    assert_eq!(bones.len(), 2);
+    assert_eq!(bones[1].2, Some(0));
+    assert_eq!(weights[0][0].0, "ب");
+    assert_eq!(weights[0][0].1, w);
+    let mut back = Scene::new();
+    back.import("a.fbx", &fbx).unwrap();
+    assert_eq!(back.rig.bones.len(), 2);
+    assert_eq!(back.objects.last().unwrap().deform.groups.len(), 1);
+    let z = s.export("a.usdz");
+    assert_eq!(&z[..2], b"PK");
+    assert_eq!(z.windows(5).position(|x| x == b"#usda").unwrap() % 64, 0);
+    // حركة: مفتاح دوران يطلع أشكال بملف GLB
+    assert_eq!(s.object().mesh.pos.len(), n);
+    let m = s.object().mesh.clone();
+    let moved: Vec<[f32; 3]> = m.pos.iter().map(|p| [p[0] + 1.0, p[1], p[2]]).collect();
+    let glb = crate::io::to_glb_anim(&[("ك", &m)], &[vec![m.pos.clone(), moved]], &[0.0, 1.0]);
+    let text = String::from_utf8_lossy(&glb);
+    assert!(text.contains("\"animations\"") && text.contains("\"targets\"") && text.contains("\"weights\""));
+    assert!(crate::io::from_glb(&glb).is_ok());
+}

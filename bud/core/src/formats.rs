@@ -265,7 +265,7 @@ fn write_node(out: &mut Vec<u8>, n: &Node) {
 
 const TICK: i64 = 46_186_158_000;
 
-/// FBX 7.4: المجسمات، وهيكل العظام وحركة العظام (بدون أوزان الربط)
+/// FBX 7.4: المجسمات، وهيكل العظام وحركته وأوزان الربط
 pub fn to_fbx(s: &Scene) -> Vec<u8> {
     let mut objects = Vec::new();
     let mut links = Vec::new();
@@ -365,6 +365,33 @@ pub fn to_fbx(s: &Scene) -> Vec<u8> {
                     links.push(link("OP", curve, curve_node, Some(["d|X", "d|Y", "d|Z"][k])));
                 }
             }
+        }
+    }
+    // أوزان الربط: Skin لكل مجسم وCluster لكل عظم إله مجموعة بنفس اسمه
+    let matrix = |t: V3| Prop::Da(vec![1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, t[0] as f64, t[1] as f64, t[2] as f64, 1.0]);
+    for (i, o) in s.objects.iter().enumerate().filter(|x| x.1.visible) {
+        let n = o.mesh.pos.len();
+        let bound: Vec<(usize, &[f32])> = o.deform.groups.iter().filter(|g| g.w.len() == n)
+            .filter_map(|g| bones.iter().position(|b| b.name == g.name).map(|b| (b, g.w.as_slice()))).collect();
+        if bound.is_empty() {
+            continue;
+        }
+        let skin = 20_000 + i as i64;
+        objects.push(node("Deformer", vec![Prop::L(skin), Prop::S("\u{0}\u{1}Deformer".into()), Prop::S("Skin".into())], vec![node("Version", vec![Prop::I(101)], Vec::new())]));
+        links.push(link("OO", skin, 1000 + i as i64, None));
+        for (b, w) in bound {
+            let cluster = 30_000 + i as i64 * 1000 + b as i64;
+            let index: Vec<i32> = (0..n).filter(|&v| w[v] > 1e-4).map(|v| v as i32).collect();
+            let weights = index.iter().map(|&v| w[v as usize] as f64).collect();
+            objects.push(node("Deformer", vec![Prop::L(cluster), Prop::S(format!("{}\u{0}\u{1}SubDeformer", bones[b].name)), Prop::S("Cluster".into())], vec![
+                node("Version", vec![Prop::I(100)], Vec::new()),
+                node("Indexes", vec![Prop::Ia(index)], Vec::new()),
+                node("Weights", vec![Prop::Da(weights)], Vec::new()),
+                node("Transform", vec![matrix(bones[b].head.map(|c| -c))], Vec::new()),
+                node("TransformLink", vec![matrix(bones[b].head)], Vec::new()),
+            ]));
+            links.push(link("OO", cluster, skin, None));
+            links.push(link("OO", 5000 + b as i64, cluster, None));
         }
     }
     let setting = |name: &str, v: i32| node("P", vec![Prop::S(name.into()), Prop::S("int".into()), Prop::S("Integer".into()), Prop::S(String::new()), Prop::I(v)], Vec::new());
@@ -493,4 +520,107 @@ pub fn from_fbx(data: &[u8]) -> Result<Vec<Mesh>, String> {
         }
     }
     if out.is_empty() { Err("ماكو مجسمات بالملف".into()) } else { Ok(out) }
+}
+
+/// هيكل وأوزان ملف FBX: العظام (اسم، رأس، أب) ولكل مجسم مجموعات أوزانه بترتيب from_fbx
+#[allow(clippy::type_complexity)]
+pub fn fbx_rig(data: &[u8]) -> Option<(Vec<(String, V3, Option<usize>)>, Vec<Vec<(String, Vec<f32>)>>)> {
+    if !data.starts_with(b"Kaydara FBX Binary") || data.len() < 27 {
+        return None;
+    }
+    let version = u32::from_le_bytes(data[23..27].try_into().ok()?);
+    let (mut at, mut budget) = (27, 256usize << 20);
+    let roots = read_nodes(data, &mut at, data.len(), version >= 7500, 0, &mut budget)?;
+    let id = |n: &Node| match n.props.first() { Some(Prop::L(v)) => *v, _ => 0 };
+    let text = |n: &Node, i: usize| match n.props.get(i) { Some(Prop::S(v)) => v.split('\u{0}').next().unwrap_or("").to_string(), _ => String::new() };
+    let objects: Vec<&Node> = roots.iter().filter(|n| n.name == "Objects").flat_map(|n| &n.kids).collect();
+    let links: Vec<(i64, i64)> = roots.iter().filter(|n| n.name == "Connections").flat_map(|n| &n.kids)
+        .filter_map(|c| match (c.props.get(1), c.props.get(2)) { (Some(Prop::L(a)), Some(Prop::L(b))) => Some((*a, *b)), _ => None }).collect();
+    let limbs: Vec<&&Node> = objects.iter().filter(|n| n.name == "Model" && text(n, 2) == "LimbNode").take(512).collect();
+    if limbs.is_empty() {
+        return None;
+    }
+    let local: Vec<V3> = limbs.iter().map(|m| {
+        m.kids.iter().filter(|k| k.name == "Properties70").flat_map(|k| &k.kids).find(|p| text(p, 0) == "Lcl Translation").map_or([0.0; 3], |p| {
+            [4, 5, 6].map(|i| match p.props.get(i) { Some(Prop::D(v)) => *v as f32, _ => 0.0 })
+        })
+    }).collect();
+    let parent: Vec<Option<usize>> = limbs.iter().map(|m| {
+        links.iter().filter(|l| l.0 == id(m)).find_map(|l| limbs.iter().position(|x| id(x) == l.1))
+    }).collect();
+    let head = |mut i: usize| {
+        let mut p = local[i];
+        for _ in 0..limbs.len() {
+            let Some(up) = parent[i] else { break };
+            i = up;
+            p = crate::math::add(p, local[i]);
+        }
+        p
+    };
+    let bones = (0..limbs.len()).map(|i| (text(limbs[i], 1), head(i), parent[i])).collect();
+    let mut weights = Vec::new();
+    for geo in objects.iter().filter(|n| n.name == "Geometry") {
+        let count = match geo.kids.iter().find(|k| k.name == "Vertices").and_then(|k| k.props.first()) { Some(Prop::Da(v)) => v.len() / 3, _ => continue };
+        let mut groups = Vec::new();
+        for skin in links.iter().filter(|l| l.1 == id(geo)).map(|l| l.0) {
+            for cluster in objects.iter().filter(|n| n.name == "Deformer" && links.contains(&(id(n), skin))) {
+                let find = |name: &str| cluster.kids.iter().find(|k| k.name == name).and_then(|k| k.props.first());
+                let (Some(Prop::Ia(index)), Some(Prop::Da(w))) = (find("Indexes"), find("Weights")) else { continue };
+                let bone = limbs.iter().find(|m| links.contains(&(id(m), id(cluster)))).map(|m| text(m, 1)).unwrap_or_else(|| text(cluster, 1));
+                let mut full = vec![0.0; count];
+                for (&v, &x) in index.iter().zip(w) {
+                    if let Some(slot) = full.get_mut(v as usize) {
+                        *slot = x as f32;
+                    }
+                }
+                groups.push((bone, full));
+            }
+        }
+        weights.push(groups);
+    }
+    Some((bones, weights))
+}
+
+/// USDZ: أرشيف بدون ضغط وكل ملف داخله يبدي على حد 64 بايت
+pub fn usdz(usda: &[u8]) -> Vec<u8> {
+    let name = b"scene.usda";
+    let extra = (64 - (30 + name.len() + 4) % 64) % 64 + 4;
+    let (crc, size) = (crc32(usda), usda.len() as u32);
+    let mut out = Vec::new();
+    let fields = |out: &mut Vec<u8>| {
+        for v in [20u16, 0, 0, 0, 0x21] {
+            out.extend(v.to_le_bytes());
+        }
+        for v in [crc, size, size] {
+            out.extend(v.to_le_bytes());
+        }
+        out.extend((name.len() as u16).to_le_bytes());
+    };
+    out.extend(0x0403_4b50u32.to_le_bytes());
+    fields(&mut out);
+    out.extend((extra as u16).to_le_bytes());
+    out.extend(name);
+    out.extend(0x1986u16.to_le_bytes());
+    out.extend((extra as u16 - 4).to_le_bytes());
+    out.resize(out.len() + extra - 4, 0);
+    out.extend(usda);
+    let start = out.len() as u32;
+    out.extend(0x0201_4b50u32.to_le_bytes());
+    out.extend(20u16.to_le_bytes());
+    fields(&mut out);
+    for v in [0u16, 0, 0, 0] {
+        out.extend(v.to_le_bytes());
+    }
+    out.extend(0u32.to_le_bytes());
+    out.extend(0u32.to_le_bytes());
+    out.extend(name);
+    let central = out.len() as u32 - start;
+    out.extend(0x0605_4b50u32.to_le_bytes());
+    for v in [0u16, 0, 1, 1] {
+        out.extend(v.to_le_bytes());
+    }
+    out.extend(central.to_le_bytes());
+    out.extend(start.to_le_bytes());
+    out.extend(0u16.to_le_bytes());
+    out
 }

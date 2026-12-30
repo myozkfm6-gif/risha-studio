@@ -50,7 +50,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private static final String[] BRUSH = {"رفع", "حاد", "طين", "شرائط", "طبقة", "نفخ", "كتلة", "تجعيد", "قرص",
             "مسك", "مرن", "خطاف", "تنعيم", "تسوية", "كشط", "ملء", "قناع", "ثني", "قماش"};
     private static final String[] TEXTURE = {"بدون", "حبيبات", "خطوط", "مربعات", "ضوضاء"};
-    private static final String[] TABS = {"نحت", "قناع", "تحرير", "مجسم", "مشهد", "عرض", "تلوين", "كاميرا", "إضاءة", "منحني", "عظام", "تحريك", "فيزياء", "بناء"};
+    private static final String[] TABS = {"نحت", "قناع", "تحرير", "مجسم", "مشهد", "عرض", "تلوين", "كاميرا", "إضاءة", "منحني", "عظام", "تحريك", "فيزياء", "بناء", "احترافي"};
     private static final String[] MODES = {"صلب", "خامات", "مصير"};
     private static final int[] SWATCH = {0xFFD9402E, 0xFFF28C28, 0xFFF2C744, 0xFF4CAF50, 0xFF2E86DE, 0xFF8E44AD, 0xFFF2C9A5, 0xFF8D5A3B, 0xFFFFFFFF, 0xFF9E9E9E, 0xFF424242, 0xFF101010};
     private static final String[] FALLOFF = {"ناعم", "كروي", "خطي", "حاد", "ثابت"};
@@ -1633,7 +1633,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
 
     private void pickExport() {
         String[] names = {"OBJ", "STL (طباعة ثلاثية)", "GLB (glTF)", "3MF (طباعة ثلاثية)", "FBX (مجسمات وعظام وحركة)", "USDA", "MDD (كاش المجسم النشط)", "BUD (المجسم النشط)"};
-        String[] ext = {"obj", "stl", "glb", "3mf", "fbx", "usda", "mdd", "bud"};
+        String[] ext = {"obj", "stl", "glb", "3mf", "fbx", "usda", "usdz", "mdd", "bud"};
         new AlertDialog.Builder(this).setTitle("تصدير").setItems(names, (d, k) -> {
             exportName = "bud." + ext[k];
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)

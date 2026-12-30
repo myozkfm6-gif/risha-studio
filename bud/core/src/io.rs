@@ -143,10 +143,17 @@ pub fn from_stl(data: &[u8]) -> Result<Mesh, String> {
 }
 
 pub fn to_glb(meshes: &[(&str, &Mesh)]) -> Vec<u8> {
+    to_glb_anim(meshes, &[], &[])
+}
+
+/// حركة مخبوزة: لكل مجسم مواقع رؤوسه بكل عينة (فارغة = ثابت)، وtimes بالثواني
+pub fn to_glb_anim(meshes: &[(&str, &Mesh)], frames: &[Vec<Vec<V3>>], times: &[f32]) -> Vec<u8> {
     use serde_json::json;
     let mut bin: Vec<u8> = Vec::new();
     let (mut views, mut accessors, mut gm, mut nodes) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for (name, m) in meshes {
+    let (mut samplers, mut channels) = (Vec::new(), Vec::new());
+    let mut time_accessor = None;
+    for (i, (name, m)) in meshes.iter().enumerate() {
         let mut view = |bin: &mut Vec<u8>, bytes: Vec<u8>, target: u32| {
             views.push(json!({"buffer":0,"byteOffset":bin.len(),"byteLength":bytes.len(),"target":target}));
             bin.extend(bytes);
@@ -162,11 +169,51 @@ pub fn to_glb(meshes: &[(&str, &Mesh)]) -> Vec<u8> {
         accessors.push(json!({"bufferView":nv,"componentType":5126,"count":m.nor.len(),"type":"VEC3"}));
         accessors.push(json!({"bufferView":iv,"componentType":5125,"count":m.tris.len()*3,"type":"SCALAR"}));
         nodes.push(json!({"mesh":gm.len(),"name":name}));
-        gm.push(json!({"name":name,"primitives":[{"attributes":{"POSITION":a,"NORMAL":a+1},"indices":a+2}]}));
+        let mut primitive = json!({"attributes":{"POSITION":a,"NORMAL":a+1},"indices":a+2});
+        let moving = frames.get(i).filter(|f| f.len() == times.len() && f.len() > 1 && f.iter().all(|p| p.len() == m.pos.len()) && f.iter().any(|p| p != &m.pos));
+        let mut mesh = json!({"name":name});
+        if let Some(moving) = moving {
+            let mut add_view = |bin: &mut Vec<u8>, bytes: Vec<u8>| {
+                views.push(json!({"buffer":0,"byteOffset":bin.len(),"byteLength":bytes.len()}));
+                bin.extend(bytes);
+                views.len() - 1
+            };
+            let mut targets = Vec::new();
+            for frame in moving {
+                let delta: Vec<V3> = frame.iter().zip(&m.pos).map(|(a, b)| [a[0] - b[0], a[1] - b[1], a[2] - b[2]]).collect();
+                let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+                for d in &delta {
+                    for k in 0..3 {
+                        (lo[k], hi[k]) = (lo[k].min(d[k]), hi[k].max(d[k]));
+                    }
+                }
+                let v = add_view(&mut bin, floats(&delta));
+                targets.push(json!({"POSITION":accessors.len()}));
+                accessors.push(json!({"bufferView":v,"componentType":5126,"count":delta.len(),"type":"VEC3","min":lo,"max":hi}));
+            }
+            let n = moving.len();
+            let input = *time_accessor.get_or_insert_with(|| {
+                let v = add_view(&mut bin, times.iter().flat_map(|t| t.to_le_bytes()).collect());
+                accessors.push(json!({"bufferView":v,"componentType":5126,"count":times.len(),"type":"SCALAR","min":[times[0]],"max":[times[times.len()-1]]}));
+                accessors.len() - 1
+            });
+            let weights: Vec<u8> = (0..n * n).flat_map(|k| if k / n == k % n { 1.0f32 } else { 0.0 }.to_le_bytes()).collect();
+            let v = add_view(&mut bin, weights);
+            accessors.push(json!({"bufferView":v,"componentType":5126,"count":n*n,"type":"SCALAR"}));
+            channels.push(json!({"sampler":samplers.len(),"target":{"node":i,"path":"weights"}}));
+            samplers.push(json!({"input":input,"output":accessors.len()-1,"interpolation":"LINEAR"}));
+            primitive["targets"] = json!(targets);
+            mesh["weights"] = json!(vec![0.0; n]);
+        }
+        mesh["primitives"] = json!([primitive]);
+        gm.push(mesh);
     }
-    let doc = json!({"asset":{"version":"2.0","generator":"Risha Bud"},"scene":0,
+    let mut doc = json!({"asset":{"version":"2.0","generator":"Risha Bud"},"scene":0,
         "scenes":[{"nodes":(0..nodes.len()).collect::<Vec<_>>()}],"nodes":nodes,"meshes":gm,
         "buffers":[{"byteLength":bin.len()}],"bufferViews":views,"accessors":accessors});
+    if !channels.is_empty() {
+        doc["animations"] = json!([{"name":"حركة","samplers":samplers,"channels":channels}]);
+    }
     let mut js = serde_json::to_vec(&doc).unwrap();
     js.resize(js.len().div_ceil(4) * 4, b' ');
     bin.resize(bin.len().div_ceil(4) * 4, 0);

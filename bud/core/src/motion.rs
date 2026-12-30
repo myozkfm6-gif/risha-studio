@@ -448,7 +448,7 @@ impl Scene {
                     }
                 }
             }
-            o.deform.shapes.push(Shape { name: name.into(), pos, value: 0.0 });
+            o.deform.shapes.push(Shape { name: name.into(), pos, value: 0.0, mode: 0 });
         }
         true
     }

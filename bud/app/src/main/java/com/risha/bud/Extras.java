@@ -51,9 +51,61 @@ final class Extras {
             case 11: motion(a); break;
             case 12: physics(a); break;
             case 13: build(a); break;
+            case 14: pro(a); break;
             default:
         }
     }
+
+    // ───────────── احترافي ─────────────
+
+    private static void pro(MainActivity a) {
+        a.title("خصلات شعر وريش (على القناع أو الكل)");
+        a.button("خصلات شعر…", () -> ask(a, "خصلات", new String[]{"العدد", "الطول", "الانسدال", "تمشيط يمين", "تمشيط فوق", "تمشيط أمام", "التجمع 0-1"},
+            new float[]{900, 0.3f, 0.6f, 0, 0, 0, 0.5f}, v -> a.command("groom", v)));
+        a.button("ريش…", () -> ask(a, "ريش", new String[]{"العدد", "الطول", "الانسدال", "تمشيط يمين", "تمشيط فوق", "تمشيط أمام", "التجمع 0-1"},
+            new float[]{250, 0.35f, 0.6f, 0, 0, -0.6f, 0}, v -> a.command("feathers", v)));
+        a.title("خصائص الهندسة");
+        GridLayout g = a.grid(3);
+        String[] kinds = {"ارتفاع", "انحناء", "قناع", "ضجيج", "بعد"};
+        for (int i = 0; i < kinds.length; i++) a.commandCell(g, "+ " + kinds[i], "attr_new", i);
+        info(a, j -> {
+            JSONArray at = j.getJSONArray("attrs");
+            for (int i = 0; i < at.length(); i++) {
+                final int k = i;
+                a.title("خاصية: " + at.getString(i));
+                GridLayout r = a.grid(3);
+                a.commandCell(r, "لوّنها", "attr_show", k);
+                a.commandCell(r, "صيرها قناع", "attr_mask", k);
+                a.commandCell(r, "برّز بيها", "attr_displace", k, 0.15f);
+                a.commandCell(r, "غوّر بيها", "attr_displace", k, -0.15f);
+                a.commandCell(r, "احذفها", "attr_delete", k);
+                a.button("طبقة خامة على «" + at.getString(k) + "»…", () -> pick(a, "الخامة", MATERIALS, p -> a.command("material_layer", p, k, 1)));
+            }
+            a.title("خامات بطبقات");
+            a.button("طبقة خامة على الكل…", () -> pick(a, "الخامة", MATERIALS, p -> ask(a, "قوة الطبقة", new String[]{"0 إلى 1"}, new float[]{0.5f}, v -> a.command("material_layer", p, -1, v[0]))));
+            a.button("بروز من صورة النسيج…", () -> ask(a, "بروز من صورة", new String[]{"القوة"}, new float[]{0.15f}, v -> a.command("image_displace", v)));
+            a.title("قيود دقيقة (اختار رؤوس بتبويب تحرير)");
+            GridLayout c = a.grid(2);
+            a.button("طول بين رأسين…", () -> ask(a, "الطول", new String[]{"الطول"}, new float[]{0.5f}, v -> a.command("cad_add", 0, v[0])));
+            a.button("زاوية ثلاث رؤوس…", () -> ask(a, "الزاوية", new String[]{"بالدرجات"}, new float[]{90}, v -> a.command("cad_add", 2, v[0])));
+            a.commandCell(c, "استقامة X", "cad_add", 1, 0);
+            a.commandCell(c, "استقامة Y", "cad_add", 1, 1);
+            a.commandCell(c, "استقامة Z", "cad_add", 1, 2);
+            a.commandCell(c, "طولين متساويين", "cad_add", 3);
+            a.commandCell(c, "أعد حل القيود (" + j.getInt("cad") + ")", "cad_solve");
+            a.commandCell(c, "امسح القيود", "cad_clear");
+            a.title("مزج طبقات النحت (الأشكال بتبويب عظام)");
+            String[] modes = {"إضافة", "استبدال", "الأبعد", "طرح"};
+            JSONArray shapes = j.getJSONArray("shapes"), m = j.getJSONArray("modes");
+            for (int i = 0; i < shapes.length(); i++) {
+                final int k = i;
+                a.button(shapes.getString(i) + " — " + modes[m.getInt(i) % 4], () -> { a.command("shape_mode", k); a.show(14); });
+            }
+            a.commit("انزلاق الجلد عند المفاصل", (float) j.getDouble("slide"), 0, 1, v -> a.command("skin_slide", v));
+        });
+    }
+
+    private static final String[] MATERIALS = {"بلاستك", "حديد", "ذهب", "زجاج", "بشرة", "خشب", "طابوق", "رخام", "مطاط", "قماش", "ماي", "كرتون", "عين", "شعر", "صدأ"};
 
     // ───────────── أدوات ─────────────
 

@@ -46,12 +46,19 @@ pub struct Shape {
     pub name: String,
     pub pos: Vec<V3>,
     pub value: f32,
+    /// 0 إضافة، 1 استبدال، 2 الأبعد يغلب، 3 طرح
+    #[serde(default)]
+    pub mode: u8,
 }
 
 /// بيانات التشويه والأشكال الخاصة بمجسم
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Deform {
+    /// خصائص الهندسة وقيود الدقة وانزلاق الجلد
+    pub attrs: Vec<crate::pro::Attr>,
+    pub cad: Vec<crate::pro::Cad>,
+    pub slide: f32,
     /// مجموعات UV محفوظة
     pub uv_sets: Vec<Vec<[f32; 2]>>,
     /// أشكال تصحيحية: (رقم الشكل، العظم، زاوية الامتلاء)
@@ -407,7 +414,14 @@ impl Scene {
             let mut pos = o.mesh.pos.clone();
             for &(s, value) in &shapes {
                 for v in 0..n {
-                    pos[v] = add(pos[v], mul(sub(s.pos[v], o.mesh.pos[v]), value));
+                    let delta = sub(s.pos[v], o.mesh.pos[v]);
+                    pos[v] = match s.mode {
+                        1 => lerp(pos[v], s.pos[v], value.clamp(0.0, 1.0)),
+                        2 if len(mul(delta, value)) <= len(sub(pos[v], o.mesh.pos[v])) => pos[v],
+                        2 => add(o.mesh.pos[v], mul(delta, value)),
+                        3 => sub(pos[v], mul(delta, value)),
+                        _ => add(pos[v], mul(delta, value)),
+                    };
                 }
             }
             if let Some(skin) = &skin {
@@ -440,6 +454,27 @@ impl Scene {
                         if let Some(r) = skin.blend_dual(q, &bound, v, p) {
                             let rest = (1.0 - total).max(0.0);
                             pos[v] = add(mul(r, 1.0 - rest), mul(p, rest));
+                        }
+                    }
+                }
+                if d.slide > 0.0 {
+                    // انزلاق الجلد: الرؤوس تتوزع على السطح حول المفصل بدون ما ينكمش
+                    for _ in 0..3 {
+                        let from = pos.clone();
+                        for v in 0..n {
+                            let near = o.mesh.near.get(v);
+                            if near.is_empty() {
+                                continue;
+                            }
+                            let avg = mul(near.iter().fold([0.0; 3], |x, &u| add(x, from[u as usize])), 1.0 / near.len() as f32);
+                            let mut nor = [0.0; 3];
+                            for &f in o.mesh.faces.get(v) {
+                                let t = o.mesh.tris[f as usize].map(|i| from[i as usize]);
+                                nor = add(nor, cross(sub(t[1], t[0]), sub(t[2], t[0])));
+                            }
+                            let nor = norm(nor);
+                            let step = sub(avg, from[v]);
+                            pos[v] = add(from[v], mul(sub(step, mul(nor, dot(step, nor))), d.slide));
                         }
                     }
                 }
@@ -1336,7 +1371,7 @@ impl Scene {
                 if o.deform.editing != 0 { return false; }
                 if name == "shape_new" {
                     let label = format!("شكل {}", o.deform.shapes.len() + 1);
-                    o.deform.shapes.push(Shape { name: label, pos: o.mesh.pos.clone(), value: 0.0 });
+                    o.deform.shapes.push(Shape { name: label, pos: o.mesh.pos.clone(), value: 0.0, mode: 0 });
                 }
                 let k = if name == "shape_new" { o.deform.shapes.len() - 1 } else { i };
                 let Some(s) = o.deform.shapes.get(k).filter(|s| s.pos.len() == o.mesh.pos.len()) else { return false };

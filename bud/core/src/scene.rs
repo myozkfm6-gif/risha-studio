@@ -126,6 +126,9 @@ impl Scene {
             self.show_rest = a.first().copied().unwrap_or(0.0) > 0.5;
             return true;
         }
+        if let Some(done) = self.pro_command(name, a) {
+            return done;
+        }
         if let Some(done) = self.studio_command(name, a) {
             return done;
         }
@@ -822,7 +825,13 @@ impl Scene {
         }
         if lower.ends_with(".fbx") || lower.ends_with(".usda") || lower.ends_with(".usd") {
             let parts = if lower.ends_with(".fbx") { crate::formats::from_fbx(data)? } else { crate::formats::from_usda(&String::from_utf8_lossy(data))? };
-            return self.import_parts(parts);
+            let rig = if lower.ends_with(".fbx") { crate::formats::fbx_rig(data) } else { None };
+            let (first, place) = (self.objects.len(), import_frame(&parts));
+            self.import_parts(parts)?;
+            if let Some((bones, weights)) = rig {
+                self.attach_rig(first, place, bones, weights);
+            }
+            return Ok(());
         }
         if lower.ends_with(".bvh") {
             return self.import_bvh(file, data);
@@ -850,16 +859,7 @@ impl Scene {
 
     /// مجسمات ملف خارجي: نوسطها سوية ونخليها بحجم المشهد
     fn import_parts(&mut self, parts: Vec<Mesh>) -> Result<(), String> {
-        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
-        for m in &parts {
-            let (a, b) = m.bounds();
-            for i in 0..3 {
-                lo[i] = lo[i].min(a[i]);
-                hi[i] = hi[i].max(b[i]);
-            }
-        }
-        let c = mul(add(lo, hi), 0.5);
-        let k = 2.0 / (0..3).map(|i| hi[i] - lo[i]).fold(1e-6, f32::max);
+        let (c, k) = import_frame(&parts);
         for mut m in parts.into_iter().take(200) {
             for p in &mut m.pos {
                 *p = mul(sub(*p, c), k);
@@ -868,6 +868,24 @@ impl Scene {
             self.add("مستورد", m);
         }
         Ok(())
+    }
+
+    /// هيكل وأوزان ملف مستورد (FBX): العظام بنفس توسيط المجسمات
+    #[allow(clippy::type_complexity)]
+    fn attach_rig(&mut self, first: usize, (c, k): (V3, f32), bones: Vec<(String, V3, Option<usize>)>, weights: Vec<Vec<(String, Vec<f32>)>>) {
+        let base = self.rig.bones.len();
+        let place = |p: V3| mul(sub(p, c), k);
+        for (i, (name, head, parent)) in bones.iter().enumerate() {
+            let tail = bones.iter().find(|b| b.2 == Some(i)).map_or_else(|| add(place(*head), [0.0, 0.15, 0.0]), |b| place(b.1));
+            self.rig.bones.push(crate::rig::Bone { name: name.clone(), parent: parent.map(|p| base + p), head: place(*head), tail, segments: 1, ease_in: 1.0, ease_out: 1.0, radius: 0.1, ..Default::default() });
+        }
+        self.rig.pose.resize_with(self.rig.bones.len(), Default::default);
+        for (o, groups) in self.objects[first..].iter_mut().zip(weights) {
+            let n = o.mesh.pos.len();
+            for (name, w) in groups.into_iter().filter(|g| g.1.len() == n) {
+                o.deform.groups.push(crate::armature::Group { name, w, locked: false });
+            }
+        }
     }
 
     /// كل مجسمات ملف بلندر: نوسطها وياها ونخليها بحجم المشهد
@@ -923,10 +941,48 @@ impl Scene {
             let o = &self.objects[self.active];
             let still = vec![o.mesh.pos.clone()];
             crate::formats::to_mdd(if o.cache.is_empty() { &still } else { &o.cache })
+        } else if lower.ends_with(".usdz") {
+            crate::formats::usdz(crate::formats::to_usda(self).as_bytes())
         } else {
-            io::to_glb(&list)
+            let (frames, times) = self.baked_frames();
+            io::to_glb_anim(&list, &frames, &times)
         }
     }
+
+    /// مواقع رؤوس كل مجسم ظاهر على طول الخط الزمني (لحد 96 عينة)، فارغ إذا ماكو حركة
+    fn baked_frames(&self) -> (Vec<Vec<Vec<V3>>>, Vec<f32>) {
+        if self.rig.actions.iter().all(|a| a.channels.is_empty()) {
+            return Default::default();
+        }
+        let Ok(mut copy) = Scene::load(&self.save()) else { return Default::default() };
+        let end = copy.stage.end.clamp(1, 1200);
+        let step = end.div_ceil(95).max(1);
+        let mut frames: Vec<Vec<Vec<V3>>> = vec![Vec::new(); copy.objects.iter().filter(|o| o.visible).count()];
+        let mut times = Vec::new();
+        for f in (0..=end).step_by(step as usize) {
+            copy.stage.frame = f;
+            copy.animate(f as f32);
+            copy.update_pose();
+            for (slot, o) in frames.iter_mut().zip(copy.objects.iter().filter(|o| o.visible)) {
+                slot.push(o.posed.as_ref().map_or_else(|| o.mesh.pos.clone(), |p| p.0.clone()));
+            }
+            times.push(f as f32 / 24.0);
+        }
+        (frames, times)
+    }
+}
+
+/// مركز وتكبير المجسمات المستوردة حتى تصير بحجم المشهد
+fn import_frame(parts: &[Mesh]) -> (V3, f32) {
+    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+    for m in parts {
+        let (a, b) = m.bounds();
+        for i in 0..3 {
+            lo[i] = lo[i].min(a[i]);
+            hi[i] = hi[i].max(b[i]);
+        }
+    }
+    (mul(add(lo, hi), 0.5), 2.0 / (0..3).map(|i| hi[i] - lo[i]).fold(1e-6, f32::max))
 }
 
 /// المجسم الجديد يطلع أصغر وعلى جنب حتى ما يغطي الموجود
@@ -1025,6 +1081,10 @@ impl Scene {
             "note": self.world.meta.note,
             "shapes": o.deform.shapes.iter().map(|s| s.name.clone()).collect::<Vec<_>>(),
             "uv_sets": o.deform.uv_sets.len(),
+            "attrs": o.deform.attrs.iter().map(|x| x.name.clone()).collect::<Vec<_>>(),
+            "cad": o.deform.cad.len(),
+            "modes": o.deform.shapes.iter().map(|s| s.mode).collect::<Vec<_>>(),
+            "slide": o.deform.slide,
         }).to_string()
     }
 }
