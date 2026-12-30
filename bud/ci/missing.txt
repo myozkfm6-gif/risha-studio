@@ -2,6 +2,3 @@ MISSING 480
 MISSING صيّر صورة PNG
 MISSING save-button
 MISSING png
-MISSING صيّر فيديو MP4
-MISSING save-button
-MISSING mp4
