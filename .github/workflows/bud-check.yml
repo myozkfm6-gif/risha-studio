@@ -3,6 +3,9 @@ on:
   push:
     branches: [claude/clever-curie-rvmbut]
     paths: ['.github/workflows/bud-check.yml', 'bud/**']
+concurrency:
+  group: bud-check
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -36,4 +39,7 @@ jobs:
         if: always()
         run: |
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git add -f bud/ci; git commit -qm "لقطات فحص بُعد من المحاكي"; git pull -q --rebase; git push -q
+          rm -rf /tmp/ci; cp -r bud/ci /tmp/ci
+          git fetch -q origin "$GITHUB_REF_NAME"; git reset -q --hard FETCH_HEAD
+          rm -rf bud/ci; cp -r /tmp/ci bud/ci
+          git add -A -f bud/ci; git commit -qm "لقطات فحص بُعد من المحاكي"; git push -q origin HEAD:"$GITHUB_REF_NAME"
