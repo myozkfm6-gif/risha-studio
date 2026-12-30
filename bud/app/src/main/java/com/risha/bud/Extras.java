@@ -28,7 +28,7 @@ import org.json.JSONObject;
 
 /** أزرار ميزات النمذجة والعمارة والعظام والحركة والفيزياء والخامات والرندر والملفات */
 final class Extras {
-    static final int TRACE = 6, DECAL = 7, QUEUE = 8;
+    static final int TRACE = 6, DECAL = 7, QUEUE = 8, REFERENCE = 9;
     private static int generation, samples = 64, traceW = 1280, traceH = 720;
     private static boolean denoise = true;
     private static final String[] ASSETS = {"طاولة", "كرسي", "سرير", "عمود", "مصباح شارع", "سياج", "رف", "كنبة", "دولاب", "نافورة"};
@@ -339,6 +339,13 @@ final class Extras {
         a.commandCell(g, "كامل", "lod_show", 0);
         a.commandCell(g, "نص", "lod_show", 1);
         a.commandCell(g, "خفيف", "lod_show", 2);
+        a.title("صورة مرجعية (تشريح أو رسمة تنحت عليها)");
+        a.button("اختار صورة…", () -> a.startActivityForResult(
+            new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), REFERENCE));
+        if (a.reference.getVisibility() == android.view.View.VISIBLE) {
+            a.commit("شفافيتها", a.reference.getAlpha(), 0.05f, 1, v -> a.reference.setAlpha(v));
+            a.button("شيلها", () -> { a.reference.setImageDrawable(null); a.reference.setVisibility(android.view.View.GONE); a.show(5); });
+        }
         a.title("ظلال الحركة");
         GridLayout o = a.grid(2);
         numberCell(a, o, "ظلال", "onion_add", new String[]{"الخطوة بالإطارات", "العدد كل جهة"}, 6, 2);
@@ -560,6 +567,26 @@ final class Extras {
         if (request == TRACE) trace(a, uri);
         else if (request == DECAL) decal(a, uri);
         else if (request == QUEUE) queue(a, uri);
+        else if (request == REFERENCE) reference(a, uri);
+    }
+
+    private static void reference(MainActivity a, Uri uri) {
+        try (InputStream in = a.getContentResolver().openInputStream(uri)) {
+            byte[] bytes = MainActivity.all(in);
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+            o.inSampleSize = 1;
+            while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 1600) o.inSampleSize *= 2;
+            o.inJustDecodeBounds = false;
+            Bitmap b = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+            if (b == null) { a.toast("مو صورة"); return; }
+            a.reference.setImageBitmap(b);
+            a.reference.setVisibility(android.view.View.VISIBLE);
+            a.show(5);
+        } catch (java.io.IOException e) {
+            a.toast("ما انقرا الملف");
+        }
     }
 
     private static void decal(MainActivity a, Uri uri) {

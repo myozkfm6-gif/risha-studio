@@ -81,6 +81,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private boolean follow;
     boolean rendering;
     private Timeline timeline;
+    android.widget.ImageView reference;
     private int sheet, source = -1, wave;
     private float gain = 1, pivotX, pivotY;
     private boolean multi, adding, boneTail, restSent, weightsSent;
@@ -106,6 +107,10 @@ public final class MainActivity extends Activity implements Viewport.Listener {
 
         FrameLayout stage = new FrameLayout(this);
         stage.addView(gl);
+        reference = new android.widget.ImageView(this);
+        reference.setAlpha(0.4f);
+        reference.setVisibility(View.GONE);
+        stage.addView(reference, new FrameLayout.LayoutParams(-1, -1));
         stage.addView(lasso);
         status = label("", 12, Color.WHITE);
         status.setPadding(dp(8), dp(4), dp(8), dp(4));
