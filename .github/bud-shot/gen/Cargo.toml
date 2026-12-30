@@ -1,0 +1,9 @@
+[package]
+name = "chair"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+bud = { path = "../../../bud/core" }
+[profile.release]
+opt-level = 3
+[workspace]
