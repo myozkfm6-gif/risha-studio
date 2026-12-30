@@ -1,0 +1,31 @@
+MISSING مسك
+MISSING قناع
+MISSING مستطيل
+MISSING تحرير
+MISSING تحديد بالضغط
+MISSING سحب
+MISSING مجسم
+MISSING إعادة بناء
+MISSING عرض
+MISSING عرض سلكي
+MISSING عرض سلكي
+MISSING مشهد
+MISSING + مكعب
+MISSING تراجع
+MISSING السجل
+MISSING مجسم
+MISSING تحريك المجسم
+MISSING تحريك المجسم
+MISSING ارسم على المجسم
+MISSING تحرير
+MISSING تحديد رأس
+MISSING حفظ نسخة
+MISSING صورة جديدة بهذا اللون
+MISSING على الصورة
+MISSING 480
+MISSING صيّر صورة PNG
+MISSING save-button
+MISSING png
+MISSING صيّر فيديو MP4
+MISSING save-button
+MISSING mp4
