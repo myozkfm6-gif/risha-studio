@@ -15,8 +15,8 @@ cleanup; fallocate -l 6G $S && chmod 600 $S && mkswap $S >/dev/null && swapon $S
 echo 900 > /proc/self/oom_score_adj 2>/dev/null || true   # إذا ضاقت الذاكرة نموت احنه مو البوت
 echo "SPEC services: $(systemctl is-active risha-bot risha-mcp | tr '\n' ' ')"
 set +e
-HF_HOME=$D/hf nice -n 10 taskset -c $C $D/venv/bin/python $D/gen.py
+for n in 1 2 3 4 5 6 7 8; do [ $(ls $D/out/lion*.png 2>/dev/null | wc -l) -ge 6 ] && break; HF_HOME=$D/hf nice -n 10 taskset -c $C $D/venv/bin/python $D/gen.py; done
 RC=$?; set -e
 echo "SPEC exit=$RC services after: $(systemctl is-active risha-bot risha-mcp | tr '\n' ' ')"
-[ -f $D/out/log.json ] && echo "SPEC log $(cat $D/out/log.json)"
+[ -f $D/out/log.json ] && echo "SPEC images=$(ls $D/out/lion*.png | wc -l) seconds=$(cat $D/out/sec* 2>/dev/null | tr '\n' ' ') $(cat $D/out/sec1 >/dev/null 2>&1; true)"
 tar czf /tmp/imggen-out.tgz -C $D out
