@@ -54,6 +54,7 @@ final class Icons extends Drawable {
             case "منحني": return "M 3 18 C 9 18 7 6 12 6 C 17 6 15 18 21 6 O 3 18 1.5 O 21 6 1.5";
             case "عظام": return "M 8 14 L 14 8 O 6 14 2.3 O 10 18 2.3 O 14 6 2.3 O 18 10 2.3";
             case "تحريك": return "M 4 5 L 20 5 L 20 19 L 4 19 Z M 10 8 L 16 12 L 10 16 Z";
+            case "بناء": return "M 4 20 L 4 10 L 12 4 L 20 10 L 20 20 Z M 10 20 L 10 14 L 14 14 L 14 20";
             case "فيزياء": return "O 12 12 2 M 3 12 C 3 7 21 7 21 12 C 21 17 3 17 3 12 Z M 7 4 C 12 1 21 17 17 20 C 12 23 3 7 7 4 Z";
             case "تراجع": return "M 9 5 L 4 10 L 9 15 M 4 10 L 14 10 C 21 10 21 19 14 19 L 11 19";
             case "إعادة": return "M 15 5 L 20 10 L 15 15 M 20 10 L 10 10 C 3 10 3 19 10 19 L 13 19";

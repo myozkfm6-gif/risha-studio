@@ -901,6 +901,14 @@ impl Scene {
     pub fn export(&self, file: &str) -> Vec<u8> {
         let list: Vec<(&str, &Mesh)> = self.objects.iter().filter(|o| o.visible).map(|o| (o.name.as_str(), &o.mesh)).collect();
         let lower = file.to_lowercase();
+        // المجسم النشط وحده (لمكتبة الأصول)
+        if lower.ends_with(".bud") {
+            let Ok(mut one) = Scene::load(&self.save()) else { return Vec::new() };
+            let keep = one.objects.swap_remove(self.active);
+            one.objects = vec![keep];
+            one.active = 0;
+            return one.save();
+        }
         if lower.ends_with(".obj") {
             io::to_obj(&list).into_bytes()
         } else if lower.ends_with(".stl") {

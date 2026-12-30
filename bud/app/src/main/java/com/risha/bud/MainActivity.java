@@ -50,16 +50,16 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private static final String[] BRUSH = {"رفع", "حاد", "طين", "شرائط", "طبقة", "نفخ", "كتلة", "تجعيد", "قرص",
             "مسك", "مرن", "خطاف", "تنعيم", "تسوية", "كشط", "ملء", "قناع", "ثني", "قماش"};
     private static final String[] TEXTURE = {"بدون", "حبيبات", "خطوط", "مربعات", "ضوضاء"};
-    private static final String[] TABS = {"نحت", "قناع", "تحرير", "مجسم", "مشهد", "عرض", "تلوين", "كاميرا", "إضاءة", "منحني", "عظام", "تحريك", "فيزياء"};
+    private static final String[] TABS = {"نحت", "قناع", "تحرير", "مجسم", "مشهد", "عرض", "تلوين", "كاميرا", "إضاءة", "منحني", "عظام", "تحريك", "فيزياء", "بناء"};
     private static final String[] MODES = {"صلب", "خامات", "مصير"};
     private static final int[] SWATCH = {0xFFD9402E, 0xFFF28C28, 0xFFF2C744, 0xFF4CAF50, 0xFF2E86DE, 0xFF8E44AD, 0xFFF2C9A5, 0xFF8D5A3B, 0xFFFFFFFF, 0xFF9E9E9E, 0xFF424242, 0xFF101010};
     private static final String[] FALLOFF = {"ناعم", "كروي", "خطي", "حاد", "ثابت"};
     private static final String[] AXIS = {"X", "Y", "Z"};
 
-    private GLSurfaceView gl;
-    private Viewport vp;
+    GLSurfaceView gl;
+    Viewport vp;
     private Gesture lasso;
-    private TextView status;
+    TextView status;
     private LinearLayout panel, tabs;
     private int tab;
 
@@ -78,7 +78,8 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private String exportName;
     private final Button[] tabKeys = new Button[TABS.length];
     private final float[] hsv = {6, 0.79f, 0.85f};
-    private boolean follow, rendering;
+    private boolean follow;
+    boolean rendering;
     private Timeline timeline;
     private int sheet, source = -1, wave;
     private float gain = 1, pivotX, pivotY;
@@ -384,7 +385,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
 
     // ───────────── الأوامر ─────────────
 
-    private void command(String name, float... args) {
+    void command(String name, float... args) {
         gl.queueEvent(() -> {
             boolean ok = Core.command(vp.core, name, args);
             vp.refresh();
@@ -402,7 +403,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
 
     // ───────────── اللوحة الجانبية ─────────────
 
-    private void show(int which) {
+    void show(int which) {
         if (which != tab) tool = 0;
         tab = which;
         for (int i = 0; i < tabKeys.length; i++) paint(tabKeys[i], i == which);
@@ -421,8 +422,10 @@ public final class MainActivity extends Activity implements Viewport.Listener {
             case 9: curveTab(); break;
             case 10: boneTab(); break;
             case 11: animTab(); break;
-            default: physicsTab();
+            case 12: physicsTab(); break;
+            default:
         }
+        Extras.show(this, which);
         sync();
         boolean marks = which == 8 || which == 9;
         gl.queueEvent(() -> vp.marks = marks);
@@ -683,7 +686,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     // ───────────── التلوين ─────────────
 
     /** مزلاج ينطبق من ترفع إصبعك (خطوة تراجع وحدة) */
-    private void commit(String name, float now, float min, float max, Value value) {
+    void commit(String name, float now, float min, float max, Value value) {
         TextView t = label(String.format(Locale.US, "%s: %.2f", name, now), 11, Color.LTGRAY);
         panel.addView(t);
         SeekBar s = new SeekBar(this);
@@ -936,7 +939,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         button("صيّر فيديو MP4", () -> create("video/mp4", "bud.mp4", 4));
     }
 
-    private void create(String type, String name, int request) {
+    void create(String type, String name, int request) {
         stop();
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType(type).putExtra(Intent.EXTRA_TITLE, name), request);
@@ -992,7 +995,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
 
     /** يبلغ النواة: وضع الراحة والأوزان، ويظهر العظام والشريط حسب اللسان */
     private void sync() {
-        boolean rest = tab <= 3 || (tab == 10 && (tool == 15 || tool >= 16));
+        boolean rest = tab <= 3 || tab == 13 || (tab == 10 && (tool == 15 || tool >= 16));
         boolean weights = tab == 10 && tool >= 16;
         boolean bones = tab == 10 || tab == 11;
         if (rest != restSent || weights != weightsSent) {
@@ -1527,7 +1530,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         return d;
     }
 
-    private static byte[] read(File f) {
+    static byte[] read(File f) {
         if (!f.isFile()) return null;
         try (InputStream in = new FileInputStream(f)) {
             return all(in);
@@ -1536,7 +1539,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         }
     }
 
-    private static byte[] all(InputStream in) throws IOException {
+    static byte[] all(InputStream in) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[65536];
         for (int n; (n = in.read(buf)) > 0; ) {
@@ -1547,7 +1550,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     }
 
     /** نكتب بملف مؤقت وبعدين نبدله، حتى ما يتلف المشروع إذا طفى الجهاز */
-    private static boolean write(File f, byte[] data) {
+    static boolean write(File f, byte[] data) {
         File tmp = new File(f.getPath() + ".tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             out.write(data);
@@ -1580,7 +1583,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         new AlertDialog.Builder(this).setTitle("النسخ المحفوظة").setItems(names, (d, i) -> open(read(all[i]))).show();
     }
 
-    private void open(byte[] data) {
+    void open(byte[] data) {
         if (data == null) { toast("ما انقرا الملف"); return; }
         gl.queueEvent(() -> {
             boolean ok = Core.load(vp.core, data);
@@ -1624,8 +1627,8 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     }
 
     private void pickExport() {
-        String[] names = {"OBJ", "STL (طباعة ثلاثية)", "GLB (glTF)"};
-        String[] ext = {"obj", "stl", "glb"};
+        String[] names = {"OBJ", "STL (طباعة ثلاثية)", "GLB (glTF)", "3MF (طباعة ثلاثية)", "FBX (مجسمات وعظام وحركة)", "USDA", "MDD (كاش المجسم النشط)", "BUD (المجسم النشط)"};
+        String[] ext = {"obj", "stl", "glb", "3mf", "fbx", "usda", "mdd", "bud"};
         new AlertDialog.Builder(this).setTitle("تصدير").setItems(names, (d, k) -> {
             exportName = "bud." + ext[k];
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -1636,7 +1639,9 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        if (request == 3 || request == 4) {
+        if (request >= Extras.TRACE) {
+            Extras.result(this, request, uri);
+        } else if (request == 3 || request == 4) {
             save(uri, request == 4);
         } else if (request == 5) {
             importImage(uri);
@@ -1703,11 +1708,11 @@ public final class MainActivity extends Activity implements Viewport.Listener {
 
     // ───────────── عناصر الواجهة ─────────────
 
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
-    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+    void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
 
-    private TextView label(String s, int size, int color) {
+    TextView label(String s, int size, int color) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(size);
@@ -1749,19 +1754,19 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         to.addView(b, new LinearLayout.LayoutParams(-2, dp(36)));
     }
 
-    private void title(String s) {
+    void title(String s) {
         TextView t = label(s, 11, 0xFF9AA4B5);
         t.setPadding(0, dp(8), 0, dp(3));
         panel.addView(t);
     }
 
-    private Button button(String text, Runnable r) {
+    Button button(String text, Runnable r) {
         Button b = key(text, v -> r.run());
         panel.addView(b, new LinearLayout.LayoutParams(-1, dp(36)));
         return b;
     }
 
-    private GridLayout grid(int columns) {
+    GridLayout grid(int columns) {
         GridLayout g = new GridLayout(this);
         g.setColumnCount(columns);
         g.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -1769,7 +1774,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         return g;
     }
 
-    private Button cell(GridLayout g, String text, int columns, View.OnClickListener l) {
+    Button cell(GridLayout g, String text, int columns, View.OnClickListener l) {
         Button b = key(text, l);
         b.setPadding(0, 0, 0, 0);
         GridLayout.LayoutParams p = new GridLayout.LayoutParams();
@@ -1779,7 +1784,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         return b;
     }
 
-    private void commandCell(GridLayout g, String text, String name, float... args) {
+    void commandCell(GridLayout g, String text, String name, float... args) {
         cell(g, text, g.getColumnCount(), v -> command(name, args));
     }
 
@@ -1787,7 +1792,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         cell(g, text, g.getColumnCount(), v -> command(name, name.equals("loop_cut") ? 0.5f : editAmount));
     }
 
-    private void commandButton(String text, String name, float... args) { button(text, () -> command(name, args)); }
+    void commandButton(String text, String name, float... args) { button(text, () -> command(name, args)); }
 
     private void region(String text, int kind, int what) {
         boolean on = tool == 2 && regionKind == kind && regionWhat == what;
@@ -1807,7 +1812,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         cell(g, text, 2, v -> gl.queueEvent(() -> { vp.yaw = yaw; vp.pitch = pitch; }));
     }
 
-    private interface Value { void set(float v); }
+    interface Value { void set(float v); }
 
     private void free(String name, float now, float min, float max, Value value) {
         TextView t = label(String.format(Locale.US, "%s: %.2f", name, now), 11, Color.LTGRAY);

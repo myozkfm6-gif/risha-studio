@@ -94,6 +94,29 @@ tap "مشروع جديد"; tap "إي"; sleep 3
 tap "فيزياء"; tap "شعر"; sleep 2; tap "احسب المحاكاة من جديد"; tap "احسب المحاكاة"; sleep 20; tap "شغّل"; sleep 4; shot 25-hair; tap "وقّف"
 tap "مشروع جديد"; tap "إي"; sleep 3
 tap "فيزياء"; tap "صلب فعال"; tap "احسب المحاكاة"; sleep 10; tap "شغّل"; sleep 8; shot 26-rigid
+# ───── الدفعة الخامسة: الميزات الجديدة ─────
+alive() { adb shell pidof $P >/dev/null || echo "DEAD after $1" >> $out/missing.txt; }
+ok() { tap "طبّق"; sleep 2; alive "$1"; }
+tap "مشروع جديد"; tap "إي"; sleep 3
+tap "بناء"; tap "طاولة"; tap "كرسي"; tap "جدار…"; shot 27-dialog; ok wall
+tap "شجرة"; ok tree; tap "درج"; ok stairs
+tap "عرض"; tap "صلب"; tap "وسّط الكل"; shot 28-build
+tap "تحرير"; tap "تظليل مسطح"; tap "تظليل ناعم"; tap "احسب الاتجاهات"; alive edit
+tap "مجسم"; tap "+ أضف معدل…"; tap "تقسيم"; sleep 3; tap "ثبّت المعدلات"; alive nodes
+tap "تلوين"; tap "ذهب"; tap "عرض"; tap "خامات"; shot 29-material
+tap "تلوين"; tap "نص مجسم…"; adb shell input text "Risha"; tap "جسّم"; sleep 3; tap "عرض"; tap "وسّط الكل"; shot 30-text
+tap "إضاءة"; tap "وضع المصير"; tap "تحويل الألوان: عادي"; tap "ACES"; tap "البيئة: لون العالم"; tap "غروب"; sleep 3; shot 31-grade
+tap "طبقة العرض: النهائي"; tap "الاتجاهات"; sleep 3; shot 32-pass; tap "رجّع الإعدادات"
+tap "صيّر بتتبع الأشعة…"; save_dialog; sleep 150
+adb pull -q /sdcard/Download/bud-rt.png $out/33-traced.png || echo "MISSING traced" >> $out/missing.txt
+alive trace
+tap "فيزياء"; tap "تكسير"; ok fracture; tap "دخان"; ok smoke; tap "سائل من المؤشر"; ok fluid; sleep 5; tap "سطح السائل"; alive mesh; shot 34-physics
+tap "مشروع جديد"; tap "إي"; sleep 3
+tap "عظام"; tap "هيكل جاهز…"; tap "إنسان"; sleep 3; tap "افحص الهيكل"; sleep 2; shot 35-check; tap "تمام"; tap "تعابير الوجه"; alive bones
+tap "تحريك"; tap "مشي"; ok walk; tap "+ حط حركة بالشريط…"; shot 36-motion; adb shell input keyevent KEYCODE_BACK
+tap "مشهد"; tap "+ لقطة جديدة…"; ok shot
+tap "اكتب سكربت…"; tap "شغّل"; sleep 3; shot 37-scene
+tap "خزّن المجسم"; adb shell input text "a"; tap "خزّن"; sleep 2; tap "استدعي…"; tap "a"; tap "ضيف للمشهد"; sleep 3; alive library; shot 38-library
 adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F > $out/log.txt
 adb shell pidof $P > $out/alive.txt || echo DEAD > $out/alive.txt
 rm -f $out/ui.xml
