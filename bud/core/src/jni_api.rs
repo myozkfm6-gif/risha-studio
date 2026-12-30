@@ -203,7 +203,7 @@ pub extern "system" fn Java_com_risha_bud_Core_pickPoint(mut env: JNIEnv, _: JCl
     n as jint
 }
 
-/// نقاط الطوبولوجيا الحالية (للرسم): x y z لكل رأس مثلث، وبعدها النقاط
+/// الطبقة العلوية: [عدد رؤوس الخطوط، مركز المجسم، رؤوس الخطوط، النقاط]
 #[no_mangle]
 pub extern "system" fn Java_com_risha_bud_Core_overlay(env: JNIEnv, _: JClass, h: jlong) -> jni::sys::jfloatArray {
     let e = unsafe { engine(h) };
@@ -223,7 +223,9 @@ pub extern "system" fn Java_com_risha_bud_Core_overlay(env: JNIEnv, _: JClass, h
             v.extend(p);
         }
     }
-    v.insert(0, lines);
+    let (lo, hi) = m.bounds();
+    let c = crate::math::mul(crate::math::add(lo, hi), 0.5);
+    v.splice(0..0, [lines, c[0], c[1], c[2]]);
     let Ok(a) = env.new_float_array(v.len() as i32) else { return std::ptr::null_mut() };
     let _ = env.set_float_array_region(&a, 0, &v);
     a.into_raw()

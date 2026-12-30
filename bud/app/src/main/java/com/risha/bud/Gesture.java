@@ -13,6 +13,12 @@ final class Gesture extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final ArrayList<float[]> points = new ArrayList<>();
     int kind;
+    /** مقابض المجسم: المركز ثم رأس X وY وZ */
+    float[] handles;
+    /** المقبض المسحوب (0..2) وإزاحة السحب */
+    int held = -1;
+    float dragX, dragY;
+    private final Paint arm = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     Gesture(Context c) {
         super(c);
@@ -20,6 +26,38 @@ final class Gesture extends View {
         paint.setStrokeWidth(3);
         paint.setColor(0xFFFFB020);
         paint.setPathEffect(new DashPathEffect(new float[]{14, 8}, 0));
+    }
+
+    /** أي مقبض تحت الإصبع */
+    int hit(float x, float y, float radius) {
+        if (handles == null) return -1;
+        int best = -1;
+        for (int i = 0; i < 3; i++) {
+            float d = (float) Math.hypot(x - handles[2 + i * 2], y - handles[3 + i * 2]);
+            if (d < radius) {
+                radius = d;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private void drawHandles(Canvas c) {
+        int[] colors = {0xFFFF5252, 0xFF5CD65C, 0xFF4D8DFF};
+        arm.setTextSize(30);
+        for (int i = 0; i < 3; i++) {
+            float x = handles[2 + i * 2], y = handles[3 + i * 2];
+            if (i == held) {
+                x += dragX;
+                y += dragY;
+            }
+            arm.setColor(colors[i]);
+            arm.setStrokeWidth(i == held ? 9 : 6);
+            c.drawLine(handles[0], handles[1], x, y, arm);
+            c.drawCircle(x, y, 20, arm);
+            arm.setColor(0xFFFFFFFF);
+            c.drawText(i == 0 ? "X" : i == 1 ? "Y" : "Z", x - 9, y + 10, arm);
+        }
     }
 
     float[] flat() {
@@ -32,6 +70,7 @@ final class Gesture extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
+        if (handles != null) drawHandles(c);
         if (points.size() < 2) return;
         float[] a = points.get(0), b = points.get(points.size() - 1);
         if (kind == 0) {

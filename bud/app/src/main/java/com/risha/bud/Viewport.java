@@ -12,7 +12,11 @@ import javax.microedition.khronos.opengles.GL10;
 
 /** الرسم والكاميرا. كل الدوال تنستدعى من خيط الرسم. */
 final class Viewport implements GLSurfaceView.Renderer {
-    interface Listener { void changed(String info, float fps); }
+    interface Listener {
+        void changed(String info, float fps);
+        /** مقابض وضع المجسم على الشاشة: المركز ثم رأس كل محور (x,y)، أو null */
+        void gizmo(float[] points);
+    }
 
     static final class Obj {
         int id, version, verts, tris;
@@ -45,6 +49,11 @@ final class Viewport implements GLSurfaceView.Renderer {
     private int frames;
     private float fps;
     private boolean dirty = true;
+    /** نعرض مقابض المجسم */
+    boolean handles;
+    private float[] over = new float[4], lastHandles;
+    private int overVao, overBuf, uSize;
+    static final float ARM = 0.8f;
 
     Viewport(Listener l) { listener = l; }
 
@@ -71,6 +80,7 @@ final class Viewport implements GLSurfaceView.Renderer {
             o.collection = f[6];
             objects.add(o);
         }
+        over = Core.overlay(core);
         String last = lines[lines.length - 1];
         history = last.isEmpty() ? new String[0] : last.split("\t");
         dirty = true;
@@ -87,8 +97,8 @@ final class Viewport implements GLSurfaceView.Renderer {
         gpu.clear();
         prog = program(
             "#version 300 es\nlayout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 a;\n" +
-            "uniform mat4 mvp; uniform mat4 view; out vec3 vn; out vec2 va;\n" +
-            "void main(){ vn = mat3(view) * n; va = a; gl_Position = mvp * vec4(p,1.0); }",
+            "uniform mat4 mvp; uniform mat4 view; uniform float size; out vec3 vn; out vec2 va;\n" +
+            "void main(){ vn = mat3(view) * n; va = a; gl_PointSize = size; gl_Position = mvp * vec4(p,1.0); }",
             "#version 300 es\nprecision mediump float; in vec3 vn; in vec2 va; uniform vec4 flatColor; uniform float alpha; uniform int mode; out vec4 o;\n" +
             "void main(){\n" +
             " if (flatColor.a > 0.0) { o = flatColor; return; }\n" +
@@ -106,6 +116,12 @@ final class Viewport implements GLSurfaceView.Renderer {
         uFlat = GLES30.glGetUniformLocation(prog, "flatColor");
         uAlpha = GLES30.glGetUniformLocation(prog, "alpha");
         uMode = GLES30.glGetUniformLocation(prog, "mode");
+        uSize = GLES30.glGetUniformLocation(prog, "size");
+        int[] id = new int[2];
+        GLES30.glGenVertexArrays(1, id, 0);
+        GLES30.glGenBuffers(1, id, 1);
+        overVao = id[0];
+        overBuf = id[1];
         buildGrid();
         dirty = true;
     }
@@ -171,11 +187,17 @@ final class Viewport implements GLSurfaceView.Renderer {
     }
 
     /** ضربة لمس: ترفع للكرت بس الدفعات الي تغيرت */
-    boolean stroke(int phase, float x, float y) {
+    boolean stroke(int phase, float x, float y, float pressure, float tilt) {
         Obj o = objects.get(active);
         Gpu g = gpu.get(o.id);
         if (g == null || g.version != o.version) g = upload(active, o);
-        int n = Core.stroke(core, phase, phase == 2 ? new float[0] : ray(x, y), g.vbo, ids);
+        float[] r = new float[0];
+        if (phase != 2) {
+            r = java.util.Arrays.copyOf(ray(x, y), 8);
+            r[6] = pressure;
+            r[7] = tilt;
+        }
+        int n = Core.stroke(core, phase, r, g.vbo, ids);
         if (n > 0) {
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, g.buf[0]);
             int size = Core.CHUNK * Core.STRIDE;
@@ -267,7 +289,9 @@ final class Viewport implements GLSurfaceView.Renderer {
         }
         GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL);
         GLES30.glDisable(GLES30.GL_BLEND);
+        drawOverlay();
         GLES30.glBindVertexArray(0);
+        postHandles();
         frames++;
         long t = System.nanoTime();
         if (dirty || t - since > 1_000_000_000L) {
@@ -278,6 +302,48 @@ final class Viewport implements GLSurfaceView.Renderer {
             }
             dirty = false;
             listener.changed(summary(), fps);
+        }
+    }
+
+    /** خطوط الطوبولوجيا الجديدة والرؤوس المحددة، فوق كل شي */
+    private void drawOverlay() {
+        int floats = over.length - 4;
+        if (floats <= 0) return;
+        ByteBuffer b = direct(floats * 4);
+        for (int i = 4; i < over.length; i++) b.putFloat(over[i]);
+        b.flip();
+        int lines = (int) over[0], total = floats / 3;
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST);
+        GLES30.glBindVertexArray(overVao);
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, overBuf);
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, floats * 4, b, GLES30.GL_DYNAMIC_DRAW);
+        GLES30.glEnableVertexAttribArray(0);
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, 0);
+        GLES30.glUniform4f(uFlat, 0.2f, 0.95f, 0.6f, 1);
+        GLES30.glDrawArrays(GLES30.GL_LINES, 0, lines);
+        GLES30.glUniform1f(uSize, 14f);
+        GLES30.glUniform4f(uFlat, 1f, 0.7f, 0.15f, 1);
+        GLES30.glDrawArrays(GLES30.GL_POINTS, lines, total - lines);
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST);
+    }
+
+    private void postHandles() {
+        float[] out = null;
+        if (handles && over.length >= 4) {
+            out = new float[8];
+            float[] p = new float[4];
+            for (int i = 0; i < 4; i++) {
+                float[] w = {over[1], over[2], over[3], 1};
+                if (i > 0) w[i - 1] += ARM;
+                Matrix.multiplyMV(p, 0, mvp, 0, w, 0);
+                float k = Math.max(p[3], 1e-4f);
+                out[i * 2] = (p[0] / k + 1) * 0.5f * width;
+                out[i * 2 + 1] = (1 - p[1] / k) * 0.5f * height;
+            }
+        }
+        if (!java.util.Arrays.equals(out, lastHandles)) {
+            lastHandles = out;
+            listener.gizmo(out);
         }
     }
 

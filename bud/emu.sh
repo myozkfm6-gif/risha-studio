@@ -40,6 +40,12 @@ shot 06-scene
 tap "تراجع"; tap "السجل"
 shot 07-history
 adb shell input keyevent KEYCODE_BACK
+tap "مجسم"; tap "تحريك المجسم"; shot 09-handles
+tap "تحريك المجسم"; tap "ارسم على المجسم"
+for p in "36 40" "44 40" "44 55" "36 55"; do set -- $p; adb shell input tap $((W*$1/100)) $((H*$2/100)); sleep 1; done
+shot 10-retopo
+tap "تحرير"; tap "تحديد رأس"; adb shell input tap $((W*40/100)) $((H*48/100)); shot 11-vertex
+
 tap "حفظ نسخة"
 # نطلع ونرجع: لازم يرجع نفس المشهد
 adb shell input keyevent KEYCODE_HOME; sleep 3; adb shell am force-stop $P

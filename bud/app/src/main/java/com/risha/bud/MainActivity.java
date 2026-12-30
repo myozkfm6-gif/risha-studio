@@ -39,7 +39,8 @@ import java.util.Locale;
 public final class MainActivity extends Activity implements Viewport.Listener {
     private static final int ACCENT = 0xFF5B8CFF, PANEL = 0xF2171A20, KEY = 0xFF262B34;
     private static final String[] BRUSH = {"رفع", "حاد", "طين", "شرائط", "طبقة", "نفخ", "كتلة", "تجعيد", "قرص",
-            "مسك", "مرن", "خطاف", "تنعيم", "تسوية", "كشط", "ملء", "قناع", "ثني"};
+            "مسك", "مرن", "خطاف", "تنعيم", "تسوية", "كشط", "ملء", "قناع", "ثني", "قماش"};
+    private static final String[] TEXTURE = {"بدون", "حبيبات", "خطوط", "مربعات", "ضوضاء"};
     private static final String[] TABS = {"نحت", "قناع", "تحرير", "مجسم", "مشهد", "عرض"};
     private static final String[] FALLOFF = {"ناعم", "كروي", "خطي", "حاد", "ثابت"};
     private static final String[] AXIS = {"X", "Y", "Z"};
@@ -52,8 +53,9 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private int tab;
 
     // إعدادات الفرشاة (ترتيبها مثل ما تقراها النواة)
-    private final float[] set = {0, 0.22f, 0.5f, 0, 0, 1, 0, 0, 1, 1, 0.25f, 0, 0, 0, 0, 0};
-    /** 0 نحت، 1 تحديد بالضغط، 2 منطقة */
+    private final float[] set = {0, 0.22f, 0.5f, 0, 0, 1, 0, 0, 1, 1, 0.25f, 0, 0, 0, 0, 0, 0, 0.08f, 0, 0, 0};
+    /** 0 نحت، 1 تحديد وجه، 2 منطقة، 3 رأس، 4 حافة، 5 طوبولوجيا، 6 تحريك، 7 تدوير، 8 تكبير */
+    private float snapStep, snapGrid = 0.1f;
     private int tool;
     private int regionKind, regionWhat;
     private float flatAngle = 0.1f, editAmount = 0.2f, voxel = 0.04f;
@@ -157,13 +159,18 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                 sculpting = rotating = false;
                 downX = x;
                 downY = y;
-                if (tool == 2) {
+                if (tool >= 6) {
+                    lasso.held = lasso.hit(x, y, dp(30));
+                    lasso.dragX = lasso.dragY = 0;
+                    rotating = lasso.held < 0;
+                } else if (tool == 2) {
                     lasso.kind = regionKind;
                     lasso.points.clear();
                     lasso.points.add(new float[]{x, y});
                 } else if (tool == 0) {
+                    float pressure = e.getPressure(), tilt = e.getAxisValue(MotionEvent.AXIS_TILT);
                     gl.queueEvent(() -> {
-                        boolean hit = vp.stroke(0, x, y);
+                        boolean hit = vp.stroke(0, x, y, pressure, tilt);
                         runOnUiThread(() -> { if (fingers == 1) { sculpting = hit; rotating = !hit; } });
                     });
                 } else {
@@ -172,19 +179,25 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
                 fingers = 2;
-                if (sculpting) gl.queueEvent(() -> vp.stroke(2, 0, 0));
+                if (sculpting) gl.queueEvent(() -> vp.stroke(2, 0, 0, 0, 0));
                 sculpting = false;
+                lasso.held = -1;
                 rotating = true;
                 lasso.points.clear();
                 lasso.invalidate();
                 lastSpan = span;
                 break;
             case MotionEvent.ACTION_MOVE:
-                if (tool == 2 && fingers == 1 && !lasso.points.isEmpty()) {
+                if (lasso.held >= 0 && fingers == 1) {
+                    lasso.dragX = x - downX;
+                    lasso.dragY = y - downY;
+                    lasso.invalidate();
+                } else if (tool == 2 && fingers == 1 && !lasso.points.isEmpty()) {
                     lasso.points.add(new float[]{x, y});
                     lasso.invalidate();
                 } else if (sculpting && fingers == 1) {
-                    gl.queueEvent(() -> vp.stroke(1, x, y));
+                    float pressure = e.getPressure(), tilt = e.getAxisValue(MotionEvent.AXIS_TILT);
+                    gl.queueEvent(() -> vp.stroke(1, x, y, pressure, tilt));
                 } else if (rotating) {
                     float dx = cx - lastX, dy = cy - lastY, s = span, prev = lastSpan;
                     boolean two = n >= 2;
@@ -207,7 +220,16 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                if (sculpting) gl.queueEvent(() -> { vp.stroke(2, 0, 0); vp.refresh(); });
+                if (sculpting) gl.queueEvent(() -> { vp.stroke(2, 0, 0, 0, 0); vp.refresh(); });
+                else if (lasso.held >= 0) applyHandle();
+                else if (tool >= 3 && tool <= 5 && fingers == 1 && Math.hypot(x - downX, y - downY) < dp(8)) {
+                    int mode = tool - 3;
+                    boolean add = addSelect;
+                    gl.queueEvent(() -> {
+                        Core.pickPoint(vp.core, vp.ray(x, y), mode, add);
+                        vp.refresh();
+                    });
+                }
                 else if (tool == 2 && fingers == 1 && lasso.points.size() > 1) applyRegion();
                 else if (tool == 1 && fingers == 1 && Math.hypot(x - downX, y - downY) < dp(8)) {
                     boolean add = addSelect;
@@ -224,6 +246,22 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         lastX = cx;
         lastY = cy;
         return true;
+    }
+
+    /** نطبق سحب المقبض مرة وحدة من يرفع الإصبع (خطوة تراجع وحدة) */
+    private void applyHandle() {
+        float[] h = lasso.handles;
+        int axis = lasso.held;
+        float dx = lasso.dragX, dy = lasso.dragY;
+        lasso.held = -1;
+        lasso.invalidate();
+        if (h == null || Math.hypot(dx, dy) < dp(4)) return;
+        float ax = h[2 + axis * 2] - h[0], ay = h[3 + axis * 2] - h[1];
+        float len = Math.max(dp(24), (float) Math.hypot(ax, ay));
+        float along = (dx * ax + dy * ay) / len;
+        if (tool == 6) command("obj_move", axis, along / len * Viewport.ARM, snapStep);
+        else if (tool == 7) command("obj_rotate", axis, (dx - dy) * 0.008f);
+        else command("obj_scale", axis, Math.max(0.1f, 1 + along / len));
     }
 
     private void applyRegion() {
@@ -259,10 +297,11 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     // ───────────── اللوحة الجانبية ─────────────
 
     private void show(int which) {
+        if (which != tab) tool = 0;
         tab = which;
         for (int i = 0; i < tabs.getChildCount(); i++) paint((Button) tabs.getChildAt(i), i == which);
         panel.removeAllViews();
-        if (which != 1 && which != 2) tool = 0;
+        handles();
         switch (which) {
             case 0: sculptTab(); break;
             case 1: maskTab(); break;
@@ -271,6 +310,17 @@ public final class MainActivity extends Activity implements Viewport.Listener {
             case 4: sceneTab(); break;
             default: viewTab();
         }
+    }
+
+    private void handles() {
+        boolean on = tool >= 6;
+        gl.queueEvent(() -> vp.handles = on);
+    }
+
+    private Button toolButton(String text, int which) {
+        Button b = button(text, () -> { tool = tool == which ? 0 : which; show(tab); });
+        paint(b, tool == which);
+        return b;
     }
 
     private void sculptTab() {
@@ -284,6 +334,12 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         slider("القوة", 2, 0.02f, 1f);
         choice("التناقص", FALLOFF, 3);
         toggle("عكس (حفر)", 4);
+        choice("نسيج الفرشاة", TEXTURE, 16);
+        if (set[16] > 0) slider("حجم النسيج", 17, 0.02f, 0.5f);
+        title("القلم");
+        toggle("الضغط يغير الحجم", 18);
+        toggle("الضغط يغير القوة", 19);
+        toggle("الميل يخفف القوة", 20);
         title("التناظر");
         GridLayout s = grid(3);
         for (int i = 0; i < 3; i++) {
@@ -358,10 +414,18 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                 cell(m, AXIS[i] + (sign > 0 ? " +" : " −"), 3, v -> {
                     float[] d = {0, 0, 0, editAmount * 2};
                     d[axis] = k * editAmount;
-                    command("move", d);
+                    command(tool == 3 || tool == 4 ? "move_picked" : "move", d);
                 });
             }
         }
+        commandButton("فصل المحدد لمجسم", "separate");
+        commandButton("حذف الأوجه المحددة", "delete_faces");
+        title("رؤوس وحواف (اضغط على المجسم)");
+        toolButton("تحديد رأس", 3);
+        toolButton("تحديد حافة", 4);
+        commandButton("وجه جديد من 3 أو 4 رؤوس", "make_face");
+        free("خطوة الشبكة", snapGrid, 0.02f, 0.5f, v -> snapGrid = v);
+        button("محاذاة المحدد للشبكة", () -> command("snap", snapGrid));
         title("كل المجسم");
         GridLayout a = grid(3);
         for (int i = 0; i < 3; i++) commandCell(a, "قطع " + AXIS[i], "bisect", i, 0, 1);
@@ -369,6 +433,23 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     }
 
     private void objectTab() {
+        title("وضع المجسم (اسحب المقبض الملون)");
+        toolButton("تحريك المجسم", 6);
+        toolButton("تدوير المجسم", 7);
+        toolButton("تكبير المجسم", 8);
+        button(snapStep > 0 ? "المحاذاة شغالة" : "المحاذاة طافية", () -> { snapStep = snapStep > 0 ? 0 : snapGrid; show(3); });
+        title("دقة متعددة");
+        GridLayout r = grid(2);
+        commandCell(r, "مستوى أعلى", "multires_up");
+        commandCell(r, "مستوى أوطى", "multires_down");
+        title("أوجه رباعية");
+        commandButton("دمج المثلثات لرباعية", "quads");
+        button("شبكة رباعية جديدة", () -> command("quad_remesh", voxel));
+        title("إعادة طوبولوجيا (4 ضغطات = وجه)");
+        toolButton("ارسم على المجسم", 5);
+        GridLayout t = grid(2);
+        commandCell(t, "خلص وضيفه", "retopo_finish");
+        commandCell(t, "من جديد", "retopo_new");
         title("إعادة بناء الشبكة");
         free("حجم الخلية (أصغر = أدق)", voxel, 0.015f, 0.12f, v -> voxel = v);
         button("إعادة بناء", () -> command("remesh", voxel));
@@ -405,6 +486,8 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         commandCell(g, "إخفاء/إظهار", "visible");
         commandCell(g, "عزل", "local");
         commandCell(g, "رجّع المحذوف", "restore");
+        commandCell(g, "نقل لمجموعة", "collection_next");
+        commandCell(g, "طي المجموعة", "collection_toggle");
         title("المجسمات");
         gl.queueEvent(() -> {
             ArrayList<Viewport.Obj> list = new ArrayList<>(vp.objects);
@@ -613,6 +696,13 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                 runOnUiThread(() -> toast(done ? "انحفظ الملف" : "ما انحفظ"));
             });
         }
+    }
+
+    @Override public void gizmo(float[] points) {
+        runOnUiThread(() -> {
+            lasso.handles = points;
+            lasso.invalidate();
+        });
     }
 
     @Override public void changed(String info, float fps) {

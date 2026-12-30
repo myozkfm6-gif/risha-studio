@@ -16,6 +16,8 @@ final class Core {
     static native int stroke(long h, int phase, float[] ray, ByteBuffer vbo, ByteBuffer ids);
     static native int pick(long h, float[] ray, boolean add, float angle);
     static native int region(long h, int kind, float[] points, float[] mvp, float w, float hh, int what);
+    static native int pickPoint(long h, float[] ray, int mode, boolean add);
+    static native float[] overlay(long h);
     static native byte[] save(long h);
     static native boolean load(long h, byte[] data);
     static native String importFile(long h, String name, byte[] data);
