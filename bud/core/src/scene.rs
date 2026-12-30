@@ -5,7 +5,6 @@ use crate::mesh::Mesh;
 use crate::remesh::{self, Boolean};
 use crate::{edit, io, ops};
 
-#[derive(Clone)]
 pub struct Object {
     pub id: u32,
     pub name: String,
@@ -14,14 +13,17 @@ pub struct Object {
     pub mesh: Mesh,
     /// يزيد كلما تغيرت البنية، حتى الواجهة تعيد رفع المجسم كله
     pub version: u32,
+    /// سجل التراجع خاص بكل مجسم فما يضيع من تنتقل
+    pub history: History,
 }
 
 #[derive(Default)]
 pub struct Scene {
     pub objects: Vec<Object>,
     pub active: usize,
-    pub history: History,
     next: u32,
+    /// المحذوفات (آخر 5) حتى ترجع
+    trash: Vec<Object>,
     /// الأوجه المحددة بوضع التحرير (للمجسم النشط)
     pub selected: Vec<usize>,
     /// العزل المحلي: نعرض المجسم النشط بس
@@ -39,9 +41,8 @@ impl Scene {
         self.next += 1;
         let same = self.objects.iter().filter(|o| o.name == name || o.name.starts_with(&format!("{name} "))).count();
         let name = if same == 0 { name.to_string() } else { format!("{name} {}", same + 1) };
-        self.objects.push(Object { id: self.next, name, visible: true, collection: "المشهد".into(), mesh, version: 1 });
+        self.objects.push(Object { id: self.next, name, visible: true, collection: "المشهد".into(), mesh, version: 1, history: History::default() });
         self.active = self.objects.len() - 1;
-        self.history = History::default();
         self.selected.clear();
         self.next
     }
@@ -54,7 +55,6 @@ impl Scene {
         if let Some(i) = self.objects.iter().position(|o| o.id == id) {
             if i != self.active {
                 self.active = i;
-                self.history = History::default();
                 self.selected.clear();
             }
         }
@@ -63,7 +63,7 @@ impl Scene {
     /// أي عملية تغير البنية: نحفظ للتراجع ونزيد الإصدار
     pub fn change(&mut self, name: &str, f: impl FnOnce(&mut Mesh)) {
         let o = &mut self.objects[self.active];
-        self.history.whole(name, &o.mesh);
+        o.history.whole(name, &o.mesh);
         f(&mut o.mesh);
         o.version += 1;
         self.selected.retain(|&f| f < o.mesh.tris.len());
@@ -71,7 +71,7 @@ impl Scene {
 
     pub fn undo(&mut self, redo: bool) -> bool {
         let o = &mut self.objects[self.active];
-        let done = if redo { self.history.redo(&mut o.mesh) } else { self.history.undo(&mut o.mesh) };
+        let done = if redo { o.history.redo(&mut o.mesh) } else { o.history.undo(&mut o.mesh) };
         if done {
             o.version += 1;
             self.selected.clear();
@@ -89,23 +89,30 @@ impl Scene {
         match name {
             "undo" => return self.undo(false),
             "redo" => return self.undo(true),
-            "add_sphere" => { self.add("كرة", Mesh::sphere((arg(0, 65.0) as usize).clamp(4, 158))); }
-            "add_cube" => { self.add("مكعب", Mesh::cube((arg(0, 24.0) as usize).clamp(1, 120))); }
+            "add_sphere" => { self.add("كرة", placed(Mesh::sphere((arg(0, 65.0) as usize).clamp(4, 158)), self.objects.len())); }
+            "add_cube" => { self.add("مكعب", placed(Mesh::cube((arg(0, 24.0) as usize).clamp(1, 120)), self.objects.len())); }
             "delete" => {
                 if self.objects.len() < 2 { return false; }
-                self.objects.remove(self.active);
+                let gone = self.objects.remove(self.active);
+                self.trash.push(gone);
+                if self.trash.len() > 5 { self.trash.remove(0); }
                 self.active = self.active.min(self.objects.len() - 1);
-                self.history = History::default();
                 self.selected.clear();
             }
             "duplicate" => {
-                let o = self.objects[self.active].clone();
-                let mut m = o.mesh;
+                let o = &self.objects[self.active];
+                let (name, mut m) = (o.name.clone(), o.mesh.clone());
                 for p in &mut m.pos { p[0] += 0.6; }
                 m.rebuild();
-                self.add(&o.name, m);
+                self.add(&name, m);
             }
             "activate" => self.select_object(arg(0, 0.0) as u32),
+            "restore" => {
+                let Some(o) = self.trash.pop() else { return false };
+                self.objects.push(o);
+                self.active = self.objects.len() - 1;
+                self.selected.clear();
+            }
             "visible" => { let o = self.object(); o.visible = !o.visible; }
             "local" => self.local = !self.local,
 
@@ -121,11 +128,9 @@ impl Scene {
             "mask_slice" => {
                 let Some((rest, cut)) = ops::mask_slice(&self.object().mesh) else { return false };
                 self.change("قص القناع", |m| *m = rest);
-                let back = std::mem::take(&mut self.history);
                 let keep = self.active;
                 self.add("مقصوص", cut);
                 self.active = keep;
-                self.history = back;
             }
             "faceset_from_mask" => {
                 let verts: Vec<u32> = (0..self.object().mesh.pos.len() as u32)
@@ -256,7 +261,7 @@ impl Scene {
 
     fn mask(&mut self, op: ops::MaskOp) {
         let before = self.objects[self.active].mesh.clone();
-        self.history.whole("قناع", &before);
+        self.objects[self.active].history.whole("قناع", &before);
         ops::mask_op(&mut self.objects[self.active].mesh, op);
         self.objects[self.active].version += 1;
     }
@@ -371,4 +376,16 @@ impl Scene {
             io::to_glb(&list)
         }
     }
+}
+
+/// المجسم الجديد يطلع أصغر وعلى جنب حتى ما يغطي الموجود
+fn placed(mut m: Mesh, count: usize) -> Mesh {
+    if count > 0 {
+        let x = 1.5 * ((count + 1) / 2) as f32 * if count % 2 == 1 { 1.0 } else { -1.0 };
+        for p in &mut m.pos {
+            *p = add(mul(*p, 0.45), [x, 0.0, 0.0]);
+        }
+        m.rebuild();
+    }
+    m
 }

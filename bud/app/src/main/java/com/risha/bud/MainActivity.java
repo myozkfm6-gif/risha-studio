@@ -404,6 +404,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         commandCell(g, "حذف", "delete");
         commandCell(g, "إخفاء/إظهار", "visible");
         commandCell(g, "عزل", "local");
+        commandCell(g, "رجّع المحذوف", "restore");
         title("المجسمات");
         gl.queueEvent(() -> {
             ArrayList<Viewport.Obj> list = new ArrayList<>(vp.objects);

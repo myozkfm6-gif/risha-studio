@@ -387,6 +387,16 @@ mod scene {
             assert!(s.command(name, &[sphere as f32, 0.08]), "{name}");
         }
         assert!(!s.command("nothing", &[]));
+        // التراجع يبقى لكل مجسم، والمحذوف يرجع
+        let first = s.objects[0].id;
+        s.select_object(first);
+        let steps = s.object().history.names().len();
+        s.command("add_cube", &[4.0]);
+        s.select_object(first);
+        assert_eq!(s.object().history.names().len(), steps);
+        let n = s.objects.len();
+        assert!(s.command("delete", &[]) && s.objects.len() == n - 1);
+        assert!(s.command("restore", &[]) && s.objects.len() == n);
         let back = Scene::load(&s.save()).unwrap();
         assert_eq!(back.objects.len(), s.objects.len());
         assert_eq!(back.save(), s.save());
@@ -420,7 +430,7 @@ mod touch {
             assert!(!e.drag([0.4, 0.1, 5.0], d).is_empty(), "{brush}");
             e.up();
         }
-        assert_eq!(e.scene.history.names().len(), 4);
+        assert_eq!(e.scene.object().history.names().len(), 4);
         for _ in 0..4 {
             assert!(e.scene.command("undo", &[]));
         }

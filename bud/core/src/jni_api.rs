@@ -88,12 +88,12 @@ pub extern "system" fn Java_com_risha_bud_Core_command(mut env: JNIEnv, _: JClas
 #[no_mangle]
 pub extern "system" fn Java_com_risha_bud_Core_info(env: JNIEnv, _: JClass, h: jlong) -> jstring {
     let s = &unsafe { engine(h) }.scene;
-    let mut out = format!("{}\t{}\t{}\t{}\n", s.active, s.local as u8, s.selected.len(), s.history.names().len());
+    let mut out = format!("{}\t{}\t{}\t{}\n", s.active, s.local as u8, s.selected.len(), s.objects[s.active].history.names().len());
     for o in &s.objects {
         let name = o.name.replace(['\t', '\n'], " ");
         out += &format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\n", o.id, name, o.visible as u8, o.version, o.mesh.pos.len(), o.mesh.tris.len(), o.collection);
     }
-    out += &s.history.names().join("\t");
+    out += &s.objects[s.active].history.names().join("\t");
     env.new_string(out).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
@@ -101,7 +101,8 @@ pub extern "system" fn Java_com_risha_bud_Core_info(env: JNIEnv, _: JClass, h: j
 pub extern "system" fn Java_com_risha_bud_Core_history(_: JNIEnv, _: JClass, h: jlong, count: jint) {
     let s = &mut unsafe { engine(h) }.scene;
     let i = s.active;
-    s.history.go_to(&mut s.objects[i].mesh, count.max(0) as usize);
+    let o = &mut s.objects[i];
+    o.history.go_to(&mut o.mesh, count.max(0) as usize);
     s.objects[i].version += 1;
     s.selected.clear();
 }

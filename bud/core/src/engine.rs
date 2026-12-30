@@ -70,7 +70,8 @@ impl Engine {
         let s = self.settings;
         let whole = self.detail > 0.0 && !s.brush.drags() && s.brush != Brush::Mask;
         if whole {
-            self.scene.history.whole("نحت ديناميكي", &obj.mesh);
+            let o = &mut self.scene.objects[self.scene.active];
+            o.history.whole("نحت ديناميكي", &o.mesh);
         }
         let mut live = Live { stroke: Stroke::default(), settings: s, anchor: p, view: d, last: p, face, whole };
         let changed = if s.brush.drags() {
@@ -141,7 +142,7 @@ impl Engine {
         if let Some(live) = self.live.take() {
             if !live.whole {
                 let name = if live.settings.brush == Brush::Mask { "رسم قناع" } else { "نحت" };
-                self.scene.history.stroke(name, &live.stroke);
+                self.scene.object().history.stroke(name, &live.stroke);
             }
         }
     }
@@ -171,7 +172,8 @@ impl Engine {
         let verts = ops::inside_region(m, mvp, w, h, r);
         match what {
             0 | 1 => {
-                self.scene.history.whole("قناع", &self.scene.objects[i].mesh);
+                let o = &mut self.scene.objects[i];
+                o.history.whole("قناع", &o.mesh);
                 ops::mask_region(&mut self.scene.objects[i].mesh, &verts, if what == 0 { 1.0 } else { 0.0 });
                 self.scene.objects[i].version += 1;
             }
