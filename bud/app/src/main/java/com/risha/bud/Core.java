@@ -37,6 +37,10 @@ final class Core {
     static native byte[] traceImage(long t, boolean denoise);
     static native void traceEnd(long t);
     static native String script(long h, String text);
+    static native boolean composite(long h, byte[] rgba, int w, int hh);
+    static native int project(long h, byte[] rgba, int w, int hh, float[] mvp, float[] eye);
+    static native byte[] udim(long h, int tile);
+    static native String link(long h, String source, byte[] data);
     static native void info3(long h, String title, String author, String note);
     static native boolean relief(long h, byte[] mask, int width, int height, float depth);
     static native boolean decal(long h, byte[] rgba, int side, float size);

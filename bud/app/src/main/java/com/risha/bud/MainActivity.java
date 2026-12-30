@@ -1632,7 +1632,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     }
 
     private void pickExport() {
-        String[] names = {"OBJ", "STL (طباعة ثلاثية)", "GLB (glTF)", "3MF (طباعة ثلاثية)", "FBX (مجسمات وعظام وحركة)", "USDA", "MDD (كاش المجسم النشط)", "BUD (المجسم النشط)"};
+        String[] names = {"OBJ", "STL (طباعة ثلاثية)", "GLB (glTF)", "3MF (طباعة ثلاثية)", "FBX (مجسمات وعظام وحركة وأوزان)", "USDA", "USDZ (للآيفون والواقع المعزز)", "MDD (كاش المجسم النشط)", "BUD (المجسم النشط)"};
         String[] ext = {"obj", "stl", "glb", "3mf", "fbx", "usda", "usdz", "mdd", "bud"};
         new AlertDialog.Builder(this).setTitle("تصدير").setItems(names, (d, k) -> {
             exportName = "bud." + ext[k];
@@ -1644,7 +1644,9 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        if (request >= Extras.TRACE) {
+        if (request >= Pro.PROJECT) {
+            Pro.result(this, request, uri);
+        } else if (request >= Extras.TRACE) {
             Extras.result(this, request, uri);
         } else if (request == 3 || request == 4) {
             save(uri, request == 4);

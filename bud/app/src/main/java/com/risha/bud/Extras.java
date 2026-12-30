@@ -102,6 +102,7 @@ final class Extras {
                 a.button(shapes.getString(i) + " — " + modes[m.getInt(i) % 4], () -> { a.command("shape_mode", k); a.show(14); });
             }
             a.commit("انزلاق الجلد عند المفاصل", (float) j.getDouble("slide"), 0, 1, v -> a.command("skin_slide", v));
+            Pro.show(a, j);
         });
     }
 

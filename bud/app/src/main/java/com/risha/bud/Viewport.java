@@ -43,7 +43,8 @@ final class Viewport implements GLSurfaceView.Renderer {
     String[] history = new String[0];
     private final Listener listener;
     private final HashMap<Integer, Gpu> gpu = new HashMap<>();
-    private final float[] proj = new float[16], view = new float[16], inv = new float[16];
+    final float[] proj = new float[16], view = new float[16];
+    private final float[] inv = new float[16];
     final float[] mvp = new float[16];
     private ByteBuffer ids = direct(4096 * 4);
     private int prog, uMvp, uView, uFlat, uAlpha, uMode, gridVao, gridCount;
@@ -475,6 +476,17 @@ final class Viewport implements GLSurfaceView.Renderer {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
         GLES30.glDeleteFramebuffers(1, fbo, 0);
         GLES30.glDeleteTextures(1, tex, 0);
+        // عقد التركيب تنطبق على الصورة المصيرة
+        if (new String(Core.panel(core)).contains("\"comp\":[{")) {
+            byte[] rgba = new byte[w * h * 4];
+            out.position(0);
+            out.get(rgba);
+            if (Core.composite(core, rgba, w, h)) {
+                out.position(0);
+                out.put(rgba);
+            }
+            out.position(0);
+        }
         return out;
     }
 
