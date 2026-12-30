@@ -1033,8 +1033,12 @@ fn bud_project_imports_with_colors() {
     let data = a.save();
     let mut b = crate::scene::Scene::new();
     b.import("قط.bud", &data).unwrap();
+    // مشهد جديد: المشروع يحل محل الكرة
+    assert_eq!(b.objects.len(), 1);
+    assert!((b.objects[0].mesh.paint.colors[0][1] - 0.7).abs() < 0.01);
+    // مشهد بيه شغل: ينضاف وياه
+    b.import("قط.bud", &data).unwrap();
     assert_eq!(b.objects.len(), 2);
-    assert!((b.objects[1].mesh.paint.colors[0][1] - 0.7).abs() < 0.01);
 }
 
 /// قطعتين متداخلتين تندمج بإعادة التشبيك بدون فراغ بالنص
@@ -1052,4 +1056,28 @@ fn voxel_merges_overlapping_parts() {
     // ما يبقى أي سطح داخل منطقة التداخل
     let inner = out.pos.iter().filter(|p| (0..3).all(|i| p[i] > -h + 0.6 && p[i] < h - 0.1)).count();
     assert_eq!(inner, 0);
+}
+
+#[test]
+fn bud_import_keeps_bones_weights_and_motion() {
+    let mut a = crate::scene::Scene::new();
+    a.command("bone_add", &[]);
+    a.command("weight_auto", &[]);
+    a.command("frame", &[10.0]);
+    a.command("pose_rotate", &[0.0, 0.0, 1.0, 0.8]);
+    a.command("key", &[4.0]);
+    let data = a.save();
+    // مشهد جديد ومشهد بيه مجسم ثاني
+    for busy in [false, true] {
+        let mut b = crate::scene::Scene::new();
+        if busy {
+            b.objects[0].name = "كرسي".into();
+        }
+        b.import("كلب.bud", &data).unwrap();
+        let o = b.objects.last().unwrap();
+        assert_eq!(b.rig.bones.len(), 1);
+        assert!(!o.deform.groups.is_empty());
+        b.command("frame", &[10.0]);
+        assert!(b.objects.last().unwrap().posed.is_some());
+    }
 }

@@ -749,12 +749,33 @@ impl Scene {
         }
         // مشروع «بُعد»: نضيف مجسماته للمشهد الحالي بألوانها
         if lower.ends_with(".bud") {
-            let other = Scene::load(data)?;
+            let mut other = Scene::load(data)?;
+            // المشهد بعده الكرة الأولى بلا أي تعديل: نفتح المشروع بكامله بدالها
+            let fresh = self.objects.len() == 1 && self.objects[0].name == "كرة" && self.objects[0].version == 1
+                && self.objects[0].history.names().is_empty() && self.rig.bones.is_empty();
+            if fresh {
+                // إصدار جديد حتى الشاشة تعيد رفع الشبكات
+                for o in &mut other.objects {
+                    o.version += 2;
+                }
+                *self = other;
+                return Ok(());
+            }
+            // مشهد بيه شغل: ننضيف المجسمات بأوزانها، والعظام وحركتها إذا المشهد ما بيه عظام
             for o in other.objects {
                 let paint = o.mesh.paint.clone();
                 self.add(&o.name, o.mesh);
                 self.object().mesh.paint = paint;
+                self.object().deform = o.deform;
             }
+            if self.rig.bones.is_empty() && !other.rig.bones.is_empty() {
+                self.rig = other.rig;
+                // مفاتيح المجسمات والأضواء مربوطة بأرقام المشهد القديم
+                for a in &mut self.rig.actions {
+                    a.channels.retain(|c| c.target.kind == 0);
+                }
+            }
+            self.update_pose();
             return Ok(());
         }
         let mut mesh = if lower.ends_with(".obj") {
