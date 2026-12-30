@@ -24,6 +24,9 @@ final class Core {
     static native byte[] texture(long h, int index);
     static native boolean setTexture(long h, byte[] rgba, int w, int hh);
     static native boolean paint(long h, float[] ray, boolean start, int target);
+    static native String rig(long h);
+    static native float[] bones(long h);
+    static native void showWeights(long h, boolean on);
     static native byte[] save(long h);
     static native boolean load(long h, byte[] data);
     static native String importFile(long h, String name, byte[] data);

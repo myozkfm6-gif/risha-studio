@@ -69,6 +69,12 @@ final class Viewport implements GLSurfaceView.Renderer {
     boolean marks;
     private float[] stage, lastBox;
     boolean playing;
+    /** شغلة تحتاج سياق الرسم جاهز (التصيير)؛ تتنفذ ببداية إطار */
+    volatile Runnable pending;
+    volatile String rig = "{}";
+    /** [عدد، أمام، لكل عظم 14 رقم، عدد نقاط المسار، النقاط] */
+    private float[] bones = {0, 0, 0};
+    boolean showBones;
 
     Viewport(Listener l) { listener = l; }
 
@@ -97,6 +103,8 @@ final class Viewport implements GLSurfaceView.Renderer {
         }
         over = Core.overlay(core);
         state = Core.state(core);
+        bones = Core.bones(core);
+        if (!playing) rig = Core.rig(core);
         if (!playing) frame = state[7];
         stage = null;
         String last = lines[lines.length - 1];
@@ -365,6 +373,11 @@ final class Viewport implements GLSurfaceView.Renderer {
     }
 
     @Override public void onDrawFrame(GL10 gl) {
+        Runnable job = pending;
+        if (job != null) {
+            pending = null;
+            job.run();
+        }
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
         if (quad) {
             int fw = width, fh = height;
@@ -403,6 +416,7 @@ final class Viewport implements GLSurfaceView.Renderer {
             else shaded();
             drawOverlay();
             drawMarks();
+            drawBones();
         }
         GLES30.glBindVertexArray(0);
         postHandles();
@@ -526,6 +540,127 @@ final class Viewport implements GLSurfaceView.Renderer {
         GLES30.glDrawArrays(GLES30.GL_POINTS, 0, lights);
         GLES30.glUniform4f(uFlat, 0.3f, 0.75f, 1f, 1);
         GLES30.glDrawArrays(GLES30.GL_POINTS, lights, curve);
+    }
+
+    private static void seg(ByteBuffer b, float[] a, float[] c) {
+        for (float x : a) b.putFloat(x);
+        for (float x : c) b.putFloat(x);
+    }
+
+    private static float[] mix(float[] o, float[] y, float[] x, float[] z, float u, float v, float w) {
+        return new float[]{o[0] + y[0] * u + x[0] * v + z[0] * w, o[1] + y[1] * u + x[1] * v + z[1] * w, o[2] + y[2] * u + x[2] * v + z[2] * w};
+    }
+
+    private void lines(ByteBuffer b, float r, float g, float bl, int mode) {
+        int n = b.position() / 12;
+        if (n == 0) return;
+        b.flip();
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, overBuf);
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, b.limit(), b, GLES30.GL_DYNAMIC_DRAW);
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, 0);
+        GLES30.glUniform4f(uFlat, r, g, bl, 1);
+        GLES30.glDrawArrays(mode, 0, n);
+        b.clear();
+    }
+
+    /** العظام بأشكالها ومسار الحركة */
+    private void drawBones() {
+        int count = (int) bones[0];
+        if (!showBones || count == 0) return;
+        if (bones[1] > 0.5f) GLES30.glDisable(GLES30.GL_DEPTH_TEST);
+        else GLES30.glEnable(GLES30.GL_DEPTH_TEST);
+        GLES30.glUseProgram(prog);
+        GLES30.glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
+        GLES30.glBindVertexArray(overVao);
+        GLES30.glEnableVertexAttribArray(0);
+        ByteBuffer[] by = new ByteBuffer[5];
+        for (int k = 0; k < 5; k++) by[k] = direct(count * 12 * 48);
+        for (int i = 0; i < count; i++) {
+            int at = 2 + i * 14;
+            if (bones[at + 12] > 0.5f) continue;
+            float[] h = {bones[at], bones[at + 1], bones[at + 2]}, t = {bones[at + 3], bones[at + 4], bones[at + 5]};
+            float[] y = {t[0] - h[0], t[1] - h[1], t[2] - h[2]}, x = {bones[at + 6], bones[at + 7], bones[at + 8]};
+            float len = (float) Math.sqrt(y[0] * y[0] + y[1] * y[1] + y[2] * y[2]) + 1e-6f;
+            float[] z = {(x[1] * y[2] - x[2] * y[1]) / len, (x[2] * y[0] - x[0] * y[2]) / len, (x[0] * y[1] - x[1] * y[0]) / len};
+            int color = bones[at + 13] > 0.5f ? 0 : bones[at + 9] > 0.5f ? 1 : bones[at + 10] > 1.5f ? 4 : bones[at + 10] > 0.5f ? 2 : 3;
+            ByteBuffer b = by[color];
+            int shape = (int) bones[at + 11];
+            if (shape == 1) {
+                for (int a = 0; a < 16; a++) {
+                    double p = a * Math.PI / 8, q = (a + 1) * Math.PI / 8;
+                    seg(b, mix(h, y, x, z, 0, .4f * (float) Math.cos(p), .4f * (float) Math.sin(p)), mix(h, y, x, z, 0, .4f * (float) Math.cos(q), .4f * (float) Math.sin(q)));
+                }
+                seg(b, h, t);
+            } else if (shape == 2 || shape == 3) {
+                float s = shape == 2 ? .25f : .18f;
+                float[][] c = new float[8][];
+                for (int a = 0; a < 8; a++) c[a] = mix(h, y, x, z, ((a & 1) == 0 ? -s : s), ((a & 2) == 0 ? -s : s), ((a & 4) == 0 ? -s : s));
+                if (shape == 2) {
+                    for (int a = 0; a < 8; a++) for (int d = 1; d < 8; d *= 2) if ((a & d) == 0) seg(b, c[a], c[a | d]);
+                } else {
+                    float[][] tips = {mix(h, y, x, z, s * 1.7f, 0, 0), mix(h, y, x, z, -s * 1.7f, 0, 0), mix(h, y, x, z, 0, s * 1.7f, 0), mix(h, y, x, z, 0, -s * 1.7f, 0), mix(h, y, x, z, 0, 0, s * 1.7f), mix(h, y, x, z, 0, 0, -s * 1.7f)};
+                    for (int a = 0; a < 6; a++) for (int d = a + 1; d < 6; d++) if (d / 2 != a / 2) seg(b, tips[a], tips[d]);
+                }
+            } else if (shape == 4) {
+                seg(b, h, t);
+                seg(b, t, mix(h, y, x, z, .7f, .2f, 0));
+                seg(b, t, mix(h, y, x, z, .7f, -.2f, 0));
+                seg(b, t, mix(h, y, x, z, .7f, 0, .2f));
+                seg(b, t, mix(h, y, x, z, .7f, 0, -.2f));
+            } else {
+                float[][] r = {mix(h, y, x, z, .18f, .12f, 0), mix(h, y, x, z, .18f, 0, .12f), mix(h, y, x, z, .18f, -.12f, 0), mix(h, y, x, z, .18f, 0, -.12f)};
+                for (int a = 0; a < 4; a++) {
+                    seg(b, h, r[a]);
+                    seg(b, r[a], t);
+                    seg(b, r[a], r[(a + 1) % 4]);
+                }
+            }
+        }
+        float[][] colors = {{1f, .65f, .1f}, {1f, .9f, .4f}, {.3f, .85f, 1f}, {.85f, .85f, .9f}, {.7f, .45f, .9f}};
+        for (int k = 0; k < 5; k++) lines(by[k], colors[k][0], colors[k][1], colors[k][2], GLES30.GL_LINES);
+        int path = 2 + count * 14;
+        int points = (int) bones[path];
+        if (points > 1) {
+            ByteBuffer b = direct(points * 12);
+            for (int i = 0; i < points * 3; i++) b.putFloat(bones[path + 1 + i]);
+            lines(b, .3f, 1f, .5f, GLES30.GL_LINE_STRIP);
+        }
+    }
+
+    private float[] screen(int at) {
+        float[] p = new float[4];
+        Matrix.multiplyMV(p, 0, mvp, 0, new float[]{bones[at], bones[at + 1], bones[at + 2], 1}, 0);
+        if (p[3] <= 0) return null;
+        return new float[]{(p[0] / p[3] + 1) * width / 2, (1 - p[1] / p[3]) * height / 2};
+    }
+
+    /** أقرب عظم للمسة: {رقمه، 0 رأسه أو 1 ذيله، x و y للرأس على الشاشة} أو null */
+    float[] pickBone(float x, float y, float radius) {
+        camera();
+        float[] best = null;
+        for (int i = 0; i < (int) bones[0]; i++) {
+            int at = 2 + i * 14;
+            if (bones[at + 12] > 0.5f) continue;
+            float[] a = screen(at), b = screen(at + 3);
+            if (a == null || b == null) continue;
+            float dx = b[0] - a[0], dy = b[1] - a[1];
+            float u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy + 1e-6f)));
+            float d = (float) Math.hypot(x - a[0] - dx * u, y - a[1] - dy * u);
+            if (d < radius) {
+                radius = d;
+                best = new float[]{i, u > 0.5f ? 1 : 0, a[0], a[1]};
+            }
+        }
+        return best;
+    }
+
+    /** اتجاه من الهدف نحو عينك (محور التدوير على الشاشة) */
+    float[] toViewer() {
+        camera();
+        float[] back = new float[16], d = new float[4];
+        Matrix.invertM(back, 0, view, 0);
+        Matrix.multiplyMV(d, 0, back, 0, new float[]{0, 0, 1, 0}, 0);
+        return d;
     }
 
     /** أقرب نقطة منحني للمسة، أو -1 */

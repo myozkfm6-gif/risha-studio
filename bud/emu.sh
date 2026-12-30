@@ -81,6 +81,14 @@ tap "صيّر فيديو MP4"; save_dialog; sleep 200
 adb pull -q /sdcard/Download/bud.mp4 $out/video.mp4 || echo "MISSING mp4" >> $out/missing.txt
 tap "منحني"; tap "+ بيزيه"; sleep 3; shot 17-curve
 tap "عرض"; tap "صلب"; tap "عرض رباعي"; shot 18-quad
+# ───── الدفعة الثالثة: العظام والتحريك ─────
+tap "مشروع جديد"; tap "إي"; sleep 3
+tap "عظام"; tap "هيكل بشري"; sleep 3; shot 19-rig
+tap "ولّد أدوات التحكم"; tap "أوزان تلقائية لكل المجسمات"; sleep 6; shot 20-controls
+tap "ارسم وزن"; stroke 35 45 40 55; sleep 2; shot 21-weights
+tap "تحريك"; tap "مفتاح (الكل)"; tap "تسجيل تلقائي"; tap "دوب شيت"; sleep 3; shot 22-dopesheet
+tap "تدوير"; adb shell input swipe $((W*30/100)) $((H*35/100)) $((W*42/100)) $((H*55/100)) 900; sleep 3; shot 23-pose
+tap "محرر المنحنيات"; sleep 3; shot 24-graph
 adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F > $out/log.txt
 adb shell pidof $P > $out/alive.txt || echo DEAD > $out/alive.txt
 rm -f $out/ui.xml

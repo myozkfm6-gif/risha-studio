@@ -7,6 +7,9 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
@@ -47,7 +50,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private static final String[] BRUSH = {"رفع", "حاد", "طين", "شرائط", "طبقة", "نفخ", "كتلة", "تجعيد", "قرص",
             "مسك", "مرن", "خطاف", "تنعيم", "تسوية", "كشط", "ملء", "قناع", "ثني", "قماش"};
     private static final String[] TEXTURE = {"بدون", "حبيبات", "خطوط", "مربعات", "ضوضاء"};
-    private static final String[] TABS = {"نحت", "قناع", "تحرير", "مجسم", "مشهد", "عرض", "تلوين", "كاميرا", "إضاءة", "منحني"};
+    private static final String[] TABS = {"نحت", "قناع", "تحرير", "مجسم", "مشهد", "عرض", "تلوين", "كاميرا", "إضاءة", "منحني", "عظام", "تحريك"};
     private static final String[] MODES = {"صلب", "خامات", "مصير"};
     private static final int[] SWATCH = {0xFFD9402E, 0xFFF28C28, 0xFFF2C744, 0xFF4CAF50, 0xFF2E86DE, 0xFF8E44AD, 0xFFF2C9A5, 0xFF8D5A3B, 0xFFFFFFFF, 0xFF9E9E9E, 0xFF424242, 0xFF101010};
     private static final String[] FALLOFF = {"ناعم", "كروي", "خطي", "حاد", "ثابت"};
@@ -76,6 +79,10 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     private final Button[] tabKeys = new Button[TABS.length];
     private final float[] hsv = {6, 0.79f, 0.85f};
     private boolean follow, rendering;
+    private Timeline timeline;
+    private int sheet, source = -1, wave;
+    private float gain = 1, pivotX, pivotY;
+    private boolean multi, adding, boneTail, restSent, weightsSent;
     private int curveAt;
     private final Handler clock = new Handler(Looper.getMainLooper());
     private Runnable playing;
@@ -102,7 +109,17 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         status = label("", 12, Color.WHITE);
         status.setPadding(dp(8), dp(4), dp(8), dp(4));
         status.setBackgroundColor(0x66000000);
-        stage.addView(status, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.LEFT));
+        stage.addView(status, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT));
+        timeline = new Timeline(this, new Timeline.Listener() {
+            @Override public void scrub(int f) { command("frame", f); }
+            @Override public void moveKey(int channel, float from, float to, Float value) {
+                if (value == null) command("key_move", channel, from, to);
+                else command("key_move", channel, from, to, value);
+            }
+            @Override public void pickChannel(int channel) { show(tab); }
+        });
+        timeline.setVisibility(View.GONE);
+        stage.addView(timeline, new FrameLayout.LayoutParams(-1, dp(150), Gravity.BOTTOM));
 
         LinearLayout top = new LinearLayout(this);
         top.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -129,7 +146,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         LinearLayout row = null;
         for (int i = 0; i < TABS.length; i++) {
             final int k = i;
-            if (i % 5 == 0) {
+            if (i % 6 == 0) {
                 row = new LinearLayout(this);
                 row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
                 tabs.addView(row);
@@ -187,6 +204,31 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                         boolean hit = vp.paint(x, y, true, target);
                         runOnUiThread(() -> { if (fingers == 1) { sculpting = hit; rotating = !hit; } });
                     });
+                } else if (tool >= 16) {
+                    int target = tool - 14;
+                    gl.queueEvent(() -> {
+                        boolean hit = vp.paint(x, y, true, target);
+                        runOnUiThread(() -> { if (fingers == 1) { sculpting = hit; rotating = !hit; } });
+                    });
+                } else if (tool >= 12) {
+                    int current = tool;
+                    boolean add = multi;
+                    gl.queueEvent(() -> {
+                        float[] b = vp.pickBone(x, y, dp(28));
+                        if (b != null) {
+                            Core.command(vp.core, "bone_pick", new float[]{b[0], add ? 1 : 0});
+                            vp.refresh();
+                        }
+                        runOnUiThread(() -> {
+                            if (b == null) rotating = true;
+                            else if (current != 12) {
+                                dragging = true;
+                                boneTail = b[1] > 0.5f;
+                                pivotX = b[2];
+                                pivotY = b[3];
+                            }
+                        });
+                    });
                 } else if (tool == 11) {
                     gl.queueEvent(() -> {
                         int p = vp.curvePoint(x, y, dp(32));
@@ -234,6 +276,11 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                 } else if (sculpting && fingers == 1 && (tool == 9 || tool == 10)) {
                     int target = tool - 9;
                     gl.queueEvent(() -> vp.paint(x, y, false, target));
+                } else if (sculpting && fingers == 1 && tool >= 16) {
+                    int target = tool - 14;
+                    gl.queueEvent(() -> vp.paint(x, y, false, target));
+                } else if (dragging && fingers == 1 && tool >= 13) {
+                    dragBone(x, y);
                 } else if (sculpting && fingers == 1) {
                     float pressure = e.getPressure(), tilt = e.getAxisValue(MotionEvent.AXIS_TILT);
                     gl.queueEvent(() -> vp.stroke(1, x, y, pressure, tilt));
@@ -260,7 +307,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 boolean turned = rotating;
-                if (dragging) {
+                if (dragging && tool == 11) {
                     float dx = x - downX, dy = y - downY;
                     int point = curveAt;
                     gl.queueEvent(() -> {
@@ -268,7 +315,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                         Core.command(vp.core, "curve_point_move", new float[]{point, d[0], d[1], d[2]});
                         vp.refresh();
                     });
-                } else if (sculpting && (tool == 9 || tool == 10)) gl.queueEvent(vp::refresh);
+                } else if (sculpting && (tool == 9 || tool == 10 || tool >= 16)) gl.queueEvent(vp::refresh);
                 else if (sculpting) gl.queueEvent(() -> { vp.stroke(2, 0, 0, 0, 0); vp.refresh(); });
                 else if (lasso.held >= 0) applyHandle();
                 else if (tool >= 3 && tool <= 5 && fingers == 1 && Math.hypot(x - downX, y - downY) < dp(8)) {
@@ -365,8 +412,11 @@ public final class MainActivity extends Activity implements Viewport.Listener {
             case 6: paintTab(); break;
             case 7: cameraTab(); break;
             case 8: lightTab(); break;
-            default: curveTab();
+            case 9: curveTab(); break;
+            case 10: boneTab(); break;
+            default: animTab();
         }
+        sync();
         boolean marks = which == 8 || which == 9;
         gl.queueEvent(() -> vp.marks = marks);
     }
@@ -747,10 +797,18 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         int end = (int) vp.state[8];
         playing = new Runnable() {
             @Override public void run() {
+                JSONArray range = rig().optJSONArray("range");
+                int lo = 0, hi = end;
+                if (range != null && range.optDouble(1) > range.optDouble(0)) {
+                    lo = (int) range.optDouble(0);
+                    hi = (int) range.optDouble(1);
+                }
+                int from = lo, to = hi;
                 gl.queueEvent(() -> {
                     vp.playing = true;
-                    vp.frame = vp.frame >= end ? 0 : vp.frame + 1;
-                    vp.stale();
+                    vp.frame = vp.frame >= to || vp.frame < from ? from : vp.frame + 1;
+                    Core.command(vp.core, "frame", new float[]{vp.frame});
+                    vp.refresh();
                 });
                 clock.postDelayed(this, 42);
             }
@@ -906,13 +964,346 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         commandButton("حوّله لمجسم", "curve_to_mesh");
     }
 
+    // ───────────── العظام والتحريك ─────────────
+
+    private static final String[] CONSTRAINTS = {"IK", "IK على منحني", "تمدد نحو", "نسخ الموقع", "نسخ الدوران", "نسخ الحجم",
+        "نسخ التحويل", "تابع لـ", "تتبع", "تتبع مخمد", "حد الموقع", "حد الدوران", "حد الحجم", "حد المسافة", "حفظ الحجم",
+        "قيد الحركة", "قيد التحويل", "أرضية", "تثبيت على منحني"};
+    private static final String[] BONE_KINDS = {"تشويه", "تحكم", "آلية"};
+    private static final String[] SHAPES = {"مثمن", "دائرة", "مكعب", "كرة", "سهم"};
+    private static final String[] BONE_GROUPS = {"بدون", "الجسم", "الأطراف", "الوجه", "التحكم"};
+    private static final String[] INTERP = {"ناعم (بيزيه)", "خطي", "ثابت"};
+    private static final String[] EASE = {"تلقائي", "بطيء بالبداية", "بطيء بالنهاية", "بطيء بالطرفين"};
+
+    private JSONObject rig() {
+        try {
+            return new JSONObject(vp.rig);
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    /** يبلغ النواة: وضع الراحة والأوزان، ويظهر العظام والشريط حسب اللسان */
+    private void sync() {
+        boolean rest = tab <= 3 || (tab == 10 && (tool == 15 || tool >= 16));
+        boolean weights = tab == 10 && tool >= 16;
+        boolean bones = tab >= 10;
+        if (rest != restSent || weights != weightsSent) {
+            restSent = rest;
+            weightsSent = weights;
+            gl.queueEvent(() -> {
+                Core.showWeights(vp.core, weights);
+                Core.command(vp.core, "show_rest", new float[]{rest ? 1 : 0});
+                vp.refresh();
+            });
+        }
+        gl.queueEvent(() -> vp.showBones = bones);
+        timeline.setVisibility(tab == 11 && sheet > 0 ? View.VISIBLE : View.GONE);
+        timeline.graph = sheet == 2;
+        if (tab == 11) timeline.set(rig(), (int) vp.state[7], (int) vp.state[8]);
+    }
+
+    private void dragBone(float x, float y) {
+        float px = lastX, py = lastY, cx = pivotX, cy = pivotY;
+        lastX = x;
+        lastY = y;
+        int current = tool;
+        boolean tail = boneTail;
+        gl.queueEvent(() -> {
+            if (current == 13) {
+                float turn = (float) (Math.atan2(cy - y, x - cx) - Math.atan2(cy - py, px - cx));
+                if (turn > Math.PI) turn -= (float) (2 * Math.PI);
+                if (turn < -Math.PI) turn += (float) (2 * Math.PI);
+                float[] a = vp.toViewer();
+                Core.command(vp.core, "pose_rotate", new float[]{a[0], a[1], a[2], turn});
+            } else {
+                float[] d = vp.dragWorld(x - px, y - py);
+                Core.command(vp.core, current == 14 ? "pose_move" : tail ? "bone_tail" : "bone_head", new float[]{d[0], d[1], d[2]});
+            }
+            vp.refresh();
+        });
+    }
+
+    private void boneTool(String name, int which) {
+        paint(button(name, () -> { tool = tool == which ? 0 : which; show(tab); }), tool == which);
+    }
+
+    private void boneTab() {
+        JSONObject r = rig();
+        JSONObject b = r.optJSONObject("bone");
+        JSONArray names = r.optJSONArray("bones");
+        int count = names == null ? 0 : names.length();
+        title(count == 0 ? "ماكو عظام بعد" : "عظام: " + count + (b != null ? " • النشط: " + b.optString("name") : ""));
+        title("هياكل جاهزة (على قياس المجسم)");
+        GridLayout g = grid(2);
+        String[] templates = {"هيكل بشري", "ذراع", "جذع", "وجه", "أصابع"};
+        for (int i = 0; i < templates.length; i++) commandCell(g, templates[i], "rig_template", i);
+        commandCell(g, "ولّد أدوات التحكم", "rig_generate");
+        GridLayout e = grid(2);
+        commandCell(e, "عظم جديد", "bone_add");
+        commandCell(e, "مد من النشط", "bone_extrude");
+        commandCell(e, "قسّم", "bone_subdivide");
+        commandCell(e, "اعكس للجهة الثانية", "bone_mirror");
+        commandCell(e, "احذف المحدد", "bone_delete");
+        commandCell(e, "امسح كل الهيكل", "bone_clear");
+        title("بالإصبع");
+        boneTool("اختيار عظم", 12);
+        boneTool("تدوير (وضعية)", 13);
+        boneTool("تحريك (وضعية)", 14);
+        boneTool("تعديل رأس وذيل", 15);
+        paint(button("تحديد متعدد", () -> { multi = !multi; show(tab); }), multi);
+        commandButton("حدد الكل / فك", "bone_select_all");
+        flip("العظام قدام المجسم", r.optBoolean("front"), "bone_front", 0);
+        commandButton(r.optBoolean("off") ? "شغّل التشويه" : "طفي التشويه", "deform_toggle");
+        commandButton(r.optBoolean("free") ? "المجسم النشط ما يتشوه ✓" : "استثني المجسم النشط من التشويه", "free_toggle");
+
+        if (b != null) {
+            title("الأب: " + (b.isNull("parent") ? "بدون" : b.optString("parent")));
+            GridLayout p = grid(2);
+            commandCell(p, "اربط المحدد بالنشط", "bone_parent", 0);
+            commandCell(p, "اربط متصل", "bone_parent", 1);
+            commandCell(p, "فك الأب", "bone_unparent");
+            flip("متصل", b.optBoolean("connected"), "bone_set_8", 0);
+            cycle("النوع", BONE_KINDS, b.optInt("kind"), 1);
+            cycle("الشكل", SHAPES, b.optInt("shape"), 7);
+            button("المجموعة: " + (b.optString("group").isEmpty() ? "بدون" : b.optString("group")), () -> {
+                int now = java.util.Arrays.asList(BONE_GROUPS).indexOf(b.optString("group"));
+                command("bone_group", (Math.max(0, now) + 1) % BONE_GROUPS.length);
+            });
+            GridLayout h = grid(2);
+            JSONArray hidden = r.optJSONArray("hiddenGroups");
+            for (int i = 1; i < BONE_GROUPS.length; i++) {
+                int k = i;
+                boolean off = false;
+                for (int j = 0; hidden != null && j < hidden.length(); j++) off |= BONE_GROUPS[k].equals(hidden.optString(j));
+                paint(cell(h, (off ? "أظهر " : "أخفي ") + BONE_GROUPS[k], 2, v -> command("bone_group_toggle", k)), off);
+            }
+            commit("لفة العظم", (float) b.optDouble("roll"), -3.14f, 3.14f, v -> command("bone_set", 0, v));
+            commit("مقاطع الانحناء", b.optInt("segments"), 1, 16, v -> command("bone_set", 2, Math.round(v)));
+            commit("نعومة البداية", (float) b.optDouble("easeIn"), 0, 3, v -> command("bone_set", 3, v));
+            commit("نعومة النهاية", (float) b.optDouble("easeOut"), 0, 3, v -> command("bone_set", 4, v));
+            flip("غلاف تأثير", b.optBoolean("envelope"), "bone_set", 5);
+            commit("نصف قطر الغلاف", (float) b.optDouble("radius"), 0.02f, 1f, v -> command("bone_set", 6, v));
+            constraints(b);
+        }
+
+        title("الأوزان");
+        commandButton("أوزان تلقائية لكل المجسمات", "weight_auto");
+        commandButton("مجموعات فارغة", "weight_empty");
+        boneTool("ارسم وزن", 16);
+        boneTool("امسح وزن", 17);
+        slider("حجم الفرشاة", 1, 0.03f, 1.0f);
+        slider("القوة", 2, 0.02f, 1f);
+        GridLayout w = grid(2);
+        commandCell(w, "تدرج", "weight_gradient");
+        commandCell(w, "تغويش", "weight_blur");
+        commandCell(w, "تنعيم الكل", "weight_smooth");
+        commandCell(w, "طبّع", "weight_normalize");
+        commandCell(w, "نظّف الصغير", "weight_clean");
+        commandCell(w, "حد 4 عظام", "weight_limit", 4);
+        commandCell(w, "مرآة", "weight_mirror");
+        commandCell(w, "انقل للمجسمات", "weight_transfer");
+        JSONArray groups = r.optJSONArray("groups");
+        title("مجموعات الرؤوس");
+        for (int i = 0; groups != null && i < groups.length(); i++) {
+            int k = i;
+            JSONObject x = groups.optJSONObject(i);
+            paint(button((x.optBoolean("locked") ? "(مقفولة) " : "") + x.optString("name"), () -> command("group_pick", k)), r.optInt("group") == i);
+        }
+        GridLayout v = grid(2);
+        commandCell(v, "مجموعة جديدة", "group_new");
+        commandCell(v, "أسند المحدد", "group_assign", 1);
+        commandCell(v, "شيل المحدد", "group_remove");
+        commandCell(v, "حدد رؤوسها", "group_select");
+        commandCell(v, "قفل / فتح", "group_lock");
+        commandCell(v, "احذفها", "group_delete");
+        title("مجموعات تحديد");
+        commandButton("احفظ التحديد", "set_save");
+        JSONArray sets = r.optJSONArray("sets");
+        for (int i = 0; sets != null && i < sets.length(); i++) commandButton(sets.optString(i), "set_pick", i);
+    }
+
+    private void cycle(String name, String[] items, int now, int field) {
+        button(name + ": " + items[Math.max(0, Math.min(items.length - 1, now))], () -> command("bone_set", field, (now + 1) % items.length));
+    }
+
+    private void constraints(JSONObject b) {
+        title("القيود (الهدف = العظم المحدد الثاني)");
+        button(adding ? "سد قائمة القيود" : "+ أضف قيد", () -> { adding = !adding; show(tab); });
+        if (adding) {
+            GridLayout g = grid(2);
+            for (int i = 0; i < CONSTRAINTS.length; i++) {
+                int k = i;
+                cell(g, CONSTRAINTS[i], 2, v -> { adding = false; command("con_add", k); });
+            }
+        }
+        JSONArray list = b.optJSONArray("constraints");
+        for (int i = 0; list != null && i < list.length(); i++) {
+            int k = i;
+            JSONObject c = list.optJSONObject(i);
+            int kind = c.optInt("kind");
+            title(CONSTRAINTS[Math.max(0, Math.min(CONSTRAINTS.length - 1, kind))] + (c.isNull("target") ? "" : " ← " + c.optString("target")));
+            commit("التأثير", (float) c.optDouble("influence"), 0, 1, v -> command("con_set", k, 0, v));
+            GridLayout g = grid(2);
+            commandCell(g, "خذ الهدف", "con_target", k);
+            commandCell(g, "احذف القيد", "con_remove", k);
+            if (kind <= 1) {
+                commit("طول السلسلة", c.optInt("chain"), 0, 12, v -> command("con_set", k, 1, Math.round(v)));
+                paint(button("تمدد", () -> command("con_set", k, 2, c.optBoolean("stretch") ? 0 : 1)), c.optBoolean("stretch"));
+                commandButton("القطب: " + (c.isNull("pole") ? "خذه من المحدد" : c.optString("pole")), "con_pole", k);
+                commit("زاوية القطب", (float) c.optDouble("poleAngle"), -3.14f, 3.14f, v -> command("con_set", k, 3, v));
+                if (kind == 0) paint(button(c.optDouble("influence") > 0.5 ? "الوضع: IK (اضغط FK)" : "الوضع: FK (اضغط IK)",
+                    () -> command("con_set", k, 0, c.optDouble("influence") > 0.5 ? 0 : 1)), true);
+            }
+            if ((kind >= 10 && kind <= 13) || kind >= 15) {
+                if (kind <= 12 || kind == 16) button("المحور: " + AXIS[Math.min(2, c.optInt("axis"))], () -> command("con_set", k, 6, (c.optInt("axis") + 1) % 3));
+                commit("الأدنى", (float) c.optDouble("min"), -3, 3, v -> command("con_set", k, 4, v));
+                commit("الأعلى", (float) c.optDouble("max"), -3, 3, v -> command("con_set", k, 5, v));
+                if (kind == 15) commit("رقم الحركة", c.optInt("chain"), 0, 10, v -> command("con_set", k, 1, Math.round(v)));
+            }
+        }
+    }
+
+    private void animTab() {
+        JSONObject r = rig();
+        float[] st = vp.state;
+        title("إطار " + (int) st[7] + " من " + (int) st[8]);
+        commit("الإطار", st[7], 0, st[8], v -> command("frame", Math.round(v)));
+        commit("طول المشهد", st[8], 1, 480, v -> command("frame_end", Math.round(v)));
+        button(playing != null ? "وقّف" : "شغّل", this::play);
+        GridLayout s = grid(2);
+        paint(cell(s, "دوب شيت", 2, v -> { sheet = sheet == 1 ? 0 : 1; show(tab); }), sheet == 1);
+        paint(cell(s, "محرر المنحنيات", 2, v -> { sheet = sheet == 2 ? 0 : 2; show(tab); }), sheet == 2);
+
+        title("مفاتيح");
+        flip("تسجيل تلقائي", r.optBoolean("autoKey"), "auto_key", 0);
+        GridLayout k = grid(2);
+        commandCell(k, "مفتاح (الكل)", "key", 0);
+        commandCell(k, "موقع", "key", 1);
+        commandCell(k, "دوران", "key", 2);
+        commandCell(k, "حجم", "key", 3);
+        commandCell(k, "كل الشخصية", "key", 4);
+        commandCell(k, "المجسم", "key_object");
+        commandCell(k, "الضوء المختار", "key_light");
+        commandCell(k, "الكاميرا", "cam_key");
+        commandCell(k, "امسح مفاتيح الإطار", "key_delete");
+        commandCell(k, "امسح الكل", "key_clear_all");
+
+        title("وضعية العظام");
+        boneTool("تدوير", 13);
+        boneTool("تحريك", 14);
+        GridLayout p = grid(2);
+        commandCell(p, "كبّر", "pose_scale", 1.1f);
+        commandCell(p, "صغّر", "pose_scale", 0.9f);
+        commandCell(p, "صفّر المحدد", "pose_clear");
+        commandCell(p, "صفّر الكل", "pose_clear_all");
+        commandCell(p, "انسخ", "pose_copy");
+        commandCell(p, "الصق", "pose_paste");
+        commandCell(p, "الصق معكوس", "pose_paste_mirror");
+        commandCell(p, "اعكس للجهة", "pose_mirror");
+        commandButton("احفظ الوضعية بالمكتبة", "pose_save");
+        JSONArray library = r.optJSONArray("library");
+        for (int i = 0; library != null && i < library.length(); i++) {
+            GridLayout g = grid(2);
+            commandCell(g, library.optString(i), "pose_apply", i);
+            commandCell(g, "احذف", "pose_delete", i);
+        }
+
+        channelPanel(r);
+
+        title("الحركات");
+        JSONArray actions = r.optJSONArray("actions");
+        for (int i = 0; actions != null && i < actions.length(); i++) {
+            int n = i;
+            paint(button(actions.optString(i), () -> command("action_pick", n)), r.optInt("action") == i);
+        }
+        GridLayout a = grid(3);
+        commandCell(a, "جديدة", "action_new");
+        commandCell(a, "نسخة", "action_copy");
+        commandCell(a, "احذف", "action_delete");
+        title("علامات ومدى");
+        GridLayout m = grid(2);
+        commandCell(m, "علامة هنا", "anim_marker");
+        commandCell(m, "مسار الحركة", "motion_path");
+        commandCell(m, "المدى يبدأ هنا", "range_start");
+        commandCell(m, "المدى ينتهي هنا", "range_end");
+        commandCell(m, "الغي المدى", "range_clear");
+        title("التوقيت");
+        GridLayout t = grid(2);
+        commandCell(t, "أسرع ×2", "retime", 0.5f);
+        commandCell(t, "أبطأ ×2", "retime", 2);
+        commandCell(t, "مفاتيح كل 4", "sample", 4);
+        commandCell(t, "اخبز القيود", "bake");
+        commit("إعادة تعيين الزمن: هذا الإطار يعرض", st[7], 0, st[8], v -> command("remap_add", Math.round(v)));
+        commandButton("الغي تعيين الزمن (" + r.optInt("remap") + ")", "remap_clear");
+
+        title("أشكال المجسم");
+        if (r.optInt("editing") > 0) {
+            title("انحت الشكل بلسان «نحت» وارجع اضغط:");
+            commandButton("خلّص الشكل", "shape_done");
+        } else commandButton("شكل جديد (انحته بعدين)", "shape_new");
+        JSONArray shapes = r.optJSONArray("shapes");
+        for (int i = 0; shapes != null && i < shapes.length(); i++) {
+            int n = i;
+            JSONObject x = shapes.optJSONObject(i);
+            commit(x.optString("name"), (float) x.optDouble("value"), 0, 1, v -> command("shape_value", n, v));
+            GridLayout g = grid(3);
+            commandCell(g, "عدّل", "shape_edit", i);
+            commandCell(g, "مفتاح", "shape_key", i);
+            commandCell(g, "احذف", "shape_delete", i);
+        }
+
+        title("المجسم على مسار");
+        GridLayout o = grid(2);
+        commandCell(o, "امشي على المنحني", "obj_path", 1);
+        commandCell(o, "فك المسار", "obj_path", 0);
+        if (r.optBoolean("onPath")) commit("مكانه على المسار", (float) r.optDouble("pathT"), 0, 1, v -> command("obj_path_t", v));
+        for (int i = 0; i < 3; i++) {
+            commandCell(o, AXIS[i] + " +", "obj_offset", i == 0 ? 0.2f : 0, i == 1 ? 0.2f : 0, i == 2 ? 0.2f : 0);
+            commandCell(o, AXIS[i] + " −", "obj_offset", i == 0 ? -0.2f : 0, i == 1 ? -0.2f : 0, i == 2 ? -0.2f : 0);
+        }
+    }
+
+    /** إعدادات المنحني المختار بالدوب شيت */
+    private void channelPanel(JSONObject r) {
+        JSONArray channels = r.optJSONArray("channels");
+        if (channels == null || channels.length() == 0) return;
+        int i = Math.max(0, Math.min(channels.length() - 1, timeline.channel));
+        JSONObject c = channels.optJSONObject(i);
+        title("المنحني: " + c.optString("label"));
+        GridLayout n = grid(2);
+        cell(n, "السابق", 2, v -> { timeline.channel = (i + channels.length() - 1) % channels.length(); show(tab); });
+        cell(n, "التالي", 2, v -> { timeline.channel = (i + 1) % channels.length(); show(tab); });
+        title("مفتاح الإطار الحالي");
+        GridLayout g = grid(2);
+        for (int k = 0; k < INTERP.length; k++) commandCell(g, INTERP[k], "interp", k, i);
+        for (int k = 0; k < EASE.length; k++) commandCell(g, EASE[k], "ease", k, i);
+        commandCell(g, "مماس مستوي", "slope", 0, i);
+        commandCell(g, "مماس تلقائي", "slope", 1000, i);
+        title("معدلات المنحني");
+        paint(button("تكرار", () -> command("curve_flags", i, 0, c.optBoolean("cycle") ? 0 : 1)), c.optBoolean("cycle"));
+        paint(button("استمرار خطي خارج المفاتيح", () -> command("curve_flags", i, 4, c.optBoolean("extrapolate") ? 0 : 1)), c.optBoolean("extrapolate"));
+        commit("ضوضاء", (float) c.optDouble("noise"), 0, 1, v -> command("curve_flags", i, 1, v));
+        commit("سرعة الضوضاء", (float) c.optDouble("noiseSpeed"), 0.05f, 3, v -> command("curve_flags", i, 2, v));
+        commit("متقطع كل (إطار)", (float) c.optDouble("step"), 0, 12, v -> command("curve_flags", i, 3, Math.round(v)));
+        if (c.optBoolean("driven")) commandButton("فك الرابط", "driver", i, -1);
+        else {
+            button(source < 0 || source == i ? "اربطه: أول شي علّم المصدر" : "اربطه بالمصدر: " + channels.optJSONObject(Math.min(source, channels.length() - 1)).optString("label"),
+                () -> { if (source >= 0 && source != i) command("driver", i, source, gain, 0, wave); });
+            button("هذا هو المصدر", () -> { source = i; show(tab); });
+            commit("معامل الرابط", gain, -3, 3, v -> { gain = v; show(tab); });
+            button("الرابط: " + new String[]{"خطي", "موجة جيب", "موجة جيب تمام"}[wave], () -> { wave = (wave + 1) % 3; show(tab); });
+        }
+        commandButton("احذف المنحني", "curve_delete", i);
+    }
+
     // ───────────── تصيير الناتج ─────────────
 
     private void save(Uri uri, boolean video) {
         if (rendering) return;
         rendering = true;
         toast("بدا التصيير…");
-        gl.queueEvent(() -> {
+        vp.pending = () -> {
             String done;
             try {
                 float[] s = Core.scene(vp.core, vp.frame);
@@ -932,6 +1323,8 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                     try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(uri, "rwt")) {
                         Video out = new Video(fd.getFileDescriptor(), w, h, 24);
                         for (int f = 0; f <= end; f++) {
+                            Core.command(vp.core, "frame", new float[]{f});
+                            vp.refresh();
                             out.frame(vp.render(f, w, h), w, h);
                             if (f % 6 == 0) {
                                 int now = f;
@@ -939,6 +1332,8 @@ public final class MainActivity extends Activity implements Viewport.Listener {
                             }
                         }
                         out.finish();
+                        Core.command(vp.core, "frame", new float[]{vp.frame});
+                        vp.refresh();
                     }
                     done = "انحفظ الفيديو";
                 }
@@ -948,7 +1343,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
             String message = done;
             vp.stale();
             runOnUiThread(() -> { rendering = false; toast(message); status.setText(message); });
-        });
+        };
     }
 
     private void importImage(Uri uri) {
