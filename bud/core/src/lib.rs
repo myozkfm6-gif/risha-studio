@@ -16,6 +16,7 @@ pub mod io;
 mod jni_api;
 pub mod math;
 pub mod mesh;
+pub mod physics;
 pub mod ops;
 pub mod remesh;
 pub mod scene;

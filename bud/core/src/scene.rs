@@ -24,6 +24,8 @@ pub struct Object {
     pub deform: crate::armature::Deform,
     /// الرؤوس والعموديات بعد التشويه (للعرض)
     pub posed: Option<(Vec<V3>, Vec<V3>)>,
+    /// نتيجة المحاكاة: مواقع كل إطار
+    pub cache: Vec<Vec<V3>>,
 }
 
 #[derive(Default)]
@@ -50,6 +52,8 @@ pub struct Scene {
     pub rig: crate::armature::Armature,
     /// نعرض وضع الراحة (وقت النحت والتحرير)
     pub show_rest: bool,
+    /// الجاذبية والأرضية ومجالات القوة والمفاصل
+    pub world: crate::physics::World,
 }
 
 impl Scene {
@@ -63,7 +67,7 @@ impl Scene {
         self.next += 1;
         let same = self.objects.iter().filter(|o| o.name == name || o.name.starts_with(&format!("{name} "))).count();
         let name = if same == 0 { name.to_string() } else { format!("{name} {}", same + 1) };
-        self.objects.push(Object { id: self.next, name, visible: true, collection: "المشهد".into(), mesh, version: 1, history: History::default(), multires: Multires::default(), deform: Default::default(), posed: None });
+        self.objects.push(Object { id: self.next, name, visible: true, collection: "المشهد".into(), mesh, version: 1, history: History::default(), multires: Multires::default(), deform: Default::default(), posed: None, cache: Vec::new() });
         self.active = self.objects.len() - 1;
         self.selected.clear();
         self.next
@@ -627,7 +631,10 @@ impl Scene {
         }
         block(&mut out, &floats(self.stage.save().into_iter()));
         let deform: Vec<&crate::armature::Deform> = self.objects.iter().map(|o| &o.deform).collect();
-        block(&mut out, &serde_json::to_vec(&(&self.rig, deform)).unwrap_or_default());
+        block(&mut out, &serde_json::to_vec(&(&self.rig, deform, &self.world)).unwrap_or_default());
+        for o in &self.objects {
+            block(&mut out, &floats(o.cache.iter().flatten().flatten().copied()));
+        }
         out
     }
 
@@ -709,13 +716,24 @@ impl Scene {
         }
         if version >= 4 {
             let n = word(take(4)?) as usize;
-            let (rig, deform): (crate::armature::Armature, Vec<crate::armature::Deform>) = serde_json::from_slice(take(n)?).map_err(|_| bad())?;
+            let (rig, deform, world): (crate::armature::Armature, Vec<crate::armature::Deform>, crate::physics::World) = serde_json::from_slice(take(n)?).map_err(|_| bad())?;
             if !rig.valid() {
                 return Err(bad());
             }
             scene.rig = rig;
+            scene.world = world;
             for (o, d) in scene.objects.iter_mut().zip(deform) {
                 o.deform = d;
+            }
+            for i in 0..scene.objects.len() {
+                let n = word(take(4)?) as usize;
+                let o = &mut scene.objects[i];
+                let size = o.mesh.pos.len() * 12;
+                let data = take(n)?;
+                if size > 0 && n % size == 0 {
+                    let num = |b: &[u8]| f32::from_le_bytes(b.try_into().unwrap());
+                    o.cache = data.chunks_exact(size).map(|f| f.chunks_exact(12).map(|c| [num(&c[0..4]), num(&c[4..8]), num(&c[8..12])]).collect()).collect();
+                }
             }
         }
         scene.active = active.min(scene.objects.len() - 1);

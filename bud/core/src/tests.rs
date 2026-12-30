@@ -934,3 +934,94 @@ mod rigging {
         let _ = Target { kind: 0, id: 0, prop: 0 };
     }
 }
+
+mod simulation {
+    use crate::math::*;
+    use crate::mesh::Mesh;
+    use crate::scene::Scene;
+
+    fn low(s: &Scene, i: usize, f: usize) -> f32 {
+        s.objects[i].cache[f].iter().map(|p| p[1]).fold(f32::MAX, f32::min)
+    }
+
+    #[test]
+    fn rigid_body_falls_bounces_and_stays_above_floor() {
+        let mut s = Scene::new();
+        s.command("frame_end", &[60.0]);
+        s.command("phys_type", &[1.0]);
+        assert!(s.command("phys_bake", &[]));
+        let c = &s.objects[0].cache;
+        assert_eq!(c.len(), 61);
+        assert!(low(&s, 0, 60) > -1.75 && low(&s, 0, 60) < -1.45, "{}", low(&s, 0, 60));
+        // الشكل ما يتغير
+        let d0 = dist(c[0][0], c[0][100]);
+        assert!((dist(c[60][0], c[60][100]) - d0).abs() < 1e-3);
+        let data = s.save();
+        let back = Scene::load(&data).unwrap();
+        assert_eq!(back.objects[0].cache.len(), 61);
+        assert!(s.command("phys_free", &[]));
+        assert!(s.objects[0].cache.is_empty());
+    }
+
+    #[test]
+    fn cloth_drapes_over_a_passive_body() {
+        let mut s = Scene::new();
+        s.command("frame_end", &[40.0]);
+        s.command("phys_type", &[2.0]);
+        // قماش مربع فوق الكرة
+        let n = 16;
+        let mut pos = Vec::new();
+        let mut tris = Vec::new();
+        for y in 0..=n {
+            for x in 0..=n {
+                pos.push([x as f32 / n as f32 * 2.4 - 1.2, 1.3, y as f32 / n as f32 * 2.4 - 1.2]);
+            }
+        }
+        for y in 0..n {
+            for x in 0..n {
+                let a = y * (n + 1) + x;
+                tris.push([a, a + n + 1, a + n + 2]);
+                tris.push([a, a + n + 2, a + 1]);
+            }
+        }
+        s.add("قماش", Mesh::new(pos, tris));
+        s.command("phys_type", &[4.0]);
+        s.command("phys_set", &[11.0, 1.0]);
+        assert!(s.command("phys_bake", &[]));
+        let last = &s.objects[1].cache[40];
+        assert!(last.iter().flatten().all(|x| x.is_finite()));
+        let mid = last[(n / 2 * (n + 1) + n / 2) as usize];
+        assert!(mid[1] > 0.85, "الوسط اخترق الكرة: {mid:?}");
+        assert!(last[0][1] < 0.6, "الأطراف ما نزلت: {:?}", last[0]);
+    }
+
+    #[test]
+    fn soft_particles_hair_fields_and_joints() {
+        let mut s = Scene::new();
+        s.command("frame_end", &[24.0]);
+        s.command("phys_type", &[3.0]);
+        s.command("phys_set", &[8.0, 0.3]);
+        for k in 0..4 {
+            assert!(s.command("field_add", &[k as f32]));
+        }
+        assert!(s.command("phys_particles", &[]));
+        s.select_object(1);
+        assert!(s.command("phys_hair", &[]));
+        assert!(s.command("phys_bake", &[]));
+        for o in &s.objects {
+            assert_eq!(o.cache.len(), 25, "{}", o.name);
+            assert!(o.cache[24].iter().flatten().all(|x| x.is_finite() && x.abs() < 50.0), "{}", o.name);
+        }
+        let mut r = Scene::new();
+        r.command("frame_end", &[24.0]);
+        r.command("phys_type", &[1.0]);
+        r.command("add_cube", &[8.0]);
+        r.command("phys_type", &[1.0]);
+        let other = r.objects[0].id as f32;
+        assert!(r.command("joint_add", &[0.0, other]));
+        assert!(r.command("joint_add", &[1.0, 0.0]));
+        assert!(r.command("phys_bake", &[]));
+        assert!(r.objects[1].cache[24].iter().flatten().all(|x| x.is_finite()));
+        assert!(r.rig_info().contains("joints"));
+    }
+}

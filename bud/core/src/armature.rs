@@ -3,6 +3,7 @@ use crate::affine::M;
 use crate::anim::{Action, Driver, Target};
 use crate::math::*;
 use crate::mesh::Mesh;
+use crate::physics;
 use crate::rig::{self, Bone, Constraint, Pose, Skin, World, PI};
 use crate::scene::Scene;
 use serde::{Deserialize, Serialize};
@@ -59,6 +60,19 @@ pub struct Deform {
     pub path_t: f32,
     /// ما يتشوه بالهيكل
     pub free: bool,
+    pub physics: physics::Settings,
+}
+
+fn normals(m: &Mesh, pos: &[V3]) -> Vec<V3> {
+    let mut nor = vec![[0.0f32; 3]; pos.len()];
+    for t in &m.tris {
+        let [a, b, c] = t.map(|v| pos[v as usize]);
+        let f = cross(sub(b, a), sub(c, a));
+        for &v in t {
+            nor[v as usize] = add(nor[v as usize], f);
+        }
+    }
+    nor.into_iter().map(norm).collect()
 }
 
 impl Armature {
@@ -272,6 +286,15 @@ impl Scene {
         for o in &mut self.objects {
             let d = &o.deform;
             let n = o.mesh.pos.len();
+            // نتيجة الفيزياء المخزنة تغلب على الهيكل
+            let baked = o.cache.get(self.stage.frame as usize).or(o.cache.last()).filter(|c| show && c.len() == n);
+            if let Some(c) = baked {
+                let pos = c.clone();
+                let nor = normals(&o.mesh, &pos);
+                o.posed = Some((pos, nor));
+                o.version += 1;
+                continue;
+            }
             let shapes: Vec<&Shape> = d.shapes.iter().filter(|s| s.pos.len() == n && s.value.abs() > 1e-4).collect();
             let along = curves.iter().find(|c| c.0 == d.path).map(|c| sub(c.1.along(d.path_t), c.1.along(0.0)));
             let offset = add(d.offset, along.unwrap_or([0.0; 3]));
@@ -328,17 +351,7 @@ impl Scene {
             for p in &mut pos {
                 *p = add(*p, offset);
             }
-            let mut nor = vec![[0.0f32; 3]; n];
-            for t in &o.mesh.tris {
-                let [a, b, c] = t.map(|v| pos[v as usize]);
-                let f = cross(sub(b, a), sub(c, a));
-                for &v in t {
-                    nor[v as usize] = add(nor[v as usize], f);
-                }
-            }
-            for x in &mut nor {
-                *x = norm(*x);
-            }
+            let nor = normals(&o.mesh, &pos);
             o.posed = Some((pos, nor));
             o.version += 1;
         }
@@ -1277,6 +1290,7 @@ impl Scene {
             "weight" | "group" => self.weights_command(name, a),
             "key" | "auto" | "action" | "anim" | "range" | "interp" | "ease" | "slope" | "driver" | "sample" | "retime" | "remap" | "bake" | "motion" => self.anim_command(name, a),
             "shape" | "obj" if matches!(name, "shape_new" | "shape_edit" | "shape_done" | "shape_value" | "shape_key" | "shape_delete" | "obj_path" | "obj_path_t" | "obj_offset") => self.shape_command(name, a),
+            "phys" | "field" | "joint" => self.physics_command(name, a),
             _ if name == "curve_flags" || name == "curve_delete" => self.anim_command(name, a),
             _ => return None,
         })
@@ -1340,6 +1354,7 @@ impl Scene {
         let action = r.actions.get(r.action);
         let active = r.bones.get(r.active);
         json!({
+            "physics": self.physics_info(),
             "bones": r.bones.iter().map(|b| &b.name).collect::<Vec<_>>(),
             "active": r.active,
             "selected": r.bones.iter().filter(|b| b.selected).count(),
@@ -1379,5 +1394,261 @@ impl Scene {
                 } else { Vec::new() },
             })).collect::<Vec<_>>()).unwrap_or_default(),
         }).to_string()
+    }
+}
+
+// ───── الفيزياء ─────
+impl Scene {
+    /// مواقع المجسم المحركة بالإطار (بدون كاش الفيزياء)
+    fn animated(&mut self, f: u32) -> Vec<Vec<V3>> {
+        self.stage.frame = f;
+        self.animate(f as f32);
+        self.update_pose();
+        self.objects.iter().map(|o| o.posed.as_ref().map_or_else(|| o.mesh.pos.clone(), |p| p.0.clone())).collect()
+    }
+
+    /// يحسب المحاكاة لكل الإطارات ويخزنها
+    pub fn bake_physics(&mut self) -> bool {
+        use physics::*;
+        let end = self.stage.end;
+        for o in &mut self.objects {
+            o.cache.clear();
+        }
+        if self.objects.iter().all(|o| o.deform.physics.kind == 0 || o.deform.physics.kind == PASSIVE) {
+            return false;
+        }
+        let show = std::mem::replace(&mut self.show_rest, false);
+        let now = self.stage.frame;
+        // الحركة أولاً لكل الإطارات
+        let frames: Vec<Vec<Vec<V3>>> = (0..=end).map(|f| self.animated(f)).collect();
+        let w = self.world.clone();
+        let n = self.objects.len();
+        let mut caches: Vec<Vec<Vec<V3>>> = vec![Vec::new(); n];
+        let kind: Vec<u8> = self.objects.iter().map(|o| o.deform.physics.kind).collect();
+        let meshes: Vec<&Mesh> = self.objects.iter().map(|o| &o.mesh).collect();
+
+        let mut rigid: Vec<(u32, Rigid)> = Vec::new();
+        let mut rigid_at = Vec::new();
+        let mut soft: Vec<(usize, Soft)> = Vec::new();
+        for (i, o) in self.objects.iter().enumerate() {
+            match kind[i] {
+                RIGID => {
+                    rigid.push((o.id, Rigid::new(&frames[0][i], &o.deform.physics)));
+                    rigid_at.push(i);
+                }
+                SOFT | CLOTH => soft.push((i, Soft::new(&o.mesh, &frames[0][i], &o.deform.physics))),
+                _ => {}
+            }
+        }
+        let rigid_meshes: Vec<&Mesh> = rigid_at.iter().map(|&i| meshes[i]).collect();
+        let quality = self.objects.iter().filter(|o| o.deform.physics.kind != 0).map(|o| o.deform.physics.quality).max().unwrap_or(10).clamp(2, 40);
+        let mut anchors = std::collections::HashMap::new();
+        for f in 0..=end as usize {
+            if f > 0 {
+                for s in 0..quality {
+                    let u = (s + 1) as f32 / quality as f32;
+                    let h = 1.0 / 24.0 / quality as f32;
+                    let t = (f as f32 - 1.0 + u) / 24.0;
+                    let blend = |i: usize| -> Vec<V3> { frames[f - 1][i].iter().zip(&frames[f][i]).map(|(a, b)| lerp(*a, *b, u)).collect() };
+                    let still: Vec<(usize, Vec<V3>)> = (0..n).filter(|&i| kind[i] == PASSIVE || (kind[i] == 0 && self.objects[i].deform.physics.collide)).map(|i| (i, blend(i))).collect();
+                    let walls: Vec<(Shape, f32, f32)> = still.iter().map(|(i, p)| {
+                        let x = &self.objects[*i].deform.physics;
+                        (Shape::new(x.shape, p, meshes[*i]), x.friction, x.bounce)
+                    }).collect();
+                    step_rigid(&mut rigid, &walls, &rigid_meshes, &mut anchors, &w, t, h);
+                    if !soft.is_empty() {
+                        let moving: Vec<(usize, Vec<V3>)> = rigid.iter().zip(&rigid_at).map(|((_, b), &i)| (i, b.positions())).collect();
+                        let mut all: Vec<(Shape, f32, f32)> = walls;
+                        all.extend(moving.iter().map(|(i, p)| {
+                            let x = &self.objects[*i].deform.physics;
+                            (Shape::new(x.shape, p, meshes[*i]), x.friction, x.bounce)
+                        }));
+                        for (i, body) in &mut soft {
+                            let target = blend(*i);
+                            body.step(&target, &all, &w, t, h);
+                        }
+                    }
+                }
+            }
+            for ((_, b), &i) in rigid.iter().zip(&rigid_at) {
+                caches[i].push(b.positions());
+            }
+            for (i, b) in &soft {
+                caches[*i].push(b.x.clone());
+            }
+        }
+        for i in 0..n {
+            let set = self.objects[i].deform.physics.clone();
+            if kind[i] != PARTICLES && kind[i] != HAIR {
+                continue;
+            }
+            let Some(src) = self.objects.iter().position(|o| o.id == set.source) else { continue };
+            // المصدر يمكن يكون هو متحرك بالفيزياء
+            let at = |f: u32| -> Vec<V3> { caches[src].get(f as usize).unwrap_or(&frames[f as usize][src]).clone() };
+            caches[i] = if kind[i] == PARTICLES {
+                particles(&set, &w, end, &|f| {
+                    let pos = at(f);
+                    let mut nor = vec![[0.0f32; 3]; pos.len()];
+                    for t in &meshes[src].tris {
+                        let [a, b, c] = t.map(|v| pos[v as usize]);
+                        let face = cross(sub(b, a), sub(c, a));
+                        for &v in t {
+                            nor[v as usize] = add(nor[v as usize], face);
+                        }
+                    }
+                    (pos, nor.into_iter().map(norm).collect())
+                })
+            } else {
+                hair(meshes[src], &set, &w, end, &at)
+            };
+        }
+        for (i, c) in caches.into_iter().enumerate() {
+            if c.first().is_some_and(|x| x.len() == self.objects[i].mesh.pos.len()) {
+                self.objects[i].cache = c;
+            }
+        }
+        self.show_rest = show;
+        self.stage.frame = now;
+        self.animate(now as f32);
+        self.update_pose();
+        true
+    }
+
+    fn physics_command(&mut self, name: &str, a: &[f32]) -> bool {
+        use physics::*;
+        let arg = |i: usize, d: f32| a.get(i).copied().unwrap_or(d);
+        match name {
+            "phys_type" => {
+                let o = &mut self.objects[self.active];
+                let k = (arg(0, 0.0) as u8).min(CLOTH);
+                if matches!(o.deform.physics.kind, PARTICLES | HAIR) { return false; }
+                o.deform.physics.kind = k;
+                o.deform.physics.collide = k == PASSIVE || o.deform.physics.collide;
+                o.cache.clear();
+            }
+            "phys_set" => {
+                let o = &mut self.objects[self.active];
+                let s = &mut o.deform.physics;
+                let v = arg(1, 0.0);
+                match arg(0, 0.0) as u32 {
+                    0 => s.mass = v.clamp(0.01, 100.0),
+                    1 => s.friction = v.clamp(0.0, 1.0),
+                    2 => s.bounce = v.clamp(0.0, 1.0),
+                    3 => s.shape = (v as u8).min(3),
+                    4 => s.tension = v.clamp(0.0, 1.0),
+                    5 => s.compression = v.clamp(0.0, 1.0),
+                    6 => s.shear = v.clamp(0.0, 1.0),
+                    7 => s.bending = v.clamp(0.0, 1.0),
+                    8 => s.goal = v.clamp(0.0, 1.0),
+                    9 => s.air = v.clamp(0.0, 5.0),
+                    10 => s.quality = (v as u32).clamp(2, 40),
+                    11 => s.self_collision = v > 0.5,
+                    12 => s.sewing = v.clamp(0.0, 1.0),
+                    13 => s.collide = v > 0.5,
+                    14 => s.count = (v as u32).clamp(1, 2000),
+                    15 => s.lifetime = v.clamp(1.0, 480.0),
+                    16 => s.speed = v.clamp(0.0, 20.0),
+                    17 => s.random = v.clamp(0.0, 2.0),
+                    18 => s.size = v.clamp(0.002, 0.5),
+                    19 => s.spin = v.clamp(0.0, 30.0),
+                    20 => s.from = v.clamp(0.0, 480.0),
+                    21 => s.to = v.clamp(0.0, 480.0),
+                    22 => s.length = v.clamp(0.02, 3.0),
+                    23 => s.segments = (v as u32).clamp(2, 12),
+                    24 => s.clump = v.clamp(0.0, 1.0),
+                    _ => return false,
+                }
+                // عدد الخصل والمقاطع يغير الشبكة نفسها
+                let (kind, field) = (s.kind, arg(0, 0.0) as u32);
+                let set = s.clone();
+                if matches!(field, 14 | 18 | 22 | 23) && matches!(kind, PARTICLES | HAIR) {
+                    let mesh = if kind == PARTICLES { Some(particle_mesh(set.count as usize)) }
+                        else { self.objects.iter().find(|x| x.id == set.source).map(|src| hair_mesh(&src.mesh, &set)) };
+                    if let Some(mesh) = mesh {
+                        let o = &mut self.objects[self.active];
+                        o.mesh = mesh;
+                        o.version += 1;
+                        o.cache.clear();
+                    }
+                }
+            }
+            "phys_particles" | "phys_hair" => {
+                let src = &self.objects[self.active];
+                if src.mesh.tris.is_empty() || matches!(src.deform.physics.kind, PARTICLES | HAIR) { return false; }
+                let hairy = name == "phys_hair";
+                let mut set = Settings { kind: if hairy { HAIR } else { PARTICLES }, source: src.id, ..Default::default() };
+                if hairy { set.count = 300; set.size = 0.03; }
+                set.to = self.stage.end as f32 * 0.66;
+                let mesh = if hairy { hair_mesh(&src.mesh, &set) } else { particle_mesh(set.count as usize) };
+                self.add(if hairy { "شعر" } else { "جسيمات" }, mesh);
+                self.object().deform.physics = set;
+            }
+            "phys_bake" => return self.bake_physics(),
+            "phys_free" => for o in &mut self.objects { o.cache.clear(); },
+            "phys_world" => {
+                let v = arg(1, 0.0);
+                match arg(0, 0.0) as u32 {
+                    0 => self.world.gravity = v.clamp(-20.0, 20.0),
+                    1 => self.world.floor = v.clamp(-10.0, 10.0),
+                    2 => self.world.floor_on = v > 0.5,
+                    _ => return false,
+                }
+            }
+            "field_add" => {
+                if self.world.fields.len() >= 8 { return false; }
+                let kind = (arg(0, 0.0) as u8).min(3);
+                let (dir, strength) = match kind { 2 => ([0.0, 1.0, 0.0], 4.0), _ => ([1.0, 0.0, 0.0], 3.0) };
+                self.world.fields.push(Field { kind, pos: [0.0; 3], dir, strength });
+            }
+            "field_remove" => {
+                let i = arg(0, 0.0) as usize;
+                if i >= self.world.fields.len() { return false; }
+                self.world.fields.remove(i);
+            }
+            "field_set" => {
+                let Some(f) = self.world.fields.get_mut(arg(0, 0.0) as usize) else { return false };
+                let v = arg(2, 0.0);
+                match arg(1, 0.0) as u32 {
+                    0 => f.strength = v.clamp(-30.0, 30.0),
+                    1 => f.dir = [v.cos(), 0.0, v.sin()],
+                    2..=4 => f.pos[arg(1, 2.0) as usize - 2] = v,
+                    _ => return false,
+                }
+            }
+            "joint_add" => {
+                let id = self.objects[self.active].id;
+                let other = arg(1, 0.0) as u32;
+                if other == id || self.objects[self.active].deform.physics.kind != RIGID { return false; }
+                self.world.joints.push(Joint { kind: (arg(0, 0.0) as u8).min(1), a: id, b: other, axis: 2, stiffness: 0.5 });
+            }
+            "joint_set" => {
+                let Some(j) = self.world.joints.get_mut(arg(0, 0.0) as usize) else { return false };
+                match arg(1, 0.0) as u32 {
+                    0 => j.axis = (arg(2, 0.0) as u8).min(2),
+                    1 => j.stiffness = arg(2, 0.5).clamp(0.0, 3.0),
+                    _ => return false,
+                }
+            }
+            "joint_remove" => {
+                let i = arg(0, 0.0) as usize;
+                if i >= self.world.joints.len() { return false; }
+                self.world.joints.remove(i);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    pub fn physics_info(&self) -> serde_json::Value {
+        let o = &self.objects[self.active];
+        let s = serde_json::to_value(&o.deform.physics).unwrap_or_default();
+        let name = |id: u32| self.objects.iter().find(|o| o.id == id).map_or("العالم".to_string(), |o| o.name.clone());
+        json!({
+            "set": s, "baked": self.objects.iter().any(|o| !o.cache.is_empty()),
+            "gravity": self.world.gravity, "floor": self.world.floor, "floorOn": self.world.floor_on,
+            "fields": self.world.fields.iter().map(|f| json!({"kind": f.kind, "strength": f.strength, "angle": f.dir[2].atan2(f.dir[0]), "pos": f.pos})).collect::<Vec<_>>(),
+            "joints": self.world.joints.iter().map(|j| json!({"kind": j.kind, "a": name(j.a), "b": name(j.b), "axis": j.axis, "stiffness": j.stiffness})).collect::<Vec<_>>(),
+            "others": self.objects.iter().filter(|x| x.id != o.id && x.deform.physics.kind == physics::RIGID).map(|x| json!({"id": x.id, "name": x.name})).collect::<Vec<_>>(),
+        })
     }
 }
