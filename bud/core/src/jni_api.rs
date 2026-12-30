@@ -1,0 +1,230 @@
+//! الواجهة ويا جافا (com.risha.bud.Core). كل النداءات من خيط الرسم.
+use crate::engine::Engine;
+use crate::mesh::{Mesh, CHUNK};
+use crate::ops::Region;
+use crate::scene::Scene;
+use jni::objects::{JByteArray, JByteBuffer, JClass, JFloatArray, JString};
+use jni::sys::{jboolean, jbyteArray, jfloat, jint, jlong, jstring};
+use jni::JNIEnv;
+
+/// أعداد كل رأس: موقع 3، عمودي 3، قناع، لون مجموعة
+const STRIDE: usize = 8;
+
+unsafe fn engine<'a>(h: jlong) -> &'a mut Engine { &mut *(h as *mut Engine) }
+
+fn floats<'a>(env: &mut JNIEnv, b: &JByteBuffer) -> Option<&'a mut [f32]> {
+    let p = env.get_direct_buffer_address(b).ok()?;
+    let n = env.get_direct_buffer_capacity(b).ok()?;
+    Some(unsafe { std::slice::from_raw_parts_mut(p as *mut f32, n / 4) })
+}
+fn array(env: &mut JNIEnv, a: &JFloatArray) -> Vec<f32> {
+    let n = env.get_array_length(a).unwrap_or(0).max(0) as usize;
+    let mut v = vec![0.0; n];
+    if env.get_float_array_region(a, 0, &mut v).is_err() {
+        v.clear();
+    }
+    v
+}
+fn text(env: &mut JNIEnv, s: &JString) -> String {
+    env.get_string(s).map(String::from).unwrap_or_default()
+}
+fn bytes(env: &JNIEnv, data: &[u8]) -> jbyteArray {
+    env.byte_array_from_slice(data).map(|a| a.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+fn write(m: &Mesh, selected: &[bool], out: &mut [f32], from: usize, to: usize) {
+    for i in from..to.min(m.pos.len()).min(out.len() / STRIDE) {
+        let at = i * STRIDE;
+        out[at..at + 3].copy_from_slice(&m.pos[i]);
+        out[at + 3..at + 6].copy_from_slice(&m.nor[i]);
+        out[at + 6] = m.mask[i];
+        // صفر = عادي، -1 = محدد، غير ذلك رقم مجموعة الأوجه
+        out[at + 7] = if selected.get(i).copied().unwrap_or(false) {
+            -1.0
+        } else {
+            m.faces.get(i).first().map_or(0.0, |&f| m.face_set[f as usize] as f32)
+        };
+    }
+}
+
+fn selection(e: &Engine, index: usize) -> Vec<bool> {
+    let m = &e.scene.objects[index].mesh;
+    let mut v = vec![false; if index == e.scene.active && !e.scene.selected.is_empty() { m.pos.len() } else { 0 }];
+    if !v.is_empty() {
+        for &f in &e.scene.selected {
+            for &k in &m.tris[f] {
+                v[k as usize] = true;
+            }
+        }
+    }
+    v
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_open(env: JNIEnv, _: JClass, project: JByteArray) -> jlong {
+    let scene = (!project.is_null()).then(|| env.convert_byte_array(&project).ok()).flatten()
+        .and_then(|d| Scene::load(&d).ok()).unwrap_or_else(Scene::new);
+    Box::into_raw(Box::new(Engine::new(scene))) as jlong
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_close(_: JNIEnv, _: JClass, h: jlong) {
+    if h != 0 { unsafe { drop(Box::from_raw(h as *mut Engine)) } }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_set(mut env: JNIEnv, _: JClass, h: jlong, a: JFloatArray) {
+    let a = array(&mut env, &a);
+    unsafe { engine(h) }.set(&a);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_command(mut env: JNIEnv, _: JClass, h: jlong, name: JString, a: JFloatArray) -> jboolean {
+    let (name, a) = (text(&mut env, &name), array(&mut env, &a));
+    unsafe { engine(h) }.scene.command(&name, &a) as jboolean
+}
+
+/// حالة المشهد سطر لكل مجسم: رقم\tاسم\tظاهر\tإصدار\tرؤوس\tمثلثات\tمجموعة
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_info(env: JNIEnv, _: JClass, h: jlong) -> jstring {
+    let s = &unsafe { engine(h) }.scene;
+    let mut out = format!("{}\t{}\t{}\t{}\n", s.active, s.local as u8, s.selected.len(), s.history.names().len());
+    for o in &s.objects {
+        let name = o.name.replace(['\t', '\n'], " ");
+        out += &format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\n", o.id, name, o.visible as u8, o.version, o.mesh.pos.len(), o.mesh.tris.len(), o.collection);
+    }
+    out += &s.history.names().join("\t");
+    env.new_string(out).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_history(_: JNIEnv, _: JClass, h: jlong, count: jint) {
+    let s = &mut unsafe { engine(h) }.scene;
+    let i = s.active;
+    s.history.go_to(&mut s.objects[i].mesh, count.max(0) as usize);
+    s.objects[i].version += 1;
+    s.selected.clear();
+}
+
+/// يملأ مخازن مجسم: الرؤوس، المثلثات، وحواف العرض السلكي
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_fill(mut env: JNIEnv, _: JClass, h: jlong, index: jint, vbo: JByteBuffer, ibo: JByteBuffer, lines: JByteBuffer) {
+    let e = unsafe { engine(h) };
+    let Some(o) = e.scene.objects.get(index as usize) else { return };
+    let sel = selection(e, index as usize);
+    let (Some(v), Some(i), Some(l)) = (floats(&mut env, &vbo), floats(&mut env, &ibo), floats(&mut env, &lines)) else { return };
+    write(&o.mesh, &sel, v, 0, o.mesh.pos.len());
+    for (k, t) in o.mesh.tris.iter().flatten().enumerate().take(i.len()) {
+        i[k] = f32::from_bits(*t);
+    }
+    for (k, t) in o.mesh.tris.iter().enumerate().take(l.len() / 6) {
+        for (j, v) in [t[0], t[1], t[1], t[2], t[2], t[0]].into_iter().enumerate() {
+            l[k * 6 + j] = f32::from_bits(v);
+        }
+    }
+}
+
+/// يكتب الدفعات المتغيرة ويرجع عددها
+fn publish(env: &mut JNIEnv, e: &Engine, changed: &[u32], vbo: &JByteBuffer, ids: &JByteBuffer) -> jint {
+    let (Some(v), Some(out)) = (floats(env, vbo), floats(env, ids)) else { return 0 };
+    let i = e.scene.active;
+    let m = &e.scene.objects[i].mesh;
+    let sel = selection(e, i);
+    let mut chunks: Vec<usize> = changed.iter().map(|&i| i as usize / CHUNK).collect();
+    chunks.dedup();
+    chunks.truncate(out.len());
+    for (k, &c) in chunks.iter().enumerate() {
+        write(m, &sel, v, c * CHUNK, (c + 1) * CHUNK);
+        out[k] = f32::from_bits(c as u32);
+    }
+    chunks.len() as jint
+}
+
+/// phase: 0 نزول، 1 حركة، 2 رفع. يرجع -1 إذا ما لمس المجسم
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_stroke(mut env: JNIEnv, _: JClass, h: jlong, phase: jint, ray: JFloatArray, vbo: JByteBuffer, ids: JByteBuffer) -> jint {
+    let r = array(&mut env, &ray);
+    let e = unsafe { engine(h) };
+    if phase == 2 {
+        e.up();
+        return 0;
+    }
+    if r.len() < 6 {
+        return -1;
+    }
+    let (o, d) = ([r[0], r[1], r[2]], [r[3], r[4], r[5]]);
+    let version = e.scene.object().version;
+    let changed = if phase == 0 {
+        match e.down(o, d) {
+            Some(c) => c,
+            None => return -1,
+        }
+    } else {
+        e.drag(o, d)
+    };
+    // إذا تغيرت البنية الواجهة تعيد رفع المجسم كله
+    if e.scene.object().version != version {
+        return 0;
+    }
+    publish(&mut env, e, &changed, &vbo, &ids)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_pick(mut env: JNIEnv, _: JClass, h: jlong, ray: JFloatArray, add: jboolean, angle: jfloat) -> jint {
+    let r = array(&mut env, &ray);
+    if r.len() < 6 {
+        return 0;
+    }
+    let e = unsafe { engine(h) };
+    let n = e.pick([r[0], r[1], r[2]], [r[3], r[4], r[5]], add != 0, angle);
+    e.scene.object().version += 1;
+    n as jint
+}
+
+/// kind: 0 مستطيل، 1 حر، 2 خط
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_region(mut env: JNIEnv, _: JClass, h: jlong, kind: jint, points: JFloatArray, mvp: JFloatArray, w: jfloat, hh: jfloat, what: jint) -> jint {
+    let p = array(&mut env, &points);
+    let m = array(&mut env, &mvp);
+    let (Ok(m), true) = (<[f32; 16]>::try_from(m), p.len() >= 4) else { return 0 };
+    let region = match kind {
+        0 => Region::Box([p[0], p[1], p[p.len() - 2], p[p.len() - 1]]),
+        1 => Region::Lasso(p.chunks_exact(2).map(|c| [c[0], c[1]]).collect()),
+        _ => Region::Line([p[0], p[1]], [p[p.len() - 2], p[p.len() - 1]]),
+    };
+    let e = unsafe { engine(h) };
+    let n = e.region(&region, &m, w, hh, what as u32);
+    if what == 3 {
+        e.scene.object().version += 1;
+    }
+    n as jint
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_save(env: JNIEnv, _: JClass, h: jlong) -> jbyteArray {
+    bytes(&env, &unsafe { engine(h) }.scene.save())
+}
+
+/// يفتح مشروع محفوظ، false إذا الملف تالف
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_load(env: JNIEnv, _: JClass, h: jlong, data: JByteArray) -> jboolean {
+    let Some(scene) = env.convert_byte_array(&data).ok().and_then(|d| Scene::load(&d).ok()) else { return 0 };
+    unsafe { engine(h) }.scene = scene;
+    1
+}
+
+/// يرجع رسالة الخطأ، أو فارغ إذا نجح
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_importFile(mut env: JNIEnv, _: JClass, h: jlong, name: JString, data: JByteArray) -> jstring {
+    let name = text(&mut env, &name);
+    let result = env.convert_byte_array(&data).map_err(|_| "ما انقرا الملف".to_string())
+        .and_then(|d| unsafe { engine(h) }.scene.import(&name, &d));
+    env.new_string(result.err().unwrap_or_default()).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_exportFile(mut env: JNIEnv, _: JClass, h: jlong, name: JString) -> jbyteArray {
+    let name = text(&mut env, &name);
+    let data = unsafe { engine(h) }.scene.export(&name);
+    bytes(&env, &data)
+}

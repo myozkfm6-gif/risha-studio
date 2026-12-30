@@ -403,3 +403,37 @@ mod scene {
         }
     }
 }
+
+mod touch {
+    use crate::engine::Engine;
+    use crate::scene::Scene;
+
+    #[test]
+    fn stroke_session_spacing_dyntopo_and_undo() {
+        let mut e = Engine::new(Scene::new());
+        let start = e.scene.object().mesh.pos.clone();
+        let d = [0.0, 0.0, -1.0];
+        for brush in [0.0, 9.0, 11.0, 16.0] {
+            let a = [brush, 0.25, 0.5, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.25, 0.0, 0.0, 0.0, 0.0, 0.0];
+            e.set(&a);
+            assert!(e.down([0.2, 0.0, 5.0], d).is_some());
+            assert!(!e.drag([0.4, 0.1, 5.0], d).is_empty(), "{brush}");
+            e.up();
+        }
+        assert_eq!(e.scene.history.names().len(), 4);
+        for _ in 0..4 {
+            assert!(e.scene.command("undo", &[]));
+        }
+        assert_eq!(e.scene.object().mesh.pos, start);
+        e.set(&[0.0, 0.3, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.25, 0.0, 0.0, 0.0, 0.0, 0.015]);
+        let tris = e.scene.object().mesh.tris.len();
+        e.down([0.0, 0.0, 5.0], d).unwrap();
+        e.drag([0.3, 0.0, 5.0], d);
+        e.up();
+        assert!(e.scene.object().mesh.tris.len() > tris && e.scene.object().mesh.is_closed());
+        assert!(e.scene.command("undo", &[]));
+        assert_eq!(e.scene.object().mesh.tris.len(), tris);
+        assert!(e.down([9.0, 9.0, 5.0], d).is_none());
+        assert!(e.pick([0.0, 0.0, 5.0], d, false, 0.02) > 0);
+    }
+}
