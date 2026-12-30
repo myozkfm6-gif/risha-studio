@@ -1,8 +1,10 @@
 //! نواة محرك «بُعد» — الواجهة ويا جافا بآخر الملف.
 pub mod brush;
 pub mod history;
+pub mod io;
 pub mod math;
 pub mod mesh;
+pub mod ops;
 pub mod remesh;
 #[cfg(test)]
 mod tests;

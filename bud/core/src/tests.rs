@@ -169,3 +169,90 @@ fn merge_by_distance_welds_duplicates() {
     assert_eq!(m.merge_by_distance(1e-3), 36 - 8);
     assert!(m.is_closed());
 }
+
+mod ops_io {
+    use crate::math::*;
+    use crate::mesh::Mesh;
+    use crate::{io, ops};
+
+    fn cap(m: &mut Mesh) {
+        for v in 0..m.pos.len() {
+            m.mask[v] = if m.pos[v][2] > 0.6 { 1.0 } else { 0.0 };
+        }
+    }
+
+    #[test]
+    fn mask_tools_extract_slice_and_regions() {
+        let mut m = Mesh::sphere(20);
+        cap(&mut m);
+        let count = |m: &Mesh| m.mask.iter().filter(|&&k| k > 0.5).count();
+        let n = count(&m);
+        ops::mask_op(&mut m, ops::MaskOp::Expand);
+        assert!(count(&m) > n);
+        ops::mask_op(&mut m, ops::MaskOp::Contract);
+        ops::mask_op(&mut m, ops::MaskOp::Invert);
+        ops::mask_op(&mut m, ops::MaskOp::Invert);
+        ops::mask_op(&mut m, ops::MaskOp::Smooth);
+        cap(&mut m);
+        assert!(ops::mask_extract(&m, 0.05).unwrap().is_closed());
+        let (a, b) = ops::mask_slice(&m).unwrap();
+        assert!(a.is_closed() && b.is_closed());
+        assert!((a.volume() + b.volume() - m.volume()).abs() < 0.05);
+        // مصفوفة واحدة: الشاشة 200×200 تقابل -1..1
+        let mut id = [0.0; 16];
+        for i in 0..4 { id[i * 5] = 1.0; }
+        let left = ops::inside_region(&m, &id, 200.0, 200.0, &ops::Region::Box([0.0, 0.0, 100.0, 200.0]));
+        assert!(!left.is_empty() && left.iter().all(|&v| m.pos[v as usize][0] <= 1e-5));
+        let tri = ops::Region::Lasso(vec![[0.0, 0.0], [200.0, 0.0], [100.0, 200.0]]);
+        assert!(tri.contains([100.0, 50.0]) && !tri.contains([10.0, 190.0]));
+        assert_eq!(ops::face_set_from(&mut m, &left), 1);
+    }
+
+    #[test]
+    fn filters_pivot_cloth_and_parts() {
+        let mut m = Mesh::sphere(16);
+        let v = m.volume();
+        ops::filter(&mut m, ops::Filter::Inflate, 1.0);
+        assert!(m.volume() > v * 1.2);
+        ops::filter(&mut m, ops::Filter::Sphere, 1.0);
+        for k in [ops::Filter::Smooth, ops::Filter::Sharpen, ops::Filter::Random, ops::Filter::Relax, ops::Filter::Scale, ops::Filter::Rotate(1)] {
+            ops::filter(&mut m, k, 0.2);
+        }
+        assert!(m.pos.iter().all(|p| p.iter().all(|c| c.is_finite())));
+        cap(&mut m);
+        let held = m.pos.clone();
+        let pv = ops::pivot_from_mask(&m);
+        ops::transform_about(&mut m, pv, [1.0, 0.0, 0.0], 0.8, 1.0, [0.0; 3]);
+        assert!((0..m.pos.len()).all(|i| m.mask[i] < 1.0 || m.pos[i] == held[i]));
+        assert!((0..m.pos.len()).any(|i| dist(m.pos[i], held[i]) > 0.1));
+        let all: Vec<u32> = (0..m.pos.len() as u32).collect();
+        assert!(!ops::cloth(&mut m, &all, |_| [0.0, -0.05, 0.0], 8).is_empty());
+
+        let a = Mesh::sphere(6);
+        let mut pos = a.pos.clone();
+        let off = pos.len() as u32;
+        pos.extend(a.pos.iter().map(|p| add(*p, [3.0, 0.0, 0.0])));
+        let mut tris = a.tris.clone();
+        tris.extend(a.tris.iter().map(|t| t.map(|v| v + off)));
+        assert_eq!(ops::loose_parts(&Mesh::new(pos, tris)).len(), 2);
+    }
+
+    #[test]
+    fn files_round_trip_and_reject_garbage() {
+        let m = Mesh::sphere(10);
+        let list = [("كرة", &m)];
+        for back in [
+            io::from_obj(&io::to_obj(&list)).unwrap(),
+            io::from_stl(&io::to_stl(&[&m])).unwrap(),
+            io::from_glb(&io::to_glb(&list)).unwrap(),
+        ] {
+            assert_eq!(back.tris.len(), m.tris.len());
+            assert_eq!(back.pos.len(), m.pos.len());
+            assert!(back.is_closed());
+            assert!((back.volume() - m.volume()).abs() < 1e-3);
+        }
+        assert!(io::from_obj("f 1 2 3").is_err());
+        assert!(io::from_stl(b"abc").is_err());
+        assert!(io::from_glb(b"glTF\x02\0\0\0\xff\xff\xff\xff\xff\xff\xff\xff").is_err());
+    }
+}
