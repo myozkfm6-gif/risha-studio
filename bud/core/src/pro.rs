@@ -1,7 +1,7 @@
 //! أدوات متقدمة: خصائص الهندسة، قيود دقيقة، خامات بطبقات، بروز من صورة، خصلات وريش.
 use crate::math::*;
 use crate::mesh::Mesh;
-use crate::paint::{self, Material, TEX};
+use crate::paint::{self, Material};
 use crate::scene::Scene;
 use serde::{Deserialize, Serialize};
 
@@ -106,16 +106,17 @@ fn set_length(pos: &mut [V3], a: usize, b: usize, value: f32) {
 
 /// بروز حقيقي من إضاءة صورة النسيج على طول العمودي
 pub fn displace_from_image(m: &mut Mesh, strength: f32) -> bool {
-    if m.paint.texture.len() != TEX * TEX * 4 || m.paint.uv.len() != m.tris.len() * 3 {
+    let res = paint::side(&m.paint.texture);
+    if res == 0 || m.paint.uv.len() != m.tris.len() * 3 {
         return false;
     }
     let mut sum = vec![(0.0f32, 0u32); m.pos.len()];
     for (f, t) in m.tris.iter().enumerate() {
         for c in 0..3 {
             let uv = m.paint.uv[f * 3 + c];
-            let x = ((uv[0].clamp(0.0, 1.0) * (TEX - 1) as f32) as usize).min(TEX - 1);
-            let y = ((uv[1].clamp(0.0, 1.0) * (TEX - 1) as f32) as usize).min(TEX - 1);
-            let p = &m.paint.texture[(y * TEX + x) * 4..];
+            let x = ((uv[0].clamp(0.0, 1.0) * (res - 1) as f32) as usize).min(res - 1);
+            let y = ((uv[1].clamp(0.0, 1.0) * (res - 1) as f32) as usize).min(res - 1);
+            let p = &m.paint.texture[(y * res + x) * 4..];
             let light = (p[0] as f32 * 0.3 + p[1] as f32 * 0.6 + p[2] as f32 * 0.1) / 255.0;
             let s = &mut sum[t[c] as usize];
             (s.0, s.1) = (s.0 + light, s.1 + 1);

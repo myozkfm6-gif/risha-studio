@@ -41,6 +41,9 @@ final class Core {
     static native int project(long h, byte[] rgba, int w, int hh, float[] mvp, float[] eye);
     static native byte[] udim(long h, int tile);
     static native String link(long h, String source, byte[] data);
+    static native byte[] map(long h, int index, int kind);
+    static native boolean setMap(long h, int kind, byte[] rgba, int w, int hh);
+    static native float[] extra(long h, int index);
     static native void info3(long h, String title, String author, String note);
     static native boolean relief(long h, byte[] mask, int width, int height, float depth);
     static native boolean decal(long h, byte[] rgba, int side, float size);

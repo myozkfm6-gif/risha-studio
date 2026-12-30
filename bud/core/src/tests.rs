@@ -1581,3 +1581,26 @@ fn graphs_simulation_composite_projection_links() {
     t.link_asset("رف/كرة", &lib).unwrap();
     assert_eq!(t.objects.len(), n);
 }
+
+#[test]
+fn maps_resolution_translucency_instances_roundtrip() {
+    use crate::paint;
+    use crate::scene::Scene;
+    let mut s = Scene::new();
+    paint::unwrap(&mut s.object().mesh, false, 66.0);
+    assert!(s.command("texture_res", &[1024.0]) && !s.command("texture_res", &[300.0]));
+    assert_eq!(paint::side(&s.object().mesh.paint.texture), 1024);
+    assert!(paint::texture_dab(&mut s.object().mesh, [0.0, 0.0, 1.0], 0.5, 1.0, crate::brush::Falloff::Smooth, [1.0, 0.0, 0.0]) > 100);
+    for k in 0..3 {
+        assert!(s.command("map_make", &[k as f32, 4.0]));
+    }
+    assert!(s.command("translucency", &[0.6]) && s.command("instance_add", &[5.0, 1.0]));
+    let bytes = s.export("a.bud");
+    let mut t = Scene::load(&bytes).unwrap();
+    let o = t.object();
+    assert!(o.mesh.paint.maps.iter().all(|m| paint::side(m) == 1024));
+    assert_eq!((o.deform.instances.len(), o.deform.translucency), (5, 0.6));
+    assert!(t.command("instance_realize", &[]));
+    assert_eq!(t.objects.len(), 6);
+    assert!(t.command("map_clear", &[]) && t.object().mesh.paint.maps[0].is_empty());
+}

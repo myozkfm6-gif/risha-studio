@@ -102,6 +102,7 @@ public final class MainActivity extends Activity implements Viewport.Listener {
         gl.setEGLConfigChooser(8, 8, 8, 8, 24, 0);
         gl.setPreserveEGLContextOnPause(true);
         gl.setRenderer(vp);
+        vp.later = () -> gl.postDelayed(gl::requestRender, 600);
         lasso = new Gesture(this);
         gl.setOnTouchListener(this::touch);
 

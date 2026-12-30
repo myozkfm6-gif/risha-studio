@@ -140,6 +140,47 @@ pub struct Paint {
     pub materials: Vec<Material>,
     /// صورة TEX×TEX بصيغة RGBA، فارغ = بدون
     pub texture: Vec<u8>,
+    /// خرائط مربعة RGBA: 0 خشونة، 1 معدنية، 2 عمودي (Normal)
+    pub maps: [Vec<u8>; 3],
+}
+
+/// ضلع صورة مربعة، أو 0 إذا الحجم مو من الأحجام المدعومة
+pub fn side(data: &[u8]) -> usize {
+    [256, 512, 1024, 2048].into_iter().find(|s| s * s * 4 == data.len()).unwrap_or(0)
+}
+
+/// يغيّر حجم صورة RGBA بأقرب نقطة (اتجاه الصفوف يبقى)
+pub fn resize(data: &[u8], w: usize, h: usize, to: usize, flip: bool) -> Vec<u8> {
+    let mut t = vec![0; to * to * 4];
+    for y in 0..to {
+        let row = if flip { h - 1 - y * h / to } else { y * h / to };
+        for x in 0..to {
+            let from = (row * w + x * w / to) * 4;
+            t[(y * to + x) * 4..(y * to + x) * 4 + 4].copy_from_slice(&data[from..from + 4]);
+        }
+    }
+    t
+}
+
+/// خريطة عمودي من سطوع صورة (مرشح سوبل)
+pub fn normal_from_height(img: &[u8], strength: f32) -> Vec<u8> {
+    let n = side(img);
+    let mut out = vec![255; img.len()];
+    let h = |x: usize, y: usize| {
+        let p = &img[(y.min(n - 1) * n + x.min(n - 1)) * 4..];
+        (p[0] as f32 * 0.21 + p[1] as f32 * 0.72 + p[2] as f32 * 0.07) / 255.0
+    };
+    for y in 0..n {
+        for x in 0..n {
+            let (l, r) = (x.saturating_sub(1), x + 1);
+            let (d, u) = (y.saturating_sub(1), y + 1);
+            let v = norm([(h(l, y) - h(r, y)) * strength, (h(x, d) - h(x, u)) * strength, 1.0]);
+            for k in 0..3 {
+                out[(y * n + x) * 4 + k] = ((v[k] * 0.5 + 0.5) * 255.0).round() as u8;
+            }
+        }
+    }
+    out
 }
 
 impl Paint {
@@ -313,26 +354,21 @@ pub fn blank_texture(m: &mut Mesh, color: V3) {
     m.paint.texture = px.repeat(TEX * TEX);
 }
 
-/// صورة خارجية بأي حجم تنقص لحجم النسيج
+/// صورة خارجية بأي حجم تنقص أو تتكبر لحجم النسيج الحالي
 pub fn set_texture(m: &mut Mesh, rgba: &[u8], w: usize, h: usize) -> bool {
     if w == 0 || h == 0 || w > 8192 || h > 8192 || rgba.len() < w * h * 4 {
         return false;
     }
-    let mut t = vec![0; TEX * TEX * 4];
-    for y in 0..TEX {
-        for x in 0..TEX {
-            // v=0 جوه، والصورة أول سطرها فوق
-            let from = ((h - 1 - y * h / TEX) * w + x * w / TEX) * 4;
-            t[(y * TEX + x) * 4..(y * TEX + x) * 4 + 4].copy_from_slice(&rgba[from..from + 4]);
-        }
-    }
-    m.paint.texture = t;
+    // v=0 جوه، والصورة أول سطرها فوق
+    let to = match side(&m.paint.texture) { 0 => TEX, s => s };
+    m.paint.texture = resize(rgba, w, h, to, true);
     true
 }
 
 /// تلوين على الصورة: كل نقطة نسيج مكانها ثلاثي الأبعاد داخل الفرشاة تنلون. يرجع عدد النقاط
 pub fn texture_dab(m: &mut Mesh, c: V3, radius: f32, strength: f32, kind: Falloff, color: V3) -> usize {
-    if m.paint.uv.len() != m.tris.len() * 3 || m.paint.texture.len() != TEX * TEX * 4 {
+    let res = side(&m.paint.texture);
+    if m.paint.uv.len() != m.tris.len() * 3 || res == 0 {
         return 0;
     }
     let mut painted = 0;
@@ -342,13 +378,13 @@ pub fn texture_dab(m: &mut Mesh, c: V3, radius: f32, strength: f32, kind: Fallof
         if (0..3).any(|i| p[0][i].min(p[1][i]).min(p[2][i]) > c[i] + radius || p[0][i].max(p[1][i]).max(p[2][i]) < c[i] - radius) {
             continue;
         }
-        let uv = [0, 1, 2].map(|k| m.paint.uv[f * 3 + k].map(|x| x * TEX as f32));
+        let uv = [0, 1, 2].map(|k| m.paint.uv[f * 3 + k].map(|x| x * res as f32));
         let area = (uv[1][0] - uv[0][0]) * (uv[2][1] - uv[0][1]) - (uv[2][0] - uv[0][0]) * (uv[1][1] - uv[0][1]);
         if area.abs() < 1e-6 {
             continue;
         }
         let lo = |i: usize| (uv[0][i].min(uv[1][i]).min(uv[2][i]).floor().max(0.0)) as usize;
-        let hi = |i: usize| (uv[0][i].max(uv[1][i]).max(uv[2][i]).ceil() as usize).min(TEX);
+        let hi = |i: usize| (uv[0][i].max(uv[1][i]).max(uv[2][i]).ceil() as usize).min(res);
         for y in lo(1)..hi(1) {
             for x in lo(0)..hi(0) {
                 let q = [x as f32 + 0.5, y as f32 + 0.5];
@@ -364,7 +400,7 @@ pub fn texture_dab(m: &mut Mesh, c: V3, radius: f32, strength: f32, kind: Fallof
                 }
                 let mask: f32 = (0..3).map(|k| m.mask[t[k] as usize] * w[k]).sum();
                 let k = (falloff(kind, d) * strength * (1.0 - mask)).clamp(0.0, 1.0);
-                let px = &mut m.paint.texture[(y * TEX + x) * 4..(y * TEX + x) * 4 + 3];
+                let px = &mut m.paint.texture[(y * res + x) * 4..(y * res + x) * 4 + 3];
                 for i in 0..3 {
                     px[i] = (px[i] as f32 + (rgb[i] - px[i] as f32) * k).round() as u8;
                 }

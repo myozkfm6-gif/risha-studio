@@ -439,10 +439,20 @@ final class Viewport implements GLSurfaceView.Renderer {
         }
     }
 
+    /** يطلب رسمة كاملة بعد ما توقف الحركة */
+    Runnable later;
+    private long lastShade;
+
     private void shaded() {
+        long now = System.nanoTime(), gap = now - lastShade;
+        lastShade = now;
+        // إطارات متتابعة وبطيئة = الجهاز متعب: نخفف ونكمل الجودة بعدين
+        shade.lite = gap > 70_000_000L && gap < 400_000_000L;
+        if (shade.lite && later != null) later.run();
         float[] eye = eyeTargetOnly();
         boolean cam = through;
         shade.draw(this, stageData(), view, proj, eye, 0.05f, 60f, cam ? stage[10] > 0.5f : ortho, 0, 0, 0, width, height, mode == 2, 1f);
+        shade.lite = false;
     }
 
     private float[] eyeTargetOnly() {

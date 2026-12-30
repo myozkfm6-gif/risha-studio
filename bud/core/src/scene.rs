@@ -642,7 +642,7 @@ impl Scene {
 
     /// ملف المشروع: ترويسة، وبعدها كل مجسم
     pub fn save(&self) -> Vec<u8> {
-        let mut out = b"BUD5".to_vec();
+        let mut out = b"BUD6".to_vec();
         out.extend((self.objects.len() as u32).to_le_bytes());
         out.extend((self.active as u32).to_le_bytes());
         for o in &self.objects {
@@ -673,6 +673,11 @@ impl Scene {
         for o in &self.objects {
             block(&mut out, &floats(o.mesh.paint.materials.iter().flat_map(|m| m.extra)));
         }
+        for o in &self.objects {
+            for map in &o.mesh.paint.maps {
+                block(&mut out, map);
+            }
+        }
         out
     }
 
@@ -687,6 +692,7 @@ impl Scene {
         };
         let word = |b: &[u8]| u32::from_le_bytes(b.try_into().unwrap());
         let version = match take(4)? {
+            b"BUD6" => 6,
             b"BUD5" => 5,
             b"BUD4" => 4,
             b"BUD3" => 3,
@@ -781,6 +787,15 @@ impl Scene {
                 let numbers: Vec<f32> = data.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).filter(|v| v.is_finite()).collect();
                 for (m, extra) in scene.objects[i].mesh.paint.materials.iter_mut().zip(numbers.chunks_exact(paint::EXTRA)) {
                     m.extra.copy_from_slice(extra);
+                }
+            }
+            for i in 0..if version >= 6 { scene.objects.len() } else { 0 } {
+                for k in 0..3 {
+                    let head = take(4)?;
+                    let data = take(word(head) as usize)?;
+                    if paint::side(data) > 0 {
+                        scene.objects[i].mesh.paint.maps[k] = data.to_vec();
+                    }
                 }
             }
         }
@@ -1050,7 +1065,7 @@ fn read_extra<'a>(take: &mut impl FnMut(usize) -> Result<&'a [u8], String>, m: &
     m.paint.slot = slot.to_vec();
     m.paint.materials = nums(next()?)?.chunks_exact(Material::FLOATS).take(paint::SLOTS).map(Material::unpack).collect();
     let texture = next()?;
-    if !texture.is_empty() && texture.len() != paint::TEX * paint::TEX * 4 { return None; }
+    if !texture.is_empty() && paint::side(texture) == 0 { return None; }
     m.paint.texture = texture.to_vec();
     let c = nums(next()?)?;
     if !c.is_empty() {
@@ -1088,6 +1103,9 @@ impl Scene {
             "cad": o.deform.cad.len(),
             "shader": o.deform.shader.iter().map(|n| serde_json::json!({"kind": n.kind, "a": n.a, "b": n.b, "value": n.value})).collect::<Vec<_>>(),
             "source": o.deform.source,
+            "translucency": o.deform.translucency,
+            "instances": o.deform.instances.len(),
+            "texres": paint::side(&o.mesh.paint.texture),
             "comp": self.world.meta.comp.iter().map(|c| serde_json::json!({"kind": c.0, "amount": c.1})).collect::<Vec<_>>(),
             "modes": o.deform.shapes.iter().map(|s| s.mode).collect::<Vec<_>>(),
             "slide": o.deform.slide,

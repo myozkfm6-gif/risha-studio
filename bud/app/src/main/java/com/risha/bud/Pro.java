@@ -28,7 +28,7 @@ import org.json.JSONObject;
 
 /** العقد (خامة، محاكاة، تركيب)، التلوين الإسقاطي، UDIM، قناع المجسمات، كتالوج الأصول، والإضافات */
 final class Pro {
-    static final int PROJECT = 10, UDIM = 11, MATTES = 12;
+    static final int PROJECT = 10, UDIM = 11, MATTES = 12, MAP = 13;
 
     private static void pick(MainActivity a, String title, String[] items, java.util.function.IntConsumer done) {
         if (items.length == 0) { a.toast("القائمة فارغة"); return; }
@@ -93,6 +93,30 @@ final class Pro {
             new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PROJECT));
         a.button("صدّر قطع UDIM (أربع صور)…", () -> a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), UDIM));
         a.button("صدّر قناع لكل مجسم (Cryptomatte)…", () -> a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), MATTES));
+
+        a.title("خامات متقدمة (المجسم النشط)");
+        int res = j.getInt("texres");
+        a.button("دقة النسيج: " + (res == 0 ? "ماكو نسيج" : res + "×" + res), () -> {
+            String[] sizes = {"256", "512", "1024", "2048"};
+            pick(a, "دقة النسيج", sizes, i -> a.command("texture_res", Integer.parseInt(sizes[i])));
+        });
+        String[] maps = {"خشونة", "معدنية", "عمودي (Normal)"};
+        a.button("خريطة من صورة…", () -> pick(a, "أي خريطة؟", maps, i -> {
+            mapKind = i;
+            a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), MAP);
+        }));
+        a.button("خريطة من سطوع النسيج…", () -> pick(a, "أي خريطة؟", maps, i -> a.command("map_make", i, 3)));
+        a.commandButton("امسح الخرائط", "map_clear");
+        a.commit("نفاذ الضوء (الشفافية الجلدية)", (float) j.getDouble("translucency"), 0, 1, v -> a.command("translucency", v));
+
+        a.title("نسخ خفيفة (Instancing): " + j.getInt("instances"));
+        a.button("انثر نسخ…", () -> ask(a, "العدد ثم المسافة", "12 1.5", s -> {
+            String[] p = s.trim().split("\\s+");
+            a.command("instance_add", number(p[0], 12), p.length > 1 ? number(p[1], 1.5f) : 1.5f, 1, 0.2f);
+        }, false));
+        GridLayout c = a.grid(2);
+        a.commandCell(c, "حوّلها مجسمات", "instance_realize");
+        a.commandCell(c, "امسح النسخ", "instance_clear");
 
         library(a, j.getString("source"));
         plugins(a);
@@ -226,9 +250,11 @@ final class Pro {
         if (request == PROJECT) project(a, uri);
         else if (request == UDIM) udim(a, uri);
         else if (request == MATTES) mattes(a, uri);
+        else if (request == MAP) map(a, uri);
     }
 
-    private static void project(MainActivity a, Uri uri) {
+    /** صورة من ملف بحجم معقول، أو null */
+    private static Bitmap picture(MainActivity a, Uri uri) {
         Bitmap b;
         try (InputStream in = a.getContentResolver().openInputStream(uri)) {
             byte[] bytes = MainActivity.all(in);
@@ -242,9 +268,30 @@ final class Pro {
             b = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
         } catch (IOException e) {
             a.toast("ما انقرا الملف");
-            return;
+            return null;
         }
-        if (b == null) { a.toast("مو صورة"); return; }
+        if (b == null) { a.toast("مو صورة"); return null; }
+        return b;
+    }
+
+    private static int mapKind;
+
+    private static void map(MainActivity a, Uri uri) {
+        Bitmap b = picture(a, uri);
+        if (b == null) return;
+        ByteBuffer pixels = ByteBuffer.allocate(b.getWidth() * b.getHeight() * 4);
+        b.copyPixelsToBuffer(pixels);
+        int w = b.getWidth(), h = b.getHeight(), kind = mapKind;
+        a.gl.queueEvent(() -> {
+            boolean done = Core.setMap(a.vp.core, kind, pixels.array(), w, h);
+            a.vp.refresh();
+            a.runOnUiThread(() -> { a.toast(done ? "انضافت الخريطة" : "ما انضافت"); a.show(14); });
+        });
+    }
+
+    private static void project(MainActivity a, Uri uri) {
+        Bitmap b = picture(a, uri);
+        if (b == null) return;
         ByteBuffer pixels = ByteBuffer.allocate(b.getWidth() * b.getHeight() * 4);
         b.copyPixelsToBuffer(pixels);
         int w = b.getWidth(), h = b.getHeight();

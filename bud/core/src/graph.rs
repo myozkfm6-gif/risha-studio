@@ -1,7 +1,7 @@
 //! العقد: عقد الخامة، منطقة محاكاة هندسية، عقد تركيب الصورة، والتلوين الإسقاطي.
 use crate::math::*;
 use crate::mesh::Mesh;
-use crate::paint::{self, TEX};
+use crate::paint;
 use crate::scene::Scene;
 use serde::{Deserialize, Serialize};
 
@@ -169,9 +169,10 @@ pub fn project(m: &mut Mesh, rgba: &[u8], w: usize, h: usize, mvp: &[f32; 16], e
     if w == 0 || h == 0 || w > 8192 || h > 8192 || rgba.len() < w * h * 4 || m.paint.uv.len() != m.tris.len() * 3 {
         return 0;
     }
-    if m.paint.texture.len() != TEX * TEX * 4 {
+    if paint::side(&m.paint.texture) == 0 {
         paint::blank_texture(m, [0.8; 3]);
     }
+    let res = paint::side(&m.paint.texture);
     let clip = |p: V3| {
         let r = |row: usize| mvp[row] * p[0] + mvp[4 + row] * p[1] + mvp[8 + row] * p[2] + mvp[12 + row];
         (r(0), r(1), r(3))
@@ -196,13 +197,13 @@ pub fn project(m: &mut Mesh, rgba: &[u8], w: usize, h: usize, mvp: &[f32; 16], e
     for (f, t) in m.tris.iter().enumerate() {
         let p = t.map(|v| m.pos[v as usize]);
         let normal = norm(cross(sub(p[1], p[0]), sub(p[2], p[0])));
-        let uv = [0, 1, 2].map(|k| m.paint.uv[f * 3 + k].map(|x| x * TEX as f32));
+        let uv = [0, 1, 2].map(|k| m.paint.uv[f * 3 + k].map(|x| x * res as f32));
         let area = (uv[1][0] - uv[0][0]) * (uv[2][1] - uv[0][1]) - (uv[2][0] - uv[0][0]) * (uv[1][1] - uv[0][1]);
         if area.abs() < 1e-6 {
             continue;
         }
         let lo = |i: usize| (uv[0][i].min(uv[1][i]).min(uv[2][i]).floor().max(0.0)) as usize;
-        let hi = |i: usize| (uv[0][i].max(uv[1][i]).max(uv[2][i]).ceil() as usize).min(TEX);
+        let hi = |i: usize| (uv[0][i].max(uv[1][i]).max(uv[2][i]).ceil() as usize).min(res);
         for y in lo(1)..hi(1) {
             for x in lo(0)..hi(0) {
                 let q = [x as f32 + 0.5, y as f32 + 0.5];
@@ -221,7 +222,7 @@ pub fn project(m: &mut Mesh, rgba: &[u8], w: usize, h: usize, mvp: &[f32; 16], e
                 let py = (((0.5 - cy / cw * 0.5) * h as f32) as usize).min(h - 1);
                 let src = &rgba[(py * w + px) * 4..(py * w + px) * 4 + 4];
                 let k = strength.clamp(0.0, 1.0) * src[3] as f32 / 255.0 * (facing * 3.0).min(1.0);
-                let dst = &mut m.paint.texture[(y * TEX + x) * 4..(y * TEX + x) * 4 + 3];
+                let dst = &mut m.paint.texture[(y * res + x) * 4..(y * res + x) * 4 + 3];
                 for c in 0..3 {
                     dst[c] = (dst[c] as f32 + (src[c] as f32 - dst[c] as f32) * k).round() as u8;
                 }
@@ -234,14 +235,15 @@ pub fn project(m: &mut Mesh, rgba: &[u8], w: usize, h: usize, mvp: &[f32; 16], e
 
 /// قطعة UDIM من النسيج: الأطلس مقسوم 2×2 (1001، 1002، 1011، 1012)
 pub fn udim_tile(m: &Mesh, tile: usize) -> Option<(usize, Vec<u8>)> {
-    if m.paint.texture.len() != TEX * TEX * 4 || tile > 3 {
+    let res = paint::side(&m.paint.texture);
+    if res == 0 || tile > 3 {
         return None;
     }
-    let half = TEX / 2;
+    let half = res / 2;
     let (ox, oy) = ((tile % 2) * half, (tile / 2) * half);
     let mut out = Vec::with_capacity(half * half * 4);
     for y in 0..half {
-        let at = ((oy + y) * TEX + ox) * 4;
+        let at = ((oy + y) * res + ox) * 4;
         out.extend_from_slice(&m.paint.texture[at..at + half * 4]);
     }
     Some((half, out))
@@ -313,6 +315,76 @@ impl Scene {
                 let Some(state) = o.cache.get(f).or(o.cache.last()).filter(|c| c.len() == o.mesh.pos.len()).cloned() else { return Some(false) };
                 self.object().cache.clear();
                 self.change("ثبّت المحاكاة", |m| { m.pos = state; m.rebuild(); });
+                true
+            }
+            // texture_res(الضلع): 256، 512، 1024، 2048
+            "texture_res" => {
+                let to = i;
+                if ![256, 512, 1024, 2048].contains(&to) { return Some(false); }
+                let o = self.object();
+                if paint::side(&o.mesh.paint.texture) == 0 {
+                    paint::blank_texture(&mut o.mesh, [0.8; 3]);
+                }
+                let from = paint::side(&o.mesh.paint.texture);
+                o.mesh.paint.texture = paint::resize(&o.mesh.paint.texture, from, from, to, false);
+                o.version += 1;
+                true
+            }
+            // map_make(0 خشونة | 1 معدنية | 2 عمودي، القوة): من سطوع صورة النسيج
+            "map_make" => {
+                let o = self.object();
+                if i > 2 || paint::side(&o.mesh.paint.texture) == 0 { return Some(false); }
+                o.mesh.paint.maps[i] = if i == 2 { paint::normal_from_height(&o.mesh.paint.texture, arg(1, 2.0).clamp(-20.0, 20.0)) } else { o.mesh.paint.texture.clone() };
+                o.version += 1;
+                true
+            }
+            "map_clear" => {
+                let o = self.object();
+                o.mesh.paint.maps = Default::default();
+                o.version += 1;
+                true
+            }
+            "translucency" => {
+                let o = self.object();
+                o.deform.translucency = arg(0, 0.0).clamp(0.0, 1.0);
+                o.version += 1;
+                true
+            }
+            // instance_add(العدد، المسافة، دوران عشوائي، فرق الحجم): نسخ خفيفة منثورة
+            "instance_add" => {
+                let spread = arg(1, 1.5).clamp(0.05, 50.0);
+                let (turn, vary) = (arg(2, 1.0).clamp(0.0, 1.0), arg(3, 0.2).clamp(0.0, 0.9));
+                let o = self.object();
+                let room = 63usize.saturating_sub(o.deform.instances.len());
+                if room == 0 { return Some(false); }
+                for _ in 0..i.clamp(1, room) {
+                    let n = o.deform.instances.len() as u32 + 1;
+                    // دوامة ذهبية حتى ما تتراكب
+                    let (angle, radius) = (n as f32 * 2.39996, spread * (n as f32).sqrt());
+                    let r = |k: u32| crate::physics::rand(n * 7 + k);
+                    o.deform.instances.push([angle.cos() * radius, 0.0, angle.sin() * radius, (r(1) - 0.5) * 6.283 * turn, 1.0 + (r(2) - 0.5) * vary * 2.0]);
+                }
+                true
+            }
+            "instance_clear" => { self.object().deform.instances.clear(); true }
+            // instance_realize: تحويل النسخ لمجسمات حقيقية
+            "instance_realize" => {
+                let o = &self.objects[self.active];
+                let (list, mesh, name) = (o.deform.instances.clone(), o.mesh.clone(), o.name.clone());
+                if list.is_empty() { return Some(false); }
+                let source = self.active;
+                self.object().deform.instances.clear();
+                for t in list.into_iter().take(256usize.saturating_sub(self.objects.len())) {
+                    let mut m = mesh.clone();
+                    let (sin, cos) = t[3].sin_cos();
+                    for p in &mut m.pos {
+                        let q = mul(*p, t[4]);
+                        *p = [q[0] * cos + q[2] * sin + t[0], q[1] + t[1], -q[0] * sin + q[2] * cos + t[2]];
+                    }
+                    m.rebuild();
+                    self.add(&name, m);
+                }
+                self.active = source;
                 true
             }
             // comp_add(النوع، القوة) — سلسلة تنطبق على التصيير

@@ -3,7 +3,9 @@ package com.risha.bud;
 import android.opengl.GLES30;
 import android.opengl.Matrix;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 
 /**
  * مصير الخامات والإضاءة: خريطة ظل، خامات (كرتوني وتدرج وإشعاع ونسيج)، وبعدها طبقة
@@ -16,7 +18,11 @@ final class Shade {
     private static final class Item {
         int id;
         int version = -1, paint = -1, vao, buf, tex;
-        float[] data;
+        float[] data, inst, rot;
+        final float[] box = new float[6];
+        final int[] maps = new int[3];
+        float trans;
+        int count = 1;
     }
 
     private final HashMap<Integer, Item> items = new HashMap<>();
@@ -38,14 +44,20 @@ final class Shade {
         fboW = fboH = 0;
         main = Viewport.program(
             "#version 300 es\nlayout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec3 c; layout(location=3) in vec2 t;\n" +
-            "uniform mat4 mvp; out vec3 wp; out vec3 wn; out vec3 vc; out vec2 uv;\n" +
-            "void main(){ wp = p; wn = n; vc = c; uv = t; gl_Position = mvp * vec4(p,1.0); }",
+            "uniform mat4 mvp; out vec3 wp; out vec3 wn; out vec3 vc; out vec2 uv; uniform vec4 inst[64]; uniform float irot[64];\n" +
+            "vec3 turn(vec3 a, float r){ float s = sin(r), c = cos(r); return vec3(a.x*c + a.z*s, a.y, -a.x*s + a.z*c); }\n" +
+            "void main(){ vec4 q = inst[gl_InstanceID]; float r = irot[gl_InstanceID]; wp = turn(p, r) * q.w + q.xyz; wn = turn(n, r); vc = c; uv = t; gl_Position = mvp * vec4(wp,1.0); }",
             "#version 300 es\nprecision highp float; in vec3 wp; in vec3 wn; in vec3 vc; in vec2 uv; out vec4 o;\n" +
             "uniform vec3 eye; uniform vec3 base; uniform vec3 emission; uniform vec3 r0; uniform vec3 r1; uniform vec3 r2;\n" +
             "uniform float glow; uniform float toon; uniform float rampOn; uniform float rampMid; uniform float hasTex;\n" +
             "uniform sampler2D tex; uniform sampler2D shadowMap; uniform mat4 lightMat; uniform int shadowLight; uniform float soft;\n" +
             "uniform vec3 world; uniform int count; uniform vec4 lp[8]; uniform vec4 ld[8]; uniform vec4 lc[8];\n" +
             "uniform vec4 m0; uniform vec4 m1; uniform vec4 m2; uniform vec2 m3; uniform float envKind; uniform int mask; uniform int passKind; uniform vec3 idColor;\n" +
+            "uniform sampler2D roughMap; uniform sampler2D metalMap; uniform sampler2D normalMap; uniform vec3 has; uniform float trans;\n" +
+            "vec3 bump(vec3 n){ vec3 d1 = dFdx(wp), d2 = dFdy(wp); vec2 a = dFdx(uv), b = dFdy(uv);\n" +
+            " vec3 p1 = cross(d2, n), p2 = cross(n, d1); vec3 t = p1*a.x + p2*b.x, bt = p1*a.y + p2*b.y;\n" +
+            " float m = max(dot(t,t), dot(bt,bt)); if (m <= 0.0) return n; vec3 s = texture(normalMap, uv).rgb * 2.0 - 1.0;\n" +
+            " float k = inversesqrt(m); return normalize(t*k*s.x + bt*k*s.y + n*s.z); }\n" +
             "float h3(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }\n" +
             "float vn3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);\n" +
             " return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x), mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x), f.y),\n" +
@@ -77,7 +89,9 @@ final class Shade {
             "void main(){\n" +
             " vec3 n = normalize(wn); if (!gl_FrontFacing) n = -n;\n" +
             " vec3 v = normalize(eye - wp);\n" +
+            " if (has.z > 0.5) n = bump(n);\n" +
             " float rough = m0.x, metal = m0.y, gloss = m0.z; int pat = int(m0.w + 0.5); vec3 q = wp * m1.x;\n" +
+            " if (has.x > 0.5) rough = texture(roughMap, uv).r; if (has.y > 0.5) metal = texture(metalMap, uv).r;\n" +
             " float alpha = m3.x; if (alpha < 0.999 && fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671,0.0058)))) > alpha) discard;\n" +
             " float pk = pat > 0 ? pattern(pat, q, n) : 0.0;\n" +
             " if (m2.x > 0.0) { float e = 0.02; float h0 = pat > 0 && pat != 7 ? pk : fbm(q*2.0);\n" +
@@ -101,6 +115,7 @@ final class Shade {
             "  vec3 e = lc[i].rgb * fall * vis;\n" +
             "  key += diff * fall * vis * max(lc[i].r, max(lc[i].g, lc[i].b));\n" +
             "  light += e * diff;\n" +
+            "  if (trans > 0.0) light += lc[i].rgb * fall * trans * clamp(dot(-n,l), 0.0, 1.0);\n" +
             "  if (m2.z > 0.0) light += e * vec3(0.35, 0.08, 0.04) * m2.z * (1.0 - smoothstep(0.0, 0.45, abs(dot(n,l))));\n" +
             "  vec3 h = normalize(l+v); float nh = max(dot(n, h), 0.0); float s_ = pow(nh, shine);\n" +
             "  if (m3.y > 0.0) { vec3 t = normalize(vec3(0.0,1.0,0.0) - n*n.y + 1e-4); float th = dot(t, h); s_ = mix(s_, pow(sqrt(max(1.0 - th*th, 0.0)), shine*2.0) * step(0.0, dot(n,l)), m3.y); }\n" +
@@ -120,7 +135,9 @@ final class Shade {
             " else if (passKind == 7) c = vec3(shadowLight >= 0 ? shadowAt(wp + n * 0.01, 1.0 - max(dot(n, lp[shadowLight].w < 0.5 ? -ld[shadowLight].xyz : normalize(lp[shadowLight].xyz - wp)), 0.0)) : 1.0);\n" +
             " o = vec4(c, 1.0); }");
         depth = Viewport.program(
-            "#version 300 es\nlayout(location=0) in vec3 p; uniform mat4 mvp; void main(){ gl_Position = mvp * vec4(p,1.0); }",
+            "#version 300 es\nlayout(location=0) in vec3 p; uniform mat4 mvp; uniform vec4 inst[64]; uniform float irot[64];\n" +
+            "vec3 turn(vec3 a, float r){ float s = sin(r), c = cos(r); return vec3(a.x*c + a.z*s, a.y, -a.x*s + a.z*c); }\n" +
+            "void main(){ vec4 q = inst[gl_InstanceID]; gl_Position = mvp * vec4(turn(p, irot[gl_InstanceID]) * q.w + q.xyz,1.0); }",
             "#version 300 es\nprecision mediump float; void main(){}");
         post = Viewport.program(
             "#version 300 es\nlayout(location=0) in vec2 p; out vec2 uv; void main(){ uv = p * 0.5 + 0.5; gl_Position = vec4(p,0.0,1.0); }",
@@ -232,6 +249,58 @@ final class Shade {
         GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_TEXTURE_2D, depthTex, 0);
     }
 
+    private void upload(Item it, int kind, byte[] map) {
+        if (map == null) {
+            if (it.maps[kind] != 0) GLES30.glDeleteTextures(1, it.maps, kind);
+            it.maps[kind] = 0;
+            return;
+        }
+        if (it.maps[kind] == 0) GLES30.glGenTextures(1, it.maps, kind);
+        ByteBuffer px = Viewport.direct(map.length);
+        px.put(map);
+        px.flip();
+        int side = (int) Math.round(Math.sqrt(map.length / 4.0));
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, it.maps[kind]);
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, side, side, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, px);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);
+    }
+
+    private void instances(int program, Item it) {
+        GLES30.glUniform4fv(loc(program, "inst"), 64, it.inst, 0);
+        GLES30.glUniform1fv(loc(program, "irot"), 64, it.rot, 0);
+    }
+
+    /** قصّ خارج مجال الرؤية: المجسم (وكل نسخه) خارج مستوى واحد من مستويات الكاميرا */
+    private static boolean outside(Item it, float[] mvp) {
+        float[] p = new float[4], in = new float[4];
+        for (int k = 0; k < it.count; k++) {
+            int out = 0x3f;
+            float sin = (float) Math.sin(it.rot[k]), cos = (float) Math.cos(it.rot[k]), size = it.inst[k * 4 + 3];
+            for (int c = 0; c < 8 && out != 0; c++) {
+                float x = it.box[(c & 1) == 0 ? 0 : 3], y = it.box[(c & 2) == 0 ? 1 : 4], z = it.box[(c & 4) == 0 ? 2 : 5];
+                in[0] = (x * cos + z * sin) * size + it.inst[k * 4];
+                in[1] = y * size + it.inst[k * 4 + 1];
+                in[2] = (-x * sin + z * cos) * size + it.inst[k * 4 + 2];
+                in[3] = 1;
+                Matrix.multiplyMV(p, 0, mvp, 0, in, 0);
+                int bits = 0;
+                for (int a = 0; a < 3; a++) {
+                    if (p[a] < -p[3]) bits |= 1 << (a * 2);
+                    if (p[a] > p[3]) bits |= 2 << (a * 2);
+                }
+                out &= bits;
+            }
+            if (out == 0) return false;
+        }
+        return true;
+    }
+
+    private static float away(Item it, float[] eye) {
+        float x = (it.box[0] + it.box[3]) / 2 - eye[0], y = (it.box[1] + it.box[4]) / 2 - eye[1], z = (it.box[2] + it.box[5]) / 2 - eye[2];
+        return x * x + y * y + z * z;
+    }
+
     private Item item(long core, int index, Viewport.Obj o) {
         Item it = items.get(o.id);
         if (it == null) {
@@ -247,6 +316,20 @@ final class Shade {
         }
         it.id = o.id;
         if (it.version == o.version && it.paint == painted) return it;
+        float[] more = Core.extra(core, index);
+        it.trans = more[0];
+        int copies = (int) more[1];
+        it.count = 1 + copies;
+        it.inst = new float[64 * 4];
+        it.rot = new float[64];
+        it.inst[3] = 1;
+        for (int k = 0; k < copies; k++) {
+            System.arraycopy(more, 2 + k * 5, it.inst, (k + 1) * 4, 3);
+            it.rot[k + 1] = more[2 + k * 5 + 3];
+            it.inst[(k + 1) * 4 + 3] = more[2 + k * 5 + 4];
+        }
+        System.arraycopy(more, 2 + copies * 5, it.box, 0, 6);
+        for (int k = 0; k < 3; k++) upload(it, k, Core.map(core, index, k));
         it.version = o.version;
         it.paint = painted;
         it.data = Core.preview(core, index);
@@ -275,11 +358,15 @@ final class Shade {
         return it;
     }
 
+    /** عرض خفيف (بدون ظلال) وقت الحركة البطيئة */
+    boolean lite;
+
     void forget() {
         for (Item i : items.values()) {
             GLES30.glDeleteVertexArrays(1, new int[]{i.vao}, 0);
             GLES30.glDeleteBuffers(1, new int[]{i.buf}, 0);
             GLES30.glDeleteTextures(1, new int[]{i.tex}, 0);
+            GLES30.glDeleteTextures(3, i.maps, 0);
         }
         items.clear();
     }
@@ -304,7 +391,7 @@ final class Shade {
         }
         int passKind = (int) grade[12];
         boolean plain = passKind == 3 || passKind == 4 || passKind == 6 || passKind == 7;
-        boolean shadows = rendered && s[at + 2] > 0.5f, transparent = rendered && s[at + 5] > 0.5f;
+        boolean shadows = rendered && !lite && s[at + 2] > 0.5f, transparent = rendered && s[at + 5] > 0.5f;
         float softness = s[at + 3];
         float[] mvp = new float[16], lightMat = new float[16];
         Matrix.multiplyMM(mvp, 0, proj, 0, view, 0);
@@ -342,7 +429,8 @@ final class Shade {
             for (Item it : drawn) {
                 if (it == null) continue;
                 GLES30.glBindVertexArray(it.vao);
-                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, (it.data.length - 1 - (int) it.data[0] * 41) / 11);
+                instances(depth, it);
+                GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES, 0, (it.data.length - 1 - (int) it.data[0] * 41) / 11, it.count);
             }
         }
         size(w, h);
@@ -391,8 +479,21 @@ final class Shade {
         }
         GLES30.glUniform1i(loc(main, "passKind"), passKind);
         GLES30.glUniform1f(loc(main, "envKind"), grade[8]);
-        for (Item it : drawn) {
-            if (it == null) continue;
+        // من القريب للبعيد حتى يرفض اختبار العمق البكسلات المخفية بدري
+        List<Item> order = new ArrayList<>();
+        for (Item it : drawn) if (it != null && !outside(it, mvp)) order.add(it);
+        order.sort((a, b) -> Float.compare(away(a, eye), away(b, eye)));
+        String[] samplers = {"roughMap", "metalMap", "normalMap"};
+        for (int k = 0; k < 3; k++) GLES30.glUniform1i(loc(main, samplers[k]), 2 + k);
+        for (Item it : order) {
+            for (int k = 0; k < 3; k++) {
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE2 + k);
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, it.maps[k] != 0 ? it.maps[k] : it.tex);
+            }
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+            GLES30.glUniform3f(loc(main, "has"), it.maps[0] != 0 ? 1 : 0, it.maps[1] != 0 ? 1 : 0, it.maps[2] != 0 ? 1 : 0);
+            GLES30.glUniform1f(loc(main, "trans"), it.trans);
+            instances(main, it);
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, it.tex);
             GLES30.glBindVertexArray(it.vao);
             GLES30.glUniform1f(loc(main, "hasTex"), 1f);
@@ -422,7 +523,7 @@ final class Shade {
                 GLES30.glUniform4f(loc(main, "m1"), m[p + 30], m[p + 31], m[p + 32], m[p + 33]);
                 GLES30.glUniform4f(loc(main, "m2"), m[p + 34], m[p + 35], m[p + 36], m[p + 37]);
                 GLES30.glUniform2f(loc(main, "m3"), m[p + 38], m[p + 39]);
-                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, first, count);
+                GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES, first, count, it.count);
                 first += count;
             }
         }

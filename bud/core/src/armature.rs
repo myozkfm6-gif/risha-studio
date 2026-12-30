@@ -59,6 +59,10 @@ pub struct Deform {
     pub attrs: Vec<crate::pro::Attr>,
     /// عقد الخامة، ومصدر الأصل المربوط
     pub shader: Vec<crate::graph::ShaderNode>,
+    /// شفافية الضوء (نفاذه من الخلف)
+    pub translucency: f32,
+    /// نسخ خفيفة ترسم من نفس المجسم: (x, y, z, دوران، حجم)
+    pub instances: Vec<[f32; 5]>,
     pub source: String,
     pub cad: Vec<crate::pro::Cad>,
     pub slide: f32,

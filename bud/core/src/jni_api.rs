@@ -468,3 +468,42 @@ pub extern "system" fn Java_com_risha_bud_Core_link(mut env: JNIEnv, _: JClass, 
     unsafe { engine(h) }.scene.update_pose();
     env.new_string(result.err().unwrap_or_default()).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
+
+/// خريطة المجسم: 0 خشونة، 1 معدنية، 2 عمودي
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_map(env: JNIEnv, _: JClass, h: jlong, index: jint, kind: jint) -> jni::sys::jbyteArray {
+    let engine = unsafe { engine(h) };
+    match engine.scene.objects.get(index.max(0) as usize).and_then(|o| o.mesh.paint.maps.get(kind.max(0) as usize)).filter(|m| !m.is_empty()) {
+        Some(m) => env.byte_array_from_slice(m).map(|a| a.into_raw()).unwrap_or(std::ptr::null_mut()),
+        None => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_setMap(env: JNIEnv, _: JClass, h: jlong, kind: jint, rgba: JByteArray, w: jint, hh: jint) -> jboolean {
+    let Ok(data) = env.convert_byte_array(&rgba) else { return 0 };
+    if !(0..3).contains(&kind) || w <= 0 || hh <= 0 || w > 8192 || hh > 8192 || data.len() < w as usize * hh as usize * 4 {
+        return 0;
+    }
+    let o = unsafe { engine(h) }.scene.object();
+    o.mesh.paint.maps[kind as usize] = crate::paint::resize(&data, w as usize, hh as usize, 1024, true);
+    o.version += 1;
+    1
+}
+
+/// [شفافية الضوء، عدد النسخ، ثم x y z دوران حجم لكل نسخة، ثم الحدود min وmax]
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_extra(env: JNIEnv, _: JClass, h: jlong, index: jint) -> jni::sys::jfloatArray {
+    let engine = unsafe { engine(h) };
+    let mut out = vec![0.0f32, 0.0];
+    if let Some(o) = engine.scene.objects.get(index.max(0) as usize) {
+        out = vec![o.deform.translucency, o.deform.instances.len().min(63) as f32];
+        out.extend(o.deform.instances.iter().take(63).flatten());
+        let (lo, hi) = o.mesh.bounds();
+        out.extend(lo);
+        out.extend(hi);
+    }
+    let Ok(a) = env.new_float_array(out.len() as i32) else { return std::ptr::null_mut() };
+    let _ = env.set_float_array_region(&a, 0, &out);
+    a.into_raw()
+}
