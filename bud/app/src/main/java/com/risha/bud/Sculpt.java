@@ -23,6 +23,7 @@ final class Sculpt implements GLSurfaceView.Renderer {
     volatile float radius = 0.22f, strength = 0.5f;
     float yaw = 0.5f, pitch = 0.15f, dist = 3.6f;
     final ArrayList<float[]> touches = new ArrayList<>();
+    private float dabX, dabY;         // آخر مكان انضربت بيه
 
     private final Out out;
     private long mesh;
@@ -128,6 +129,26 @@ final class Sculpt implements GLSurfaceView.Renderer {
         return n >= 0;
     }
 
+    /** أول لمسة: ضربة وحدة ونحفظ مكانها */
+    boolean begin(float x, float y) {
+        dabX = x;
+        dabY = y;
+        return dab(x, y, radius, strength, brush);
+    }
+
+    /** ضربات بمسافة ثابتة (ربع نصف قطر الفرشاة على الشاشة) حتى ما تتكدس وتطلع حادة */
+    private void drag(float x, float y) {
+        float onScreen = radius * height / 2f / (0.315f * Math.max(dist - 1f, 0.5f));
+        float step = Math.max(4f, onScreen * 0.25f);
+        float d = (float) Math.hypot(x - dabX, y - dabY);
+        for (int k = 0; k < 8 && d >= step; k++) {
+            dabX += (x - dabX) * step / d;
+            dabY += (y - dabY) * step / d;
+            dab(dabX, dabY, radius, strength, brush);
+            d -= step;
+        }
+    }
+
     void startBench() {
         report = new StringBuilder();
         bench = 0;
@@ -142,7 +163,7 @@ final class Sculpt implements GLSurfaceView.Renderer {
             pitch = 0.15f;
             dist = 3.6f;
             build(bench);
-            report.append(String.format(Locale.US, "%dk  بناء %.0f ms", Core.triangles(mesh) / 1000, (System.nanoTime() - t) / 1e6f));
+            report.append(String.format(Locale.US, "\u200F%d ألف — بناء %.0f", Core.triangles(mesh) / 1000, (System.nanoTime() - t) / 1e6f));
         }
         phaseStart = SystemClock.elapsedRealtime();
         phaseFrames = 0;
@@ -172,8 +193,8 @@ final class Sculpt implements GLSurfaceView.Renderer {
             nextPhase(1);
             return;
         }
-        report.append(String.format(Locale.US, "  |  دوران %.0f  |  نحت %.0f إطار/ث  |  ضربة %.1f ms (أسوأ %.0f)\n",
-                rotFps, f, dabs > 0 ? dabTotal / dabs : -1f, dabWorst));
+        report.append(String.format(Locale.US, " — دوران %.0f — نحت %.0f — ضربة %.1f\n",
+                rotFps, f, dabs > 0 ? dabTotal / dabs : -1f));
         android.util.Log.i("BUD", report.toString());
         if (++bench < LEVELS.length) {
             nextPhase(0);
@@ -192,9 +213,7 @@ final class Sculpt implements GLSurfaceView.Renderer {
         }
         if (bench >= 0) benchStep();
         else {
-            // ما نكدس ضربات إذا الإطار ثقيل
-            for (int i = Math.max(0, now.size() - 3); i < now.size(); i++)
-                dab(now.get(i)[0], now.get(i)[1], radius, strength, brush);
+            for (float[] p : now) drag(p[0], p[1]);
         }
         camera();
         GLES30.glClearColor(0.11f, 0.12f, 0.14f, 1);

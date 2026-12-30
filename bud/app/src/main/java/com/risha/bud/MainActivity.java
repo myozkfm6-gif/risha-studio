@@ -75,7 +75,9 @@ public final class MainActivity extends Activity implements Sculpt.Out {
         scroll.setBackgroundColor(0xCC15171B);
         scroll.addView(side);
         FrameLayout root = new FrameLayout(this);
-        root.addView(gl);
+        FrameLayout.LayoutParams canvas = new FrameLayout.LayoutParams(-1, -1);
+        canvas.rightMargin = dp(128);
+        root.addView(gl, canvas);
         root.addView(hud, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT));
         root.addView(scroll, new FrameLayout.LayoutParams(dp(128), -1, Gravity.RIGHT));
         setContentView(root);
@@ -104,7 +106,7 @@ public final class MainActivity extends Activity implements Sculpt.Out {
                 fingers = 1;
                 sculpting = rotating = false;
                 gl.queueEvent(() -> {
-                    boolean hit = sculpt.dab(x, y, sculpt.radius, sculpt.strength, sculpt.brush);
+                    boolean hit = sculpt.begin(x, y);
                     runOnUiThread(() -> { if (fingers == 1) { sculpting = hit; rotating = !hit; } });
                 });
                 break;
@@ -146,7 +148,8 @@ public final class MainActivity extends Activity implements Sculpt.Out {
     @Override public void hud(String s) { runOnUiThread(() -> hud.setText(s)); }
 
     @Override public void results(String s) {
-        String full = Build.MANUFACTURER + " " + Build.MODEL + " • أندرويد " + Build.VERSION.RELEASE + "\n" + s;
+        String full = "\u200F" + Build.MANUFACTURER + " " + Build.MODEL + " (أندرويد " + Build.VERSION.RELEASE + ")\n"
+            + "\u200Fإطارات بالثانية، والضربة بالمللي ثانية\n" + s;
         runOnUiThread(() -> {
             detail.setText("الدقة: " + NAMES[1]);
             new AlertDialog.Builder(this).setTitle("نتيجة الفحص — صوّرها ودزها").setMessage(full)
@@ -162,7 +165,7 @@ public final class MainActivity extends Activity implements Sculpt.Out {
         b.setAllCaps(false);
         b.setTextSize(13);
         b.setOnClickListener(l);
-        to.addView(b, new LinearLayout.LayoutParams(-1, dp(44)));
+        to.addView(b, new LinearLayout.LayoutParams(-1, dp(40)));
         return b;
     }
 
