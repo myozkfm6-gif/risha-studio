@@ -17,7 +17,7 @@ impl Step {
     fn bytes(&self) -> usize {
         match self {
             Step::Verts(_, v) => v.len() * 20,
-            Step::Whole(_, m) => m.pos.len() * 90,
+            Step::Whole(_, m) => m.pos.len() * 90 + m.paint.bytes(),
         }
     }
     /// يطبق الخطوة ويرجع عكسها

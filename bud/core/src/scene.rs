@@ -4,6 +4,9 @@ use crate::math::*;
 use crate::mesh::Mesh;
 use crate::remesh::{self, Boolean};
 use crate::extra::{self, Multires, Retopo};
+use crate::cinema::Stage;
+use crate::curve::{Curve, Point};
+use crate::paint::{self, Material};
 use crate::{edit, io, ops};
 
 pub struct Object {
@@ -33,11 +36,17 @@ pub struct Scene {
     /// رؤوس محددة بالترتيب (وضع الرأس/الحافة)
     pub picked: Vec<u32>,
     pub retopo: Retopo,
+    /// خانة الخامة المختارة للتعديل
+    pub slot: usize,
+    /// لون التلوين الحالي
+    pub color: V3,
+    /// الكاميرات والأضواء والخط الزمني
+    pub stage: Stage,
 }
 
 impl Scene {
     pub fn new() -> Scene {
-        let mut s = Scene::default();
+        let mut s = Scene { color: [0.85, 0.25, 0.2], ..Default::default() };
         s.add("كرة", Mesh::sphere(65));
         s
     }
@@ -91,6 +100,10 @@ impl Scene {
         let sel = self.selected.clone();
         let has_sel = !sel.is_empty();
         let has_mask = self.object().mesh.mask.iter().any(|&k| k > 0.5);
+        let id = self.objects[self.active].id;
+        if let Some(done) = self.stage.command(name, a, id, self.color) {
+            return done;
+        }
         match name {
             "obj_move" => {
                 let mut d = [0.0; 3];
@@ -181,6 +194,142 @@ impl Scene {
                 for o in &mut self.objects {
                     if o.collection == group { o.visible = show; }
                 }
+            }
+            "color" => self.color = [arg(0, 1.0), arg(1, 1.0), arg(2, 1.0)].map(|c| c.clamp(0.0, 1.0)),
+            "slot" => self.slot = (arg(0, 0.0) as usize).min(paint::SLOTS - 1),
+            "material_add" => {
+                if self.object().mesh.paint.materials.len() >= paint::SLOTS { return false; }
+                let color = self.color;
+                let mut slot = 0;
+                self.change("خانة خامة", |m| {
+                    if m.paint.materials.is_empty() {
+                        m.paint.materials.push(Material::default());
+                    }
+                    m.paint.materials.push(Material { color, ..Material::default() });
+                    slot = m.paint.materials.len() - 1;
+                });
+                self.slot = slot;
+            }
+            "material_set" => {
+                let (slot, key, v) = (self.slot, arg(0, 0.0) as usize, arg(1, 0.0));
+                if key >= Material::FLOATS { return false; }
+                self.change("خاصية خامة", |m| {
+                    if m.paint.materials.len() <= slot {
+                        m.paint.materials.resize(slot + 1, Material::default());
+                    }
+                    m.paint.materials[slot].set(key, v);
+                });
+            }
+            // يحط لون التلوين بخانة اللون المطلوبة: 0 الأساس، 1 الإشعاع، 2..4 التدرج، 5 المزج
+            "material_color" => {
+                let (slot, key, c) = (self.slot, (arg(0, 0.0) as usize).min(5), self.color);
+                self.change("لون خامة", |m| {
+                    if m.paint.materials.len() <= slot {
+                        m.paint.materials.resize(slot + 1, Material::default());
+                    }
+                    for i in 0..3 {
+                        m.paint.materials[slot].set(key * 3 + i, c[i]);
+                    }
+                });
+            }
+            "material_assign" => {
+                let slot = self.slot as u8;
+                self.change("إسناد خامة", |m| {
+                    m.paint.slot.resize(m.tris.len(), 0);
+                    if sel.is_empty() {
+                        m.paint.slot.fill(slot);
+                    } else {
+                        for &f in &sel {
+                            if let Some(s) = m.paint.slot.get_mut(f) { *s = slot; }
+                        }
+                    }
+                });
+            }
+            "color_fill" => {
+                let c = self.color;
+                self.change("تعبئة لون", |m| paint::fill_color(m, &sel, c));
+            }
+            "color_clear" => self.change("مسح الألوان", |m| m.paint.colors.clear()),
+            "seam_mark" | "seam_clear" => {
+                let mark = name == "seam_mark";
+                let picked = self.picked.clone();
+                // حواف الأوجه المحددة الخارجية، أو الحافة المحددة
+                let mut edges = std::collections::HashMap::new();
+                for &f in &sel {
+                    let t = self.object().mesh.tris[f];
+                    for i in 0..3 {
+                        let (a, b) = (t[i], t[(i + 1) % 3]);
+                        *edges.entry((a.min(b), a.max(b))).or_insert(0) += 1;
+                    }
+                }
+                let mut list: Vec<(u32, u32)> = edges.into_iter().filter(|e| e.1 == 1).map(|e| e.0).collect();
+                list.extend(picked.windows(2).map(|w| (w[0].min(w[1]), w[0].max(w[1]))));
+                if list.is_empty() && mark { return false; }
+                self.change("درز", |m| {
+                    if mark {
+                        m.paint.seams.extend(list);
+                    } else if list.is_empty() {
+                        m.paint.seams.clear();
+                    } else {
+                        for e in list { m.paint.seams.remove(&e); }
+                    }
+                });
+            }
+            "unwrap" | "smart_uv" => {
+                if self.object().mesh.tris.len() > 200_000 { return false; }
+                let seams = name == "unwrap";
+                self.change("فرد UV", |m| { paint::unwrap(m, seams, if seams { 1.35 } else { 1.15 }); });
+            }
+            "texture_new" => {
+                if self.object().mesh.tris.len() > 200_000 { return false; }
+                let c = self.color;
+                self.change("صورة جديدة", |m| {
+                    if m.paint.uv.len() != m.tris.len() * 3 {
+                        paint::unwrap(m, true, 1.15);
+                    }
+                    paint::blank_texture(m, c);
+                });
+            }
+            "texture_remove" => self.change("حذف الصورة", |m| m.paint.texture.clear()),
+
+            "add_curve" => { self.add("منحني", Curve::new(arg(0, 1.0) > 0.5).mesh()); }
+            "curve_set" | "curve_point_add" | "curve_point_remove" | "curve_point_move" | "curve_point" => {
+                let Some(mut c) = self.object().mesh.curve.clone() else { return false };
+                let i = (arg(0, 0.0) as usize).min(c.points.len() - 1);
+                match name {
+                    "curve_set" => match arg(0, 0.0) as u32 {
+                        0 => c.bevel = arg(1, 0.08).clamp(0.0, 1.0),
+                        1 => c.extrude = arg(1, 0.0).clamp(0.0, 1.0),
+                        2 => c.cyclic = arg(1, 0.0) > 0.5,
+                        _ => c.bezier = arg(1, 0.0) > 0.5,
+                    },
+                    "curve_point_add" => {
+                        if c.points.len() >= 64 { return false; }
+                        let last = c.points[c.points.len() - 1];
+                        let prev = c.points[c.points.len().saturating_sub(2)];
+                        c.points.push(Point { co: add(last.co, mul(sub(last.co, prev.co), 0.6)), ..last });
+                    }
+                    "curve_point_remove" => {
+                        if c.points.len() <= 2 { return false; }
+                        c.points.remove(i);
+                    }
+                    "curve_point_move" => c.points[i].co = add(c.points[i].co, [arg(1, 0.0), arg(2, 0.0), arg(3, 0.0)]),
+                    _ => match arg(1, 0.0) as u32 {
+                        0 => c.points[i].radius = arg(2, 1.0).clamp(0.0, 8.0),
+                        1 => c.points[i].tilt = arg(2, 0.0),
+                        k => c.points[i].handle[(k as usize - 2).min(2)] = arg(2, 0.0),
+                    },
+                }
+                self.change("منحني", |m| {
+                    let paint = std::mem::take(&mut m.paint);
+                    *m = c.mesh();
+                    m.paint = paint;
+                    m.paint.fit(m.pos.len(), m.tris.len());
+                });
+            }
+            "curve_to_mesh" => {
+                if self.object().mesh.curve.is_none() { return false; }
+                self.change("منحني لمجسم", |m| m.curve = None);
             }
             "undo" => return self.undo(false),
             "redo" => return self.undo(true),
@@ -363,6 +512,18 @@ impl Scene {
         v
     }
 
+    pub fn center_of(&self, id: u32) -> Option<V3> {
+        let o = self.objects.iter().find(|o| o.id == id)?;
+        let (lo, hi) = o.mesh.bounds();
+        Some(mul(add(lo, hi), 0.5))
+    }
+
+    /// بيانات الرسم النهائي لإطار
+    pub fn render_data(&self, frame: f32) -> Vec<f32> {
+        let path = |id: u32, t: f32| self.objects.iter().find(|o| o.id == id).and_then(|o| o.mesh.curve.as_ref()).map(|c| c.along(t));
+        self.stage.pack(frame, &|id| self.center_of(id), &path)
+    }
+
     fn mask(&mut self, op: ops::MaskOp) {
         let before = self.objects[self.active].mesh.clone();
         self.objects[self.active].history.whole("قناع", &before);
@@ -372,7 +533,7 @@ impl Scene {
 
     /// ملف المشروع: ترويسة، وبعدها كل مجسم
     pub fn save(&self) -> Vec<u8> {
-        let mut out = b"BUD2".to_vec();
+        let mut out = b"BUD3".to_vec();
         out.extend((self.objects.len() as u32).to_le_bytes());
         out.extend((self.active as u32).to_le_bytes());
         for o in &self.objects {
@@ -391,7 +552,10 @@ impl Scene {
             hidden.sort_unstable();
             out.extend((hidden.len() as u32).to_le_bytes());
             out.extend(hidden.iter().flat_map(|e| [e.0, e.1]).flat_map(|c| c.to_le_bytes()));
+            out.extend(o.id.to_le_bytes());
+            write_extra(&mut out, &o.mesh);
         }
+        block(&mut out, &floats(self.stage.save().into_iter()));
         out
     }
 
@@ -405,9 +569,10 @@ impl Scene {
             Ok(s)
         };
         let word = |b: &[u8]| u32::from_le_bytes(b.try_into().unwrap());
-        let v2 = match take(4)? {
-            b"BUD2" => true,
-            b"BUD1" => false,
+        let version = match take(4)? {
+            b"BUD3" => 3,
+            b"BUD2" => 2,
+            b"BUD1" => 1,
             _ => return Err(bad()),
         };
         let count = word(take(4)?);
@@ -415,7 +580,7 @@ impl Scene {
         if count == 0 || count > 256 {
             return Err(bad());
         }
-        let mut scene = Scene::default();
+        let mut scene = Scene { color: [0.85, 0.25, 0.2], ..Default::default() };
         for _ in 0..count {
             let mut text = || -> Result<String, String> {
                 let n = word(take(4)?) as usize;
@@ -441,18 +606,33 @@ impl Scene {
             let mut mesh = Mesh::new(pos, tris);
             mesh.mask = mask;
             mesh.face_set = sets;
-            if v2 {
+            if version >= 2 {
                 let n = word(take(4)?) as usize;
                 if n > nt * 3 {
                     return Err(bad());
                 }
                 mesh.hidden = take(n * 8)?.chunks_exact(8).map(|c| (word(&c[0..4]), word(&c[4..8]))).collect();
             }
+            let mut id = 0;
+            if version >= 3 {
+                id = word(take(4)?);
+                read_extra(&mut take, &mut mesh).ok_or_else(bad)?;
+            }
             scene.add(&name, mesh);
             let o = scene.object();
             o.name = name;
             o.collection = collection;
             o.visible = visible;
+            // أرقام المجسمات تنحفظ حتى تبقى روابط الكاميرا
+            if id > 0 && id < 1_000_000 {
+                o.id = id;
+                scene.next = scene.next.max(id);
+            }
+        }
+        if version >= 3 {
+            let n = word(take(4)?) as usize;
+            let nums: Vec<f32> = take(n)?.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
+            scene.stage = Stage::load(&nums).ok_or_else(bad)?;
         }
         scene.active = active.min(scene.objects.len() - 1);
         Ok(scene)
@@ -536,4 +716,65 @@ fn placed(mut m: Mesh, count: usize) -> Mesh {
         m.rebuild();
     }
     m
+}
+
+/// قسم مصفوفة: طول ثم البيانات
+fn block(out: &mut Vec<u8>, data: &[u8]) {
+    out.extend((data.len() as u32).to_le_bytes());
+    out.extend(data);
+}
+
+fn floats(v: impl Iterator<Item = f32>) -> Vec<u8> {
+    v.flat_map(|c| c.to_le_bytes()).collect()
+}
+
+/// الألوان والخامات والمنحني (صيغة BUD3)
+fn write_extra(out: &mut Vec<u8>, m: &Mesh) {
+    let p = &m.paint;
+    block(out, &floats(p.colors.iter().flatten().copied()));
+    block(out, &floats(p.uv.iter().flatten().copied()));
+    let mut seams: Vec<(u32, u32)> = p.seams.iter().copied().collect();
+    seams.sort_unstable();
+    block(out, &seams.iter().flat_map(|e| [e.0, e.1]).flat_map(|c| c.to_le_bytes()).collect::<Vec<u8>>());
+    block(out, &p.slot);
+    block(out, &floats(p.materials.iter().flat_map(|m| m.pack())));
+    block(out, &p.texture);
+    let curve = m.curve.as_ref().map_or(Vec::new(), |c| {
+        let head = [c.bezier as u8 as f32, c.bevel, c.extrude, c.cyclic as u8 as f32];
+        floats(head.into_iter().chain(c.points.iter().flat_map(|p| [p.co[0], p.co[1], p.co[2], p.handle[0], p.handle[1], p.handle[2], p.radius, p.tilt])))
+    });
+    block(out, &curve);
+}
+
+fn read_extra<'a>(take: &mut impl FnMut(usize) -> Result<&'a [u8], String>, m: &mut Mesh) -> Option<()> {
+    let mut next = || -> Option<&'a [u8]> {
+        let n = u32::from_le_bytes(take(4).ok()?.try_into().ok()?) as usize;
+        take(n).ok()
+    };
+    let nums = |b: &[u8]| -> Option<Vec<f32>> {
+        let v: Vec<f32> = b.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
+        v.iter().all(|x| x.is_finite()).then_some(v)
+    };
+    let colors = nums(next()?)?;
+    if !colors.is_empty() && colors.len() != m.pos.len() * 3 { return None; }
+    m.paint.colors = colors.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+    let uv = nums(next()?)?;
+    if !uv.is_empty() && uv.len() != m.tris.len() * 6 { return None; }
+    m.paint.uv = uv.chunks_exact(2).map(|c| [c[0], c[1]]).collect();
+    let word = |c: &[u8]| u32::from_le_bytes(c.try_into().unwrap());
+    m.paint.seams = next()?.chunks_exact(8).map(|c| (word(&c[0..4]), word(&c[4..8]))).collect();
+    let slot = next()?;
+    if !slot.is_empty() && slot.len() != m.tris.len() { return None; }
+    m.paint.slot = slot.to_vec();
+    m.paint.materials = nums(next()?)?.chunks_exact(Material::FLOATS).take(paint::SLOTS).map(Material::unpack).collect();
+    let texture = next()?;
+    if !texture.is_empty() && texture.len() != paint::TEX * paint::TEX * 4 { return None; }
+    m.paint.texture = texture.to_vec();
+    let c = nums(next()?)?;
+    if !c.is_empty() {
+        if c.len() < 4 + 16 || c.len() > 4 + 64 * 8 || (c.len() - 4) % 8 != 0 { return None; }
+        let points = c[4..].chunks_exact(8).map(|p| Point { co: [p[0], p[1], p[2]], handle: [p[3], p[4], p[5]], radius: p[6], tilt: p[7] }).collect();
+        m.curve = Some(Box::new(Curve { bezier: c[0] > 0.5, bevel: c[1], extrude: c[2], cyclic: c[3] > 0.5, points }));
+    }
+    Some(())
 }

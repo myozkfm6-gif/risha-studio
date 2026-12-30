@@ -59,6 +59,10 @@ pub struct Mesh {
     pub face_set: Vec<u32>,
     /// أقطار الأوجه الرباعية (ما تنرسم بالسلكي)
     pub hidden: std::collections::HashSet<(u32, u32)>,
+    /// الألوان والخامات وUV
+    pub paint: crate::paint::Paint,
+    /// إذا المجسم منحني: نقاطه، والشبكة تنولد منها
+    pub curve: Option<Box<crate::curve::Curve>>,
     pub near: Csr,
     pub faces: Csr,
     grid: Grid,
@@ -85,6 +89,7 @@ impl Mesh {
         self.mask.resize(n, 0.0);
         self.nor.resize(n, [0.0; 3]);
         self.face_set.resize(self.tris.len(), 0);
+        self.paint.fit(n, self.tris.len());
 
         let mut count = vec![0u32; n + 1];
         for t in &self.tris {

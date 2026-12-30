@@ -591,3 +591,184 @@ mod blender {
         }
     }
 }
+
+mod painting {
+    use crate::brush::Falloff;
+    use crate::curve::Curve;
+    use crate::mesh::Mesh;
+    use crate::paint::{self, Material, TEX};
+    use crate::scene::Scene;
+
+    #[test]
+    fn materials_slots_and_colors() {
+        let mut s = Scene::new();
+        assert!(s.command("color", &[0.0, 1.0, 0.0]) && s.command("material_add", &[]));
+        assert_eq!((s.slot, s.object().mesh.paint.materials.len()), (1, 2));
+        s.selected = vec![0, 1, 2];
+        assert!(s.command("material_assign", &[]));
+        let p = paint::preview(&s.object().mesh);
+        assert_eq!(p[0], 2.0);
+        assert_eq!(p[1 + 27], 9.0);
+        assert_eq!(p.len(), 1 + 2 * 27 + s.object().mesh.tris.len() * 3 * 11);
+        assert!(s.command("material_set", &[18.0, 2.0]) && s.object().mesh.paint.materials[1].glow == 2.0);
+        assert!(s.command("material_color", &[5.0]) && s.object().mesh.paint.materials[1].mix == [0.0, 1.0, 0.0]);
+        let mut m = Material { color: [1.0, 0.0, 0.0], ..Material::default() };
+        m.hue = 1.0 / 3.0;
+        let g = m.surface(m.color);
+        assert!(g[1] > 0.99 && g[0] < 0.01);
+        m.sat = 0.0;
+        assert!((m.surface(m.color)[0] - 1.0).abs() < 1e-5 && m.surface(m.color)[2] > 0.99);
+        assert_eq!(Material::unpack(&m.pack()), m);
+        s.selected.clear();
+        assert!(s.command("color_fill", &[]) && s.object().mesh.paint.colors[10] == [0.0, 1.0, 0.0]);
+        assert!(s.command("undo", &[]) && s.object().mesh.paint.colors.is_empty());
+    }
+
+    #[test]
+    fn vertex_and_texture_painting_respect_mask() {
+        let mut m = Mesh::sphere(20);
+        for v in 0..m.pos.len() {
+            if m.pos[v][0] > 0.0 { m.mask[v] = 1.0; }
+        }
+        paint::vertex_dab(&mut m, [0.0, 0.0, 1.0], 0.5, 1.0, Falloff::Flat, [1.0, 0.0, 0.0]);
+        let at = |m: &Mesh, s: f32| (0..m.pos.len()).find(|&v| m.pos[v][2] > 0.95 && m.pos[v][0] * s > 0.08).unwrap();
+        assert_eq!(m.paint.color(at(&m, -1.0)), [1.0, 0.0, 0.0]);
+        assert_eq!(m.paint.color(at(&m, 1.0)), [1.0; 3]);
+
+        assert!(paint::unwrap(&mut m, false, 1.15) >= 6);
+        assert!(m.paint.uv.iter().flatten().all(|&v| (0.0..=1.0).contains(&v)));
+        assert_eq!(paint::texture_dab(&mut m, [0.0, 0.0, 1.0], 0.4, 1.0, Falloff::Flat, [0.0, 0.0, 1.0]), 0);
+        paint::blank_texture(&mut m, [1.0; 3]);
+        let n = paint::texture_dab(&mut m, [0.0, 0.0, 1.0], 0.4, 1.0, Falloff::Flat, [0.0, 0.0, 1.0]);
+        assert!(n > 200, "{n}");
+        let blue = m.paint.texture.chunks(4).filter(|p| p[0] == 0 && p[2] == 255).count();
+        assert!(blue > 100 && blue < TEX * TEX / 4);
+        assert!(!paint::set_texture(&mut m, &[0; 4], 2, 2));
+        assert!(paint::set_texture(&mut m, &[9; 16], 2, 2) && m.paint.texture[0] == 9);
+    }
+
+    #[test]
+    fn unwrap_islands_do_not_overlap_and_seams_split() {
+        let mut m = Mesh::cube(4);
+        assert_eq!(paint::unwrap(&mut m, false, 0.5), 6);
+        // كل نقطة نسيج تنتمي لمثلث واحد على الأكثر
+        let area: f32 = (0..m.tris.len()).map(|f| {
+            let u = [0, 1, 2].map(|k| m.paint.uv[f * 3 + k]);
+            ((u[1][0] - u[0][0]) * (u[2][1] - u[0][1]) - (u[2][0] - u[0][0]) * (u[1][1] - u[0][1])).abs() / 2.0
+        }).sum();
+        assert!(area > 0.3 && area <= 1.0, "{area}");
+        let mut s = Scene::new();
+        assert!(s.command("add_cube", &[4.0]));
+        assert!(!s.command("seam_mark", &[]));
+        s.selected = vec![0, 1];
+        assert!(s.command("seam_mark", &[]) && s.object().mesh.paint.seams.len() == 4);
+        assert!(s.command("unwrap", &[]) && s.command("texture_new", &[]) && !s.object().mesh.paint.texture.is_empty());
+        assert!(s.command("seam_clear", &[]));
+    }
+
+    #[test]
+    fn curves_make_closed_tubes_and_survive_save() {
+        let mut c = Curve::new(true);
+        let m = c.mesh();
+        assert!(m.is_closed() && m.volume() > 0.0, "{}", m.volume());
+        c.extrude = 0.2;
+        assert!(c.mesh().volume() > m.volume() * 2.0);
+        c.extrude = 0.0;
+        c.points.iter_mut().for_each(|p| p.radius = 2.0);
+        assert!((c.mesh().volume() / m.volume() - 4.0).abs() < 0.1);
+        c.cyclic = true;
+        assert!(c.mesh().is_closed());
+        assert!((c.along(0.0)[0] + 1.0).abs() < 1e-5);
+
+        let mut s = Scene::new();
+        assert!(!s.command("curve_to_mesh", &[]));
+        assert!(s.command("add_curve", &[0.0]));
+        for cmd in [("curve_point_add", vec![]), ("curve_point_move", vec![1.0, 0.2, 0.1, 0.0]), ("curve_point", vec![1.0, 0.0, 2.0]),
+                    ("curve_point", vec![1.0, 1.0, 0.5]), ("curve_point_remove", vec![0.0]), ("curve_set", vec![0.0, 0.15]), ("curve_set", vec![1.0, 0.1])] {
+            assert!(s.command(cmd.0, &cmd.1), "{}", cmd.0);
+        }
+        assert!(s.command("color_fill", &[]) && s.command("material_add", &[]));
+        let back = Scene::load(&s.save()).unwrap();
+        let (a, b) = (&s.objects[1].mesh, &back.objects[1].mesh);
+        assert_eq!(a.curve.as_ref().unwrap().points, b.curve.as_ref().unwrap().points);
+        assert_eq!((a.paint.colors.len(), a.paint.materials.len()), (b.paint.colors.len(), b.paint.materials.len()));
+        assert!(s.command("undo", &[]) && s.command("undo", &[]) && s.command("undo", &[]));
+        assert_eq!(s.object().mesh.curve.as_ref().unwrap().extrude, 0.0);
+        assert!(s.command("curve_to_mesh", &[]) && s.object().mesh.curve.is_none());
+        let data = s.save();
+        for cut in [10, data.len() / 2, data.len() - 1] {
+            assert!(Scene::load(&data[..cut]).is_err());
+        }
+    }
+}
+
+mod cinematics {
+    use crate::cinema::{Camera, Light, Stage};
+    use crate::math::*;
+    use crate::scene::Scene;
+
+    #[test]
+    fn camera_rig_keys_and_shake() {
+        let mut c = Camera { eye: [0.0, 0.0, 5.0], ..Camera::default() };
+        c.rig(0, 1.0);
+        assert!((c.eye[2] - 4.0).abs() < 1e-5);
+        c.rig(0, 100.0);
+        assert!(dist(c.eye, c.target) > 0.05);
+        c.eye = [0.0, 0.0, 5.0];
+        c.rig(1, 1.0);
+        assert!((c.eye[0] - 1.0).abs() < 1e-5 && (c.target[0] - 1.0).abs() < 1e-5);
+        c.rig(2, 1.0);
+        assert_eq!((c.eye[1], c.target[1]), (1.0, 1.0));
+        c.rig(3, 0.5);
+        assert!(c.target[0] != 1.0 && c.eye[0] == 1.0);
+        c.set_key(0);
+        c.eye = [9.0, 1.0, 5.0];
+        c.focal = 100.0;
+        c.set_key(24);
+        assert!((c.at(12.0).eye[0] - 5.0).abs() < 1e-4 && c.at(12.0).focal == 75.0);
+        assert_eq!((c.at(-5.0).eye[0], c.at(99.0).eye[0]), (1.0, 9.0));
+    }
+
+    #[test]
+    fn markers_path_tracking_dof_and_save() {
+        let mut s = Scene::new();
+        assert!(s.command("add_curve", &[0.0]));
+        assert!(!s.command("cam_follow_keys", &[]));
+        assert!(s.command("cam_link", &[2.0, 1.0]) && s.command("cam_follow_keys", &[]));
+        let start = s.render_data(0.0);
+        let end = s.render_data(72.0);
+        assert!((start[0] + 1.0).abs() < 1e-4 && (end[0] - 1.0).abs() < 1e-4);
+        assert!(s.command("activate", &[1.0]) && s.command("obj_move", &[1.0, 2.0]));
+        assert!(s.command("cam_link", &[1.0, 1.0]) && s.command("cam_link", &[0.0, 1.0]) && s.command("cam_set", &[3.0, 1.0]));
+        let d = s.render_data(0.0);
+        assert!((d[4] - 2.0).abs() < 1e-4 && d[12] == 1.0 && d[13] > 1.0);
+        assert!(s.command("cam_add", &[]) && s.command("frame", &[30.0]) && s.command("marker_set", &[]));
+        assert!(s.command("cam_pick", &[0.0]));
+        assert_eq!((s.stage.active_at(10.0), s.stage.active_at(40.0)), (0, 1));
+        assert!(s.command("cam_set", &[5.0, 0.2]));
+        assert!(s.render_data(1.0)[0] != s.render_data(2.0)[0]);
+        assert_eq!(s.render_data(3.0), s.render_data(3.0));
+        assert!(s.command("light_add", &[2.0]) && s.command("light_set", &[0.0, 30.0]) && s.command("light_move", &[1.0, 1.0]));
+        assert!(s.command("render_set", &[8.0, 1.0]) && s.command("render_set", &[4.0, 8.0]));
+        let back = Scene::load(&s.save()).unwrap();
+        assert_eq!(back.stage, s.stage);
+        assert_eq!(back.render_data(5.0), s.render_data(5.0));
+        assert!(s.command("cam_remove", &[]) && s.stage.cameras.len() == 1);
+    }
+
+    #[test]
+    fn light_limits_and_packing() {
+        let mut s = Stage::default();
+        for k in 0..7 {
+            assert_eq!(s.command("light_add", &[k as f32], 1, [1.0; 3]), Some(true));
+        }
+        assert_eq!(s.command("light_add", &[0.0], 1, [1.0; 3]), Some(false));
+        assert_eq!(s.lights[7].kind, 3);
+        let p = s.pack(0.0, &|_| None, &|_, _| None);
+        assert_eq!(p.len(), 15 + 4 + 8 * 13 + 9);
+        assert_eq!(Light::new(9).kind, 3);
+        assert!(Stage::load(&[1.0, 2.0]).is_none() && Stage::load(&[f32::NAN; 400]).is_none());
+        assert_eq!(Stage::load(&s.save()), Some(s));
+        let _ = add([0.0; 3], [0.0; 3]);
+    }
+}

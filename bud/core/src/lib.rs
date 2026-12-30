@@ -1,6 +1,9 @@
 //! نواة محرك «بُعد»
 pub mod blend;
 pub mod brush;
+pub mod cinema;
+pub mod curve;
+pub mod paint;
 pub mod edit;
 pub mod engine;
 pub mod extra;
