@@ -10,16 +10,25 @@ sleep 20
 adb shell input keyevent KEYCODE_ESCAPE
 sleep 3
 shot() { sleep 3; adb exec-out screencap -p > $out/$1.png; }
-# يضغط زر حسب نصه
-tap() {
+# يضغط زر حسب نصه، وإذا ما شافه ينزل القائمة الجانبية
+find_xy() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull -q /sdcard/ui.xml $out/ui.xml
-  xy=$(python3 - "$1" "$out/ui.xml" <<'P'
+  python3 - "$1" "$out/ui.xml" <<'P'
 import re,sys
 for m in re.finditer(r'text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',open(sys.argv[2],encoding='utf-8').read()):
     if m.group(1)==sys.argv[1]:
-        a,b,c,d=map(int,m.groups()[1:]); print((a+c)//2,(b+d)//2); break
+        a,b,c,d=map(int,m.groups()[1:])
+        if d-b>20: print((a+c)//2,(b+d)//2); break
 P
-)
+}
+tap() {
+  xy=$(find_xy "$1")
+  for dir in up up up down down down down down; do
+    [ -n "$xy" ] && break
+    if [ $dir = up ]; then adb shell input swipe $((W*76/100)) $((H*80/100)) $((W*76/100)) $((H*35/100)) 500
+    else adb shell input swipe $((W*76/100)) $((H*35/100)) $((W*76/100)) $((H*80/100)) 500; fi
+    sleep 1; xy=$(find_xy "$1")
+  done
   if [ -n "$xy" ]; then adb shell input tap $xy; else echo "MISSING $1" >> $out/missing.txt; fi
   sleep 2
 }
