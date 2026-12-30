@@ -1,257 +1,356 @@
-//! نواة نحت «بُعد»: كرة مكعبية ملحومة، شبكة مكانية للبحث، فرشتين، وتحديث جزئي.
+//! شبكة مثلثات عامة: الجوار، العموديات، شبكة مكانية للبحث، شعاع اللمس، والأشكال الأساسية.
+use crate::math::*;
 use std::collections::HashMap;
 
-pub const CHUNK: usize = 512; // رؤوس بكل قطعة رفع للمعالج الرسومي
-const G: usize = 32; // خلايا الشبكة المكانية بكل محور
-const LO: f32 = -2.0;
-const CELL: f32 = 4.0 / G as f32;
+/// عدد الرؤوس بكل دفعة تنرفع لكرت الشاشة
+pub const CHUNK: usize = 512;
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Brush { Draw, Smooth }
-
-pub struct Mesh {
-    pub pos: Vec<[f32; 3]>,
-    pub nrm: Vec<[f32; 3]>,
-    pub tris: Vec<[u32; 3]>,
-    nb_at: Vec<u32>, nb: Vec<u32>, // الجيران
-    vt_at: Vec<u32>, vt: Vec<u32>, // مثلثات كل رأس
-    cells: Vec<Vec<u32>>,
-    cell_of: Vec<u32>,
-    mark: Vec<u32>,
-    stamp: u32,
+/// قائمة مضغوطة: عناصر الفهرس i هي data[off[i]..off[i+1]]
+#[derive(Clone, Default)]
+pub struct Csr {
+    off: Vec<u32>,
+    data: Vec<u32>,
 }
 
-pub fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
-fn add(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[0] + b[0], a[1] + b[1], a[2] + b[2]] }
-fn mul(a: [f32; 3], k: f32) -> [f32; 3] { [a[0] * k, a[1] * k, a[2] * k] }
-fn dot(a: [f32; 3], b: [f32; 3]) -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
-fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
-fn norm(a: [f32; 3]) -> [f32; 3] { let l = dot(a, a).sqrt(); if l > 1e-12 { mul(a, 1.0 / l) } else { [0.0, 0.0, 1.0] } }
-fn axis(v: f32) -> usize { (((v - LO) / CELL) as isize).clamp(0, G as isize - 1) as usize }
-fn cell(p: [f32; 3]) -> u32 { (axis(p[0]) + G * (axis(p[1]) + G * axis(p[2]))) as u32 }
+impl Csr {
+    #[inline]
+    pub fn get(&self, i: usize) -> &[u32] {
+        &self.data[self.off[i] as usize..self.off[i + 1] as usize]
+    }
+}
 
-fn csr(n: usize, pairs: &mut Vec<(u32, u32)>) -> (Vec<u32>, Vec<u32>) {
-    pairs.sort_unstable();
-    pairs.dedup();
-    let mut at = vec![0u32; n + 1];
-    for &(a, _) in pairs.iter() { at[a as usize + 1] += 1; }
-    for i in 0..n { at[i + 1] += at[i]; }
-    (at, pairs.iter().map(|p| p.1).collect())
+/// شبكة مكانية بخلايا متساوية (تتحدث لكل رأس يتحرك)
+#[derive(Clone, Default)]
+struct Grid {
+    min: V3,
+    cell: f32,
+    map: HashMap<[i32; 3], Vec<u32>>,
+    of: Vec<[i32; 3]>,
+}
+
+impl Grid {
+    fn key(&self, p: V3) -> [i32; 3] {
+        [0, 1, 2].map(|i| ((p[i] - self.min[i]) / self.cell).floor() as i32)
+    }
+    fn update(&mut self, v: usize, p: V3) {
+        let k = self.key(p);
+        let old = self.of[v];
+        if k == old {
+            return;
+        }
+        if let Some(list) = self.map.get_mut(&old) {
+            if let Some(i) = list.iter().position(|&x| x == v as u32) {
+                list.swap_remove(i);
+            }
+        }
+        self.map.entry(k).or_default().push(v as u32);
+        self.of[v] = k;
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Mesh {
+    pub pos: Vec<V3>,
+    pub nor: Vec<V3>,
+    pub tris: Vec<[u32; 3]>,
+    /// 0 = حر، 1 = محمي تماماً
+    pub mask: Vec<f32>,
+    /// رقم مجموعة الأوجه لكل مثلث
+    pub face_set: Vec<u32>,
+    pub near: Csr,
+    pub faces: Csr,
+    grid: Grid,
 }
 
 impl Mesh {
-    /// كرة نصف قطرها 1 من مكعب مقسم `n`×`n` لكل وجه: المثلثات = 12·n².
-    pub fn sphere(n: usize) -> Mesh {
-        let n = n.clamp(2, 256) as i32;
-        let mut ids: HashMap<[i32; 3], u32> = HashMap::new();
-        let (mut pos, mut tris) = (Vec::new(), Vec::new());
-        // لكل وجه: المحور الثابت وقيمته، ومحورين يمشون بحيث المثلثات تباوع لبرّه
-        for (a, side) in [(0, 1), (0, -1), (1, 1), (1, -1), (2, 1), (2, -1)] {
-            let (mut u, mut v) = ((a + 1) % 3, (a + 2) % 3);
-            if side < 0 { std::mem::swap(&mut u, &mut v); }
-            let mut face = vec![0u32; ((n + 1) * (n + 1)) as usize];
-            for j in 0..=n {
-                for i in 0..=n {
-                    let mut k = [0i32; 3];
-                    k[a] = side * n;
-                    k[u] = 2 * i - n;
-                    k[v] = 2 * j - n;
-                    face[(j * (n + 1) + i) as usize] = *ids.entry(k).or_insert_with(|| {
-                        // tan يوزع النقاط بالتساوي أكثر على الكرة
-                        let p = k.map(|c| (c as f32 / n as f32 * std::f32::consts::FRAC_PI_4).tan());
-                        pos.push(norm(p));
-                        pos.len() as u32 - 1
-                    });
-                }
-            }
-            for j in 0..n {
-                for i in 0..n {
-                    let q = |i: i32, j: i32| face[(j * (n + 1) + i) as usize];
-                    tris.push([q(i, j), q(i + 1, j), q(i + 1, j + 1)]);
-                    tris.push([q(i, j), q(i + 1, j + 1), q(i, j + 1)]);
-                }
-            }
-        }
-        let count = pos.len();
-        let mut e = Vec::with_capacity(tris.len() * 6);
-        let mut t = Vec::with_capacity(tris.len() * 3);
-        for (ti, tri) in tris.iter().enumerate() {
-            for k in 0..3 {
-                let (a, b) = (tri[k], tri[(k + 1) % 3]);
-                e.push((a, b));
-                e.push((b, a));
-                t.push((a, ti as u32));
-            }
-        }
-        let (nb_at, nb) = csr(count, &mut e);
-        let (vt_at, vt) = csr(count, &mut t);
-        let mut cells = vec![Vec::new(); G * G * G];
-        let cell_of: Vec<u32> = pos.iter().map(|&p| cell(p)).collect();
-        for (i, &c) in cell_of.iter().enumerate() { cells[c as usize].push(i as u32); }
-        let nrm = pos.clone();
-        Mesh { pos, nrm, tris, nb_at, nb, vt_at, vt, cells, cell_of, mark: vec![0; count], stamp: 0 }
+    pub fn new(pos: Vec<V3>, tris: Vec<[u32; 3]>) -> Mesh {
+        let n = pos.len();
+        let mut m = Mesh {
+            nor: vec![[0.0; 3]; n],
+            mask: vec![0.0; n],
+            face_set: vec![0; tris.len()],
+            pos,
+            tris,
+            ..Default::default()
+        };
+        m.rebuild();
+        m
     }
 
-    /// أقرب تقاطع للشعاع ويا السطح (الأوجه المواجهة بس).
-    pub fn raycast(&self, o: [f32; 3], d: [f32; 3]) -> Option<[f32; 3]> {
-        let mut best = f32::MAX;
+    /// يعيد حساب الجوار والعموديات والشبكة المكانية بعد تغيير البنية
+    pub fn rebuild(&mut self) {
+        let n = self.pos.len();
+        self.mask.resize(n, 0.0);
+        self.nor.resize(n, [0.0; 3]);
+        self.face_set.resize(self.tris.len(), 0);
+
+        let mut count = vec![0u32; n + 1];
         for t in &self.tris {
-            let a = self.pos[t[0] as usize];
-            let e1 = sub(self.pos[t[1] as usize], a);
-            let e2 = sub(self.pos[t[2] as usize], a);
-            let p = cross(d, e2);
-            let det = dot(e1, p);
-            if det < 1e-9 { continue; }
-            let s = sub(o, a);
-            let u = dot(s, p);
-            if u < 0.0 || u > det { continue; }
-            let q = cross(s, e1);
-            let v = dot(d, q);
-            if v < 0.0 || u + v > det { continue; }
-            let hit = dot(e2, q) / det;
-            if hit > 0.0 && hit < best { best = hit; }
+            for &v in t {
+                count[v as usize + 1] += 1;
+            }
         }
-        (best < f32::MAX).then(|| add(o, mul(d, best)))
+        for i in 0..n {
+            count[i + 1] += count[i];
+        }
+        let mut at = count.clone();
+        let mut data = vec![0u32; self.tris.len() * 3];
+        for (f, t) in self.tris.iter().enumerate() {
+            for &v in t {
+                data[at[v as usize] as usize] = f as u32;
+                at[v as usize] += 1;
+            }
+        }
+        self.faces = Csr { off: count, data };
+
+        let mut off = Vec::with_capacity(n + 1);
+        let mut near = Vec::with_capacity(self.tris.len() * 3);
+        let mut tmp: Vec<u32> = Vec::new();
+        off.push(0);
+        for v in 0..n {
+            tmp.clear();
+            for &f in self.faces.get(v) {
+                tmp.extend(self.tris[f as usize].iter().copied().filter(|&u| u as usize != v));
+            }
+            tmp.sort_unstable();
+            tmp.dedup();
+            near.extend_from_slice(&tmp);
+            off.push(near.len() as u32);
+        }
+        self.near = Csr { off, data: near };
+
+        for v in 0..n {
+            self.nor[v] = self.normal_at(v);
+        }
+        let (lo, hi) = self.bounds();
+        let cell = (dist(lo, hi) / 48.0).max(1e-4);
+        let mut grid = Grid { min: lo, cell, map: HashMap::new(), of: vec![[i32::MIN; 3]; n] };
+        for v in 0..n {
+            let k = grid.key(self.pos[v]);
+            grid.of[v] = k;
+            grid.map.entry(k).or_default().push(v as u32);
+        }
+        self.grid = grid;
     }
 
-    fn within(&self, c: [f32; 3], r: f32, out: &mut Vec<(u32, f32)>) {
-        let lo = [axis(c[0] - r), axis(c[1] - r), axis(c[2] - r)];
-        let hi = [axis(c[0] + r), axis(c[1] + r), axis(c[2] + r)];
-        for z in lo[2]..=hi[2] {
+    pub fn bounds(&self) -> (V3, V3) {
+        let mut lo = [f32::MAX; 3];
+        let mut hi = [f32::MIN; 3];
+        for p in &self.pos {
+            for i in 0..3 {
+                lo[i] = lo[i].min(p[i]);
+                hi[i] = hi[i].max(p[i]);
+            }
+        }
+        if self.pos.is_empty() { ([0.0; 3], [0.0; 3]) } else { (lo, hi) }
+    }
+
+    /// عمودي الوجه موزون بمساحته
+    #[inline]
+    pub fn face_cross(&self, f: usize) -> V3 {
+        let [a, b, c] = self.tris[f].map(|v| self.pos[v as usize]);
+        cross(sub(b, a), sub(c, a))
+    }
+
+    pub fn normal_at(&self, v: usize) -> V3 {
+        let mut n = [0.0; 3];
+        for &f in self.faces.get(v) {
+            n = add(n, self.face_cross(f as usize));
+        }
+        norm(n)
+    }
+
+    /// بعد تحريك رؤوس: يحدث العموديات والشبكة المكانية للمتأثر فقط، ويرجع كل الرؤوس الي تغيرت
+    pub fn moved(&mut self, verts: &[u32]) -> Vec<u32> {
+        let mut touched: Vec<u32> = Vec::with_capacity(verts.len() * 2);
+        for &v in verts {
+            let p = self.pos[v as usize];
+            self.grid.update(v as usize, p);
+            touched.push(v);
+            touched.extend_from_slice(self.near.get(v as usize));
+        }
+        touched.sort_unstable();
+        touched.dedup();
+        for &v in &touched {
+            self.nor[v as usize] = self.normal_at(v as usize);
+        }
+        touched
+    }
+
+    /// كل الرؤوس داخل كرة
+    pub fn within(&self, c: V3, r: f32, out: &mut Vec<u32>) {
+        out.clear();
+        let lo = self.grid.key(sub(c, [r; 3]));
+        let hi = self.grid.key(add(c, [r; 3]));
+        let cells: i64 = (0..3).map(|i| (hi[i] - lo[i] + 1) as i64).product();
+        let r2 = r * r;
+        let mut take = |list: &[u32]| {
+            for &v in list {
+                let d = sub(self.pos[v as usize], c);
+                if dot(d, d) <= r2 {
+                    out.push(v);
+                }
+            }
+        };
+        if cells > self.grid.map.len() as i64 {
+            for list in self.grid.map.values() {
+                take(list);
+            }
+            out.sort_unstable();
+            return;
+        }
+        for x in lo[0]..=hi[0] {
             for y in lo[1]..=hi[1] {
-                for x in lo[0]..=hi[0] {
-                    for &i in &self.cells[x + G * (y + G * z)] {
-                        let d = sub(self.pos[i as usize], c);
-                        let q = dot(d, d) / (r * r);
-                        if q < 1.0 { out.push((i, (1.0 - q) * (1.0 - q))); } // تناقص ناعم للأطراف
+                for z in lo[2]..=hi[2] {
+                    if let Some(list) = self.grid.map.get(&[x, y, z]) {
+                        take(list);
                     }
                 }
             }
         }
     }
 
-    fn dab(&mut self, c: [f32; 3], r: f32, strength: f32, kind: Brush, moved: &mut Vec<u32>) {
-        let mut hit = Vec::new();
-        self.within(c, r, &mut hit);
-        if hit.is_empty() { return; }
-        match kind {
-            Brush::Draw => {
-                let mut n = [0.0; 3];
-                for &(i, w) in &hit { n = add(n, mul(self.nrm[i as usize], w)); }
-                let step = mul(norm(n), r * 0.12 * strength);
-                for &(i, w) in &hit { self.pos[i as usize] = add(self.pos[i as usize], mul(step, w)); }
+    /// أقرب إصابة لشعاع على الأوجه المواجهة له: (النقطة، رقم المثلث)
+    pub fn raycast(&self, o: V3, d: V3) -> Option<(V3, usize)> {
+        let mut best = f32::MAX;
+        let mut face = 0;
+        for (f, t) in self.tris.iter().enumerate() {
+            let [a, b, c] = t.map(|v| self.pos[v as usize]);
+            let e1 = sub(b, a);
+            let e2 = sub(c, a);
+            let p = cross(d, e2);
+            let det = dot(e1, p);
+            if det < 1e-12 {
+                continue;
             }
-            Brush::Smooth => {
-                let next: Vec<[f32; 3]> = hit.iter().map(|&(i, w)| {
-                    let i = i as usize;
-                    let ring = &self.nb[self.nb_at[i] as usize..self.nb_at[i + 1] as usize];
-                    let mut avg = [0.0; 3];
-                    for &j in ring { avg = add(avg, self.pos[j as usize]); }
-                    avg = mul(avg, 1.0 / ring.len() as f32);
-                    add(self.pos[i], mul(sub(avg, self.pos[i]), (w * strength).min(1.0)))
-                }).collect();
-                for (&(i, _), p) in hit.iter().zip(next) { self.pos[i as usize] = p; }
+            let s = sub(o, a);
+            let u = dot(s, p);
+            if u < 0.0 || u > det {
+                continue;
+            }
+            let q = cross(s, e1);
+            let w = dot(d, q);
+            if w < 0.0 || u + w > det {
+                continue;
+            }
+            let h = dot(e2, q) / det;
+            if h > 0.0 && h < best {
+                best = h;
+                face = f;
             }
         }
-        moved.extend(hit.iter().map(|h| h.0));
+        (best < f32::MAX).then(|| (add(o, mul(d, best)), face))
     }
 
-    /// ضربة فرشاة. ترجع أرقام القطع الي تغيرت حتى تنرفع هي بس.
-    pub fn stroke(&mut self, c: [f32; 3], r: f32, strength: f32, kind: Brush, mirror: bool) -> Vec<u32> {
-        let mut moved = Vec::new();
-        self.dab(c, r, strength, kind, &mut moved);
-        if mirror && c[0].abs() > 1e-4 { self.dab([-c[0], c[1], c[2]], r, strength, kind, &mut moved); }
-        // انقل الرؤوس لخلاياها الجديدة
-        for &i in &moved {
-            let now = cell(self.pos[i as usize]);
-            let was = self.cell_of[i as usize];
-            if now != was {
-                let v = &mut self.cells[was as usize];
-                if let Some(k) = v.iter().position(|&x| x == i) { v.swap_remove(k); }
-                self.cells[now as usize].push(i);
-                self.cell_of[i as usize] = now;
+    /// حجم موقع (موجب إذا الأوجه لبرّه)
+    pub fn volume(&self) -> f32 {
+        self.tris.iter().map(|t| {
+            let [a, b, c] = t.map(|v| self.pos[v as usize]);
+            dot(a, cross(b, c)) / 6.0
+        }).sum()
+    }
+
+    /// كل حافة مشتركة بين وجهين بالضبط وباتجاهين متعاكسين
+    pub fn is_closed(&self) -> bool {
+        let mut e: HashMap<(u32, u32), i32> = HashMap::new();
+        for t in &self.tris {
+            for i in 0..3 {
+                let (a, b) = (t[i], t[(i + 1) % 3]);
+                *e.entry((a, b)).or_default() += 1;
             }
         }
-        // العموديات: الرؤوس المتحركة وجيرانها
-        self.stamp += 1;
-        let mut dirty = Vec::new();
-        for &i in &moved {
-            let i = i as usize;
-            for &j in std::iter::once(&(i as u32)).chain(&self.nb[self.nb_at[i] as usize..self.nb_at[i + 1] as usize]) {
-                if self.mark[j as usize] != self.stamp {
-                    self.mark[j as usize] = self.stamp;
-                    dirty.push(j);
+        e.iter().all(|(&(a, b), &c)| c == 1 && e.get(&(b, a)) == Some(&1))
+    }
+
+    /// يلحم الرؤوس الأقرب من d ويشيل المثلثات المنهارة (دمج حسب المسافة)
+    pub fn merge_by_distance(&mut self, d: f32) -> usize {
+        let cell = d.max(1e-6);
+        let key = |p: V3| [0, 1, 2].map(|i| (p[i] / cell).floor() as i32);
+        let mut map: HashMap<[i32; 3], Vec<u32>> = HashMap::new();
+        let mut remap = vec![0u32; self.pos.len()];
+        let mut pos = Vec::new();
+        let mut mask = Vec::new();
+        for (v, &p) in self.pos.iter().enumerate() {
+            let k = key(p);
+            let mut found = None;
+            'search: for x in -1..=1 {
+                for y in -1..=1 {
+                    for z in -1..=1 {
+                        if let Some(l) = map.get(&[k[0] + x, k[1] + y, k[2] + z]) {
+                            if let Some(&u) = l.iter().find(|&&u| dist(pos[u as usize], p) <= d) {
+                                found = Some(u);
+                                break 'search;
+                            }
+                        }
+                    }
+                }
+            }
+            remap[v] = found.unwrap_or_else(|| {
+                let u = pos.len() as u32;
+                pos.push(p);
+                mask.push(self.mask[v]);
+                map.entry(k).or_default().push(u);
+                u
+            });
+        }
+        let removed = self.pos.len() - pos.len();
+        let mut tris = Vec::with_capacity(self.tris.len());
+        let mut sets = Vec::with_capacity(self.tris.len());
+        for (f, t) in self.tris.iter().enumerate() {
+            let t = t.map(|v| remap[v as usize]);
+            if t[0] != t[1] && t[1] != t[2] && t[0] != t[2] {
+                tris.push(t);
+                sets.push(self.face_set[f]);
+            }
+        }
+        self.pos = pos;
+        self.mask = mask;
+        self.tris = tris;
+        self.face_set = sets;
+        self.rebuild();
+        removed
+    }
+
+    /// كرة من مكعب مقسم: مثلثات متقاربة الحجم بلا أقطاب (12·n² مثلث)
+    pub fn sphere(n: usize) -> Mesh {
+        let mut m = Mesh::cube(n);
+        for p in &mut m.pos {
+            let q = p.map(|c| (c * std::f32::consts::FRAC_PI_4).tan());
+            *p = norm(q);
+        }
+        m.rebuild();
+        m
+    }
+
+    /// مكعب من -1 إلى 1 وكل وجه مقسم n×n
+    pub fn cube(n: usize) -> Mesh {
+        let n = n.max(1) as i32;
+        let mut ids: HashMap<[i32; 3], u32> = HashMap::new();
+        let mut pos: Vec<V3> = Vec::new();
+        let mut tris = Vec::new();
+        for axis in 0..3 {
+            for side in [-1, 1] {
+                let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+                let mut at = |i: i32, j: i32| {
+                    let mut k = [0; 3];
+                    k[axis] = side * n;
+                    k[a] = 2 * i - n;
+                    k[b] = 2 * j - n;
+                    *ids.entry(k).or_insert_with(|| {
+                        pos.push(k.map(|c| c as f32 / n as f32));
+                        pos.len() as u32 - 1
+                    })
+                };
+                for i in 0..n {
+                    for j in 0..n {
+                        let q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+                        let q = if side > 0 { q } else { [q[0], q[3], q[2], q[1]] };
+                        tris.push([q[0], q[1], q[2]]);
+                        tris.push([q[0], q[2], q[3]]);
+                    }
                 }
             }
         }
-        for &i in &dirty {
-            let i = i as usize;
-            let mut n = [0.0; 3];
-            for &t in &self.vt[self.vt_at[i] as usize..self.vt_at[i + 1] as usize] {
-                let [a, b, c] = self.tris[t as usize];
-                let a = self.pos[a as usize];
-                n = add(n, cross(sub(self.pos[b as usize], a), sub(self.pos[c as usize], a)));
-            }
-            self.nrm[i] = norm(n);
-        }
-        let mut chunks: Vec<u32> = dirty.iter().map(|&i| i / CHUNK as u32).collect();
-        chunks.sort_unstable();
-        chunks.dedup();
-        chunks
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn len(a: [f32; 3]) -> f32 { dot(a, a).sqrt() }
-
-    #[test]
-    fn sphere_is_welded_closed_and_outward() {
-        for n in [2, 8, 41] {
-            let m = Mesh::sphere(n);
-            assert_eq!(m.tris.len(), 12 * n * n);
-            assert_eq!(m.pos.len(), 6 * n * n + 2);
-            let mut edges = HashMap::new();
-            for t in &m.tris {
-                for k in 0..3 { *edges.entry((t[k], t[(k + 1) % 3])).or_insert(0) += 1; }
-                let [a, b, c] = t.map(|i| m.pos[i as usize]);
-                assert!(dot(cross(sub(b, a), sub(c, a)), add(a, add(b, c))) > 0.0, "وجه مقلوب");
-            }
-            for (&(a, b), &k) in &edges { assert_eq!((k, edges.get(&(b, a))), (1, Some(&1))); }
-        }
-    }
-
-    #[test]
-    fn ray_hits_front_and_misses_outside() {
-        let m = Mesh::sphere(16);
-        let h = m.raycast([0.1, 0.2, 5.0], [0.0, 0.0, -1.0]).unwrap();
-        assert!((len(h) - 1.0).abs() < 0.02 && h[2] > 0.0);
-        assert!(m.raycast([3.0, 0.0, 5.0], [0.0, 0.0, -1.0]).is_none());
-    }
-
-    #[test]
-    fn draw_raises_only_near_and_mirrors() {
-        let mut m = Mesh::sphere(32);
-        let c = m.raycast([0.5, 0.0, 5.0], [0.0, 0.0, -1.0]).unwrap();
-        let chunks = m.stroke(c, 0.25, 1.0, Brush::Draw, true);
-        assert!(!chunks.is_empty());
-        let top = |x: f32| m.pos.iter().filter(|p| len(sub(**p, [x, c[1], c[2]])) < 0.15).map(|&p| len(p)).fold(0.0, f32::max);
-        assert!(top(c[0]) > 1.01 && top(-c[0]) > 1.01);
-        assert!(m.pos.iter().filter(|p| p[2] < 0.0).all(|&p| (len(p) - 1.0).abs() < 1e-4));
-    }
-
-    #[test]
-    fn smooth_lowers_a_bump_and_grid_stays_consistent() {
-        let mut m = Mesh::sphere(32);
-        let c = [0.0, 0.0, 1.0];
-        for _ in 0..20 { m.stroke(c, 0.2, 1.0, Brush::Draw, false); }
-        let height = |m: &Mesh| m.pos.iter().map(|&p| len(p)).fold(0.0, f32::max);
-        let before = height(&m);
-        for _ in 0..40 { m.stroke(c, 0.6, 1.0, Brush::Smooth, false); }
-        assert!(height(&m) < before);
-        assert_eq!(m.cells.iter().map(Vec::len).sum::<usize>(), m.pos.len());
-        assert!(m.pos.iter().enumerate().all(|(i, &p)| m.cell_of[i] == cell(p)));
+        Mesh::new(pos, tris)
     }
 }
