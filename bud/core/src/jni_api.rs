@@ -362,3 +362,35 @@ pub extern "system" fn Java_com_risha_bud_Core_showWeights(_: JNIEnv, _: JClass,
         e.scene.object().version += 1;
     }
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_panel(env: JNIEnv, _: JClass, h: jlong) -> jstring {
+    let text = unsafe { engine(h) }.scene.panel();
+    env.new_string(text).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+/// المتتبع ياخذ نسخة من المشهد، فيشتغل بخيط منفصل بأمان
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_traceBegin(_: JNIEnv, _: JClass, h: jlong, frame: jfloat, width: jint, height: jint) -> jlong {
+    let e = unsafe { engine(h) };
+    Box::into_raw(Box::new(crate::trace::Tracer::new(&e.scene, frame, width.max(1) as usize, height.max(1) as usize))) as jlong
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_traceStep(_: JNIEnv, _: JClass, t: jlong, samples: jint) {
+    let t = unsafe { &mut *(t as *mut crate::trace::Tracer) };
+    t.step(samples.clamp(1, 64) as u32);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_traceImage(env: JNIEnv, _: JClass, t: jlong, denoise: jboolean) -> jni::sys::jbyteArray {
+    let t = unsafe { &*(t as *mut crate::trace::Tracer) };
+    env.byte_array_from_slice(&t.image(denoise != 0)).map(|a| a.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_risha_bud_Core_traceEnd(_: JNIEnv, _: JClass, t: jlong) {
+    if t != 0 {
+        drop(unsafe { Box::from_raw(t as *mut crate::trace::Tracer) });
+    }
+}

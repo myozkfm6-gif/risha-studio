@@ -163,7 +163,20 @@ pub struct Stage {
     pub height: u32,
     pub frame: u32,
     pub end: u32,
+    /// إعدادات اللقطة المتقدمة (الترتيب بـ GRADE)
+    pub grade: [f32; GRADE],
+    /// لكل ضوء: رقم المجسم الي يضويه بس (0 = الكل)
+    pub links: [u32; 8],
+    /// لكل ضوء: مجموعته، ولكل مجموعة: قوتها
+    pub groups: [u32; 8],
+    pub gains: [f32; 4],
 }
+
+/// 0 حساس (ملم)، 1 تشوه العدسة، 2 أنامورفيك، 3 غالق متدحرج، 4 التعريض، 5 تحويل العرض (0 عادي 1 فلمي 2 ACES)،
+/// 6 تظليل الأطراف، 7 انحراف لوني، 8 البيئة (0 العالم 1 استوديو 2 غروب 3 ليل)، 9 ضباب، 10 إضاءة حجمية،
+/// 11 ارتداد الضوء، 12 طبقة العرض، 13 توهج، 14 تباين، 15 إشباع
+pub const GRADE: usize = 16;
+pub const NEUTRAL: [f32; GRADE] = [24.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0];
 
 impl Default for Stage {
     fn default() -> Stage {
@@ -171,6 +184,7 @@ impl Default for Stage {
             cameras: vec![Camera::default()], camera: 0, markers: Vec::new(), lights: vec![Light::new(0)], light: 0,
             world: [0.45, 0.5, 0.62], world_power: 0.6, ao: true, contact: false, shadows: true, softness: 1.0, blur: 1,
             transparent: false, line_art: false, width: 1280, height: 720, frame: 0, end: 72,
+            grade: NEUTRAL, links: [0; 8], groups: [0; 8], gains: [1.0; 4],
         }
     }
 }
@@ -208,7 +222,7 @@ impl Stage {
         let (f, _, up) = c.basis();
         let up = rotate(up, f, c.roll);
         let focus = center(c.focus).unwrap_or(c.target);
-        let fov = 2.0 * (12.0 / c.focal.max(1.0)).atan().to_degrees();
+        let fov = 2.0 * (self.grade[0] * 0.5 / c.focal.max(1.0)).atan().to_degrees();
         [c.eye[0], c.eye[1], c.eye[2], c.target[0], c.target[1], c.target[2], up[0], up[1], up[2], fov,
             c.ortho as u8 as f32, c.ortho_scale, c.dof as u8 as f32, dist(c.eye, focus), c.aperture]
     }
@@ -218,15 +232,18 @@ impl Stage {
         let mut o = self.shot(frame, center, path).to_vec();
         o.extend(mul(self.world, self.world_power));
         o.push(self.lights.len() as f32);
-        for l in &self.lights {
+        for (i, l) in self.lights.iter().enumerate() {
             o.push(l.kind as f32);
             o.extend(l.pos);
             o.extend(norm(sub(l.target, l.pos)));
-            o.extend(mul(l.color, l.power));
+            let gain = self.gains[self.groups.get(i).copied().unwrap_or(0).min(3) as usize];
+            o.extend(mul(l.color, l.power * gain));
             o.extend([l.radius, l.angle.cos(), l.shadow as u8 as f32]);
         }
         o.extend([self.ao as u8 as f32, self.contact as u8 as f32, self.shadows as u8 as f32, self.softness, self.blur as f32,
             self.transparent as u8 as f32, self.line_art as u8 as f32, self.width as f32, self.height as f32]);
+        o.extend(self.grade);
+        o.extend(self.links.map(|v| v as f32));
         o
     }
 
@@ -236,6 +253,29 @@ impl Stage {
         let on = |i: usize| arg(i, 0.0) > 0.5;
         let frame = self.frame;
         Some(match name {
+            "grade_set" => {
+                let i = arg(0, 0.0) as usize;
+                let limits: [(f32, f32); GRADE] = [(4.0, 80.0), (-0.5, 0.5), (1.0, 2.5), (-1.0, 1.0), (-4.0, 4.0), (0.0, 2.0), (0.0, 1.0), (0.0, 1.0),
+                    (0.0, 3.0), (0.0, 1.0), (0.0, 1.0), (0.0, 1.0), (0.0, 9.0), (0.0, 1.0), (0.5, 2.0), (0.0, 2.0)];
+                if i >= GRADE { return Some(false); }
+                self.grade[i] = arg(1, NEUTRAL[i]).clamp(limits[i].0, limits[i].1);
+                true
+            }
+            "grade_reset" => { self.grade = NEUTRAL; self.links = [0; 8]; self.groups = [0; 8]; self.gains = [1.0; 4]; true }
+            "light_link" => {
+                if self.light >= 8 { return Some(false); }
+                self.links[self.light] = if on(0) { active_id } else { 0 };
+                true
+            }
+            "light_group" => {
+                if self.light >= 8 { return Some(false); }
+                self.groups[self.light] = (arg(0, 0.0) as u32).min(3);
+                true
+            }
+            "lamp_gain" => {
+                self.gains[(arg(0, 0.0) as usize).min(3)] = arg(1, 1.0).clamp(0.0, 8.0);
+                true
+            }
             "cam_add" => {
                 if self.cameras.len() >= MAX_CAMS { return Some(false); }
                 let c = self.cam().clone();
@@ -417,6 +457,9 @@ impl Stage {
         o.extend(self.world);
         o.extend([self.world_power, self.ao as u8 as f32, self.contact as u8 as f32, self.shadows as u8 as f32, self.softness, self.blur as f32,
             self.transparent as u8 as f32, self.line_art as u8 as f32, self.width as f32, self.height as f32, self.frame as f32, self.end as f32]);
+        o.extend(self.grade);
+        o.extend(self.links.iter().chain(&self.groups).map(|&v| v as f32));
+        o.extend(self.gains);
         o
     }
 
@@ -473,6 +516,22 @@ impl Stage {
         (s.transparent, s.line_art) = (n!() > 0.5, n!() > 0.5);
         (s.width, s.height) = ((n!() as u32).clamp(16, 4096), (n!() as u32).clamp(16, 4096));
         (s.frame, s.end) = (n!() as u32, (n!() as u32).clamp(1, 2000));
+        // الملفات القديمة تنتهي هنا
+        if let Some(first) = next() {
+            s.grade[0] = first.clamp(4.0, 80.0);
+            for i in 1..GRADE {
+                s.grade[i] = next()?;
+            }
+            for i in 0..8 {
+                s.links[i] = next()? as u32;
+            }
+            for i in 0..8 {
+                s.groups[i] = (next()? as u32).min(3);
+            }
+            for i in 0..4 {
+                s.gains[i] = next()?;
+            }
+        }
         Some(s)
     }
 }

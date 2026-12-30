@@ -31,4 +31,9 @@ final class Core {
     static native boolean load(long h, byte[] data);
     static native String importFile(long h, String name, byte[] data);
     static native byte[] exportFile(long h, String name);
+    static native String panel(long h);
+    static native long traceBegin(long h, float frame, int width, int height);
+    static native void traceStep(long t, int samples);
+    static native byte[] traceImage(long t, boolean denoise);
+    static native void traceEnd(long t);
 }

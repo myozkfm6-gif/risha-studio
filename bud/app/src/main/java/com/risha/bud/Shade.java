@@ -14,6 +14,7 @@ final class Shade {
     static final int SHADOW = 1024;
 
     private static final class Item {
+        int id;
         int version = -1, paint = -1, vao, buf, tex;
         float[] data;
     }
@@ -44,7 +45,7 @@ final class Shade {
             "uniform float glow; uniform float toon; uniform float rampOn; uniform float rampMid; uniform float hasTex;\n" +
             "uniform sampler2D tex; uniform sampler2D shadowMap; uniform mat4 lightMat; uniform int shadowLight; uniform float soft;\n" +
             "uniform vec3 world; uniform int count; uniform vec4 lp[8]; uniform vec4 ld[8]; uniform vec4 lc[8];\n" +
-            "uniform vec4 m0; uniform vec4 m1; uniform vec4 m2; uniform vec2 m3; uniform float envKind;\n" +
+            "uniform vec4 m0; uniform vec4 m1; uniform vec4 m2; uniform vec2 m3; uniform float envKind; uniform int mask; uniform int passKind; uniform vec3 idColor;\n" +
             "float h3(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }\n" +
             "float vn3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);\n" +
             " return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x), mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x), f.y),\n" +
@@ -89,6 +90,7 @@ final class Shade {
             " float shine = exp2(mix(8.0, 2.0, rough));\n" +
             " vec3 light = world * (0.65 + 0.35 * n.y); vec3 spec = vec3(0.0); float key = 0.0;\n" +
             " for (int i = 0; i < count; i++) {\n" +
+            "  if (i < 8 && ((mask >> i) & 1) == 0) continue;\n" +
             "  int kind = int(lp[i].w); vec3 l; float fall = 1.0;\n" +
             "  if (kind == 0) l = -ld[i].xyz;\n" +
             "  else { vec3 d = lp[i].xyz - wp; float len = length(d); l = d / max(len, 1e-4); fall = 1.0 / (1.0 + len * len * 0.35); }\n" +
@@ -114,6 +116,8 @@ final class Shade {
             " c += emission * glow;\n" +
             // الضوء العالي ينضغط بنعومة بدل ما يحترق أبيض
             " c = mix(c, 0.75 + 0.25 * (1.0 - exp(-(c - 0.75) / 0.25)), step(0.75, c));\n" +
+            " if (passKind == 3) c = n * 0.5 + 0.5; else if (passKind == 4) c = idColor; else if (passKind == 6) c = surface;\n" +
+            " else if (passKind == 7) c = vec3(shadowLight >= 0 ? shadowAt(wp + n * 0.01, 1.0 - max(dot(n, lp[shadowLight].w < 0.5 ? -ld[shadowLight].xyz : normalize(lp[shadowLight].xyz - wp)), 0.0)) : 1.0);\n" +
             " o = vec4(c, 1.0); }");
         depth = Viewport.program(
             "#version 300 es\nlayout(location=0) in vec3 p; uniform mat4 mvp; void main(){ gl_Position = mvp * vec4(p,1.0); }",
@@ -124,25 +128,60 @@ final class Shade {
             "uniform sampler2D color; uniform sampler2D depth; uniform vec2 px; uniform float near; uniform float far; uniform float ortho;\n" +
             "uniform float ao; uniform float contact; uniform float lines; uniform float dof; uniform float focus; uniform float aperture;\n" +
             "uniform float transparent; uniform vec3 sky; uniform vec3 sun;\n" +
+            "uniform float distort; uniform float chroma; uniform float squeeze; uniform float skew; uniform float exposure; uniform float tone;\n" +
+            "uniform float vignette; uniform float fog; uniform float rays; uniform float bounce; uniform float glowAmt; uniform float contrast; uniform float satur;\n" +
+            "uniform int passKind; uniform vec3 sunPos;\n" +
             "float lin(vec2 q){ float d = texture(depth, q).r; if (ortho > 0.5) return near + d * (far - near);\n" +
             " return 2.0*near*far / (far + near - (d*2.0-1.0)*(far-near)); }\n" +
             "void main(){\n" +
-            " float z = texture(depth, uv).r; vec4 c = texture(color, uv); float d = lin(uv);\n" +
+            " vec2 centered = uv - 0.5;\n" +
+            " vec2 p = 0.5 + centered * (1.0 + distort * dot(centered, centered) * 2.0) / (1.0 + max(distort, 0.0) * 0.5);\n" +
+            " p.x += skew * (p.y - 0.5);\n" +
+            " if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }\n" +
+            " float z = texture(depth, p).r; vec4 c = texture(color, p); float d = lin(p);\n" +
+            " if (chroma > 0.0) { vec2 off = centered * chroma * 0.02; c.r = texture(color, p + off).r; c.b = texture(color, p - off).b; }\n" +
             " if (dof > 0.5) { float coc = clamp(abs(d - focus) / max(d, 0.1) * aperture * 24.0, 0.0, 14.0);\n" +
-            "  vec4 sum = c; for (int i=1; i<=24; i++) { float a = float(i)*2.39996, r = sqrt(float(i)/24.0)*coc; sum += texture(color, uv + vec2(cos(a),sin(a))*r*px); }\n" +
+            "  vec4 sum = c; for (int i=1; i<=24; i++) { float a = float(i)*2.39996, r = sqrt(float(i)/24.0)*coc; sum += texture(color, p + vec2(cos(a)/squeeze,sin(a))*r*px); }\n" +
             "  c = sum / 25.0; }\n" +
             " bool solid = z < 0.99999;\n" +
             " if (solid && ao > 0.5) { float occ = 0.0;\n" +
             "  for (int i=0; i<12; i++) { float a = float(i)*2.39996, r = 3.0 + float(i)*2.0; vec2 off = vec2(cos(a),sin(a))*r*px;\n" +
-            "   float m = (lin(uv+off) + lin(uv-off)) * 0.5; float diff = d - m; occ += smoothstep(0.004, 0.06, diff) * (1.0 - smoothstep(0.3, 0.8, diff)); }\n" +
+            "   float m = (lin(p+off) + lin(p-off)) * 0.5; float diff = d - m; occ += smoothstep(0.004, 0.06, diff) * (1.0 - smoothstep(0.3, 0.8, diff)); }\n" +
             "  c.rgb *= 1.0 - 0.6 * occ / 12.0; }\n" +
             " if (solid && contact > 0.5) { float hit = 0.0;\n" +
-            "  for (int i=1; i<=12; i++) { vec2 q = uv + sun.xy * float(i) * 3.0 * px; float behind = d - float(i) * 0.012 * sun.z - lin(q);\n" +
+            "  for (int i=1; i<=12; i++) { vec2 q = p + sun.xy * float(i) * 3.0 * px; float behind = d - float(i) * 0.012 * sun.z - lin(q);\n" +
             "   if (behind > 0.02 && behind < 0.25) { hit = 1.0; break; } }\n" +
             "  c.rgb *= 1.0 - 0.35 * hit; }\n" +
-            " if (lines > 0.5) { float e = abs(lin(uv+vec2(px.x,0.0)) + lin(uv-vec2(px.x,0.0)) - 2.0*d) + abs(lin(uv+vec2(0.0,px.y)) + lin(uv-vec2(0.0,px.y)) - 2.0*d);\n" +
+            " if (lines > 0.5) { float e = abs(lin(p+vec2(px.x,0.0)) + lin(p-vec2(px.x,0.0)) - 2.0*d) + abs(lin(p+vec2(0.0,px.y)) + lin(p-vec2(0.0,px.y)) - 2.0*d);\n" +
             "  float ink = smoothstep(0.012, 0.04, e / max(d,0.5)*4.0); c.rgb = mix(c.rgb, vec3(0.05,0.04,0.07), ink); c.a = max(c.a, ink); }\n" +
             " if (c.a < 1.0 && transparent < 0.5) c = vec4(mix(sky, c.rgb, c.a), 1.0);\n" +
+            " if (solid && bounce > 0.0) { vec3 sum = vec3(0.0); float w = 0.0;\n" +
+            "  for (int i=1; i<=16; i++) { float a = float(i)*2.39996, r = sqrt(float(i)/16.0)*60.0; vec2 q = p + vec2(cos(a),sin(a))*r*px;\n" +
+            "   float near_ = 1.0 - smoothstep(0.05, 0.6, abs(lin(q)-d)); sum += texture(color, q).rgb * near_; w += near_; }\n" +
+            "  if (w > 0.0) c.rgb += c.rgb * (sum / w) * bounce * 0.8; }\n" +
+            " if (fog > 0.0 && solid) c.rgb = mix(c.rgb, max(sky, vec3(0.35)), 1.0 - exp(-d * fog * 0.25));\n" +
+            " if (rays > 0.0 && sunPos.z > 0.0) { vec2 step_ = (sunPos.xy - p) / 24.0; vec2 q = p; float acc = 0.0, fade = 1.0;\n" +
+            "  for (int i=0; i<24; i++) { q += step_; if (texture(depth, q).r >= 0.99999) acc += fade; fade *= 0.93; }\n" +
+            "  c.rgb += vec3(1.0, 0.9, 0.7) * acc / 24.0 * rays * clamp(1.2 - distance(p, sunPos.xy), 0.0, 1.0); }\n" +
+            " if (glowAmt > 0.0) { vec3 g = vec3(0.0);\n" +
+            "  for (int i=1; i<=16; i++) { float a = float(i)*2.39996, r = sqrt(float(i)/16.0)*26.0;\n" +
+            "   g += max(texture(color, p + vec2(cos(a),sin(a))*r*px).rgb - 0.75, 0.0);\n" +
+            "   if (squeeze > 1.01) g += max(texture(color, p + vec2((float(i)-8.5)*14.0*(squeeze-1.0), 0.0)*px).rgb - 0.75, 0.0) * vec3(0.3, 0.5, 1.0); }\n" +
+            "  c.rgb += g / 16.0 * glowAmt * 4.0; }\n" +
+            " if (passKind == 1) c = vec4(vec3(solid ? clamp(1.0 - d / (focus * 2.0), 0.0, 1.0) : 0.0), 1.0);\n" +
+            " else if (passKind == 2) { float occ = 0.0; for (int i=0; i<12; i++) { float a = float(i)*2.39996, r = 3.0 + float(i)*2.0; vec2 off = vec2(cos(a),sin(a))*r*px;\n" +
+            "   float diff = d - (lin(p+off) + lin(p-off)) * 0.5; occ += smoothstep(0.004, 0.06, diff) * (1.0 - smoothstep(0.3, 0.8, diff)); }\n" +
+            "  c = vec4(vec3(solid ? 1.0 - occ / 12.0 : 1.0), 1.0); }\n" +
+            " else if (passKind == 5) c = vec4(vec3(solid ? clamp((d - focus * 0.5) / focus, 0.0, 1.0) : 1.0), 1.0);\n" +
+            " if (passKind == 0 || passKind == 8) {\n" +
+            "  if (exposure != 0.0 || tone > 0.5) { vec3 x = pow(max(c.rgb, 0.0), vec3(2.2)) * exp2(exposure);\n" +
+            "   if (tone > 1.5) x = (x*(2.51*x+0.03)) / (x*(2.43*x+0.59)+0.14); else if (tone > 0.5) x = x / (1.0 + x) * 1.25;\n" +
+            "   c.rgb = pow(clamp(x, 0.0, 1.0), vec3(1.0/2.2)); }\n" +
+            "  float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); c.rgb = mix(vec3(l), c.rgb, satur);\n" +
+            "  c.rgb = (c.rgb - 0.5) * contrast + 0.5;\n" +
+            "  c.rgb *= 1.0 - vignette * smoothstep(0.25, 0.75, length(centered)); }\n" +
+            " if (passKind == 8) { float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));\n" +
+            "  c.rgb = l < 0.04 ? vec3(0.2,0.0,0.5) : l < 0.18 ? vec3(0.0,0.3,0.9) : l < 0.42 ? vec3(0.35) : l < 0.55 ? vec3(0.1,0.75,0.2) : l < 0.8 ? vec3(0.6) : l < 0.95 ? vec3(1.0,0.85,0.0) : vec3(1.0,0.05,0.0); }\n" +
             " o = c; }");
         int[] id = new int[2];
         GLES30.glGenFramebuffers(2, id, 0);
@@ -206,6 +245,7 @@ final class Shade {
             it.tex = t[0];
             items.put(o.id, it);
         }
+        it.id = o.id;
         if (it.version == o.version && it.paint == painted) return it;
         it.version = o.version;
         it.paint = painted;
@@ -244,6 +284,8 @@ final class Shade {
         items.clear();
     }
 
+    private final float[] last = new float[3];
+
     private static int settings(float[] s) { return 19 + (int) s[18] * 13; }
 
     /**
@@ -253,6 +295,15 @@ final class Shade {
     void draw(Viewport vp, float[] s, float[] view, float[] proj, float[] eye, float near, float far, boolean ortho,
               int target, int x, int y, int w, int h, boolean rendered, float blend) {
         int lights = (int) s[18], at = settings(s);
+        float[] grade = new float[16];
+        if (rendered) System.arraycopy(s, at + 9, grade, 0, 16);
+        else {
+            grade[2] = 1;
+            grade[14] = 1;
+            grade[15] = 1;
+        }
+        int passKind = (int) grade[12];
+        boolean plain = passKind == 3 || passKind == 4 || passKind == 6 || passKind == 7;
         boolean shadows = rendered && s[at + 2] > 0.5f, transparent = rendered && s[at + 5] > 0.5f;
         float softness = s[at + 3];
         float[] mvp = new float[16], lightMat = new float[16];
@@ -338,11 +389,21 @@ final class Shade {
             GLES30.glUniform4f(loc(main, "ld"), dir[0], dir[1], dir[2], 0);
             GLES30.glUniform4f(loc(main, "lc"), 0.75f, 0.73f, 0.7f, 0);
         }
+        GLES30.glUniform1i(loc(main, "passKind"), passKind);
+        GLES30.glUniform1f(loc(main, "envKind"), grade[8]);
         for (Item it : drawn) {
             if (it == null) continue;
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, it.tex);
             GLES30.glBindVertexArray(it.vao);
             GLES30.glUniform1f(loc(main, "hasTex"), 1f);
+            int mask = 0xff;
+            for (int i = 0; i < 8 && rendered; i++) {
+                int link = (int) s[at + 25 + i];
+                if (link != 0 && link != it.id) mask &= ~(1 << i);
+            }
+            GLES30.glUniform1i(loc(main, "mask"), mask);
+            int hash = it.id * 0x9E3779B1;
+            GLES30.glUniform3f(loc(main, "idColor"), ((hash >>> 24) & 255) / 255f, ((hash >>> 16) & 255) / 255f, ((hash >>> 8) & 255) / 255f);
             int first = 0, groups = (int) it.data[0];
             for (int g = 0; g < groups; g++) {
                 int p = 1 + g * 41, count = (int) it.data[p];
@@ -384,10 +445,10 @@ final class Shade {
         GLES30.glUniform1f(loc(post, "near"), near);
         GLES30.glUniform1f(loc(post, "far"), far);
         GLES30.glUniform1f(loc(post, "ortho"), ortho ? 1 : 0);
-        GLES30.glUniform1f(loc(post, "ao"), rendered ? s[at] : 0);
-        GLES30.glUniform1f(loc(post, "contact"), rendered ? s[at + 1] : 0);
-        GLES30.glUniform1f(loc(post, "lines"), rendered ? s[at + 6] : 0);
-        GLES30.glUniform1f(loc(post, "dof"), rendered ? s[12] : 0);
+        GLES30.glUniform1f(loc(post, "ao"), rendered && !plain ? s[at] : 0);
+        GLES30.glUniform1f(loc(post, "contact"), rendered && !plain ? s[at + 1] : 0);
+        GLES30.glUniform1f(loc(post, "lines"), rendered && !plain ? s[at + 6] : 0);
+        GLES30.glUniform1f(loc(post, "dof"), rendered && !plain ? s[12] : 0);
         GLES30.glUniform1f(loc(post, "focus"), s[13]);
         GLES30.glUniform1f(loc(post, "aperture"), s[14]);
         GLES30.glUniform1f(loc(post, "transparent"), transparent ? 1 : 0);
@@ -396,6 +457,25 @@ final class Shade {
         float[] sun = {0, 0, 1, 0};
         if (lights > 0) Matrix.multiplyMV(sun, 0, view, 0, new float[]{-s[23], -s[24], -s[25], 0}, 0);
         GLES30.glUniform3f(loc(post, "sun"), sun[0], sun[1], sun[2]);
+        GLES30.glUniform1i(loc(post, "passKind"), passKind);
+        String[] names = {"distort", "squeeze", "exposure", "tone", "vignette", "chroma", "fog", "rays", "bounce", "glowAmt", "contrast", "satur"};
+        int[] slot = {1, 2, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15};
+        for (int i = 0; i < names.length; i++) GLES30.glUniform1f(loc(post, names[i]), plain ? (i == 1 || i >= 10 ? 1 : 0) : grade[slot[i]]);
+        // الغالق المتدحرج: ميل حسب سرعة دوران الكاميرا بين إطارين
+        float[] forward = {-view[2], -view[6], -view[10]};
+        float swing = (forward[0] - last[0]) * view[0] + (forward[1] - last[1]) * view[4] + (forward[2] - last[2]) * view[8];
+        if (rendered) System.arraycopy(forward, 0, last, 0, 3);
+        GLES30.glUniform1f(loc(post, "skew"), Math.max(-0.25f, Math.min(0.25f, swing * grade[3] * 4f)));
+        // موقع الشمس على الشاشة للإضاءة الحجمية
+        float[] spot = {0, 0, -1};
+        if (lights > 0) {
+            boolean directional = s[19] == 0;
+            float[] world = {directional ? eye[0] - s[23] * 40 : s[20], directional ? eye[1] - s[24] * 40 : s[21], directional ? eye[2] - s[25] * 40 : s[22], 1};
+            float[] clip = new float[4];
+            Matrix.multiplyMV(clip, 0, mvp, 0, world, 0);
+            if (clip[3] > 0) spot = new float[]{clip[0] / clip[3] * 0.5f + 0.5f, clip[1] / clip[3] * 0.5f + 0.5f, 1};
+        }
+        GLES30.glUniform3f(loc(post, "sunPos"), spot[0], spot[1], spot[2]);
         GLES30.glBindVertexArray(quad);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6);
         GLES30.glBindVertexArray(0);

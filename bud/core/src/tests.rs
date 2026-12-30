@@ -765,7 +765,7 @@ mod cinematics {
         assert_eq!(s.command("light_add", &[0.0], 1, [1.0; 3]), Some(false));
         assert_eq!(s.lights[7].kind, 3);
         let p = s.pack(0.0, &|_| None, &|_, _| None);
-        assert_eq!(p.len(), 15 + 4 + 8 * 13 + 9);
+        assert_eq!(p.len(), 15 + 4 + 8 * 13 + 9 + 16 + 8);
         assert_eq!(Light::new(9).kind, 3);
         assert!(Stage::load(&[1.0, 2.0]).is_none() && Stage::load(&[f32::NAN; 400]).is_none());
         assert_eq!(Stage::load(&s.save()), Some(s));
@@ -1372,4 +1372,23 @@ fn simulations_run_and_stay_finite() {
     assert!(s.command("node_delete", &[1.0]) && s.command("node_delete", &[0.0]));
     assert_eq!(s.objects[0].mesh.tris.len(), before);
     assert!(finite(&s));
+}
+
+#[test]
+fn grade_saves_and_tracer_renders_a_lit_sphere() {
+    use crate::scene::Scene;
+    let mut s = Scene::new();
+    assert!(s.command("grade_set", &[4.0, 1.0]) && s.command("grade_set", &[5.0, 2.0]) && s.command("grade_set", &[0.0, 36.0]));
+    assert!(s.command("light_link", &[1.0]) && s.command("light_group", &[2.0]) && s.command("lamp_gain", &[2.0, 1.5]));
+    let back = Scene::load(&s.save()).unwrap();
+    assert_eq!(back.stage, s.stage);
+    assert!(s.command("grade_reset", &[]));
+    let mut t = crate::trace::Tracer::new(&s, 0.0, 64, 36);
+    t.step(8);
+    let img = t.image(true);
+    assert_eq!(img.len(), 64 * 36 * 4);
+    let px = |x: usize, y: usize| &img[(y * 64 + x) * 4..][..3];
+    // الكرة بالنص غير لون السما بالزاوية، وبيها لون
+    assert_ne!(px(32, 18), px(1, 1));
+    assert!(px(32, 18).iter().any(|&v| v > 20));
 }

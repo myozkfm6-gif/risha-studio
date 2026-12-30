@@ -954,3 +954,24 @@ fn read_extra<'a>(take: &mut impl FnMut(usize) -> Result<&'a [u8], String>, m: &
     }
     Some(())
 }
+
+impl Scene {
+    /// بيانات اللوحات الجديدة بالواجهة
+    pub fn panel(&self) -> String {
+        let o = &self.objects[self.active];
+        serde_json::json!({
+            "report": self.report,
+            "objects": self.objects.iter().map(|o| o.name.clone()).collect::<Vec<_>>(),
+            "active": self.active,
+            "actions": self.rig.actions.iter().map(|a| a.name.clone()).collect::<Vec<_>>(),
+            "strips": self.rig.strips.iter().map(|s| serde_json::json!({"action": s.action, "start": s.start, "repeat": s.repeat, "speed": s.speed, "weight": s.weight, "add": s.add})).collect::<Vec<_>>(),
+            "nla": self.rig.nla,
+            "dual": self.rig.dual,
+            "nodes": o.deform.nodes.iter().map(|n| serde_json::json!({"kind": n.kind, "amount": n.amount})).collect::<Vec<_>>(),
+            "grade": self.stage.grade,
+            "material": self.objects[self.active].mesh.paint.material(self.slot as u8).extra,
+            "light": self.stage.light,
+            "cursor": self.cursor,
+        }).to_string()
+    }
+}
