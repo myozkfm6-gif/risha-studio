@@ -1,4 +1,3 @@
-MISSING منظور الكاميرا
 MISSING 480
 MISSING صيّر صورة PNG
 MISSING save-button
@@ -10,3 +9,9 @@ MISSING أوزان تلقائية لكل المجسمات
 MISSING ارسم وزن
 MISSING احسب المحاكاة من جديد
 MISSING طاولة
+MISSING جدار…
+MISSING طبّق
+MISSING شجرة
+MISSING طبّق
+MISSING تظليل مسطح
+MISSING تظليل ناعم
