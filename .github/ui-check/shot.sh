@@ -11,7 +11,9 @@ adb push /tmp/sample/sample.risha /data/local/tmp/sample.risha >/dev/null
 adb shell chmod 644 /data/local/tmp/risha.xml /data/local/tmp/sample.risha
 adb shell "run-as $P cp /data/local/tmp/risha.xml shared_prefs/risha.xml"
 adb shell "run-as $P cp /data/local/tmp/sample.risha files/projects/sample.risha"
-restart() { adb shell am force-stop $P; sleep 2; adb shell am start -n $P/.MainActivity >/dev/null; sleep 18; }
+# مشغّل المحاكي البطيء يطلع «isn't responding» ويغطي التطبيق
+adb shell settings put global hide_error_dialogs 1
+restart() { adb shell am force-stop $P; sleep 2; adb shell am start -n $P/.MainActivity >/dev/null; sleep 18; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; }
 shot() { sleep 4; adb exec-out screencap -p > $out/$1.png; }
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull -q /sdcard/ui.xml /tmp/ui.xml; cp /tmp/ui.xml $out/$1.xml 2>/dev/null; }
 # يدور على النص أو وصف الأيقونة
