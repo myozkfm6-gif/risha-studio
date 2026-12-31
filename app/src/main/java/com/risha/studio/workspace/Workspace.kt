@@ -218,6 +218,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                 ToolButton(Ic.Film, "تحريك وإنتاج") { st.playing = false; st.production = true }
                 ToolButton(Ic.Panel, "أدوات الاستوديو") { st.playing = false; st.studioTools = true }
                 ToolButton(Ic.Cursor, "ماوس متحرك", com.risha.studio.ui.VirtualMouse.on) { com.risha.studio.ui.VirtualMouse.toggle() }
+                BoneButtons(st) { icon, label, on, click -> ToolButton(icon, label, on, onClick = click) }
                 HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
                 ToolButton(Ic.Spark, "ميزات ريشة", panel == "plus") { panel = if (panel == "plus") null else "plus" }
                 ToolButton(Ic.Layers, "الطبقات", panel == "layers") { panel = if (panel == "layers") null else "layers" }
@@ -225,7 +226,8 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                 ToolButton(Ic.Settings, "إعدادات", panel == "settings") { panel = if (panel == "settings") null else "settings" }
             }
             // لون حالي + زر ملاءمة
-            Row(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            // بالوسط حتى ما تغطي أول عصا تحكم بالزاوية
+            Row(Modifier.align(Alignment.TopCenter).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(36.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Color(st.color)).border(3.dp, Color.White, CircleShape)
                     .semantics { contentDescription = com.risha.studio.ui.tr("اللون الحالي") }.clickable { panel = if (panel == "color") null else "color" })
                 Spacer(Modifier.width(8.dp))
@@ -277,6 +279,8 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                 }
                 if (st.brushLibrary) BrushLibrary(st) { st.brushLibrary = false }
             }
+            // حالة العظام: بالجهة المقابلة حتى تبقى ويا أي لوحة ثانية
+            if (st.boneStatus) BoneStatusPanel(st, null, Modifier.align(Alignment.CenterStart).width(240.dp).fillMaxHeight()) { st.boneStatus = false }
             if (st.mode != Mode.Draw && !wide) RigHint(st, Modifier.align(Alignment.BottomCenter).padding(8.dp))
         }
         // بالعرضي: خيارات الأداة لوحة جانبية ثابتة

@@ -189,15 +189,20 @@ fun WideBars(
             "كل الإطارات تنحذف (حتى لو أكثر من 1000) والمشهد يصير إطار واحد: كل مفاتيح الحركة تنمسح، وكل طبقة تبقى برسمتها الأولى بس. تكدر ترجع كلشي بزر التراجع مرة وحدة.",
             "حذف الكل", onDismiss = { clearAsk = false }) { clearAsk = false; st.clearAllFrames() }
         Sep()
-        ToolGroup(Ic.Eye, "العرض", listOf(Act(Ic.Grid, "الشبكة", st.showGrid) { st.showGrid = !st.showGrid }, Act(Ic.Flip, "قلب العرض", st.view.flipped) { st.toggleFlipView() },
-            Act(Ic.FlipV, "قلب الطول", st.view.flippedV) { st.toggleFlipViewV() }, Act(Ic.Gray, "رمادي", st.grayView) { st.grayView = !st.grayView },
-            Act(Ic.Onion, "بصل", st.onion) { st.onion = !st.onion }, Act(Ic.Eye, "طاولة ضوئية", st.lightTable) { st.lightTable = !st.lightTable; if (st.lightTable) st.mode = Mode.Draw; st.touch() },
-            Act(Ic.Panel, "الخصائص", st.sidePanel) { st.sidePanel = !st.sidePanel }))
-        ToolGroup(Ic.Bone, "العظام", listOfNotNull(Act(Ic.Bone, "إظهار العظام", st.showBones) { st.showBones = !st.showBones },
-            if (st.showBones) Act(Ic.Eye, "كل العظام", st.allBones) { st.allBones = !st.allBones; st.touch() } else null,
-            if (st.showBones) Act(Ic.Bone, "ألوان الأعضاء", st.limbColors) { st.limbColors = !st.limbColors; st.touch() } else null,
-            Act(Ic.Eye, "تحكم العيون") { runCatching { st.lookAt(null, null, null); st.showBones = true }.onFailure { st.message = it.message ?: "ماكو عيون" } },
-            Act(Ic.Joystick, "العصي", st.showControllers) { st.showControllers = !st.showControllers }))
+        // العرض: كل ميزة بزرها (بدون مجموعة)
+        WBtn(Ic.Grid, "الشبكة", st.showGrid) { st.showGrid = !st.showGrid }
+        WBtn(Ic.Flip, "قلب العرض", st.view.flipped) { st.toggleFlipView() }
+        WBtn(Ic.FlipV, "قلب الطول", st.view.flippedV) { st.toggleFlipViewV() }
+        WBtn(Ic.Gray, "رمادي", st.grayView) { st.grayView = !st.grayView }
+        WBtn(Ic.Onion, "بصل", st.onion) { st.onion = !st.onion }
+        WBtn(Ic.Eye, "طاولة ضوئية", st.lightTable) { st.lightTable = !st.lightTable; if (st.lightTable) st.mode = Mode.Draw; st.touch() }
+        WBtn(Ic.Panel, "الخصائص", st.sidePanel) { st.sidePanel = !st.sidePanel }
+        Sep()
+        // العظام: كل ميزة بزرها، وتبقى ظاهرة دائماً
+        BoneButtons(st) { icon, label, on, click -> WBtn(icon, label, on, onClick = click) }
+        WBtn(Ic.Eye, "تحكم العيون") { runCatching { st.lookAt(null, null, null); st.showBones = true }.onFailure { st.message = it.message ?: "ماكو عيون" } }
+        WBtn(Ic.Joystick, "العصي", st.showControllers) { st.showControllers = !st.showControllers }
+        Sep()
         ToolGroup(Ic.MotionPath, "الحركة", listOf(Act(Ic.MotionPath, "المسارات", st.showPaths) { st.showPaths = !st.showPaths }, Act(Ic.MotionPath, "ارسم مسار", st.pathDraw != null) { st.startPathDraw() },
             Act(Ic.Bone, "قفل القدمين") { st.rigOp("lock_feet", org.json.JSONObject()) { (it as org.json.JSONObject).let { r -> "انقفلت القدم الواقفة (${r.getInt("planted")} وقفة). الزحلقة من ${r.getDouble("before").toInt()} إلى ${r.getDouble("after").toInt()} بكسل" } } },
             Act(Ic.Wind, "ثقل الأطراف") { st.rigOp("limb_weight", org.json.JSONObject()) { val n = (it as org.json.JSONObject).getInt("added"); if (n > 0) "السواعد والراس صارت تتأخر شوية ورا الجسم ($n عظمة). «تراجع» يشيلها" else "ماكو ساعد أو راس أضيفله ثقل" } }))
@@ -591,4 +596,13 @@ fun rememberVoiceRecorder(st: WorkState): Pair<Boolean, () -> Unit> {
         else if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) runCatching { start() }.onFailure { st.message = "ما اشتغل المايك: ${it.message}" }
         else perm.launch(android.Manifest.permission.RECORD_AUDIO)
     }
+}
+
+/** أزرار العظام الأربعة: نفسها بالأشرطة العريضة وبالشريط الطولي. */
+@Composable
+fun BoneButtons(st: WorkState, button: @Composable (Ic, String, Boolean, () -> Unit) -> Unit) {
+    button(Ic.Bone, "إظهار العظام", st.showBones) { st.showBones = !st.showBones }
+    button(Ic.Rig, "كل العظام", st.showBones && st.allBones) { st.allBones = !(st.showBones && st.allBones); st.showBones = true; st.touch() }
+    button(Ic.Palette, "ألوان العظام", st.showBones && st.limbColors) { st.limbColors = !(st.showBones && st.limbColors); st.showBones = true; st.touch() }
+    button(Ic.Tree, "حالة العظام", st.boneStatus) { st.boneStatus = !st.boneStatus; if (st.boneStatus) st.showBones = true; st.touch() }
 }

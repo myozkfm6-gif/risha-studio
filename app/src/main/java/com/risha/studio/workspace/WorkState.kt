@@ -191,6 +191,8 @@ class WorkState(val project: Project) {
     var showBones by mutableStateOf(true)
     /** لوحة «أدوات الاستوديو» من مساحة العمل. */
     var studioTools by mutableStateOf(false)
+    /** لوحة حالة العظام بمساحة الرسم الرئيسية. */
+    var boneStatus by mutableStateOf(false)
     /** الطاولة الضوئية: باقي الطبقات باهتة والطبقة الي ترسم بيها واضحة. */
     var lightTable by mutableStateOf(false)
     /** العظام الداخلية (أصابع، مساعدات) مخفية، وهذا الزر يطلعها كلها. */
