@@ -880,7 +880,7 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                     Text("اللغة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                     val hasRig = s.meta.containsKey("moho_rig")
                     val hasBones = s.bones.isNotEmpty()
-                    val moho = fmt == Format.Moho || fmt == Format.MohoRig || fmt == Format.MohoBones
+                    val moho = fmt == Format.Moho || fmt == Format.MohoRig || fmt == Format.MohoBones || fmt == Format.MohoLua
                     val foreign = moho || fmt == Format.Adobe || fmt == Format.Blender
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(!foreign, { if (foreign) fmt = Format.Mp4 }, { Text("ريشة (فيديو وصور ومشروع)", fontSize = 13.sp) }, enabled = progress == null)
@@ -893,6 +893,7 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                         if ((hasRig || hasBones) && moho) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (hasRig) FilterChip(fmt == Format.MohoRig, { fmt = Format.MohoRig }, { Text("بالعظام (الملف الأصلي)", fontSize = 13.sp) }, enabled = progress == null)
                             if (hasBones) FilterChip(fmt == Format.MohoBones, { fmt = Format.MohoBones }, { Text("بالعظام (من ريشة)", fontSize = 13.sp) }, enabled = progress == null)
+                            if (hasBones) FilterChip(fmt == Format.MohoLua, { fmt = Format.MohoLua }, { Text("بإضافة Lua", fontSize = 13.sp) }, enabled = progress == null)
                             FilterChip(fmt == Format.Moho, { fmt = Format.Moho }, { Text("رسم جاهز بدون عظام", fontSize = 13.sp) }, enabled = progress == null)
                         }
                         Text(fmt.label, fontSize = 12.sp, color = Brand.DeepPurple, fontWeight = FontWeight.Bold)
@@ -910,6 +911,11 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                             "✔ عصي التحكم والعظام الذكية تصير Smart Bones",
                             "✘ موهو ما بي أوزان ناعمة: إذا العميل حرّك حركة جديدة، المفاصل تنثني أصلب من ريشة",
                             "✘ الصور الملصقة والمؤثرات والتدرج والظل الداخلي والكاميرا ما تنتقل",
+                        ) else if (fmt == Format.MohoLua) listOf(
+                            "✔ موهو ينشئ العظام والطبقات والأشكال بنفسه من داخله",
+                            "✔ حركة العظام مفاتيح، وتأثير العصي محفوظ بيها",
+                            "✘ لسه ما انفحصت على موهو حقيقي: جربها وكلي شيطلع",
+                            "✘ عصي التحكم ما تنتقل كعصي، ولا سمك الخط المتغير ولا ترتيب الرسم المتحرك",
                         ) else buildList {
                             add("✔ الرسم والألوان وترتيب الطبقات وشفافيتها")
                             add("✔ الحركة كاملة إطار بإطار (مطابقة لريشة)")
@@ -919,7 +925,7 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                             add("✘ مؤثرات الطبقات ما تنتقل")
                         }
                         lines.forEach { Text(it, fontSize = 12.sp, color = if (it.startsWith("✔")) Color(0xFF2E7D32) else Brand.RoosterRed) }
-                        Text(when (fmt) { Format.Moho, Format.MohoRig, Format.MohoBones -> "افتحه بموهو من ملف ← فتح."; Format.Adobe -> "فك الضغط: مجلد svg بيه إطار لكل صورة، وملف animation_lottie.json يفتح بـ After Effects (Bodymovin) أو أي مشغل Lottie."; else -> "ببلندر: Scripting ← Open ← اختار الملف ← Run Script." }, fontSize = 11.sp, color = Brand.Muted)
+                        Text(when (fmt) { Format.MohoLua -> "فك الضغط على الحاسبة واتبع ملف README."; Format.Moho, Format.MohoRig, Format.MohoBones -> "افتحه بموهو من ملف ← فتح."; Format.Adobe -> "فك الضغط: مجلد svg بيه إطار لكل صورة، وملف animation_lottie.json يفتح بـ After Effects (Bodymovin) أو أي مشغل Lottie."; else -> "ببلندر: Scripting ← Open ← اختار الملف ← Run Script." }, fontSize = 11.sp, color = Brand.Muted)
                     } else {
                     Text("وين تنشره؟", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -39,6 +39,7 @@ pub mod presets;
 pub mod compose;
 pub mod exchange;
 pub mod moho_bones;
+pub mod moho_lua;
 pub mod render;
 pub mod rig;
 pub mod smart;

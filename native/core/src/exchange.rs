@@ -376,13 +376,13 @@ fn notes_of(frames: &[Vec<VLayer>], target: Target) -> Notes {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Target { Adobe, Blender, Moho, MohoRig, MohoBones }
+pub enum Target { Adobe, Blender, Moho, MohoRig, MohoBones, MohoLua }
 
 impl Target {
     pub fn parse(s: &str) -> Option<Target> {
-        match s { "adobe" => Some(Target::Adobe), "blender" => Some(Target::Blender), "moho" => Some(Target::Moho), "moho_rig" => Some(Target::MohoRig), "moho_bones" => Some(Target::MohoBones), _ => None }
+        match s { "adobe" => Some(Target::Adobe), "blender" => Some(Target::Blender), "moho" => Some(Target::Moho), "moho_rig" => Some(Target::MohoRig), "moho_bones" => Some(Target::MohoBones), "moho_lua" => Some(Target::MohoLua), _ => None }
     }
-    pub fn name(&self) -> &'static str { match self { Target::Adobe => "أدوبي", Target::Blender => "بلندر", Target::Moho | Target::MohoRig | Target::MohoBones => "موهو" } }
+    pub fn name(&self) -> &'static str { match self { Target::Adobe => "أدوبي", Target::Blender => "بلندر", Target::Moho | Target::MohoRig | Target::MohoBones | Target::MohoLua => "موهو" } }
 }
 
 /// النتيجة: الملف (بايتات) + اسم امتداده + ملاحظات صريحة بالي ما انتقل.
@@ -391,6 +391,7 @@ pub struct Exported { pub bytes: Vec<u8>, pub ext: &'static str, pub notes: Vec<
 pub fn export(doc: &Document, raw_assets: &HashMap<u64, Vec<u8>>, target: Target, mut progress: impl FnMut(f32)) -> Result<Exported, String> {
     if target == Target::MohoRig { let flat = crate::facing::baked(doc); let r = crate::import::moho_back::export(flat.as_ref().unwrap_or(doc), raw_assets); progress(1.0); return r; }
     if target == Target::MohoBones { return crate::moho_bones::export(doc, progress); }
+    if target == Target::MohoLua { return crate::moho_lua::export(doc, progress); }
     // «ملف موهو» العادي: يمر من نفس الكاتب (قوالب ملف موهو حقيقي) حتى موهو يفتحه؛
     // الخبز إطار بإطار يبقى بس إذا الكاتب ما يكدر (مثلاً شخصية من صور).
     if target == Target::Moho { if let Ok(out) = crate::moho_bones::export_with(doc, false, |_| {}) { progress(1.0); return Ok(out); } }
@@ -420,7 +421,7 @@ pub fn export(doc: &Document, raw_assets: &HashMap<u64, Vec<u8>>, target: Target
             z.add("اقرأني.txt", readme.as_bytes())?;
             Exported { bytes: z.finish()?, ext: "zip", notes: notes.clone(), frames: n }
         }
-        Target::MohoRig | Target::MohoBones => unreachable!("رجعنا فوگ"),
+        Target::MohoRig | Target::MohoBones | Target::MohoLua => unreachable!("رجعنا فوگ"),
         Target::Blender => Exported { bytes: blender_py(doc, &frames, |x| progress(0.6 + 0.4 * x))?.into_bytes(), ext: "py", notes: notes.clone(), frames: n },
         Target::Moho => {
             let mut z = Zipper::new();
@@ -450,7 +451,7 @@ impl Zipper {
     fn new() -> Self { Zipper { w: zip::ZipWriter::new(std::io::Cursor::new(vec![])) } }
     /// يفتح ملف جديد داخل الحزمة، والكتابة بعده تروح إله مباشرة (بدون ما نبني النص كله بالذاكرة).
     fn open(&mut self, name: &str) -> Result<(), String> {
-        let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).large_file(true);
+        let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated); // بدون ZIP64: ملفات موهو zip عادي
         self.w.start_file(name, o).map_err(|e| e.to_string())
     }
     fn add(&mut self, name: &str, data: &[u8]) -> Result<(), String> {

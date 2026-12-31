@@ -31,6 +31,8 @@ enum class Format(val label: String, val ext: String, val mime: String) {
     MohoRig("ملف موهو الأصلي بعظامه + حركتك من ريشة", "moho", "application/zip"),
     /** هيكل موهو حقيقي مبني من عظام ريشة (native/core/src/moho_bones.rs). */
     MohoBones("ملف موهو .moho بالعظام والحركة وعصي التحكم", "moho", "application/zip"),
+    /** إضافة Lua + بيانات الشخصية: موهو يبني الملف بنفسه (native/core/src/moho_lua.rs). */
+    MohoLua("إضافة موهو 15 وما تحت + ملف الشخصية (ZIP)", "zip", "application/zip"),
     Adobe("حزمة أدوبي: صور SVG لكل إطار + حركة Lottie (After Effects)", "zip", "application/zip"),
     Blender("سكربت بلندر .py (يبني رسم Grease Pencil بحركته)", "py", "text/x-python"),
 }
@@ -87,7 +89,7 @@ object Exporter {
         val s = p.summary
         val out = File(ctx.cacheDir, "export").apply { mkdirs() }
         val base = s.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "risha" }
-        val file = File(out, when (f) { Format.Sprite -> "${base}_sheet.png"; Format.Timelapse -> "${base}_timelapse.mp4"; Format.Adobe -> "${base}_adobe.zip"; Format.Game -> "${base}_game.zip"; Format.Blender -> "${base}_blender.py"; else -> "$base.${f.ext}" })
+        val file = File(out, when (f) { Format.Sprite -> "${base}_sheet.png"; Format.Timelapse -> "${base}_timelapse.mp4"; Format.Adobe -> "${base}_adobe.zip"; Format.MohoLua -> "${base}_moho_plugin.zip"; Format.Game -> "${base}_game.zip"; Format.Blender -> "${base}_blender.py"; else -> "$base.${f.ext}" })
         val r = Renderer()
         lastNote = null
         when (f) {
@@ -173,8 +175,8 @@ object Exporter {
                 lastNote = "انبنى الرسم من ${ids.size} خط"
             }
             Format.Risha -> file.writeBytes(p.saveBytes())
-            Format.Moho, Format.MohoRig, Format.MohoBones, Format.Adobe, Format.Blender -> {
-                val target = when (f) { Format.Moho -> "moho"; Format.MohoRig -> "moho_rig"; Format.MohoBones -> "moho_bones"; Format.Adobe -> "adobe"; else -> "blender" }
+            Format.Moho, Format.MohoRig, Format.MohoBones, Format.MohoLua, Format.Adobe, Format.Blender -> {
+                val target = when (f) { Format.Moho -> "moho"; Format.MohoRig -> "moho_rig"; Format.MohoBones -> "moho_bones"; Format.MohoLua -> "moho_lua"; Format.Adobe -> "adobe"; else -> "blender" }
                 // التقدّم يجي من المحرك أثناء التصدير
                 val poll = Thread { try { while (!Thread.currentThread().isInterrupted) { progress(com.risha.studio.engine.Native.nExportProgress() * 0.98f); Thread.sleep(150) } } catch (_: InterruptedException) {} }
                 poll.start()

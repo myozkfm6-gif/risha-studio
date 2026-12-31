@@ -220,3 +220,47 @@ fn old_documents_still_load_without_new_fields() {
     let _: Document = serde_json::from_value(v).unwrap();
     let _ = PI;
 }
+
+/// تصدير إضافة موهو: يطلع سكربت وبيانات بيها العظام والنقاط والأشكال، والعصا تنخبز بمفاتيح.
+#[test]
+fn moho_lua_package_has_bones_points_and_shapes() {
+    use std::io::Read;
+    let mut d = Document::new("ذراع", 400, 200, 12, 5);
+    let (a, lid, sid) = (d.alloc(), d.alloc(), d.alloc());
+    d.bones.push(Bone::new(a, "ذراع", None, 100.0, 100.0, 0.0, 80.0));
+    d.layers.clear();
+    let layer: Layer = serde_json::from_value(serde_json::json!({"id": lid, "name": "رسم", "kind": "draw", "visible": true, "locked": false, "opacity": 1.0, "blend": "normal", "bone": a,
+        "cells": [{"frame": 0, "strokes": [{"id": sid, "color": 0xFF000000u32, "fill": 0xFFFF0000u32, "closed": true, "width": 4.0, "brush": "ink", "opacity": 1.0,
+            "points": [{"x": 100.0, "y": 90.0, "p": 1.0}, {"x": 180.0, "y": 90.0, "p": 1.0}, {"x": 180.0, "y": 110.0, "p": 1.0}, {"x": 100.0, "y": 110.0, "p": 1.0}]}]}]})).unwrap();
+    d.layers.push(layer);
+    d.tracks.push(Track { target: Target::Bone(a), channel: Channel::Rot, keys: vec![Key { frame: 0.0, value: 0.0, interp: Interp::Linear }, Key { frame: 4.0, value: 1.0, interp: Interp::Linear }] });
+    let ex = risha_core::moho_lua::export(&d, |_| {}).unwrap();
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(ex.bytes)).unwrap();
+    let mut data = String::new();
+    z.by_name("character.rsm").unwrap().read_to_string(&mut data).unwrap();
+    assert!(z.by_name("scripts/menu/risha_import.lua").is_ok());
+    if let Ok(p) = std::env::var("RSM_OUT") { std::fs::write(p, &data).unwrap(); }
+    assert!(data.starts_with("RISHAMOHO\t1\nDOC\t400\t200\t12\t5\n"));
+    assert!(data.contains("BONE\tذراع\t-1\t0.8"), "{data}");
+    assert_eq!(data.lines().filter(|l| l.starts_with("P\t")).count(), 4);
+    assert!(data.contains("SHAPE\t1\t1\t0\t4\t1.0000\t0.0000\t0.0000\t1.0000"), "{data}");
+    assert!(data.lines().filter(|l| l.starts_with("BA\t")).count() >= 2);
+}
+
+/// ملف موهو لازم zip عادي (بدون ZIP64) ورأسه يبدي بـ mime_type مثل ملفاته الأصلية.
+#[test]
+fn moho_file_is_a_plain_zip_with_the_header_first() {
+    use std::io::Read;
+    let mut d = Document::new("عظمة", 400, 200, 12, 3);
+    let (a, sid) = (d.alloc(), d.alloc());
+    d.bones.push(Bone::new(a, "ذراع", None, 100.0, 100.0, 0.0, 80.0));
+    let s: risha_core::model::Stroke = serde_json::from_value(serde_json::json!({"id": sid, "color": 0xFF000000u32, "width": 4.0, "brush": "ink", "opacity": 1.0, "points": [{"x": 100.0, "y": 90.0, "p": 1.0}, {"x": 180.0, "y": 90.0, "p": 1.0}]})).unwrap();
+    d.layers[0].cells = serde_json::from_value(serde_json::json!([{"frame": 0, "strokes": [s]}])).unwrap();
+    d.layers[0].bone = Some(a);
+    let ex = risha_core::moho_bones::export(&d, |_| {}).unwrap();
+    assert_eq!(u16::from_le_bytes([ex.bytes[4], ex.bytes[5]]), 20, "ZIP version needed");
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(ex.bytes)).unwrap();
+    let mut t = String::new();
+    z.by_name("Project.mohoproj").unwrap().read_to_string(&mut t).unwrap();
+    assert!(t.starts_with("{\"mime_type\":\"application/x-vnd.lm_mohodoc\",\"version\":1045,"), "{}", &t[..120]);
+}

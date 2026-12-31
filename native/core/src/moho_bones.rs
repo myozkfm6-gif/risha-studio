@@ -148,7 +148,10 @@ impl Dial {
 pub fn export(src: &Document, progress: impl FnMut(f32)) -> Result<Exported, String> { export_with(src, true, progress) }
 
 /// `need_bones` = false: مشروع بدون عظام ينكتب بنفس قوالب موهو (كل شي على عظمة «ثابت»).
-pub fn export_with(src: &Document, need_bones: bool, mut progress: impl FnMut(f32)) -> Result<Exported, String> {
+pub fn export_with(src: &Document, need_bones: bool, progress: impl FnMut(f32)) -> Result<Exported, String> { export_dials(src, need_bones, true, progress) }
+
+/// `use_dials` = false: عصي التحكم والعظام الذكية ما تنبني، ونتيجتها تنخبز بمفاتيح العظام والنقاط (لإضافة Lua).
+pub fn export_dials(src: &Document, need_bones: bool, use_dials: bool, mut progress: impl FnMut(f32)) -> Result<Exported, String> {
     let flat = crate::facing::baked(src);
     let doc = flat.as_ref().unwrap_or(src);
     if need_bones && doc.bones.is_empty() { return Err("المشروع ما بي عظام. اختر «رسم جاهز بدون عظام».".into()); }
@@ -211,6 +214,7 @@ pub fn export_with(src: &Document, need_bones: bool, mut progress: impl FnMut(f3
             dials.push(Dial { name: name.clone(), ci: 0, axis: 0, sign, steps, span: far as f64, driver: Some(bi) });
         }
     }
+    if !use_dials { dials.clear(); }
     let posed: Vec<Vec<render::FrameCtx>> = dials.iter().map(|d| d.steps.iter().map(|&(_, v)| {
         let mut s = still.clone();
         match d.driver {
@@ -631,6 +635,7 @@ pub fn export_with(src: &Document, need_bones: bool, mut progress: impl FnMut(f3
     pd["back_color"] = json!({"r": (doc.background >> 16) & 255, "g": (doc.background >> 8) & 255, "b": doc.background & 255, "a": 255});
     root.insert("doc_uuid".into(), json!(next()));
     root.insert("project_data".into(), pd);
+    for k in ["created_date", "modified_date"] { root.insert(k.into(), json!("Thu Jan 01 00:00:00 2026")); }
     root.insert("styles".into(), json!([]));
     root.insert("animated_values".into(), t["animated_values"].clone());
     root.insert("documentviewstate".into(), t["documentviewstate"].clone());
@@ -638,7 +643,7 @@ pub fn export_with(src: &Document, need_bones: bool, mut progress: impl FnMut(f3
     root.insert("layers".into(), json!([bl]));
 
     let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
-    let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).large_file(true);
+    let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated); // بدون ZIP64: ملفات موهو zip عادي
     z.start_file("Project.mohoproj", o).map_err(|e| e.to_string())?;
     {
         // موهو يتعرف على الملف من رأسه: نكتب حقول الرأس أول شي وبنفس ترتيب ملفاته
