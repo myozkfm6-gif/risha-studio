@@ -953,6 +953,7 @@ impl Engine {
             "motion_paste" => (|| {
                 let m: crate::acting::Motion = serde_json::from_value(a.get("motion").cloned().ok_or("ماكو حركة")?).map_err(|e| format!("حركة غير صالحة: {e}"))?;
                 let who = who(a); let at = f(a, "from").unwrap_or(0.0);
+                let m = crate::acting::adjust(&m, a.get("mirror").and_then(|v| v.as_bool()).unwrap_or(false), f(a, "amount").unwrap_or(1.0));
                 self.edit(|d| crate::acting::paste_motion(d, who.as_deref(), &m, at)).map(|k| json!({"keys": k}))
             })(),
             "meet" => (|| {

@@ -76,6 +76,8 @@ fun ProductionScreen(st: WorkState, ctl: CanvasInput, onClose: () -> Unit) {
     var sheet by remember { mutableStateOf(Sheet.None) }
     var copied by remember { mutableStateOf<JSONObject?>(null) }
     var bones by remember { mutableStateOf(true) }
+    var boneStatus by remember { mutableStateOf(false) }
+    var tools by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
 
     remember(st.tick, st.audioRev) { ps.reload(st); 0 }
@@ -104,7 +106,7 @@ fun ProductionScreen(st: WorkState, ctl: CanvasInput, onClose: () -> Unit) {
         if (st.showBones != show) st.showBones = show
         if (st.mode != Mode.Animate) st.mode = Mode.Animate
     }
-    BackHandler { if (ps.arrange) ps.arrange = false else onClose() }
+    BackHandler { if (ps.arrange) ps.arrange = false else if (boneStatus) boneStatus = false else onClose() }
 
     fun launch(label: String, work: suspend () -> Unit) {
         scope.launch {
@@ -170,7 +172,7 @@ fun ProductionScreen(st: WorkState, ctl: CanvasInput, onClose: () -> Unit) {
         copied = st.project.query("motion_copy", JSONObject().apply { who()?.let { put("who", it) } }) as JSONObject
         st.message = "انتسخت حركة «${rig?.name}». اختار شخصية ثانية واضغط لصق"
     }
-    fun pasteMotion() = st.rigOp("motion_paste", JSONObject().put("motion", copied).put("from", st.frame).apply { who()?.let { put("who", it) } }) { "انلصقت الحركة من الإطار ${st.frame + 1}" }
+    fun pasteMotion(mirror: Boolean = false, amount: Double = 1.0) = st.rigOp("motion_paste", JSONObject().put("motion", copied).put("from", st.frame).put("mirror", mirror).put("amount", amount).apply { who()?.let { put("who", it) } }) { "انلصقت الحركة من الإطار ${st.frame + 1}" }
     fun record() { ps.recording = !ps.recording; if (ps.recording) st.message = "التسجيل جاهز: اسحب أي عصا والمشهد يشتغل ويسجّل حركتك" }
     fun export() { st.askExport = true; onClose() }
     fun fitStage() { if (stage.width > 0) st.fit(stage.width.toFloat(), stage.height.toFloat()) }
@@ -190,11 +192,15 @@ fun ProductionScreen(st: WorkState, ctl: CanvasInput, onClose: () -> Unit) {
             Item(Ic.Export, "تصدير") { export() }, Item(Ic.Close, "خروج من القسم") { onClose() }),
         "تحرير" to listOf(
             Item(Ic.Undo, "تراجع", canUndo) { undo() }, Item(Ic.Redo, "إعادة", canRedo) { redo() },
-            Item(Ic.Copy, "نسخ الحركة", rig != null) { copyMotion() }, Item(Ic.Paste, "لصق الحركة", copied != null && rig != null) { pasteMotion() }),
+            Item(Ic.Copy, "نسخ الحركة", rig != null) { copyMotion() }, Item(Ic.Paste, "لصق الحركة", copied != null && rig != null) { pasteMotion() },
+            Item(Ic.Flip, "لصق معكوس", copied != null && rig != null) { pasteMotion(mirror = true) },
+            Item(Ic.Plus, "لصق بحركة أكبر", copied != null && rig != null) { pasteMotion(amount = 1.4) },
+            Item(Ic.Minus, "لصق بحركة أخف", copied != null && rig != null) { pasteMotion(amount = 0.6) }),
         "الشخصية" to listOf(
             Item(Ic.Plus, "إضافة شخصية") { open(Sheet.Add) }, Item(Ic.Character, "الوضعيات", rig != null) { sheet = Sheet.Poses },
             Item(Ic.Blink, "رمش وتنفّس") { blink() }, Item(Ic.Joystick, "عصا لكل العظام", rig != null) { rig?.let { r -> st.run { st.project.call("stick_all", obj("root" to r.root)) } } },
-            Item(Ic.Trash, "احذف كل العصي") { st.run { st.project.call("stick_clear", JSONObject()) } }),
+            Item(Ic.Trash, "احذف كل العصي") { st.run { st.project.call("stick_clear", JSONObject()) } },
+            Item(Ic.Tree, "حالة العظام") { boneStatus = true; bones = true }, Item(Ic.Panel, "أدوات الاستوديو") { st.playing = false; tools = true }),
         "الصوت" to listOf(
             Item(Ic.Face, "مزامنة الفم") { lipsync() }, Item(Ic.Speak, "كلام مكتوب") { open(Sheet.Speak) }, Item(Ic.Chat, "حوار وترجمة") { open(Sheet.Talk) },
             Item(Ic.Clock, "مدّد المشهد للصوت", ps.clips.isNotEmpty()) { extend() }),
@@ -241,7 +247,10 @@ fun ProductionScreen(st: WorkState, ctl: CanvasInput, onClose: () -> Unit) {
                     ProTool(Ic.Video, "الكاميرا", width = tw, hint = "اختياري") { open(Sheet.Camera) }
                     ProTool(Ic.Bolt, "معاينة خفيفة", selected = ps.light, width = tw) { ps.light = !ps.light }
                     ProTool(Ic.Bone, "العظام", selected = bones, width = tw) { bones = !bones }
+                    ProTool(Ic.Tree, "حالة العظام", selected = boneStatus, width = tw) { boneStatus = !boneStatus; if (boneStatus) { bones = true; touch = Touch.Bone } }
+                    ProTool(Ic.Panel, "أدوات الاستوديو", selected = tools, width = tw) { st.playing = false; tools = true }
                     ProSep()
+                    ProTool(Ic.Cursor, "ماوس متحرك", selected = VirtualMouse.on, width = tw) { VirtualMouse.toggle() }
                     ScreenshotButton(st, true)
                     ProTool(Ic.Export, "تصدير", width = tw) { export() }
                 }
@@ -273,7 +282,8 @@ fun ProductionScreen(st: WorkState, ctl: CanvasInput, onClose: () -> Unit) {
                         }
                     }
                     VLine()
-                    CharacterPanel(st, ps, Modifier.width(180.dp).fillMaxHeight(), onAdd = { open(Sheet.Add) })
+                    if (boneStatus) BoneStatusPanel(st, ps.rig?.bones?.toSet(), Modifier.width(210.dp).fillMaxHeight()) { boneStatus = false }
+                    else CharacterPanel(st, ps, Modifier.width(180.dp).fillMaxHeight(), onAdd = { open(Sheet.Add) })
                 }
                 HLine()
                 ClipBar(st, ps, ::extend)
@@ -284,6 +294,7 @@ fun ProductionScreen(st: WorkState, ctl: CanvasInput, onClose: () -> Unit) {
             }
         }
     }
+    if (tools) StudioTools(st) { tools = false; ps.reload(st) }
     when (sheet) {
         Sheet.Add -> AddCharacterDialog(st) { sheet = Sheet.None; ps.reload(st) }
         Sheet.Speak -> SpeakDialog(st) { sheet = Sheet.None }
@@ -507,9 +518,12 @@ private fun BoxScope.Sticks(st: WorkState, ps: ProductionState) {
         all.associate { c -> c.id to runCatching { (st.project.query("controller_detail", obj("id" to c.id)) as JSONObject).getJSONArray("bindings").getJSONObject(0).getJSONObject("target").getLong("id") }.getOrDefault(0L) }
     }
     val mine = ps.rig?.bones?.toHashSet()
+    val hidden = remember(st.tick) {
+        runCatching { (st.project.query("bone_status", JSONObject()) as org.json.JSONArray).let { a -> (0 until a.length()).map { a.getJSONObject(it) }.filter { it.getBoolean("hidden") }.map { it.getLong("id") }.toHashSet() } }.getOrDefault(HashSet<Long>())
+    }
     Box(Modifier.matchParentSize().onSizeChanged { area = it }) {
         if (area.width == 0) return@Box
-        all.filter { mine == null || binds[it.id] in mine }.forEach { c -> key(c.id) { Stick(st, ps, c, area) } }
+        all.filter { (mine == null || binds[it.id] in mine) && binds[it.id] !in hidden }.forEach { c -> key(c.id) { Stick(st, ps, c, area) } }
     }
 }
 

@@ -75,7 +75,15 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
         pose.switch_sel[si] = switch_at(s, fi);
         if let Some(o) = doc.live.as_ref().and_then(|l| l.switches.iter().find(|x| x.0 == s.id)) { pose.switch_sel[si] = o.1; }
     }
+    // مشغّلات التبديل: عصا أو زاوية عظمة تختار الرسمة
+    if let Some(p) = &doc.plus {
+        for d in &p.drives {
+            let Some(si) = doc.switches.iter().position(|s| s.id == d.switch) else { continue };
+            if let Some(c) = crate::pro::drive_choice(doc, d, pose, doc.switches[si].options.len()) { pose.switch_sel[si] = c; }
+        }
+    }
     for sb in &doc.smart_bones {
+        let gain = doc.meta.get(&format!("smart_gain:{}", sb.bone)).and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0);
         let Some(bi) = doc.bone_index(sb.bone) else { continue };
         let t = time_of(&sb.curve, pose.locals[bi].rot);
         if t <= 1e-4 { continue; }
@@ -100,7 +108,7 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
         // العظام
         for (k, (id, da)) in a.bones.iter().enumerate() {
             let db = match b.bones.get(k) { Some((i, d)) if i == id => *d, _ => b.bones.iter().find(|x| x.0 == *id).map_or(*da, |x| x.1) };
-            let d = lerp4(*da, db, u);
+            let d = lerp4(*da, db, u).map(|v| v * gain);
             if let Some(i) = doc.bone_index(*id) {
                 let l = &mut pose.locals[i];
                 l.x += d[0]; l.y += d[1]; l.rot += d[2]; l.sx += d[3];
@@ -114,8 +122,8 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
             for (i, o) in e.iter_mut().enumerate().take(n) {
                 let p = pa.and_then(|v| v.get(i)).copied().unwrap_or([0.0, 0.0]);
                 let q = pb.and_then(|v| v.get(i)).copied().unwrap_or([0.0, 0.0]);
-                o[0] += p[0] + (q[0] - p[0]) * u;
-                o[1] += p[1] + (q[1] - p[1]) * u;
+                o[0] += (p[0] + (q[0] - p[0]) * u) * gain;
+                o[1] += (p[1] + (q[1] - p[1]) * u) * gain;
             }
         };
         for (k, (sid, pa)) in a.points.iter().enumerate() {

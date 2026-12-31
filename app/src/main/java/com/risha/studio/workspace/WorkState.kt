@@ -189,6 +189,8 @@ class WorkState(val project: Project) {
     // خيارات العرض (الشريط الثالث)
     var showGrid by mutableStateOf(false)
     var showBones by mutableStateOf(true)
+    /** لوحة «أدوات الاستوديو» من مساحة العمل. */
+    var studioTools by mutableStateOf(false)
     /** الطاولة الضوئية: باقي الطبقات باهتة والطبقة الي ترسم بيها واضحة. */
     var lightTable by mutableStateOf(false)
     /** العظام الداخلية (أصابع، مساعدات) مخفية، وهذا الزر يطلعها كلها. */

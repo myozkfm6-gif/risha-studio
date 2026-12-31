@@ -675,21 +675,21 @@ fn skeleton(c: &mut Ctx, layer: &Value, on_bone: Option<Id>) -> usize {
             if free { chain.insert(0, c.bones[base + p as usize]); }
             if !free && !above(i) {
                 let fid = c.im.doc.alloc();
-                c.im.doc.fx.push(crate::fx::Fx::LookAt { id: fid, bone: id, target, offset: 0.0, influence: 1.0 });
+                c.im.doc.fx.push(crate::fx::Fx::LookAt { id: fid, bone: id, target, offset: 0.0, influence: 1.0, delay: 0.0 });
             }
             if chain.len() == 2 {
                 let cid = c.im.doc.alloc();
                 let nm = format!("هدف {}", b.get("name").and_then(|n| n.as_str()).unwrap_or(""));
                 c.im.doc.ik_chains.push(IkChain { id: cid, name: nm, bones: chain, bend: 0.0 });
                 let fid = c.im.doc.alloc();
-                c.im.doc.fx.push(crate::fx::Fx::IkPin { id: fid, chain: cid, target });
+                c.im.doc.fx.push(crate::fx::Fx::IkPin { id: fid, chain: cid, target, blend: vec![], pole: None });
                 c.targets.push(cid);
             }
         }
         let acp = b.get("angle_control_parent").and_then(|v| v.as_i64()).unwrap_or(-1);
         if acp >= 0 && (acp as usize) < bs.len() && acp as usize != i {
             let fid = c.im.doc.alloc();
-            c.im.doc.fx.push(crate::fx::Fx::CopyRot { id: fid, bone: id, source: c.bones[base + acp as usize], factor: f0(b.get("angle_control_scale"), 1.0) as f32, offset: 0.0 });
+            c.im.doc.fx.push(crate::fx::Fx::CopyRot { id: fid, bone: id, source: c.bones[base + acp as usize], factor: f0(b.get("angle_control_scale"), 1.0) as f32, offset: 0.0, delay: 0.0 });
             c.controls += 1;
         }
         // التحكم بالموضع والحجم: تغيّر عظمة المصدر عن وضعها × النسبة ينضاف لهاي العظمة (مثل قزحية تتبع عصا التحكم)

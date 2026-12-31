@@ -660,7 +660,7 @@ pub(super) fn flatten(format: &'static str, title: &str, sc: Scene3D) -> Result<
         let mut l = Layer::new_draw(lid, &pname);
         l.kind = LayerKind::Image; l.cells.clear();
         l.image = Some(ImagePart { asset: aid, regions: vec![[0.0, 0.0, iw as f32, ih as f32]], region: 0, x: bx0 + bw / 2.0, y: by0 + bh / 2.0, rot: 0.0, sx: 1.0 / ss as f32, sy: 1.0 / ss as f32,
-            mesh: Some(ImageMesh { cols, rows, rest, skin, rigid: vec![] }) });
+            mesh: Some(ImageMesh { cols, rows, rest, skin, rigid: vec![], us: vec![], vs: vec![] }) });
         im.doc.layers.push(l);
         part_names.insert(*pb, pi);
     }

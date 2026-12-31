@@ -69,6 +69,14 @@ class MainActivity : ComponentActivity() {
         com.risha.studio.ui.Lang.load(this)
         com.risha.studio.ui.Pro.light = getSharedPreferences("risha", 0).getBoolean("ws_light", false)
         setContent { RishaTheme { RishaApp() } }
+        com.risha.studio.ui.VirtualMouse.attach(this) { super.dispatchTouchEvent(it) }
+    }
+
+    override fun dispatchTouchEvent(e: android.view.MotionEvent) = com.risha.studio.ui.VirtualMouse.dispatch(e) || super.dispatchTouchEvent(e)
+
+    override fun onDestroy() {
+        com.risha.studio.ui.VirtualMouse.detach(this)
+        super.onDestroy()
     }
 
     override fun dispatchGenericMotionEvent(e: android.view.MotionEvent) = com.risha.studio.engine.Pad.motion(e) || super.dispatchGenericMotionEvent(e)

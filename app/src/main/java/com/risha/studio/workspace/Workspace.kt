@@ -129,6 +129,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     // النقل الحي ياخذ مكان اللوحة (نفس المشروع ونفس أدوات العظام)، فما ينرسم المشهد مرتين
     LaunchedEffect(st.askExport) { if (st.askExport) { exportOpen = true; st.askExport = false } }
     if (st.production) com.risha.studio.production.ProductionScreen(st, ctl) { st.production = false; st.viewInit = false }
+    else if (st.studioTools) StudioTools(st) { st.studioTools = false; st.viewInit = false }
     else if (st.liveStage) com.risha.studio.live.LiveStageScreen(st, ctl) { st.liveStage = false }
     else if (st.freeMotion) FreeMotionScreen(st) { st.freeMotion = false; st.playing = false; st.viewInit = false }
     else if (st.clean) {
@@ -215,6 +216,8 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                 if (st.mode != Mode.Draw && s.bones.isNotEmpty()) ToolButton(Ic.LiveStage, "نقل حي") { st.liveStage = true }
                 if (s.bones.isNotEmpty()) ToolButton(Ic.Joystick, "حركة حرة") { st.freeMotion = true }
                 ToolButton(Ic.Film, "تحريك وإنتاج") { st.playing = false; st.production = true }
+                ToolButton(Ic.Panel, "أدوات الاستوديو") { st.playing = false; st.studioTools = true }
+                ToolButton(Ic.Cursor, "ماوس متحرك", com.risha.studio.ui.VirtualMouse.on) { com.risha.studio.ui.VirtualMouse.toggle() }
                 HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
                 ToolButton(Ic.Spark, "ميزات ريشة", panel == "plus") { panel = if (panel == "plus") null else "plus" }
                 ToolButton(Ic.Layers, "الطبقات", panel == "layers") { panel = if (panel == "layers") null else "layers" }

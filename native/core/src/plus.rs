@@ -92,6 +92,8 @@ pub struct LayerPlus {
     /// عمق متحرك [إطار، عمق]: الأكبر يصير قدام لوحده.
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub depth: Vec<[f32; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub solid: Option<Solid>,
+    /// مشوه أب: قفص هالطبقة يشوه هاي الطبقة هم (تسلسل مشوهات).
+    #[serde(default, skip_serializing_if = "none")] pub under: Id,
 }
 
 /// عظام فيتروفيان: مجموعات عظام بديلة (إيد أمام/إيد جانب)، وحدة تشتغل والباقي يختفي ويا رسمه.
@@ -106,6 +108,8 @@ pub struct DocPlus {
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub bone_sets: Vec<BoneSets>,
     /// إعداد فيزياء الأجسام الأخيرة، حتى تنعاد بضغطة.
     #[serde(default, skip_serializing_if = "Option::is_none")] pub bodies: Option<crate::bodies::Setup>,
+    /// تبديل رسومات بعصا تحكم أو بزاوية عظمة.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub drives: Vec<crate::pro::Drive>,
 }
 
 pub fn at_keys<const N: usize>(ks: &[[f32; N]], f: f32) -> Option<[f32; N]> {

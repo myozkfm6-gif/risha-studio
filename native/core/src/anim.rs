@@ -252,6 +252,8 @@ pub fn evaluate_keys(doc: &Document, frame0: f32) -> Pose {
 /// الإطار داخل الشريط (أو None إذا الشريط مو شغّال بهالإطار).
 pub fn strip_time(s: &Strip, frame: f32) -> Option<f32> {
     if s.muted || s.length <= 0.0 { return None; }
+    // طبقة الحركة تشتغل على طول المشهد
+    if s.layer { return Some((frame - s.start).max(0.0)); }
     let t = (frame - s.start) * s.speed.max(0.01);
     let total = s.length * s.repeat.max(1) as f32;
     if t < 0.0 || t > total + 1e-4 { return None; }
@@ -259,10 +261,21 @@ pub fn strip_time(s: &Strip, frame: f32) -> Option<f32> {
     Some(t % s.length)
 }
 
+/// دخول وخروج تدريجي للشريط (مزج بين حركتين).
+pub fn strip_fade(s: &Strip, frame: f32) -> f32 {
+    let el = frame - s.start;
+    let total = s.length * s.repeat.max(1) as f32 / s.speed.max(0.01);
+    let ramp = |d: Option<f32>, x: f32| match d { Some(d) if d > 0.0 => (x / d).clamp(0.0, 1.0), _ => 1.0 };
+    let k = ramp(s.fade_in, el).min(ramp(s.fade_out, total - el));
+    k * k * (3.0 - 2.0 * k)
+}
+
 fn apply_strips(doc: &Document, frame: f32, pose: &mut Pose) {
-    for s in &doc.strips {
+    let mut order: Vec<&Strip> = doc.strips.iter().collect();
+    order.sort_by_key(|s| s.lane.unwrap_or(0));
+    for s in order {
         let Some(tt) = strip_time(s, frame) else { continue };
-        let k = s.influence.clamp(0.0, 1.0);
+        let k = s.influence.clamp(0.0, 1.0) * strip_fade(s, frame);
         for t in &s.tracks {
             let Target::Bone(id) = t.target else { continue };
             let Some(bi) = doc.bone_index(id) else { continue };

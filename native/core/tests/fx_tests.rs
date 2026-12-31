@@ -66,7 +66,7 @@ fn look_at_copy_wiggle_squash() {
     let (mut d, root, t1, _t2) = tail_rig();
     let eye = bone(&mut d, "eye", Some(root), 10.0, -20.0, 0.0, 10.0);
     let target = bone(&mut d, "target", None, 100.0, 0.0, 0.0, 5.0);
-    d.fx.push(Fx::LookAt { id: 0, bone: eye, target, offset: 0.0, influence: 1.0 });
+    d.fx.push(Fx::LookAt { id: 0, bone: eye, target, offset: 0.0, influence: 1.0, delay: 0.0 });
     let p = anim::evaluate(&d, 0.0);
     let w = risha_core::rig::world(&d, &p.locals);
     let e = d.bone_index(eye).unwrap();
@@ -81,7 +81,7 @@ fn look_at_copy_wiggle_squash() {
     assert!((a - b).abs() > 1e-3 && (a - std::f32::consts::PI).abs() < 0.31);
 
     d.fx.clear();
-    d.fx.push(Fx::CopyRot { id: 2, bone: t1, source: target, factor: 0.5, offset: 0.0 });
+    d.fx.push(Fx::CopyRot { id: 2, bone: t1, source: target, factor: 0.5, offset: 0.0, delay: 0.0 });
     key(&mut d, Target::Bone(target), Channel::Rot, 0.0, 0.0);
     key(&mut d, Target::Bone(target), Channel::Rot, 10.0, 1.0);
     let r = anim::evaluate(&d, 10.0).locals[d.bone_index(t1).unwrap()].rot;
@@ -102,7 +102,7 @@ fn ik_pin_keeps_foot_on_target() {
     let knee = bone(&mut d, "shin", Some(hip), 80.0, 0.0, 0.0, 80.0);
     let foot = bone(&mut d, "foot_target", None, 230.0, 240.0, 0.0, 5.0);
     d.ik_chains.push(IkChain { id: 99, name: "leg".into(), bones: vec![hip, knee], bend: 1.0 });
-    d.fx.push(Fx::IkPin { id: 0, chain: 99, target: foot });
+    d.fx.push(Fx::IkPin { id: 0, chain: 99, target: foot, blend: vec![], pole: None });
     key(&mut d, Target::Bone(hip), Channel::Y, 0.0, 100.0);
     key(&mut d, Target::Bone(hip), Channel::Y, 12.0, 130.0);
     for f in [0.0, 6.0, 12.0] {

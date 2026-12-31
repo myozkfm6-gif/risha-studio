@@ -19,6 +19,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
 fn one() -> f32 { 1.0 }
+fn zero(v: &f32) -> bool { *v == 0.0 }
 fn half() -> f32 { 0.5 }
 fn d_stiff() -> f32 { 0.18 }
 fn d_damp() -> f32 { 0.22 }
@@ -61,6 +62,8 @@ pub enum Fx {
         /// زاوية إضافية بالراديان.
         #[serde(default)] offset: f32,
         #[serde(default = "one")] influence: f32,
+        /// قيد متأخر: يتبع مكان الهدف قبل هالعدد من الإطارات.
+        #[serde(default, skip_serializing_if = "zero")] delay: f32,
     },
     CopyRot {
         #[serde(default)] id: Id,
@@ -68,6 +71,7 @@ pub enum Fx {
         source: Id,
         #[serde(default = "one")] factor: f32,
         #[serde(default)] offset: f32,
+        #[serde(default, skip_serializing_if = "zero")] delay: f32,
     },
     /// مشغّل (Driver): قناة عظمة تتحكم بقناة عظمة ثانية: التغيير × factor + offset.
     Driver {
@@ -94,6 +98,7 @@ pub enum Fx {
         #[serde(default)] dx: f32,
         #[serde(default)] dy: f32,
         #[serde(default = "one")] influence: f32,
+        #[serde(default, skip_serializing_if = "zero")] delay: f32,
     },
     Wiggle {
         #[serde(default)] id: Id,
@@ -115,6 +120,19 @@ pub enum Fx {
         #[serde(default)] id: Id,
         chain: Id,
         target: Id,
+        /// مفاتيح التبديل [إطار، 1 = IK و0 = FK]. فارغة = IK دائماً.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")] blend: Vec<[f32; 2]>,
+        /// هدف القطب: عظمة تحدد جهة ثني المفصل.
+        #[serde(default, skip_serializing_if = "Option::is_none")] pole: Option<Id>,
+    },
+    /// تثبيت طرف العظمة بمكان على المشهد من إطار لإطار (مسمار).
+    Pin {
+        #[serde(default)] id: Id,
+        bone: Id,
+        x: f32,
+        y: f32,
+        #[serde(default)] from: f32,
+        #[serde(default)] to: f32,
     },
     /// استدارة الشخصية ولفة راسها (شوف facing.rs).
     Facing {
@@ -213,25 +231,26 @@ impl Fx {
     pub fn id(&self) -> Id {
         match self {
             Fx::Spring { id, .. } | Fx::Driver { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
-            | Fx::IkPin { id, .. } | Fx::Facing { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } | Fx::Wind { id, .. } => *id,
+            | Fx::IkPin { id, .. } | Fx::Facing { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } | Fx::Wind { id, .. } | Fx::Pin { id, .. } => *id,
             Fx::Particles(p) => p.id,
         }
     }
     pub fn set_id(&mut self, v: Id) {
         match self {
             Fx::Spring { id, .. } | Fx::Driver { id, .. } | Fx::LookAt { id, .. } | Fx::StretchTo { id, .. } | Fx::CopyLoc { id, .. } | Fx::CopyRot { id, .. } | Fx::Wiggle { id, .. } | Fx::Squash { id, .. }
-            | Fx::IkPin { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } | Fx::Facing { id, .. } | Fx::Wind { id, .. } => *id = v,
+            | Fx::IkPin { id, .. } | Fx::Gaze { id, .. } | Fx::Shake { id, .. } | Fx::Parallax { id, .. } | Fx::Facing { id, .. } | Fx::Wind { id, .. } | Fx::Pin { id, .. } => *id = v,
             Fx::Particles(p) => p.id = v,
         }
     }
     /// العظام التي يعتمد عليها المؤثر (للتحقق عند الحذف).
     pub fn bones(&self) -> Vec<Id> {
         match self {
-            Fx::Spring { bone, .. } | Fx::Wiggle { bone, .. } | Fx::Squash { bone, .. } => vec![*bone],
+            Fx::Spring { bone, .. } | Fx::Wiggle { bone, .. } | Fx::Squash { bone, .. } | Fx::Pin { bone, .. } => vec![*bone],
             Fx::LookAt { bone, target, .. } | Fx::StretchTo { bone, target, .. } => vec![*bone, *target],
             Fx::CopyLoc { bone, source, .. } | Fx::Driver { bone, source, .. } => vec![*bone, *source],
             Fx::CopyRot { bone, source, .. } => vec![*bone, *source],
-            Fx::IkPin { target, .. } | Fx::Gaze { target, .. } => vec![*target],
+            Fx::Gaze { target, .. } => vec![*target],
+            Fx::IkPin { target, pole, .. } => std::iter::once(*target).chain(*pole).collect(),
             Fx::Facing { pivot, tops, head, .. } => std::iter::once(*pivot).chain(tops.iter().copied()).chain(head.map(|h| h.bone)).collect(),
             Fx::Particles(p) => p.bone.into_iter().collect(),
             _ => vec![],
@@ -323,9 +342,10 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
                     set_channel(&mut pose.locals[i], *channel, d * factor + offset);
                 }
             }
-            Fx::CopyRot { bone, source, factor, offset, .. } => {
+            Fx::CopyRot { bone, source, factor, offset, delay, .. } => {
                 if let (Some(i), Some(s)) = (doc.bone_index(*bone), doc.bone_index(*source)) {
-                    let d = wrap_angle(pose.locals[s].rot - doc.bones[s].rot);
+                    let rot = if *delay > 0.0 { past(doc, frame, *delay).locals[s].rot } else { pose.locals[s].rot };
+                    let d = wrap_angle(rot - doc.bones[s].rot);
                     pose.locals[i].rot += d * factor + offset;
                 }
             }
@@ -335,21 +355,21 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
     // المؤثرات المعتمدة على مواضع العالم بالترتيب المكتوب.
     for fx in &doc.fx {
         match fx {
-            Fx::LookAt { bone, target, offset, influence, .. } => {
+            Fx::LookAt { bone, target, offset, influence, delay, .. } => {
                 let (Some(i), Some(t)) = (doc.bone_index(*bone), doc.bone_index(*target)) else { continue };
                 let w = rig::world_part(doc, &pose.locals, &[i, t]);
                 let (ox, oy) = w[i].apply(0.0, 0.0);
-                let (tx, ty) = w[t].apply(0.0, 0.0);
+                let (tx, ty) = if *delay > 0.0 { rig::world_part(doc, &past(doc, frame, *delay).locals, &[t])[t].apply(0.0, 0.0) } else { w[t].apply(0.0, 0.0) };
                 if (tx - ox).hypot(ty - oy) < 1e-3 {
                     continue;
                 }
                 let want = (ty - oy).atan2(tx - ox) + offset;
                 pose.locals[i].rot += rig::turn_sign(doc, &w, i) * wrap_angle(want - w[i].angle()) * influence.clamp(0.0, 1.0);
             }
-            Fx::CopyLoc { bone, source, dx, dy, influence, .. } => {
+            Fx::CopyLoc { bone, source, dx, dy, influence, delay, .. } => {
                 let (Some(i), Some(t)) = (doc.bone_index(*bone), doc.bone_index(*source)) else { continue };
                 let w = rig::world_part(doc, &pose.locals, &[i, t]);
-                let (tx, ty) = w[t].apply(*dx, *dy);
+                let (tx, ty) = if *delay > 0.0 { rig::world_part(doc, &past(doc, frame, *delay).locals, &[t])[t].apply(*dx, *dy) } else { w[t].apply(*dx, *dy) };
                 let (px, py) = match doc.bones[i].parent.and_then(|p| doc.bone_index(p)) {
                     Some(pi) => w[pi].invert().map(|m| m.apply(tx, ty)).unwrap_or((tx, ty)),
                     None => (tx, ty),
@@ -372,7 +392,9 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
                 pose.locals[i].rot += rig::turn_sign(doc, &w, i) * wrap_angle(want - w[i].angle()) * k;
                 pose.locals[i].sx *= 1.0 + (dist / cur - 1.0) * k;
             }
-            Fx::IkPin { chain, target, .. } => {
+            Fx::IkPin { chain, target, blend, pole, .. } => {
+                let k = blend_at(blend, frame);
+                if k <= 0.0 { continue; }
                 let Some(c) = doc.ik_chains.iter().find(|c| c.id == *chain) else { continue };
                 let Some(t) = doc.bone_index(*target) else { continue };
                 let idx: Vec<usize> = c.bones.iter().filter_map(|b| doc.bone_index(*b)).collect();
@@ -381,11 +403,23 @@ fn apply_instant(doc: &Document, frame: f32, pose: &mut Pose, prev: Option<&Pose
                 }
                 let w = rig::world_part(doc, &pose.locals, &[t]);
                 let (tx, ty) = w[t].apply(0.0, 0.0);
+                let before: Vec<f32> = idx.iter().map(|&i| pose.locals[i].rot).collect();
                 if idx.len() == 2 {
-                    rig::solve_two_bone(doc, &mut pose.locals, idx[0], idx[1], tx, ty, c.bend);
+                    let mut bend = c.bend;
+                    if let Some(p) = pole.and_then(|p| doc.bone_index(p)) {
+                        // المفصل يميل لجهة هدف القطب
+                        let w = rig::world_part(doc, &pose.locals, &[p, idx[0]]);
+                        let (rx, ry) = w[idx[0]].apply(0.0, 0.0);
+                        let (px, py) = w[p].apply(0.0, 0.0);
+                        let side = (tx - rx) * (py - ry) - (ty - ry) * (px - rx);
+                        if side.abs() > 1e-3 { bend = if side > 0.0 { -1.0 } else { 1.0 }; }
+                    }
+                    rig::solve_two_bone(doc, &mut pose.locals, idx[0], idx[1], tx, ty, bend);
                 } else {
                     rig::solve_ccd(doc, &mut pose.locals, &idx, tx, ty, 12);
                 }
+                // مزج IK ويا FK
+                if k < 1.0 { for (n, &i) in idx.iter().enumerate() { pose.locals[i].rot = before[n] + crate::geom::wrap_angle(pose.locals[i].rot - before[n]) * k; } }
             }
             Fx::Squash { bone, amount, .. } => {
                 let (Some(i), Some(p)) = (doc.bone_index(*bone), prev) else { continue };
@@ -611,12 +645,13 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
     apply_instant(doc, frame, pose, prev.as_ref());
     let sp = springs(doc);
     if sp.is_empty() {
+        pins(doc, frame, pose);
         return;
     }
     let target = frame.max(0.0).floor() as u32;
     let hit = walls(doc, &sp);
     let windy = doc.fx.iter().any(|f| matches!(f, Fx::Wind { .. }));
-    if let Some(l) = &doc.live { return swing_live(doc, l.t, &sp, &hit, windy, target, pose); }
+    if let Some(l) = &doc.live { swing_live(doc, l.t, &sp, &hit, windy, target, pose); return pins(doc, frame, pose); }
     let key = sim_key(doc);
     let states = CACHE.with(|c| {
         let mut c = c.borrow_mut();
@@ -645,6 +680,39 @@ pub fn apply(doc: &Document, frame: f32, pose: &mut Pose) {
     let (_, prev_st) = states;
     let mut st = prev_st.clone().unwrap_or_else(|| vec![SpringState::default(); sp.len()]);
     step_springs(doc, &sp, &hit, windy, target, pose, &mut st, prev_st.is_none());
+    pins(doc, frame, pose);
+}
+
+/// الوضع قبل `delay` إطار (من المفاتيح) للقيود المتأخرة.
+fn past(doc: &Document, frame: f32, delay: f32) -> Pose {
+    crate::anim::evaluate_keys(doc, (frame - delay).max(0.0))
+}
+
+/// قيمة مزج IK/FK بالإطار (بين المفاتيح خطي).
+pub fn blend_at(keys: &[[f32; 2]], frame: f32) -> f32 {
+    let (Some(a), Some(b)) = (keys.first(), keys.last()) else { return 1.0 };
+    if frame <= a[0] { return a[1]; }
+    if frame >= b[0] { return b[1]; }
+    let i = keys.partition_point(|k| k[0] <= frame).clamp(1, keys.len() - 1);
+    let (a, b) = (keys[i - 1], keys[i]);
+    a[1] + (b[1] - a[1]) * ((frame - a[0]) / (b[0] - a[0]).max(1e-6)).clamp(0.0, 1.0)
+}
+
+/// المسامير: آخر شي، حتى طرف العظمة يبقى بمكانه مهما تحرك الباقي.
+fn pins(doc: &Document, frame: f32, pose: &mut Pose) {
+    for f in &doc.fx {
+        let Fx::Pin { bone, x, y, from, to, .. } = f else { continue };
+        if frame < *from - 0.5 || (*to > *from && frame > *to + 0.5) { continue; }
+        let Some(i) = doc.bone_index(*bone) else { continue };
+        match doc.bones[i].parent.and_then(|p| doc.bone_index(p)) {
+            Some(p) => { rig::solve_two_bone(doc, &mut pose.locals, p, i, *x, *y, 0.0); }
+            None => {
+                let w = rig::world_part(doc, &pose.locals, &[i]);
+                let (tx, ty) = w[i].apply(doc.bones[i].length, 0.0);
+                pose.locals[i].x += x - tx; pose.locals[i].y += y - ty;
+            }
+        }
+    }
 }
 
 /// الأداء الحي: ماكو خط زمني نحاكيه من أوله، فالنوابض تمشي ويا الوقت الحقيقي بنفس خطوة المشروع (المعاينة نفس المكتوب).

@@ -94,6 +94,17 @@ pub struct Strip {
     #[serde(default)]
     pub muted: bool,
     pub tracks: Vec<Track>,
+    /// مسار الشريط (NLA): الأعلى يغلب الأوطى.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane: Option<u32>,
+    /// دخول وخروج تدريجي بالإطارات (مزج بين الحركات).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade_in: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade_out: Option<f32>,
+    /// طبقة حركة: المستخدم يسجّل بيها فوق المفاتيح الأساسية.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub layer: bool,
 }
 
 fn one_u() -> u32 { 1 }
@@ -532,6 +543,9 @@ pub struct Lattice {
     /// عدد النقاط بكل اتجاه (≥2).
     pub cols: u32,
     pub rows: u32,
+    /// قوة المشوه (0 مطفي .. 1 كامل). الفارغ = 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strength: Option<f32>,
     /// مفاتيح الإزاحات: لكل إطار إزاحة كل نقطة (cols*rows).
     pub keys: Vec<LatticeKey>,
 }
@@ -549,6 +563,8 @@ impl Lattice {
         let n = self.count();
         let ks = &self.keys;
         if ks.is_empty() { return vec![[0.0; 2]; n]; }
+        let k = self.strength.unwrap_or(1.0);
+        if k != 1.0 { return Lattice { strength: None, ..self.clone() }.offsets_at(frame).into_iter().map(|o| [o[0] * k, o[1] * k]).collect(); }
         if frame <= ks[0].frame { return ks[0].offs.clone(); }
         if frame >= ks[ks.len() - 1].frame { return ks[ks.len() - 1].offs.clone(); }
         let i = ks.iter().position(|k| k.frame > frame).unwrap_or(ks.len() - 1);
@@ -584,7 +600,11 @@ pub enum LineMod {
     /// يضرب سُمك كل الخطوط.
     Thickness { factor: f32 },
     /// رجفة الخط: النقاط تتهز شوية وتتغير كل `every` إطار (مثل الرسم اليدوي).
-    Boil { amount: f32, #[serde(default = "two")] every: u32 },
+    Boil { amount: f32, #[serde(default = "two")] every: u32,
+        /// بس من تتحرك الشخصية (الرسم الواقف يبقى ثابت).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")] moving: bool,
+        /// تموّج ناعم على طول الخط بدل رجفة كل نقطة لوحدها.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")] smooth: bool },
     /// أطراف الخط ترفع تدريجياً (نسبة طول الخط من كل طرف).
     Taper { amount: f32 },
     /// قلم خط عربي/حبر: السُمك حسب اتجاه الخط عن زاوية رأس القلم. ratio = أرفع جزء.
@@ -689,11 +709,24 @@ pub fn apply_line_mods(mods: &[LineMod], frame: u32, stroke_id: Id, pts: &mut Ve
                 mul.clear();
             }
             LineMod::Thickness { factor } => *width *= factor.max(0.0),
-            LineMod::Boil { amount, every } => {
+            LineMod::Boil { amount, every, smooth, .. } => {
                 let step = frame / every.max(1);
                 let mut s = (stroke_id as u32).wrapping_mul(2654435761) ^ step.wrapping_mul(40503) ^ 0x9E37_79B9;
                 let mut rnd = || { s ^= s << 13; s ^= s >> 17; s ^= s << 5; (s as f32 / u32::MAX as f32) * 2.0 - 1.0 };
-                for p in pts.iter_mut() { p.0 += rnd() * amount; p.1 += rnd() * amount; }
+                if smooth {
+                    // موجتين بطول الخط بطور وتردد يتغيرون كل خطوة: الخط يتنفس بدون خشونة
+                    let (a, b, c, d) = (rnd(), rnd(), rnd() * 3.14, rnd() * 3.14);
+                    let mut len = 0.0f32; let mut last = None::<(f32, f32)>;
+                    for p in pts.iter_mut() {
+                        if let Some(q) = last { len += (p.0 - q.0).hypot(p.1 - q.1); }
+                        last = Some((p.0, p.1));
+                        let k = len / 38.0;
+                        p.0 += amount * (0.6 * (k * (1.3 + 0.3 * a) + c).sin() + 0.4 * (k * 2.7 + d).sin());
+                        p.1 += amount * (0.6 * (k * (1.6 + 0.3 * b) + d).sin() + 0.4 * (k * 2.3 + c).sin());
+                    }
+                } else {
+                    for p in pts.iter_mut() { p.0 += rnd() * amount; p.1 += rnd() * amount; }
+                }
             }
             LineMod::Taper { amount } => {
                 let n = pts.len();
@@ -830,6 +863,11 @@ pub struct ImageMesh {
     /// صلابة كل نقطة 0..1: 1 = تتحرك ويا العظمة الأقوى بس (ما تنعوج).
     #[serde(default)]
     pub rigid: Vec<f32>,
+    /// أماكن خطوط الشبكة على الصورة (0..1). فارغة = متساوية. تتغير بإضافة/حذف خط أو الكثافة المتكيفة.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub us: Vec<f32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub vs: Vec<f32>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]

@@ -13,6 +13,7 @@ pub mod limbs;
 pub mod foot_lock;
 pub mod cleanup;
 pub mod plus;
+pub mod pro;
 pub mod production;
 mod plus_api;
 pub mod cast;
@@ -75,6 +76,8 @@ pub struct Engine {
     pub reveal: Option<Id>,
     /// الي يحرك الشخصية من الكاميرا أو المايك، بين start و stop.
     pub(crate) performers: Vec<perform::Performer>,
+    /// طبقة الحركة المفعّلة للتسجيل (حالة واجهة، ما تنحفظ).
+    pub active_layer: Option<Id>,
 }
 
 fn f(v: &Value, k: &str) -> Result<f32, String> {
@@ -116,7 +119,7 @@ impl Engine {
     }
 
     pub fn new(doc: Document) -> Engine {
-        Engine { doc, assets: HashMap::new(), history: History::default(), revision: 0, saved_revision: 0, drag_origin: None, reveal: None, performers: vec![] }
+        Engine { doc, assets: HashMap::new(), history: History::default(), revision: 0, saved_revision: 0, drag_origin: None, reveal: None, performers: vec![], active_layer: None }
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<(Engine, Vec<String>), String> {
@@ -127,6 +130,7 @@ impl Engine {
     }
 
     pub fn exec(&mut self, cmd: Command) -> Result<Value, String> {
+        let cmd = match self.active_layer { Some(s) => pro::route_keys(&self.doc, s, cmd), None => cmd };
         let r = self.history.exec(&mut self.doc, cmd)?;
         self.revision += 1;
         Ok(r)
@@ -381,7 +385,7 @@ impl Engine {
                 let (x0, y0, x1, y1) = render::strokes_bbox(&self.doc, frame, id, &[]).ok_or("الطبقة فارغة: ارسم شي أول")?;
                 let pad = ((x1 - x0).max(y1 - y0) * 0.06).max(6.0);
                 let mut l = self.doc.layer(id).ok_or("الطبقة غير موجودة")?.clone();
-                l.lattice = Some(Lattice { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2.0 * pad, h: y1 - y0 + 2.0 * pad, cols, rows, keys: vec![] });
+                l.lattice = Some(Lattice { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2.0 * pad, h: y1 - y0 + 2.0 * pad, cols, rows, keys: vec![], strength: None });
                 self.exec(Command::ReplaceLayer { layer: l })?;
                 Ok(Value::Null)
             }
@@ -842,7 +846,7 @@ impl Engine {
                 self.set_library("pose_library", &lib);
                 Ok(json!(lib.len() - 1))
             }
-            "strips" => Ok(json!(self.doc.strips.iter().map(|s| json!({"id": s.id, "name": s.name, "start": s.start, "length": s.length,
+            "strips" => Ok(json!(self.doc.strips.iter().map(|s| json!({"lane": s.lane.unwrap_or(0), "fade_in": s.fade_in.unwrap_or(0.0), "fade_out": s.fade_out.unwrap_or(0.0), "layer": s.layer, "id": s.id, "name": s.name, "start": s.start, "length": s.length,
                 "repeat": s.repeat, "speed": s.speed, "influence": s.influence, "additive": s.additive, "muted": s.muted})).collect::<Vec<_>>())),
             "add_strip" => {
                 // ياخذ حركة من المكتبة ويحطها شريط على الخط الزمني (نسخة مستقلة داخل المشروع)
@@ -853,7 +857,7 @@ impl Engine {
                 let mut strips = self.doc.strips.clone();
                 strips.push(Strip { id, name: item["name"].as_str().unwrap_or("حركة").into(), start: f(a, "start").unwrap_or(0.0),
                     length: item["length"].as_f64().unwrap_or(1.0) as f32, repeat: a.get("repeat").and_then(|v| v.as_u64()).unwrap_or(1).max(1) as u32,
-                    speed: 1.0, influence: 1.0, additive: a.get("additive").and_then(|v| v.as_bool()).unwrap_or(false), muted: false, tracks });
+                    speed: 1.0, influence: 1.0, additive: a.get("additive").and_then(|v| v.as_bool()).unwrap_or(false), muted: false, tracks, lane: None, fade_in: None, fade_out: None, layer: false });
                 self.exec(Command::SetStrips { strips })?;
                 Ok(json!({"id": id}))
             }
@@ -867,6 +871,9 @@ impl Engine {
                 if let Some(v) = a.get("influence").and_then(|v| v.as_f64()) { s.influence = (v as f32).clamp(0.0, 1.0); }
                 if let Some(v) = a.get("additive").and_then(|v| v.as_bool()) { s.additive = v; }
                 if let Some(v) = a.get("muted").and_then(|v| v.as_bool()) { s.muted = v; }
+                if let Some(v) = a.get("lane").and_then(|v| v.as_u64()) { s.lane = Some((v as u32).min(63)); }
+                if let Some(v) = a.get("fade_in").and_then(|v| v.as_f64()) { s.fade_in = (v > 0.0).then_some(v as f32); }
+                if let Some(v) = a.get("fade_out").and_then(|v| v.as_f64()) { s.fade_out = (v > 0.0).then_some(v as f32); }
                 self.exec(Command::SetStrips { strips })?;
                 Ok(Value::Null)
             }
@@ -1456,7 +1463,7 @@ impl Engine {
             }
             _ => match self.rig_call(method, a).or_else(|| self.production_call(method, a)) {
                 Some(r) => r,
-                None => self.plus_call(method, a).unwrap_or_else(|| Err(format!("دالة غير معروفة: {method}"))),
+                None => self.plus_call(method, a).or_else(|| self.pro_call(method, a)).unwrap_or_else(|| Err(format!("دالة غير معروفة: {method}"))),
             },
         }
     }
@@ -1537,12 +1544,12 @@ impl Engine {
         let restw = rig::world(&self.doc, &rig::rest_locals(&self.doc));
         let idx: Vec<usize> = match bones {
             Some(b) => b.iter().filter_map(|x| self.doc.bone_index(*x)).collect(),
-            None => (0..self.doc.bones.len()).filter(|&i| !self.doc.bones[i].hidden).collect(),
+            None => (0..self.doc.bones.len()).collect(),
         };
         let pts: Vec<Pt> = rest.iter().map(|p| Pt { x: p[0], y: p[1], p: 1.0 }).collect();
         let skin = weights::envelope(&self.doc, &restw, &pts, &idx);
         let n = rest.len();
-        l.image.as_mut().unwrap().mesh = Some(ImageMesh { cols, rows, rest, skin, rigid: vec![0.0; n] });
+        l.image.as_mut().unwrap().mesh = Some(ImageMesh { cols, rows, rest, skin, rigid: vec![0.0; n], us: vec![], vs: vec![] });
         Ok(l)
     }
 

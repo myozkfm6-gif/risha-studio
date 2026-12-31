@@ -203,6 +203,17 @@ pub fn paste_motion(doc: &mut Document, who: Option<&str>, m: &Motion, at: f32) 
     Ok(lay(doc, lives, at, &Default::default(), None, false, at > 0.0).1)
 }
 
+/// تعديل الحركة المنسوخة قبل اللصق: قلب يمين/يسار، وتكبير أو تصغير عن أول إطار.
+pub fn adjust(m: &Motion, flip: bool, amount: f32) -> Motion {
+    let mut out = m.clone();
+    let k = amount.clamp(0.0, 2.0);
+    if let Some(first) = m.frames.first() {
+        if k != 1.0 { for q in out.frames.iter_mut() { *q = mix(first, q, k); } }
+    }
+    if flip { for q in out.frames.iter_mut() { *q = mirror(q); } }
+    out
+}
+
 fn mirror(m: &Move) -> Move {
     let a = |v: Option<(f32, f32)>| v.map(|(x, y)| (PI - x, PI - y));
     Move { hip: (-m.hip.0, m.hip.1), foot: [(-m.foot[1].0, m.foot[1].1), (-m.foot[0].0, m.foot[0].1)], knee: [-m.knee[1], -m.knee[0]], lean: -m.lean, head: -m.head, arms: [a(m.arms[1]), a(m.arms[0])] }

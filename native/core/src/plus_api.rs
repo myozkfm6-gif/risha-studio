@@ -18,6 +18,7 @@ impl LayerPlus {
         let o = pt(0.0, 0.0); let (kx, ky) = (pt(1.0, 0.0).0 - o.0, pt(0.0, 1.0).1 - o.1);
         let all = |v: &mut Vec<[f32; 2]>| for p in v.iter_mut() { let q = pt(p[0], p[1]); *p = [q.0, q.1]; };
         if self.patch != 0 { self.patch = m(self.patch); }
+        if self.under != 0 { self.under = m(self.under); }
         if let Some(c) = &mut self.curver { all(&mut c.rest); for k in &mut c.keys { all(&mut k.pts); } if let Some(d) = &mut c.dial { d.id = m(d.id); } }
         if let Some(c) = &mut self.warp { all(&mut c.rest); for k in &mut c.keys { all(&mut k.pts); } if let Some(d) = &mut c.dial { d.id = m(d.id); } }
         if let Some(t) = &mut self.turn {

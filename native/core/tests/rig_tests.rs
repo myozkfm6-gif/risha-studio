@@ -578,7 +578,7 @@ fn pose_moves_ik_target_with_the_leg() {
     let t = e.call("add_bone_world", &json!({"x0": 380.0, "y0": 780.0, "x1": 380.0, "y1": 800.0, "name": "TARGET"})).unwrap()["id"].as_u64().unwrap();
     let cid = e.doc.alloc();
     e.doc.ik_chains.push(IkChain { id: cid, name: "رجل".into(), bones: vec![th, sh], bend: 0.0 });
-    e.doc.fx.push(risha_core::fx::Fx::IkPin { id: 0, chain: cid, target: t });
+    e.doc.fx.push(risha_core::fx::Fx::IkPin { id: 0, chain: cid, target: t, blend: vec![], pole: None });
     let foot = |e: &Engine, f: f32| {
         let c = render::frame_ctx(&e.doc, f);
         let i = e.doc.bone_index(sh).unwrap();
@@ -719,7 +719,7 @@ fn lying_down_turns_the_whole_body() {
     let chain = d.alloc();
     d.ik_chains.push(IkChain { id: chain, name: "leg".into(), bones: vec![t, s], bend: 1.0 });
     let fx = d.alloc();
-    d.fx.push(risha_core::fx::Fx::IkPin { id: fx, chain, target: base });
+    d.fx.push(risha_core::fx::Fx::IkPin { id: fx, chain, target: base, blend: vec![], pole: None });
     let mut e = Engine::new(d);
     let at = |e: &Engine, f: f32| { let l = risha_core::anim::evaluate(&e.doc, f).locals; risha_core::rig::world(&e.doc, &l) };
     let ix = |e: &Engine, id: Id| e.doc.bone_index(id).unwrap();

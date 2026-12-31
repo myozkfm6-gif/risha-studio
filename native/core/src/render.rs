@@ -556,9 +556,35 @@ fn emit_liquid(doc: &Document, ctx: &FrameCtx, how: &Emit, strokes: &[Stroke], s
     }
 }
 
+/// أقفاص المشوهات الأب (تسلسل المشوهات) بالإطار.
+fn parent_cages<'a>(doc: &'a Document, layer: &Layer, frame: f32) -> Vec<(&'a crate::model::Lattice, Vec<[f32; 2]>)> {
+    let mut out = vec![];
+    let mut at = layer.plus.as_ref().map_or(0, |p| p.under);
+    while at != 0 && out.len() < 8 {
+        let Some(l) = doc.layer(at) else { break };
+        if let Some(lt) = &l.lattice { out.push((lt, lt.offsets_at(frame))); }
+        at = l.plus.as_ref().map_or(0, |p| p.under);
+    }
+    out
+}
+
+/// هل العظام واقفة بين الإطار الي قبل وهذا؟
+fn resting(doc: &Document, ctx: &FrameCtx, frame: f32) -> bool {
+    let other = crate::anim::evaluate_keys(doc, if frame >= 1.0 { frame - 1.0 } else { frame + 1.0 });
+    let now = crate::anim::evaluate_keys(doc, frame);
+    let _ = ctx;
+    now.locals.iter().zip(&other.locals).all(|(a, b)| (a.x - b.x).abs() < 0.05 && (a.y - b.y).abs() < 0.05 && (a.rot - b.rot).abs() < 0.001 && (a.sx - b.sx).abs() < 0.001 && (a.sy - b.sy).abs() < 0.001)
+        && now.layer_move == other.layer_move
+}
+
 fn emit_strokes(doc: &Document, ctx: &FrameCtx, how: &Emit, strokes: &[Stroke], src: &Layer, parts: Parts, out: &mut Vec<f32>, count: &mut u32) {
     let Emit { li, layer, frame, fi, view, lmove, hook_off, blend } = how; let frame = *frame;
     let bent = crate::plus::deform(doc, ctx, layer, frame);
+    let cages = parent_cages(doc, layer, frame);
+    // رجفة «بس وقت الحركة»: إذا الشخصية واقفة ينشال التأثير
+    let still = layer.line_mods.iter().any(|m| matches!(m, crate::model::LineMod::Boil { moving: true, .. })) && resting(doc, ctx, frame);
+    let calm: Vec<crate::model::LineMod>;
+    let mods: &[crate::model::LineMod] = if still { calm = layer.line_mods.iter().filter(|m| !matches!(m, crate::model::LineMod::Boil { moving: true, .. })).cloned().collect(); &calm } else { &layer.line_mods };
     for s in strokes {
         let tint = prepared(doc, ctx, s, frame.max(0.0), bent.as_ref()); let s = tint.as_ref().unwrap_or(s);
         let mut pts = posed_points(doc, ctx, src, s);
@@ -566,6 +592,7 @@ fn emit_strokes(doc: &Document, ctx: &FrameCtx, how: &Emit, strokes: &[Stroke], 
             let offs = lt.offsets_at(frame.max(0.0));
             for p in pts.iter_mut() { let (x, y) = lt.deform(&offs, p.0, p.1); p.0 = x; p.1 = y; }
         }
+        for (lt, offs) in &cages { for p in pts.iter_mut() { let (x, y) = lt.deform(offs, p.0, p.1); p.0 = x; p.1 = y; } }
         if let Some(m) = lmove { for p in pts.iter_mut() { let (x, y) = m.apply(p.0, p.1); p.0 = x; p.1 = y; } }
         if *hook_off != (0.0, 0.0) { for p in pts.iter_mut() { p.0 += hook_off.0; p.1 += hook_off.1; } }
         let alpha = s.opacity;
@@ -653,7 +680,7 @@ fn emit_strokes(doc: &Document, ctx: &FrameCtx, how: &Emit, strokes: &[Stroke], 
             if let Some((a, b)) = part { pts = crate::plus::cut_line(&pts, a, b); if pts.len() < 2 { continue; } }
             let mut width = s.width;
             let mut mul = vec![];
-            if !layer.line_mods.is_empty() { crate::model::apply_line_mods(&layer.line_mods, *fi, s.id, &mut pts, &mut width, &mut mul); }
+            if !layer.line_mods.is_empty() { crate::model::apply_line_mods(mods, *fi, s.id, &mut pts, &mut width, &mut mul); }
             // نمط متقطع/منقّط: الخط يطلع قطع، كل قطعة مضلع لوحدها
             let pieces = if layer.line_mods.is_empty() { None } else { crate::model::dash_split(&layer.line_mods, &pts, width) };
             let pieces = pieces.unwrap_or_else(|| vec![pts]);
@@ -830,14 +857,19 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
                         const N: u32 = 20;
                         let rest = (0..=N).flat_map(|j| (0..=N).map(move |i| (i, j))).map(|(i, j)| { let q = im.apply(r[2] * i as f32 / N as f32, r[3] * j as f32 / N as f32); [q.0, q.1] }).collect::<Vec<_>>();
                         let skin = layer.bone.map_or(vec![], |b| vec![SkinW::two(b, 1.0, 0, 0.0); rest.len()]);
-                        ImageMesh { cols: N, rows: N, rest, skin, rigid: vec![] }
+                        ImageMesh { cols: N, rows: N, rest, skin, rigid: vec![], us: vec![], vs: vec![] }
                     });
                     for p in m.rest.iter_mut() { let q = d.apply(p[0], p[1]); *p = [q.0, q.1]; }
                     m
                 });
                 if let Some(mesh) = soft.as_ref().or(img.mesh.as_ref()) {
-                    out.extend_from_slice(&[ITEM_MESH, li as f32, img.asset as f32, 1.0, blend, r[0], r[1], r[2], r[3], mesh.cols as f32, mesh.rows as f32]);
-                    for (x, y) in posed_mesh(doc, &ctx, mesh) {
+                    let mut posed = posed_mesh(doc, &ctx, mesh);
+                    for (lt, offs) in parent_cages(doc, layer, frame.max(0.0)) { for p in posed.iter_mut() { *p = lt.deform(&offs, p.0, p.1); } }
+                    let (mut cols, mut rows) = (mesh.cols, mesh.rows);
+                    // خطوط شبكة غير متساوية: الرسام يريدها متساوية
+                    if !mesh.us.is_empty() || !mesh.vs.is_empty() { (cols, rows, posed) = crate::pro::resample(mesh, &posed); }
+                    out.extend_from_slice(&[ITEM_MESH, li as f32, img.asset as f32, 1.0, blend, r[0], r[1], r[2], r[3], cols as f32, rows as f32]);
+                    for (x, y) in posed {
                         // حركة الطبقة والخطاف تشيل الصورة المثنية مثل ما تشيل الصورة العادية
                         let (x, y) = if soft.is_some() { let (x, y) = lmove.as_ref().map_or((x, y), |m| m.apply(x, y)); (x + hook_off.0, y + hook_off.1) } else { (x, y) };
                         let (x, y) = view.map_or((x, y), |v| v.apply(x, y));

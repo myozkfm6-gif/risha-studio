@@ -263,7 +263,7 @@ pub fn build(doc: &mut Document, asset: Id, img: &Rgba, j: &[P], name: &str) -> 
         let mut s = SkinW::two(id(0).0, id(0).1, id(1).0, id(1).1); s.b2 = id(2).0; s.w2 = id(2).1; skin.push(s);
     } }
     let lid = doc.alloc(); let mut l = Layer::new_draw(lid, name); l.kind = LayerKind::Image; l.cells.clear();
-    l.image = Some(ImagePart { asset, regions: vec![[0.0, 0.0, w, h]], region: 0, x: ox + w * k * 0.5, y: oy + h * k * 0.5, rot: 0.0, sx: k, sy: k, mesh: Some(ImageMesh { cols, rows, rigid: vec![0.0; rest.len()], rest, skin }) });
+    l.image = Some(ImagePart { asset, regions: vec![[0.0, 0.0, w, h]], region: 0, x: ox + w * k * 0.5, y: oy + h * k * 0.5, rot: 0.0, sx: k, sy: k, mesh: Some(ImageMesh { cols, rows, rigid: vec![0.0; rest.len()], rest, skin, us: vec![], vs: vec![] }) });
     doc.layers.push(l);
     Ok(serde_json::json!({"layer": lid, "root": root, "bones": doc.bones.len() - start}))
 }

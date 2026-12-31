@@ -124,12 +124,18 @@ pub fn bone_segment(doc: &Document, w: &[Affine], i: usize) -> ((f32, f32), (f32
 
 /// أقرب عظمة لنقطة (للتحديد باللمس): يعيد (index, المسافة).
 pub fn pick_bone(doc: &Document, w: &[Affine], x: f32, y: f32) -> Option<(usize, f32)> {
-    pick_bone_of(doc, w, x, y, None)
+    // للحسابات (ربط تلقائي): كل العظام حتى المخفية بصرياً
+    nearest(doc, w, x, y, None, true)
 }
 
 pub fn pick_bone_of(doc: &Document, w: &[Affine], x: f32, y: f32, only: Option<&std::collections::HashSet<Id>>) -> Option<(usize, f32)> {
+    // للمس: المخفية ما تنلمس
+    nearest(doc, w, x, y, only, false)
+}
+
+fn nearest(doc: &Document, w: &[Affine], x: f32, y: f32, only: Option<&std::collections::HashSet<Id>>, hidden: bool) -> Option<(usize, f32)> {
     let mut best: Option<(usize, f32)> = None;
-    for i in (0..doc.bones.len()).filter(|&i| !doc.bones[i].hidden && only.map_or(true, |o| o.contains(&doc.bones[i].id))) {
+    for i in (0..doc.bones.len()).filter(|&i| (hidden || !doc.bones[i].hidden) && only.map_or(true, |o| o.contains(&doc.bones[i].id))) {
         let ((ax, ay), (bx, by)) = bone_segment(doc, w, i);
         let (d2, _) = seg_dist2(x, y, ax, ay, bx, by);
         let d = d2.sqrt();

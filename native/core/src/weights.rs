@@ -41,7 +41,8 @@ pub fn auto(doc: &mut Document, layer: Id, bones: Option<&[Id]>) -> Result<usize
     let rest = rig::world(doc, &rig::rest_locals(doc));
     let idx: Vec<usize> = match bones {
         Some(b) => b.iter().filter_map(|x| doc.bone_index(*x)).collect(),
-        None => (0..doc.bones.len()).filter(|&i| !doc.bones[i].hidden).collect(),
+        // إخفاء العظمة بصري بس: الأوزان تنحسب على كل العظام
+        None => (0..doc.bones.len()).collect(),
     };
     if idx.is_empty() {
         return Err("ما في عظام مختارة".into());
