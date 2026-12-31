@@ -391,6 +391,9 @@ pub struct Exported { pub bytes: Vec<u8>, pub ext: &'static str, pub notes: Vec<
 pub fn export(doc: &Document, raw_assets: &HashMap<u64, Vec<u8>>, target: Target, mut progress: impl FnMut(f32)) -> Result<Exported, String> {
     if target == Target::MohoRig { let flat = crate::facing::baked(doc); let r = crate::import::moho_back::export(flat.as_ref().unwrap_or(doc), raw_assets); progress(1.0); return r; }
     if target == Target::MohoBones { return crate::moho_bones::export(doc, progress); }
+    // «ملف موهو» العادي: يمر من نفس الكاتب (قوالب ملف موهو حقيقي) حتى موهو يفتحه؛
+    // الخبز إطار بإطار يبقى بس إذا الكاتب ما يكدر (مثلاً شخصية من صور).
+    if target == Target::Moho { if let Ok(out) = crate::moho_bones::export_with(doc, false, |_| {}) { progress(1.0); return Ok(out); } }
     let n = doc.frames.max(1);
     let mut frames = Vec::with_capacity(n as usize);
     for f in 0..n {
@@ -703,7 +706,7 @@ pub fn moho_project(doc: &Document, frames: &[Vec<VLayer>], out: &mut dyn std::i
     let xy = |p: (f32, f32)| format!("{{\"x\":{},\"y\":{}}}", r5((p.0 - w / 2.0) / k), r5((h / 2.0 - p.1) / k));
     let n = frames.len();
     let bg = col01(doc.background);
-    write!(out, "{{\"project_data\":{{\"width\":{},\"height\":{},\"fps\":{},\"start_frame\":1,\"end_frame\":{},\"back_color\":{{\"r\":{:.4},\"g\":{:.4},\"b\":{:.4},\"a\":1.0}},\"generator\":\"Risha Studio\"}},\"layers\":[",
+    write!(out, "{{\"mime_type\":\"application/x-vnd.lm_mohodoc\",\"version\":1045,\"major_version\":1,\"rev_version\":0,\"project_data\":{{\"width\":{},\"height\":{},\"fps\":{},\"start_frame\":1,\"end_frame\":{},\"back_color\":{{\"r\":{:.4},\"g\":{:.4},\"b\":{:.4},\"a\":1.0}},\"generator\":\"Risha Studio\"}},\"layers\":[",
         doc.width, doc.height, doc.fps.max(1), n, bg[0], bg[1], bg[2])?;
     // ترتيب الطبقات: حسب أول ظهور
     let laid: Vec<HashMap<(usize, usize), &VLayer>> = frames.iter().map(|fl| passes(fl).into_iter().collect()).collect();

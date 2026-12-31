@@ -145,10 +145,13 @@ impl Dial {
     }
 }
 
-pub fn export(src: &Document, mut progress: impl FnMut(f32)) -> Result<Exported, String> {
+pub fn export(src: &Document, progress: impl FnMut(f32)) -> Result<Exported, String> { export_with(src, true, progress) }
+
+/// `need_bones` = false: مشروع بدون عظام ينكتب بنفس قوالب موهو (كل شي على عظمة «ثابت»).
+pub fn export_with(src: &Document, need_bones: bool, mut progress: impl FnMut(f32)) -> Result<Exported, String> {
     let flat = crate::facing::baked(src);
     let doc = flat.as_ref().unwrap_or(src);
-    if doc.bones.is_empty() { return Err("المشروع ما بي عظام. اختر «رسم جاهز بدون عظام».".into()); }
+    if need_bones && doc.bones.is_empty() { return Err("المشروع ما بي عظام. اختر «رسم جاهز بدون عظام».".into()); }
     // الشخصية المقصوصة من صور PNG: صورها ما تنكتب بملف موهو، فما نطلع ملف ناقص ونسكت
     let images = src.layers.iter().filter(|l| l.visible && l.image.is_some()).count();
     let drawn = src.layers.iter().filter(|l| l.visible && l.image.is_none() && l.cells.iter().any(|c| !c.strokes.is_empty())).count();
@@ -638,7 +641,12 @@ pub fn export(src: &Document, mut progress: impl FnMut(f32)) -> Result<Exported,
     let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).large_file(true);
     z.start_file("Project.mohoproj", o).map_err(|e| e.to_string())?;
     {
-        let tree = Value::Object(root).to_string();
+        // موهو يتعرف على الملف من رأسه: نكتب حقول الرأس أول شي وبنفس ترتيب ملفاته
+        let mut head = String::from("{");
+        for k in ["mime_type", "version", "major_version", "rev_version", "comment", "doc_uuid", "created_date", "modified_date", "project_data"] {
+            if let Some(v) = root.remove(k) { head.push_str(&format!("\"{k}\":{v},")); }
+        }
+        let tree = head + &Value::Object(root).to_string()[1..];
         let mut w = std::io::BufWriter::new(&mut z);
         let err = |e: std::io::Error| e.to_string();
         let mut rest = tree.as_str();
