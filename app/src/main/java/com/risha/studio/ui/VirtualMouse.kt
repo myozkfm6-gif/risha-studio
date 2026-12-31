@@ -87,7 +87,7 @@ class MouseLayer(context: Context, private val forward: (MotionEvent) -> Boolean
     private val arrow = Path()
 
     fun center() {
-        cx = width / 2f; cy = height / 2f
+        if (width == 0) { cx = -1f; cy = -1f } else { cx = width / 2f; cy = height / 2f }
         invalidate()
     }
 

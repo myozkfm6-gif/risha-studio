@@ -54,6 +54,7 @@ tapbar "تحريك وإنتاج"; sleep 4; shot 12-production; dump production
 tapbar "حالة العظام"; shot 13-bones
 tap "إخفاء الكل"; shot 14-hidden
 adb shell input keyevent 4; sleep 2
+tapbar "حالة العظام"
 tap "إظهار الكل"; shot 15-shown
 tap "إخفاء الكل"
 # إغلاق وفتح: الإخفاء لازم يبقى محفوظ
