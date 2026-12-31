@@ -31,6 +31,7 @@ if hits:
 P
 }
 tap() { xy=$(find_xy "$1"); if [ -n "$xy" ]; then adb shell input tap $xy; else echo "MISSING $1" >> $out/missing.txt; fi; sleep 3; }
+openp() { adb shell input swipe 540 1900 540 500 400; sleep 3; tap "sample"; sleep 9; }
 restart
 shot 01-home; dump home
 # أسحب شريط الأزرار إذا الزر خارج الشاشة
@@ -42,7 +43,7 @@ tapbar() {
   done
   echo "MISSING $1" >> $out/missing.txt
 }
-tap "sample"; sleep 6; shot 02-workspace; dump workspace
+openp; shot 02-workspace; dump workspace
 read W H < <(size 02-workspace)
 tapbar "أدوات الاستوديو"; shot 03-tools-weights
 i=4; for t in "شبكة الصورة" "المشوهات" "IK و FK" "القيود والحركة" "العصي والتبديل" "طبقات الحركة" "المنحنيات" "الحلقات والمزيد"; do
@@ -56,7 +57,7 @@ adb shell input keyevent 4; sleep 2
 tap "إظهار الكل"; shot 15-shown
 tap "إخفاء الكل"
 # إغلاق وفتح: الإخفاء لازم يبقى محفوظ
-adb shell input keyevent 3; sleep 5; restart; tap "sample"; sleep 6
+adb shell input keyevent 3; sleep 5; restart; openp
 tapbar "تحريك وإنتاج"; sleep 4; tapbar "حالة العظام"; shot 16-reopen
 tap "إغلاق"
 tapbar "ماوس متحرك"; shot 17-mouse
