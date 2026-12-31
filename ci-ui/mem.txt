@@ -1,0 +1,25 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 725606 Realtime: 725606
+
+** MEMINFO in pid 8921 [com.risha.studio] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    23308    23272        0       48    24648    32144    26955     1722
+  Dalvik Heap    17836    17744       28      195    18772    16608     8320     8288
+ Dalvik Other     7333     5936        8        8     8984                           
+        Stack     1688     1688        0        0     1692                           
+       Ashmem       28        0        0        0      400                           
+    Other dev       22        4       16        0      328                           
+     .so mmap     2862      276      188       17    38764                           
+    .jar mmap     2544        0      224        0    36680                           
+    .apk mmap     7899      292     7388        0     9604                           
+    .ttf mmap      402        0      204        0     1120                           
+    .dex mmap       17        0        0        0      772                           
+    .oat mmap       49        0        0        0     1680                           
+    .art mmap     8260     5764     1424      163    21552                           
+   Other mmap      588        8      424        0     2644                           
+      Unknown    45113    45104        0        0    45480                           
+        TOTAL   118380   100088     9904      431   213120    48752    35275    10010
+ 
+ App Summary
