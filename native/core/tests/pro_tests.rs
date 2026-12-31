@@ -264,3 +264,20 @@ fn moho_file_is_a_plain_zip_with_the_header_first() {
     z.by_name("Project.mohoproj").unwrap().read_to_string(&mut t).unwrap();
     assert!(t.starts_with("{\"mime_type\":\"application/x-vnd.lm_mohodoc\",\"version\":1045,"), "{}", &t[..120]);
 }
+
+#[test]
+fn angle_switch_chain_spring_shake_and_deformer_guard() {
+    let (mut e, a, b, l) = arm();
+    let sw = call(&mut e, "spring_chain", json!({"bone": a, "part": "hair"}));
+    assert_eq!(sw.as_u64(), Some(2), "زنبرك لكل عظمة بالسلسلة");
+    assert_eq!(e.doc.fx.len(), 2);
+    call(&mut e, "spring_chain", json!({"bone": a, "on": false}));
+    assert!(e.doc.fx.is_empty());
+    call(&mut e, "shake_preset", json!({"kind": "quake", "frame": 4}));
+    assert_eq!(e.doc.fx.len(), 1);
+    call(&mut e, "shake_preset", json!({"kind": "off", "frame": 4}));
+    assert!(e.doc.fx.is_empty());
+    // طبقة بلا قفص تشويه ما تصير أب
+    assert!(e.call("deformer_set", &json!({"layer": l, "under": l})).is_err());
+    assert!(e.call("smart_gain", &json!({"bone": b, "gain": 2.0})).is_err(), "مو عظمة ذكية");
+}
