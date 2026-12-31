@@ -18,7 +18,7 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - name: Build
         run: |
-          rustup target add x86_64-linux-android
+          rustup target add x86_64-linux-android && pip install --break-system-packages pillow numpy
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865" "platforms;android-36" > /dev/null
           ./gradlew --no-daemon -q :app:assembleDebug -Prisha.device=true
           mkdir -p /tmp/sample && cargo build --release -q --manifest-path .github/ui-check/gen/Cargo.toml
@@ -41,7 +41,7 @@ jobs:
         if: always()
         run: |
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          rm -rf /tmp/shots; cp -r ci-ui /tmp/shots
+          [ -d ci-ui ] || exit 0; rm -rf /tmp/shots; cp -r ci-ui /tmp/shots
           git fetch -q origin "$GITHUB_REF_NAME"; git reset -q --hard FETCH_HEAD
           rm -rf ci-ui; cp -r /tmp/shots ci-ui
           git add -A -f ci-ui; git commit -qm "لقطات فحص الواجهة" ; git push -q origin HEAD:"$GITHUB_REF_NAME"
