@@ -184,6 +184,7 @@ final class Extras {
         GridLayout tp = a.grid(3);
         String[] ready = {"بيت", "سيارة", "طيارة", "أشجار", "حديقة", "غرفة نوم", "صالة", "قارب", "صاروخ"};
         for (int i = 0; i < ready.length; i++) a.commandCell(tp, ready[i], "template", i);
+        privateTemplate(a, tp, "ذئب", "wolf.budt");
         a.title("العمارة");
         GridLayout b = a.grid(2);
         numberCell(a, b, "جدار", "gen_wall", new String[]{"الطول", "الارتفاع", "السمك"}, 3, 1.6f, 0.15f);
@@ -284,6 +285,24 @@ final class Extras {
         File d = new File(a.getFilesDir(), name);
         d.mkdirs();
         return d;
+    }
+
+    // قالب من ملف خاص ينحط بـ private-assets وقت البناء (ما بالمستودع)
+    private static void privateTemplate(MainActivity a, GridLayout g, String text, String file) {
+        byte[] data;
+        try (java.io.InputStream in = a.getAssets().open(file)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] part = new byte[65536];
+            for (int n; (n = in.read(part)) > 0; ) out.write(part, 0, n);
+            data = out.toByteArray();
+        } catch (java.io.IOException e) {
+            return;
+        }
+        a.cell(g, text, g.getColumnCount(), v -> a.gl.queueEvent(() -> {
+            String error = Core.importFile(a.vp.core, file, data);
+            a.vp.refresh();
+            a.runOnUiThread(() -> { a.toast(error.isEmpty() ? "انضاف" : error); a.show(4); });
+        }));
     }
 
     private static void library(MainActivity a, String dir, String title, boolean whole) {

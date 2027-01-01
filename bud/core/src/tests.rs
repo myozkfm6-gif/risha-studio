@@ -1622,3 +1622,30 @@ fn templates_build_colored_smooth_parts() {
     assert!(s.command("template", &[0.0]));
     assert!(s.stage.lights.len() >= 3);
 }
+
+#[test]
+fn budt_template_imports_with_colors_and_lights() {
+    let mut f = b"BUDT".to_vec();
+    f.extend(1u32.to_le_bytes());
+    f.extend(2u32.to_le_bytes());
+    f.extend(b"ab");
+    f.extend(3u32.to_le_bytes());
+    f.extend(1u32.to_le_bytes());
+    for v in [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0] {
+        f.extend(v.to_le_bytes());
+    }
+    for i in 0..3u32 {
+        f.extend(i.to_le_bytes());
+    }
+    let mut s = crate::scene::Scene::new();
+    s.import("x.budt", &f).unwrap();
+    let o = s.objects.last().unwrap();
+    assert_eq!((o.name.as_str(), o.mesh.pos.len(), o.mesh.tris.len()), ("ab", 3, 1));
+    assert_eq!(o.mesh.paint.colors[1], [0.0, 1.0, 0.0]);
+    assert!(s.stage.lights.len() >= 3 && !s.objects[0].visible);
+    // ملف مقصوص أو رقم رأس غلط يترفض
+    assert!(s.import("x.budt", &f[..f.len() - 1]).is_err());
+    let n = f.len();
+    f[n - 4..].copy_from_slice(&9u32.to_le_bytes());
+    assert!(s.import("x.budt", &f).is_err());
+}

@@ -21,6 +21,78 @@ impl Scene {
         true
     }
 
+    /// يحط أجزاء القالب بأضوائه؛ الكرة الأولية تنخفي والكاميرا تحتضنه
+    fn place_template<S: AsRef<str>>(&mut self, parts: Vec<(S, crate::mesh::Mesh)>) {
+        let fresh = self.objects.len() == 1 && self.objects[0].version == 1;
+        if fresh {
+            self.objects[0].visible = false;
+        }
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for (name, m) in parts {
+            let (a, b) = m.bounds();
+            lo = [0, 1, 2].map(|i| lo[i].min(a[i]));
+            hi = [0, 1, 2].map(|i| hi[i].max(b[i]));
+            self.place_new(name.as_ref(), m);
+        }
+        if fresh {
+            let mid = add(self.cursor, mul(add(lo, hi), 0.5));
+            let cam = self.stage.cam();
+            cam.target = mid;
+            let radius = len(sub(hi, lo)) * 0.5;
+            cam.eye = add(mid, mul(norm([0.55, 0.38, 1.0]), radius * 4.1));
+        }
+        if self.stage.lights.len() < 3 {
+            let mut warm = crate::cinema::Light::new(1);
+            (warm.pos, warm.color, warm.power) = ([2.6, 3.0, 2.4], [1.0, 0.78, 0.52], 3.0);
+            let mut cool = crate::cinema::Light::new(1);
+            (cool.pos, cool.color, cool.power, cool.shadow) = ([-2.8, 2.2, 1.6], [0.50, 0.68, 1.0], 2.0, false);
+            self.stage.lights.push(warm);
+            self.stage.lights.push(cool);
+        }
+    }
+
+    /// قالب من ملف ‎.budt: أجزاء ملونة جاهزة
+    pub(crate) fn import_template(&mut self, data: &[u8]) -> Result<(), String> {
+        let bad = || "ملف القالب تالف".to_string();
+        let mut at = 0usize;
+        let mut take = |n: usize| -> Result<&[u8], String> {
+            let end = at.checked_add(n).ok_or_else(bad)?;
+            let out = data.get(at..end).ok_or_else(bad)?;
+            at = end;
+            Ok(out)
+        };
+        if take(4)? != b"BUDT" {
+            return Err(bad());
+        }
+        let word = |b: &[u8]| u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        let count = word(take(4)?).min(64);
+        let mut parts = Vec::new();
+        for _ in 0..count {
+            let n = word(take(4)?) as usize;
+            let name = String::from_utf8_lossy(take(n.min(200))?).into_owned();
+            let (nv, nt) = (word(take(4)?) as usize, word(take(4)?) as usize);
+            if nv > 500_000 || nt > 1_000_000 {
+                return Err(bad());
+            }
+            let mut vecs = |k: usize| -> Result<Vec<[u8; 12]>, String> { Ok(take(k * 12)?.chunks_exact(12).map(|c| c.try_into().unwrap()).collect()) };
+            let floats = |c: &[u8; 12]| [0, 4, 8].map(|o| f32::from_bits(word(&c[o..o + 4])));
+            let pos: Vec<[f32; 3]> = vecs(nv)?.iter().map(floats).collect();
+            let col: Vec<[f32; 3]> = vecs(nv)?.iter().map(floats).collect();
+            let tris: Vec<[u32; 3]> = vecs(nt)?.iter().map(|c| [0, 4, 8].map(|o| word(&c[o..o + 4]))).collect();
+            if pos.iter().flatten().any(|v| !v.is_finite()) || tris.iter().flatten().any(|&i| i as usize >= nv) {
+                return Err(bad());
+            }
+            let mut m = crate::mesh::Mesh::new(pos, tris);
+            m.paint.colors = col;
+            parts.push((name, m));
+        }
+        if parts.is_empty() {
+            return Err(bad());
+        }
+        self.place_template(parts);
+        Ok(())
+    }
+
     pub(crate) fn build_command(&mut self, name: &str, a: &[f32]) -> Option<bool> {
         let arg = |i: usize, d: f32| a.get(i).copied().filter(|v| v.is_finite()).unwrap_or(d);
         let sel = self.selected.clone();
@@ -74,33 +146,7 @@ impl Scene {
                 if parts.is_empty() {
                     return Some(false);
                 }
-                let fresh = self.objects.len() == 1 && self.objects[0].version == 1;
-                if fresh {
-                    self.objects[0].visible = false;
-                }
-                let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
-                for (name, m) in parts {
-                    let (a, b) = m.bounds();
-                    lo = [0, 1, 2].map(|i| lo[i].min(a[i]));
-                    hi = [0, 1, 2].map(|i| hi[i].max(b[i]));
-                    self.place_new(name, m);
-                }
-                if fresh {
-                    // الكاميرا تحتضن القالب كله
-                    let mid = add(self.cursor, mul(add(lo, hi), 0.5));
-                    let cam = self.stage.cam();
-                    cam.target = mid;
-                    let radius = len(sub(hi, lo)) * 0.5;
-                    cam.eye = add(mid, mul(norm([0.55, 0.38, 1.0]), radius * 4.1));
-                }
-                if self.stage.lights.len() < 3 {
-                    let mut warm = crate::cinema::Light::new(1);
-                    (warm.pos, warm.color, warm.power) = ([2.6, 3.0, 2.4], [1.0, 0.78, 0.52], 3.0);
-                    let mut cool = crate::cinema::Light::new(1);
-                    (cool.pos, cool.color, cool.power, cool.shadow) = ([-2.8, 2.2, 1.6], [0.50, 0.68, 1.0], 2.0, false);
-                    self.stage.lights.push(warm);
-                    self.stage.lights.push(cool);
-                }
+                self.place_template(parts);
                 true
             }
             "gen_scatter" => {

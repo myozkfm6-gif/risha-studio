@@ -11,3 +11,4 @@ examples-src/private/
 app/private-assets/
 app/market-assets/
 .kotlin/
+bud/private-assets/

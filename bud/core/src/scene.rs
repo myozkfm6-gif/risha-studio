@@ -810,6 +810,9 @@ impl Scene {
         if lower.ends_with(".blend") {
             return self.import_blend(data);
         }
+        if lower.ends_with(".budt") {
+            return self.import_template(data);
+        }
         // مشروع «بُعد»: نضيف مجسماته للمشهد الحالي بألوانها
         if lower.ends_with(".bud") {
             let mut other = Scene::load(data)?;
