@@ -1,15 +1,2 @@
 MISSING انثر نسخ…
 MISSING تمام
-MISSING 480
-MISSING صيّر صورة PNG
-MISSING save-button
-MISSING png
-MISSING صيّر فيديو MP4
-MISSING save-button
-MISSING mp4
-MISSING أوزان تلقائية لكل المجسمات
-MISSING ارسم وزن
-MISSING احسب المحاكاة من جديد
-MISSING طاولة
-MISSING جدار…
-MISSING طبّق
