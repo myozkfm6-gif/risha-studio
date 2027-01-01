@@ -234,3 +234,24 @@ fn notes_states_arc() {
     ok(&mut e, "state_remove", json!({"name": "مشي"}));
     assert_eq!(ok(&mut e, "motion_arc", json!({"bone": upper})).as_array().unwrap().len(), 48);
 }
+
+#[test]
+fn gltf_shade_board() {
+    let (mut e, l, upper, _) = arm();
+    ok(&mut e, "shade_set", json!({"layer": l, "frame": 0, "ids": [1], "soft": 12}));
+    assert_eq!(cell(&e, l)[0].shade.unwrap().soft, 12.0);
+    ok(&mut e, "board_set", json!({"panels": [{"frame": 0, "seconds": 2, "action": "يدخل"}]}));
+    assert_eq!(more::read(&e.doc).board.len(), 1);
+    ok(&mut e, "exec", json!({"op": "set_key", "target": {"type": "bone", "id": upper}, "channel": "rot", "frame": 10, "value": 1.0}));
+    let out = risha_core::gltf::export(&e.doc, |_| {}).unwrap();
+    let b = &out.bytes;
+    assert_eq!(&b[0..4], b"glTF");
+    assert_eq!(u32::from_le_bytes(b[8..12].try_into().unwrap()) as usize, b.len());
+    let n = u32::from_le_bytes(b[12..16].try_into().unwrap()) as usize;
+    let j: Value = serde_json::from_slice(&b[20..20 + n]).unwrap();
+    assert_eq!(j["skins"][0]["joints"].as_array().unwrap().len(), 3);
+    assert!(!j["animations"][0]["channels"].as_array().unwrap().is_empty());
+    let tris = risha_core::gltf::triangulate(&[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (2.0, 1.0), (0.0, 4.0)]);
+    let area: f32 = tris.iter().map(|t| { let p = [(0.0f32, 0.0f32), (4.0, 0.0), (4.0, 4.0), (2.0, 1.0), (0.0, 4.0)]; let (a, b, c) = (p[t[0]], p[t[1]], p[t[2]]); ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs() / 2.0 }).sum();
+    assert!((area - 10.0).abs() < 1e-4, "{area}");
+}

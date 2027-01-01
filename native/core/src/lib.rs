@@ -60,6 +60,7 @@ pub mod strokeops;
 pub mod studio_tools;
 pub mod moho_extras;
 pub mod more;
+pub mod gltf;
 
 use command::{Command, History};
 use model::*;

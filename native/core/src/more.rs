@@ -54,7 +54,12 @@ pub struct More {
     #[serde(default)] pub notes: BTreeMap<Id, String>,
     /// (59) قفل الخط الزمني.
     #[serde(default)] pub locked_time: bool,
+    /// (47) لوحة القصة.
+    #[serde(default)] pub board: Vec<Panel>,
 }
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Panel { pub frame: u32, pub seconds: f32, #[serde(default)] pub action: String, #[serde(default)] pub dialog: String }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Stamp { pub name: String, pub pts: Vec<[f32; 2]> }
@@ -1043,6 +1048,33 @@ impl Engine {
                 Ok(())
             })),
             "time_lock" => ok(self.more_edit(|_, m| { m.locked_time = on(a, "on", true); Ok(()) })),
+            // 8: حافة ناعمة / ظل داخلي للشكل
+            "shade_set" => ok((|| {
+                let (layer, frame) = (u(a, "layer")?, f(a, "frame")?);
+                let which = ids(a);
+                let soft = f(a, "soft").unwrap_or(0.0).clamp(0.0, 80.0);
+                let blur = f(a, "blur").unwrap_or(0.0).clamp(0.0, 80.0);
+                let (dx, dy) = (f(a, "dx").unwrap_or(0.0), f(a, "dy").unwrap_or(0.0));
+                let c = color(a, "color", 0);
+                self.edit(|d| {
+                    let cell = cell_of(d, layer, frame)?;
+                    let mut n = 0;
+                    for s in cell.strokes.iter_mut().filter(|s| which.contains(&s.id)) {
+                        s.shade = (soft > 0.0 || c != 0).then_some(Shade { soft, dx, dy, blur, color: c });
+                        n += 1;
+                    }
+                    if n == 0 { return Err("حدد شكل أولاً".into()); }
+                    Ok(())
+                })
+            })()),
+            // 47
+            "board_set" => ok(self.more_edit(|d, m| {
+                let mut list: Vec<Panel> = serde_json::from_value(a.get("panels").cloned().unwrap_or(json!([]))).map_err(|e| e.to_string())?;
+                list.truncate(200);
+                for p in list.iter_mut() { p.frame = p.frame.min(d.frames.saturating_sub(1)); p.seconds = p.seconds.clamp(0.1, 600.0); }
+                m.board = list;
+                Ok(())
+            })),
             // 60: مسار طرف العظمة بكل إطار
             "motion_arc" => (|| {
                 let bone = u(a, "bone")?;
