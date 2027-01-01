@@ -68,6 +68,41 @@ impl Scene {
                 }
                 self.place_new(gen::ASSETS[k], gen::asset(k))
             }
+            "template" => {
+                // مجسمات ملونة جاهزة بأضوائها؛ الكرة الأولية تنخفي حتى ما تغطي القالب
+                let parts = crate::templates::build(arg(0, 0.0) as usize);
+                if parts.is_empty() {
+                    return Some(false);
+                }
+                let fresh = self.objects.len() == 1 && self.objects[0].version == 1;
+                if fresh {
+                    self.objects[0].visible = false;
+                }
+                let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+                for (name, m) in parts {
+                    let (a, b) = m.bounds();
+                    lo = [0, 1, 2].map(|i| lo[i].min(a[i]));
+                    hi = [0, 1, 2].map(|i| hi[i].max(b[i]));
+                    self.place_new(name, m);
+                }
+                if fresh {
+                    // الكاميرا تحتضن القالب كله
+                    let mid = add(self.cursor, mul(add(lo, hi), 0.5));
+                    let cam = self.stage.cam();
+                    cam.target = mid;
+                    let radius = len(sub(hi, lo)) * 0.5;
+                    cam.eye = add(mid, mul(norm([0.55, 0.38, 1.0]), radius * 4.1));
+                }
+                if self.stage.lights.len() < 3 {
+                    let mut warm = crate::cinema::Light::new(1);
+                    (warm.pos, warm.color, warm.power) = ([2.6, 3.0, 2.4], [1.0, 0.78, 0.52], 3.0);
+                    let mut cool = crate::cinema::Light::new(1);
+                    (cool.pos, cool.color, cool.power, cool.shadow) = ([-2.8, 2.2, 1.6], [0.50, 0.68, 1.0], 2.0, false);
+                    self.stage.lights.push(warm);
+                    self.stage.lights.push(cool);
+                }
+                true
+            }
             "gen_scatter" => {
                 // ينثر المجسم النشط فوق المجسم المختار
                 let g = arg(0, -1.0) as usize;

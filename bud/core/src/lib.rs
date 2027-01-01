@@ -14,6 +14,7 @@ mod bvh;
 pub mod motion;
 pub mod sim;
 pub mod studio;
+pub mod templates;
 pub mod formats;
 pub mod cinema;
 pub mod curve;

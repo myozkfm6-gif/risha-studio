@@ -128,6 +128,14 @@ tap "تحريك"; tap "مشي"; ok walk; tap "+ حط حركة بالشريط…"
 tap "مشهد"; tap "+ لقطة جديدة…"; ok shot
 tap "اكتب سكربت…"; tap "شغّل"; sleep 3; shot 37-scene
 tap "خزّن المجسم"; adb shell input text "a"; tap "خزّن"; sleep 2; tap "استدعي…"; tap "a"; tap "ضيف للمشهد"; sleep 3; alive library; shot 38-library
+# ───── القوالب الجاهزة ─────
+i=0
+for t in "بيت" "سيارة" "طيارة" "أشجار" "حديقة" "غرفة نوم" "صالة" "ولد" "بنت" "قطة" "دب" "قارب" "صاروخ"; do
+  tap "مشروع جديد"; tap "إي"; sleep 3
+  tap "بناء"; tap "$t"; sleep 5; alive "template-$t"; shot 50-template-$i
+  i=$((i+1))
+done
+tap "إضاءة"; tap "وضع المصير"; sleep 5; shot 51-template-lit
 adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F > $out/log.txt
 adb shell pidof $P > $out/alive.txt || echo DEAD > $out/alive.txt
 rm -f $out/ui.xml

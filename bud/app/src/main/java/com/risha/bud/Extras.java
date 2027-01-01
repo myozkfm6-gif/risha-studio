@@ -180,6 +180,10 @@ final class Extras {
         numberCell(a, g, "أسطوانة", "gen_cylinder", new String[]{"عدد الأضلاع"}, 40);
         numberCell(a, g, "مخروط", "gen_cone", new String[]{"عدد الأضلاع"}, 40);
         numberCell(a, g, "حلقة", "gen_torus", new String[]{"عدد الأضلاع"}, 48);
+        a.title("قوالب جاهزة ملونة بأضوائها");
+        GridLayout tp = a.grid(3);
+        String[] ready = {"بيت", "سيارة", "طيارة", "أشجار", "حديقة", "غرفة نوم", "صالة", "ولد", "بنت", "قطة", "دب", "قارب", "صاروخ"};
+        for (int i = 0; i < ready.length; i++) a.commandCell(tp, ready[i], "template", i);
         a.title("العمارة");
         GridLayout b = a.grid(2);
         numberCell(a, b, "جدار", "gen_wall", new String[]{"الطول", "الارتفاع", "السمك"}, 3, 1.6f, 0.15f);

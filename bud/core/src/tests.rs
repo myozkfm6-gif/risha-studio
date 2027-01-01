@@ -1604,3 +1604,21 @@ fn maps_resolution_translucency_instances_roundtrip() {
     assert_eq!(t.objects.len(), 6);
     assert!(t.command("map_clear", &[]) && t.object().mesh.paint.maps[0].is_empty());
 }
+
+#[test]
+fn templates_build_colored_smooth_parts() {
+    for k in 0..crate::templates::count() {
+        let mut total = 0;
+        for (name, m) in crate::templates::build(k) {
+            assert!(!m.tris.is_empty(), "{k} {name}");
+            assert_eq!(m.paint.colors.len(), m.pos.len(), "{k} {name}");
+            assert!(m.pos.iter().all(|p| p.iter().all(|v| v.is_finite())), "{k} {name}");
+            total += m.tris.len();
+        }
+        println!("template {k}: {total} tris");
+        assert!(total < 600_000, "{k} {total}");
+    }
+    let mut s = crate::scene::Scene::new();
+    assert!(s.command("template", &[0.0]));
+    assert!(s.stage.lights.len() >= 3);
+}
