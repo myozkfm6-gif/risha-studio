@@ -85,7 +85,10 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.5.1")
     implementation("androidx.camera:camera-lifecycle:1.5.1")
     // إشعارات ريشة (بدون تحليلات)
-    implementation("com.google.firebase:firebase-messaging:25.0.0")
+    implementation("com.google.firebase:firebase-messaging:25.0.0") {
+        // نفس قاعدة قارئ الوجه: البديل الفاضي بمكانها، فما تنرسل إحصائيات
+        exclude(group = "com.google.android.datatransport")
+    }
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     if (device) { androidTestImplementation("androidx.test:runner:1.6.2"); androidTestImplementation("androidx.test:core:1.6.1"); androidTestImplementation("androidx.test.ext:junit:1.2.1") }
