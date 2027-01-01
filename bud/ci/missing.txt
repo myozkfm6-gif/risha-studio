@@ -10,19 +10,15 @@ MISSING mp4
 MISSING أوزان تلقائية لكل المجسمات
 MISSING ارسم وزن
 MISSING احسب المحاكاة من جديد
-MISSING طاولة
-MISSING كرسي
 MISSING جدار…
-MISSING طبّق
-MISSING شجرة
 MISSING طبّق
 MISSING تظليل مسطح
 MISSING تظليل ناعم
-MISSING احسب الاتجاهات
-MISSING + أضف معدل…
-MISSING تقسيم
-MISSING ثبّت المعدلات
-MISSING ذهب
 MISSING نص مجسم…
 MISSING جسّم
+MISSING وسّط الكل
 MISSING وضع المصير
+MISSING تحويل الألوان: عادي
+MISSING ACES
+MISSING البيئة: لون العالم
+MISSING غروب
