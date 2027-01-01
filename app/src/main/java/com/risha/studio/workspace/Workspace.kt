@@ -866,10 +866,11 @@ private fun SettingsPanel(st: WorkState, onClose: () -> Unit) {
     PanelBox("إعدادات اللوحة", onClose) {
         SwitchRow("رفض راحة اليد (الرسم بالقلم فقط، الإصبع يحرّك)", st.palmReject) { st.palmReject = it }
         SwitchRow("السماح بتدوير اللوحة بإصبعين", st.allowRotate) { st.allowRotate = it; if (!it) st.view = st.view.copy(rot = 0f) }
+        SwitchRow("لمسات الأصابع: إصبعين تراجع، ثلاثة إعادة، أربعة تشغيل، وسحب بثلاثة تقليب", st.tapGestures) { st.tapGestures = it }
         SwitchRow("قشر البصل", st.onion) { st.onion = it }
         if (st.onion) {
-            LabeledSlider("إطارات قبل", st.onionBefore.toFloat(), 0f..5f, "${st.onionBefore}") { st.onionBefore = it.toInt() }
-            LabeledSlider("إطارات بعد", st.onionAfter.toFloat(), 0f..5f, "${st.onionAfter}") { st.onionAfter = it.toInt() }
+            LabeledSlider("إطارات قبل", st.onionBefore.toFloat(), 0f..8f, "${st.onionBefore}") { st.onionBefore = it.toInt() }
+            LabeledSlider("إطارات بعد", st.onionAfter.toFloat(), 0f..8f, "${st.onionAfter}") { st.onionAfter = it.toInt() }
             OnionColors(st)
             SwitchRow("بس الرسمات المفتاحية", st.onionKeysOnly) { st.onionKeysOnly = it }
             Text("التتبّع بالإزاحة (يحرك رسمة البصل السابقة حتى ترسم فوقها بمكان جديد):", fontSize = 12.sp, color = Brand.Muted)

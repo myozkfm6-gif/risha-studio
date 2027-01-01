@@ -173,6 +173,7 @@ class WorkState(val project: Project) {
     var audioRev by mutableStateOf(0)
     var palmReject by mutableStateOf(false)
     var allowRotate by mutableStateOf(true)
+    var tapGestures by mutableStateOf(true)
     var rigTool by mutableStateOf(RigTool.Add)
     var poseMode by mutableStateOf(PoseMode.Rotate)
     var selBone by mutableStateOf<Long?>(null)

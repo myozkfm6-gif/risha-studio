@@ -121,19 +121,47 @@ fun DocCanvas(
                     return Triple((a + b) / 2f, hypot(b.x - a.x, b.y - a.y), atan2(b.y - a.y, b.x - a.x))
                 }
                 gesture()?.let { lastC = it.first; lastD = it.second; lastA = it.third }
+                // للنقرات: كم إصبع، شكد طالت، وشكد تحركت
+                val began = first.uptimeMillis
+                var fingers = 1; var moved = 0f; var ended = began
+                val starts = mutableMapOf(first.id to first.position)
+                var viewing = false
+                var flipFrom = -1; var flipX = 0f
                 while (true) {
                     ev = awaitPointerEvent()
                     val pressed = ev.changes.filter { it.pressed }
-                    if (pressed.isEmpty()) { if (drawing) input.up(); break }
+                    ev.changes.forEach { ch ->
+                        ended = maxOf(ended, ch.uptimeMillis)
+                        val from = starts.getOrPut(ch.id) { ch.position }
+                        moved = maxOf(moved, TapGestures.far(ch.position.x - from.x, ch.position.y - from.y))
+                    }
+                    if (!stylus) fingers = maxOf(fingers, pressed.size)
+                    if (pressed.isEmpty()) {
+                        if (drawing) input.up()
+                        if (flipFrom >= 0) st.frame = flipFrom
+                        else if (st.tapGestures && !stylus) TapGestures.tap(fingers, ended - began, moved, viewConfiguration.touchSlop)?.let { st.tapped(it) }
+                        break
+                    }
                     if (pressed.size >= 2 && !multi) {
                         // إصبع ثاني: إلغاء الضربة الجارية والتحول للعرض
                         if (drawing) input.cancel(); drawing = false; multi = true
                         gesture()?.let { lastC = it.first; lastD = it.second; lastA = it.third }
                         continue
                     }
+                    if (multi && st.tapGestures && fingers >= 3) {
+                        // سحب بثلاثة: تقليب، وبدون تكبير أو تحريك
+                        val x = pressed.map { it.position.x }.average().toFloat()
+                        if (flipFrom < 0 && moved > viewConfiguration.touchSlop) { st.playing = false; flipFrom = st.frame; flipX = x }
+                        if (flipFrom >= 0) st.frame = TapGestures.flip(st.layer?.cells?.map { it.frame }.orEmpty(), st.project.summary.frames, flipFrom, ((x - flipX) / (22f * density)).toInt())
+                        ev.changes.forEach { it.consume() }
+                        continue
+                    }
                     if (multi) {
                         val g = gesture() ?: continue
                         val (c, d, a) = g
+                        // ما نحرك اللوحة إلا بعد ما تتحرك الأصابع فعلاً، حتى النقرة ما ترجفها
+                        if (!viewing && st.tapGestures && moved <= viewConfiguration.touchSlop) { lastC = c; lastD = d; lastA = a; continue }
+                        viewing = true
                         val v = st.view
                         val k = if (lastD > 0f && d > 0f) (d / lastD).coerceIn(0.8f, 1.25f) else 1f
                         val da = if (lastD > 0f && d > 0f) a - lastA else 0f
