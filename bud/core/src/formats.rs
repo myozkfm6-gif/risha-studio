@@ -188,7 +188,8 @@ pub fn to_mdd(frames: &[Vec<V3>]) -> Vec<u8> {
 
 // ───── FBX الثنائي ─────
 
-enum Prop {
+pub(crate) enum Prop {
+    R(Vec<u8>),
     I(i32),
     L(i64),
     D(f64),
@@ -199,10 +200,10 @@ enum Prop {
     La(Vec<i64>),
 }
 
-struct Node {
-    name: String,
-    props: Vec<Prop>,
-    kids: Vec<Node>,
+pub(crate) struct Node {
+    pub name: String,
+    pub props: Vec<Prop>,
+    pub kids: Vec<Node>,
 }
 
 fn node(name: &str, props: Vec<Prop>, kids: Vec<Node>) -> Node {
@@ -217,6 +218,11 @@ fn write_node(out: &mut Vec<u8>, n: &Node) {
     let props = out.len();
     for p in &n.props {
         match p {
+            Prop::R(v) => {
+                out.push(b'R');
+                out.extend((v.len() as u32).to_le_bytes());
+                out.extend(v);
+            }
             Prop::I(v) => {
                 out.push(b'I');
                 out.extend(v.to_le_bytes());
@@ -414,7 +420,7 @@ pub fn to_fbx(s: &Scene) -> Vec<u8> {
 }
 
 /// يقرأ عقد FBX الثنائي (مصفوفات مضغوطة أو لا)
-fn read_nodes(data: &[u8], at: &mut usize, end: usize, wide: bool, depth: u32, budget: &mut usize) -> Option<Vec<Node>> {
+pub(crate) fn read_nodes(data: &[u8], at: &mut usize, end: usize, wide: bool, depth: u32, budget: &mut usize) -> Option<Vec<Node>> {
     let mut out = Vec::new();
     let head = if wide { 25 } else { 13 };
     while *at + head <= end {
@@ -453,7 +459,11 @@ fn read_nodes(data: &[u8], at: &mut usize, end: usize, wide: bool, depth: u32, b
                 b'F' => Prop::D(f32::from_le_bytes(take(4)?.try_into().ok()?) as f64),
                 b'D' => Prop::D(f64::from_le_bytes(take(8)?.try_into().ok()?)),
                 b'L' => Prop::L(i64::from_le_bytes(take(8)?.try_into().ok()?)),
-                b'S' | b'R' => {
+                b'R' => {
+                    let n = u32::from_le_bytes(take(4)?.try_into().ok()?) as usize;
+                    Prop::R(take(n)?.to_vec())
+                }
+                b'S' => {
                     let n = u32::from_le_bytes(take(4)?.try_into().ok()?) as usize;
                     Prop::S(String::from_utf8_lossy(take(n)?).into_owned())
                 }

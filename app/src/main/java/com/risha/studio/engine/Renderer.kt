@@ -100,6 +100,13 @@ class Renderer {
     private val img = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val layerPaint = Paint()
     private val path = Path()
+    private val seen = Rect()
+    private val fxKept = LinkedHashMap<Long, Bitmap>()
+    private val fxSeen = HashSet<Long>()
+    private companion object { const val BIG = 100_000_000; val FX_KEEP = if (Runtime.getRuntime().maxMemory() > 200L shl 20) 2 else 1 }
+    private fun skip(l: FloatArray, i: Int) = i + when (l[i].toInt()) { 2 -> 4; 3 -> { var k = i + 4; repeat(l[i + 3].toInt()) { k += 1 + l[k].toInt() * 2 }; k - i }; else -> l.size }
+    /** المؤثرات جاية مباشرة ورا رأس الطبقة (بدون قناع قبلها ممكن يقصها). */
+    private fun fxFirst(l: FloatArray, start: Int, at: Int) = start + 4 == at && l[start].toInt() == 2
     private val shapes = ShapeCache()
     private var fxPool: Bitmap? = null
     private val tintFilters = HashMap<Int, android.graphics.ColorFilter>()
@@ -185,6 +192,10 @@ class Renderer {
         var tex = 0
         var shade: FloatArray? = null
         layerAlpha = 1f
+        // الي برا المساحة المطلوبة ما ينرسم أصلاً (تكبير على وجه، شريط من الصورة، أو جزء تغير بس)
+        val cuts = Cuts.of(list)
+        if (cuts == null || !root.getClipBounds(seen)) seen.set(-BIG, -BIG, BIG, BIG)
+        var fxKey = 0L
         fun flushFx() {
             val b = fxBmp ?: return
             @Suppress("DEPRECATION") val mtx = android.graphics.Matrix(root.matrix)
@@ -193,14 +204,34 @@ class Renderer {
             layerPaint.alpha = (fxOp.coerceIn(0f, 1f) * 255).toInt(); setBlend(layerPaint, fxBl)
             root.drawBitmap(b, 0f, 0f, layerPaint)
             root.restore(); clearBlend(layerPaint)
-            fxBmp = null; fx = null; canvas = root
+            // نفس الطبقة بمؤثراتها طلعت مرتين: نحتفظ بالنتيجة حتى ما تنحسب الضبابية والتوهج كل إطار
+            if (fxKey != 0L) { if (fxKept.size < FX_KEEP && fxSeen.remove(fxKey)) { fxKept[fxKey] = b; fxPool = null } else { if (fxSeen.size > 64) fxSeen.clear(); fxSeen.add(fxKey) } }
+            fxBmp = null; fx = null; canvas = root; fxKey = 0L
         }
-        repeat(n) {
-            if (i >= list.size) return@repeat
+        /** نتيجة محفوظة لطبقة المؤثرات k؟ ترسمها وترجع true. */
+        fun keptFx(k: Int): Boolean {
+            if (cuts == null || tint != 0) return false
+            @Suppress("DEPRECATION") root.matrix.getValues(mv)
+            var h = cuts.hash(k) * 31 + cuts.pictures(k, bitmap); for (v in mv) h = h * 1000003 + v.toRawBits(); h = h * 31 + root.width; h = h * 31 + root.height
+            if (h == 0L) h = 1L
+            val b = fxKept.remove(h)
+            if (b == null) { fxKey = h; if (fxKept.size >= FX_KEEP) fxKept.remove(fxKept.keys.first()); return false }
+            fxKept[h] = b
+            root.save(); root.setMatrix(null); layerPaint.alpha = (fxOp.coerceIn(0f, 1f) * 255).toInt(); setBlend(layerPaint, fxBl)
+            root.drawBitmap(b, 0f, 0f, layerPaint); root.restore(); clearBlend(layerPaint)
+            return true
+        }
+        var left = n; var layer = -1
+        while (left > 0 && i < list.size) {
+            left--
             when (list[i].toInt()) {
                 2 -> { // بداية طبقة
                     if (saved >= 0) { canvas.restoreToCount(saved); saved = -1 }
                     flushFx()
+                    if (cuts != null) {
+                        layer = cuts.at(i)
+                        if (layer >= 0 && !cuts.touches(layer, seen.left - 1f, seen.top - 1f, seen.right + 1f, seen.bottom + 1f)) { left -= cuts.items[layer] - 1; i = cuts.end(layer); continue }
+                    }
                     val op = list[i + 2] * alphaMul
                     val bl = list[i + 3]
                     lastOp = op; lastBl = bl
@@ -223,6 +254,7 @@ class Renderer {
                     fx = list.copyOfRange(i + 2, i + 2 + cnt * 7)
                     if (saved >= 0) { canvas.restoreToCount(saved); saved = -1 }
                     fxOp = lastOp; fxBl = lastBl
+                    if (layer >= 0 && fxFirst(list, cuts!!.start[layer], i) && keptFx(layer)) { fx = null; var k = cuts.start[layer]; while (k < i) { left++; k = skip(list, k) }; left -= cuts.items[layer] - 1; i = cuts.end(layer); continue }
                     // صورة جانبية وحدة نعيد استخدامها (بدل صورة جديدة بحجم الشاشة كل إطار، الي تسبب تقطيع من تنظيف الذاكرة)
                     val rw = root.width.coerceAtLeast(1); val rh = root.height.coerceAtLeast(1)
                     val b = fxPool?.takeIf { !it.isRecycled && it.width == rw && it.height == rh }?.also { it.eraseColor(0) }
@@ -368,7 +400,7 @@ class Renderer {
                     }
                     i += 15
                 }
-                else -> return@repeat
+                else -> left = 0
             }
         }
         if (saved >= 0) canvas.restoreToCount(saved)

@@ -1634,8 +1634,78 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     }
 
     private void pickImport() {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        toast("مجسم وياه صور؟ اختارهم سوية، أو ملف zip");
         startActivityForResult(i, 1);
+    }
+
+    private String nameOf(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
+        } catch (RuntimeException ignored) {
+        }
+        String last = uri.getLastPathSegment();
+        return last == null ? "" : last;
+    }
+
+    /** هل الملف مجسم لو مجرد مرفق (صورة، خامة، bin) */
+    private static boolean isModel(String name) {
+        return !name.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(png|jpe?g|tga|bmp|webp|gif|mtl|bin|txt|tif|tiff|dds|hdr|exr)");
+    }
+
+    /** يقرا الملفات بعيد عن الواجهة: كل مجسم ينفتح وياه صوره وخاماته */
+    private void importAll(java.util.List<Uri> uris) {
+        toast("جاي أفتح الملف…");
+        new Thread(() -> {
+            java.util.LinkedHashMap<String, byte[]> files = new java.util.LinkedHashMap<>();
+            try {
+                for (Uri u : uris) {
+                    try (InputStream in = getContentResolver().openInputStream(u)) {
+                        files.put(nameOf(u), all(in));
+                    }
+                }
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                runOnUiThread(() -> toast(e instanceof OutOfMemoryError ? "الملف أكبر من ذاكرة التلفون" : "ما انقرا الملف"));
+                return;
+            }
+            java.util.List<String> models = new java.util.ArrayList<>();
+            for (String n : files.keySet()) if (isModel(n)) models.add(n);
+            if (models.isEmpty()) {
+                runOnUiThread(() -> toast("اختار المجسم وياهم (obj أو gltf مثلاً)"));
+                return;
+            }
+            StringBuilder errors = new StringBuilder();
+            for (String m : models) {
+                byte[] body = files.get(m);
+                String name = m;
+                if (files.size() > models.size()) {
+                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                    try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(out)) {
+                        zip.setLevel(0);
+                        for (java.util.Map.Entry<String, byte[]> f : files.entrySet()) {
+                            if (isModel(f.getKey()) && !f.getKey().equals(m)) continue;
+                            zip.putNextEntry(new java.util.zip.ZipEntry(f.getKey()));
+                            zip.write(f.getValue());
+                            zip.closeEntry();
+                        }
+                    } catch (IOException e) {
+                        continue;
+                    }
+                    body = out.toByteArray();
+                    name = m + ".zip";
+                }
+                byte[] data = body;
+                String file = name;
+                gl.queueEvent(() -> {
+                    String error = Core.importFile(vp.core, file, data);
+                    if (!error.isEmpty()) errors.append(models.size() > 1 ? m + ": " : "").append(error).append('\n');
+                });
+            }
+            gl.queueEvent(() -> {
+                vp.refresh();
+                runOnUiThread(() -> toast(errors.length() == 0 ? "انضاف للمشهد" : errors.toString().trim()));
+            });
+        }).start();
     }
 
     private void pickExport() {
@@ -1649,7 +1719,16 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
-        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (result != RESULT_OK || data == null) return;
+        if (request == 1) {
+            java.util.List<Uri> uris = new java.util.ArrayList<>();
+            android.content.ClipData clip = data.getClipData();
+            if (clip != null) for (int i = 0; i < clip.getItemCount(); i++) if (clip.getItemAt(i).getUri() != null) uris.add(clip.getItemAt(i).getUri());
+            if (uris.isEmpty() && data.getData() != null) uris.add(data.getData());
+            if (!uris.isEmpty()) importAll(uris);
+            return;
+        }
+        if (data.getData() == null) return;
         Uri uri = data.getData();
         if (request >= Pro.PROJECT) {
             Pro.result(this, request, uri);
@@ -1659,22 +1738,6 @@ public final class MainActivity extends Activity implements Viewport.Listener {
             save(uri, request == 4);
         } else if (request == 5) {
             importImage(uri);
-        } else if (request == 1) {
-            String name = "";
-            try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-                if (c != null && c.moveToFirst()) name = c.getString(0);
-            }
-            try (InputStream in = getContentResolver().openInputStream(uri)) {
-                byte[] bytes = all(in);
-                String file = name;
-                gl.queueEvent(() -> {
-                    String error = Core.importFile(vp.core, file, bytes);
-                    vp.refresh();
-                    runOnUiThread(() -> toast(error.isEmpty() ? "انضاف للمشهد" : error));
-                });
-            } catch (IOException e) {
-                toast("ما انقرا الملف");
-            }
         } else if (request == 2) {
             String name = exportName;
             gl.queueEvent(() -> {

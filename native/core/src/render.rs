@@ -577,7 +577,25 @@ fn resting(doc: &Document, ctx: &FrameCtx, frame: f32) -> bool {
         && now.layer_move == other.layer_move
 }
 
+/// طبقة بيها خطوط هواي تنقسم على الأنوية، والنتائج تلتحم بنفس الترتيب.
 fn emit_strokes(doc: &Document, ctx: &FrameCtx, how: &Emit, strokes: &[Stroke], src: &Layer, parts: Parts, out: &mut Vec<f32>, count: &mut u32) {
+    let weight: usize = strokes.iter().map(|s| s.points.len() + 20).sum();
+    let hands = if weight > 6000 && !serial() { std::thread::available_parallelism().map_or(1, |n| n.get()).min(4) } else { 1 };
+    if hands < 2 { return emit_some(doc, ctx, how, strokes, src, parts, out, count); }
+    // أقسام متساوية بالوزن مو بالعدد
+    let (mut cuts, mut sum) = (vec![0], 0);
+    for (i, s) in strokes.iter().enumerate() { sum += s.points.len() + 20; if sum * hands >= weight * cuts.len() && cuts.len() < hands { cuts.push(i + 1); } }
+    cuts.push(strokes.len());
+    let run = |k: usize| { let (mut o, mut c) = (Vec::with_capacity(weight * 4 / hands), 0); emit_some(doc, ctx, how, &strokes[cuts[k]..cuts[k + 1]], src, parts, &mut o, &mut c); (o, c) };
+    let run = &run;
+    let done: Vec<(Vec<f32>, u32)> = std::thread::scope(|sc| {
+        let others: Vec<_> = (1..cuts.len() - 1).map(|k| sc.spawn(move || run(k))).collect();
+        std::iter::once(run(0)).chain(others.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))).collect()
+    });
+    for (o, c) in done { out.extend_from_slice(&o); *count += c; }
+}
+
+fn emit_some(doc: &Document, ctx: &FrameCtx, how: &Emit, strokes: &[Stroke], src: &Layer, parts: Parts, out: &mut Vec<f32>, count: &mut u32) {
     let Emit { more, li, layer, frame, fi, view, lmove, hook_off, blend } = how; let frame = *frame;
     let bent = crate::plus::deform(doc, ctx, layer, frame);
     let cages = parent_cages(doc, layer, frame);
@@ -717,6 +735,11 @@ fn emit_strokes(doc: &Document, ctx: &FrameCtx, how: &Emit, strokes: &[Stroke], 
     }
 }
 
+static SERIAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// للفحص: يحسب بخيط واحد مثل قبل.
+pub fn set_serial(v: bool) { SERIAL.store(v, std::sync::atomic::Ordering::Relaxed); }
+fn serial() -> bool { SERIAL.load(std::sync::atomic::Ordering::Relaxed) }
+
 fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&std::collections::HashSet<Id>>) -> Vec<f32> {
     let mut more = crate::more::Draw::for_doc(doc);
     let frame = more.m.time(frame);
@@ -763,20 +786,28 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
     let mut late: std::collections::HashMap<u32, FrameCtx> = Default::default();
     for f in flags.values() { let o = f.offset.round() as i32; if o != 0 { late.entry(o as u32).or_insert_with(|| frame_ctx(doc, (frame - o as f32).max(0.0))); } }
     let mut backs: Vec<&GroupBack> = if only_layer.is_none() { doc.backs.iter().filter(|b| cast.map_or(true, |c| b.layers.iter().any(|l| c.contains(l)))).collect() } else { vec![] };
-    for li in order {
+    // (طبقة، خيال مجموعتها)
+    let mut ghosts: Vec<(usize, &GroupBack)> = vec![];
+    for &li in &order {
         let layer = &doc.layers[li];
         // خيال المجموعة ينرسم قبل أول طبقة ظاهرة منها
         if !backs.is_empty() && layer.visible && ctx.pose.layer_opacity[li] > 0.0 {
             backs.retain(|b| {
                 if !b.layers.contains(&layer.id) { return true; }
-                let (items, n) = group_back(doc, &ctx, b, li, fi, cam, cam_z);
-                out.extend(items);
-                count += n;
+                ghosts.push((li, *b));
                 false
             });
         }
+    }
+    let one = |li: usize, more: &mut crate::more::Draw, out: &mut Vec<f32>, count: &mut u32| {
+        let layer = &doc.layers[li];
+        for (_, b) in ghosts.iter().filter(|g| g.0 == li) {
+            let (items, n) = group_back(doc, &ctx, b, li, fi, cam, cam_z);
+            out.extend(items);
+            *count += n;
+        }
         if !layer.visible || only_layer.map_or(false, |o| o != layer.id) || cast.map_or(false, |c| !c.contains(&layer.id)) || crate::fx::passed(doc, cam_z, crate::fx::depth_of(doc, layer.id), layer.z3d) {
-            continue;
+            return;
         }
         let flag = flags.get(&layer.id).copied().unwrap_or_default();
         let shift = flag.offset.round() as i32;
@@ -787,23 +818,23 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
         let lop = ctx.pose.layer_opacity[li];
         let blend = blend_code(layer.blend);
         if lop <= 0.0 {
-            continue;
+            return;
         }
         more.prepare(doc, ctx, li, frame);
         if more.on && more.m.contact.contains(&layer.id) {
             if let Some(e) = crate::more::contact(&layer_shapes(doc, ctx, li, fi, view)) {
                 out.extend_from_slice(&[ITEM_LAYER, li as f32, lop, 0.0]);
-                push_poly(&mut out, li, 0, 0x5A000000, 1.0, 0.0, &e);
-                count += 2;
+                push_poly(out, li, 0, 0x5A000000, 1.0, 0.0, &e);
+                *count += 2;
             }
         }
         out.extend_from_slice(&[ITEM_LAYER, li as f32, lop, blend]);
-        count += 1;
+        *count += 1;
         let soft = more.blur(layer.z3d);
         if soft > 0.3 && layer.effects.is_empty() {
             out.extend_from_slice(&[ITEM_FX, 1.0]);
             out.extend_from_slice(&crate::model::LayerFx::Blur { radius: soft }.encode_at(frame.max(0.0)));
-            count += 1;
+            *count += 1;
         }
         let hook_off = if layer.hook_to.is_some() { doc.hook_offset(layer, frame.max(0.0)) } else { (0.0, 0.0) };
         let lmove = layer_motion(layer, ctx.pose.layer_move[li]);
@@ -812,7 +843,7 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
             for (k, e) in layer.effects.iter().enumerate() {
                 if layer.effects_off.get(k).copied().unwrap_or(false) { out.extend_from_slice(&[0.0; 7]); } else { out.extend_from_slice(&e.encode_at(frame.max(0.0))); }
             }
-            count += 1;
+            *count += 1;
         }
         // القناع وأقنعة القناع (قناع جوّا قناع مثل البؤبؤ جوّا العين جوّا الوجه): كل قناع يتقاطع ويا الي قبله
         let mut cur = layer.clip.and_then(|c| doc.layer_index(c));
@@ -828,11 +859,11 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
                 }
                 for sub in layer.clip_sub.iter().filter_map(|a| doc.layer_index(*a)).filter(|a| *a != li) {
                     let holes = mask_shapes(doc, &ctx, sub, fi, mview);
-                    if !holes.is_empty() { push_mask(&mut out, li, true, holes); count += 1; }
+                    if !holes.is_empty() { push_mask(out, li, true, holes); *count += 1; }
                 }
             }
-            push_mask(&mut out, li, inv, polys);
-            count += 1;
+            push_mask(out, li, inv, polys);
+            *count += 1;
             // خط القناع المستثنى يبقى كامل السماكة فوق المقنّع (مثل خط الحذاء حوالي النعل بموهو)
             if !inv {
                 let adds = if depth == 0 { &layer.clip_add[..] } else { &[] };
@@ -842,7 +873,7 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
                     // طبقة خطوط بس قناعها خطوطها نفسها
                     if !shapes(doc, &ctx, m, fi, mview, Parts::Fills).is_empty() { lines.extend(all); }
                 }
-                if !lines.is_empty() { push_mask(&mut out, li, true, lines); count += 1; }
+                if !lines.is_empty() { push_mask(out, li, true, lines); *count += 1; }
             }
             let m = &doc.layers[mi];
             cur = m.clip.and_then(|c| doc.layer_index(c));
@@ -852,7 +883,7 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
         match layer.kind {
             LayerKind::Draw => {
                 let src = cell_source(doc, layer);
-                let Some(ci) = Document::cell_index_at(src, fi) else { continue };
+                let Some(ci) = Document::cell_index_at(src, fi) else { return };
                 let how = Emit { more: &more, li, layer, frame, fi, view, lmove, hook_off, blend };
                 let plus = layer.plus.as_deref();
                 if let Some(t) = plus.filter(|p| p.patch != 0 && p.patch != layer.id).and_then(|p| doc.layer_index(p.patch)) {
@@ -860,17 +891,17 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
                     let own = shapes(doc, &ctx, li, fi, view, Parts::Fills);
                     let tl = &doc.layers[t]; let ts = cell_source(doc, tl);
                     if let (false, Some(tc)) = (own.is_empty(), Document::cell_index_at(ts, fi)) {
-                        push_mask(&mut out, li, false, own); count += 1;
+                        push_mask(out, li, false, own); *count += 1;
                         let tv = crate::fx::view_matrix_3d(doc, cam, cam_z, crate::fx::depth_of(doc, tl.id), tl.z3d);
                         let to = if tl.hook_to.is_some() { doc.hook_offset(tl, frame.max(0.0)) } else { (0.0, 0.0) };
                         let how = Emit { more: &more, li, layer: tl, frame, fi, view: tv, lmove: layer_motion(tl, ctx.pose.layer_move[t]), hook_off: to, blend };
-                        emit_strokes(doc, &ctx, &how, &ts.cells[tc].strokes, ts, Parts::Fills, &mut out, &mut count);
+                        emit_strokes(doc, &ctx, &how, &ts.cells[tc].strokes, ts, Parts::Fills, out, count);
                     }
                 } else if let Some(gap) = plus.map(|p| p.liquid).filter(|g| *g > 0.0) {
-                    emit_liquid(doc, &ctx, &how, &src.cells[ci].strokes, src, gap, &mut out, &mut count);
+                    emit_liquid(doc, &ctx, &how, &src.cells[ci].strokes, src, gap, out, count);
                 } else {
                     let shaped = if more.on { more.m.shaped(layer.id, src, ci, frame.max(0.0)) } else { None };
-                    emit_strokes(doc, &ctx, &how, shaped.as_deref().unwrap_or(&src.cells[ci].strokes), src, Parts::Both, &mut out, &mut count);
+                    emit_strokes(doc, &ctx, &how, shaped.as_deref().unwrap_or(&src.cells[ci].strokes), src, Parts::Both, out, count);
                 }
                 if let Some(o) = plus.and_then(|p| p.solid.as_ref()) {
                     for (c, pts) in crate::plus::solid_faces(o, frame.max(0.0)) {
@@ -878,16 +909,16 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
                         // حافة رفيعة بنفس اللون تسد الفراغ الشعري بين الأوجه
                         let (k, w) = if o.outline > 0.0 { (0xFF1E1A22, o.outline) } else { (c, 0.8) };
                         let mut ring: Vec<(f32, f32, f32)> = pts.iter().map(|p| (p.0, p.1, 1.0)).collect(); ring.push(ring[0]);
-                        for (c, p) in [(c, pts), (k, stroke::outline_caps(Brush::Ink, w, &ring, &[], false))] { push_poly(&mut out, li, 0, c, 1.0, blend, &p); count += 1; }
+                        for (c, p) in [(c, pts), (k, stroke::outline_caps(Brush::Ink, w, &ring, &[], false))] { push_poly(out, li, 0, c, 1.0, blend, &p); *count += 1; }
                     }
                 }
                 for p in particles.iter().filter(|p| p.layer == Some(layer.id)) {
-                    emit(&mut out, &mut count, li as f32, p, view);
+                    emit(out, count, li as f32, p, view);
                 }
             }
             LayerKind::Image => {
-                let Some(img) = &layer.image else { continue };
-                let Some(r) = region_of(img, ctx.pose.layer_region[li]) else { continue };
+                let Some(img) = &layer.image else { return };
+                let Some(r) = region_of(img, ctx.pose.layer_region[li]) else { return };
                 let bent = crate::plus::deform(doc, &ctx, layer, frame);
                 let soft = bent.as_ref().map(|d| {
                     // صورة بشبكة حرة أو منحني: شبكة كثيفة بوضع الراحة، تنسحب وبعدها العظام تشيلها
@@ -915,8 +946,8 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
                         let (x, y) = view.map_or((x, y), |v| v.apply(x, y));
                         out.push(x); out.push(y);
                     }
-                    count += 1;
-                    continue;
+                    *count += 1;
+                    return;
                 }
                 let m = image_matrix(doc, &ctx, layer, img, r);
                 let m = if let Some(lm) = &lmove { lm.mul(&m) } else { m };
@@ -924,12 +955,39 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
                 let m = view.map_or(m, |v| v.mul(&m));
                 out.extend_from_slice(&[ITEM_IMAGE, li as f32, img.asset as f32, 1.0, blend, r[0], r[1], r[2], r[3]]);
                 out.extend_from_slice(&m.to_array());
-                count += 1;
+                *count += 1;
                 for p in particles.iter().filter(|p| p.layer == Some(layer.id)) {
-                    emit(&mut out, &mut count, li as f32, p, view);
+                    emit(out, count, li as f32, p, view);
                 }
             }
         }
+        };
+    // المشهد الثقيل: كل نواة تاخذ طبقات، والنتائج تنجمع بنفس الترتيب. الجسيمات محاكاتها محفوظة بالخيط نفسه، فتبقى بخيط واحد.
+    let heavy = || doc.layers.iter().filter(|l| l.visible).map(|l| cell_source(doc, l)).filter_map(|l| Document::cell_index_at(l, fi).map(|c| l.cells[c].strokes.iter().map(|s| s.points.len()).sum::<usize>())).sum::<usize>() > 16000;
+    let hands = if only_layer.is_none() && particles.is_empty() && !serial() && order.len() > 3 && heavy() { std::thread::available_parallelism().map_or(1, |n| n.get()).min(4) } else { 1 };
+    if hands > 1 {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let work = |mut more: crate::more::Draw| {
+            let mut mine = vec![];
+            loop {
+                let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(&li) = order.get(k) else { break mine };
+                let (mut o, mut c) = (vec![], 0);
+                one(li, &mut more, &mut o, &mut c);
+                mine.push((k, o, c));
+            }
+        };
+        let done: Vec<Vec<(usize, Vec<f32>, u32)>> = std::thread::scope(|sc| {
+            let others: Vec<_> = (1..hands).map(|_| { let m = more.clone(); let work = &work; sc.spawn(move || work(m)) }).collect();
+            let first = work(more.clone());
+            std::iter::once(first).chain(others.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))).collect()
+        });
+        let mut all: Vec<(usize, Vec<f32>, u32)> = done.into_iter().flatten().collect();
+        all.sort_by_key(|x| x.0);
+        out.reserve(all.iter().map(|x| x.1.len()).sum());
+        for (_, o, c) in all { out.extend_from_slice(&o); count += c; }
+    } else {
+        for &li in &order { one(li, &mut more, &mut out, &mut count); }
     }
     if more.on && only_layer.is_none() && cast.is_none() && frame >= 0.0 && !more.m.events.is_empty() {
         let view = crate::fx::view_matrix(doc, cam, 1.0);

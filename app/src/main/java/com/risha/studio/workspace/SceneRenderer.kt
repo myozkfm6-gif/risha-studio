@@ -4,11 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.risha.studio.engine.Cuts
 import com.risha.studio.engine.Renderer
 import kotlin.math.abs
 
@@ -124,7 +127,7 @@ class SceneRenderer(private val st: WorkState) {
 
     /** رسّام الفيلم: ياخذ أقرب إطار ناقص گدام المؤشر، يرسمه كامل ويحفظه. ينتهي من يوگف التشغيل. */
     private fun paint() {
-        val own = Renderer(); var b: Bitmap? = null; var fails = 0
+        val own = Renderer(); val trail = Trail(); var b: Bitmap? = null; var fails = 0
         while (!closed) {
             var r: Req? = null; var f = -1
             synchronized(film) {
@@ -137,9 +140,9 @@ class SceneRenderer(private val st: WorkState) {
             val q = r ?: continue
             val started = System.nanoTime()
             val got = runCatching {
-                val m = b?.takeIf { it.width == q.w.coerceAtLeast(1) && it.height == q.h.coerceAtLeast(1) }?.also { it.eraseColor(0) } ?: Bitmap.createBitmap(q.w.coerceAtLeast(1), q.h.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                val m = b?.takeIf { it.width == q.w.coerceAtLeast(1) && it.height == q.h.coerceAtLeast(1) }?: Bitmap.createBitmap(q.w.coerceAtLeast(1), q.h.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                 b = m
-                render(q.copy(frame = f), 1f, m, own)?.let { Packed.of(m) }
+                render(q.copy(frame = f), 1f, m, own, trail)?.let { Packed.of(m) }
             }.onFailure { android.util.Log.w("Risha", "film", it) }
             // الذاكرة خلصت: نفرّغ ونكمل، مو نوگف التشغيل
             if (got.exceptionOrNull() is OutOfMemoryError && ++fails <= 3) { b = null; com.risha.studio.engine.Mem.trim(); synchronized(film) { busyFrames -= f }; continue }
@@ -176,25 +179,71 @@ class SceneRenderer(private val st: WorkState) {
     /** صورة من المخزن: ثلاث صور تتناوب حتى ما نكتب على الصورة الي تنعرض. */
     private fun take(r: Req, q: Float): Bitmap {
         val w = (r.w * q).toInt().coerceAtLeast(1); val h = (r.h * q).toInt().coerceAtLeast(1)
-        if (pool.size >= 4) { val b = pool.removeFirst(); if (b.width == w && b.height == h) { b.eraseColor(0); pool.addLast(b); return b } }
+        if (pool.size >= 4) { val b = pool.removeFirst(); if (b.width == w && b.height == h) { pool.addLast(b); return b } }
         return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { pool.addLast(it) }
     }
 
-    private fun render(r: Req, q: Float, into: Bitmap, renderer: Renderer = this.renderer): Shot? {
+    /** آخر صورة كاملة انرسمت وشنو چان بيها، حتى المرة الجاية نرسم الجزء الي تغير بس. */
+    private class Trail {
+        var bmp: Bitmap? = null; var req: Req? = null; var size = 0L
+        var cuts = emptyList<Cuts>(); var pics = emptyList<LongArray>()
+    }
+    private val trail = Trail()
+
+    /** الأماكن الي تغيرت بالبكسل بين آخر صورة بالأثر وهذي القوائم. فارغ = نفسها، null = من جديد. */
+    private fun dirty(t: Trail, r: Req, q: Float, w: Int, h: Int, size: Long, cuts: List<Cuts>, pics: List<LongArray>): List<Rect>? {
+        val o = t.req ?: return null; val b = t.bmp ?: return null
+        if (b.isRecycled || b.width != w || b.height != h || t.size != size || o.view != r.view || o.trace != r.trace || cuts.size != t.cuts.size) return null
+        if (o.onion.map { it.copy(frame = 0) } != r.onion.map { it.copy(frame = 0) } || r.onion.any { it.shifted }) return null
+        val out = ArrayList<Rect>(); val m = Matrix().apply { setScale(q, q); preConcat(r.view.matrix()) }; val a = RectF()
+        fun area(x: Rect) = x.width().toLong() * x.height()
+        for (k in cuts.indices) {
+            val d = cuts[k].changed(t.cuts[k], pics[k], t.pics[k]) ?: return null
+            for (i in d.indices step 4) {
+                a.set(d[i], d[i + 1], d[i + 2], d[i + 3]); m.mapRect(a)
+                val n = Rect(); a.roundOut(n); n.inset(-2, -2); if (n.intersect(0, 0, w, h)) out.add(n)
+            }
+        }
+        // القريبات ينجمعن سوية؛ البعيدات يبقن منفصلات (شخصية بجهة ودخان بجهة)، وأكثر شي 4
+        while (true) {
+            var bi = -1; var bj = -1; var best = Long.MAX_VALUE
+            for (i in out.indices) for (j in i + 1 until out.size) { val u = Rect(out[i]); u.union(out[j]); val c = area(u) - area(out[i]) - area(out[j]); if (Rect.intersects(out[i], out[j]) || c < best) { best = if (Rect.intersects(out[i], out[j])) Long.MIN_VALUE else c; bi = i; bj = j }; if (best == Long.MIN_VALUE) break }
+            if (bi < 0 || (out.size <= 4 && best > area(out[bi]) / 8 + area(out[bj]) / 8)) break
+            out[bi].union(out[bj]); out.removeAt(bj)
+        }
+        // أغلب الصورة تغيرت: الرسم الكامل أسرع من النسخ والترقيع
+        return out.takeIf { o -> o.sumOf { area(it) } < w.toLong() * h * 6 / 10 }
+    }
+
+    private fun render(r: Req, q: Float, into: Bitmap, renderer: Renderer = this.renderer, trail: Trail = this.trail): Shot? {
         if (!st.project.isOpen) return null
         val ghosts = r.onion.map { g -> g to st.project.drawList(g.frame.toFloat()) }
         val list = st.project.drawList(r.frame.toFloat())
         size = list.size
+        val s = st.project.summary; val doc = s.width.toLong() shl 32 or s.height.toLong()
+        val lists = ghosts.map { it.second } + list
+        val cuts = lists.mapNotNull { Cuts.of(it) }
+        val pics = cuts.map { c -> LongArray(c.count) { c.pictures(it, st.project::bitmap) } }
+        val part = if (cuts.size == lists.size && partial) dirty(trail, r, q, into.width, into.height, doc, cuts, pics) else null
+        trail.req = null // إذا طاح الرسم بالنص ما نعتمد على هالصورة
+        if (part == null) into.eraseColor(0)
+        else if (trail.bmp !== into) Canvas(into).drawBitmap(trail.bmp!!, 0f, 0f, copy)
         val main = renderer === this.renderer
-        if (main && !wholeOnly && bands > 1 && into.height >= 400 && split(r, q, into, ghosts, list)) return Shot(into, r, q)
-        paintPart(Canvas(into), renderer, r, q, 0, ghosts, list)
-        if (main) wholeOnly = renderer.usedFx
+        for (area in part ?: listOf(Rect(0, 0, into.width, into.height))) {
+            if (main && !wholeOnly && bands > 1 && area.height() >= 240 && split(r, q, into, ghosts, list, area)) continue
+            val c = Canvas(into); c.clipRect(area); if (part != null) c.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR)
+            paintPart(c, renderer, r, q, 0, 0, ghosts, list)
+            if (main) wholeOnly = renderer.usedFx
+        }
+        if (cuts.size == lists.size) { trail.bmp = into; trail.req = r; trail.size = doc; trail.cuts = cuts; trail.pics = pics }
         return Shot(into, r, q)
     }
 
-    private fun paintPart(c: Canvas, renderer: Renderer, r: Req, q: Float, top: Int, ghosts: List<Pair<Ghost, FloatArray>>, list: FloatArray) {
+    private val copy = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC) }
+
+    private fun paintPart(c: Canvas, renderer: Renderer, r: Req, q: Float, left: Int, top: Int, ghosts: List<Pair<Ghost, FloatArray>>, list: FloatArray) {
         val s = st.project.summary
-        c.translate(0f, -top.toFloat()); c.scale(q, q); c.concat(r.view.matrix())
+        c.translate(-left.toFloat(), -top.toFloat()); c.scale(q, q); c.concat(r.view.matrix())
         c.clipRect(0f, 0f, s.width.toFloat(), s.height.toFloat())
         ghosts.forEach { (g, l) ->
             c.save()
@@ -205,22 +254,24 @@ class SceneRenderer(private val st: WorkState) {
         renderer.draw(c, list, st.project::bitmap)
     }
 
-    /** يقسم الصورة شرايط أفقية وكل شريط ينرسم بنواة. false = صارت مشكلة وترتسم كاملة. */
-    private fun split(r: Req, q: Float, into: Bitmap, ghosts: List<Pair<Ghost, FloatArray>>, list: FloatArray): Boolean = runCatching {
+    /** يقسم المستطيل شرايط أفقية وكل شريط ينرسم بنواة. false = صارت مشكلة ويرتسم بخيط واحد. */
+    private fun split(r: Req, q: Float, into: Bitmap, ghosts: List<Pair<Ghost, FloatArray>>, list: FloatArray, area: Rect): Boolean = runCatching {
         val pool = helpers ?: java.util.concurrent.Executors.newFixedThreadPool(bands).also { helpers = it }
-        val step = (into.height + bands - 1) / bands
-        val jobs = (0 until bands).map { k ->
-            val h = minOf(step, into.height - k * step)
-            val b = strips[k]?.takeIf { it.width == into.width && it.height == h }?.also { it.eraseColor(0) }
-                ?: Bitmap.createBitmap(into.width, h, Bitmap.Config.ARGB_8888).also { strips[k] = it }
-            pool.submit { paintPart(Canvas(b), hands[k], r, q, k * step, ghosts, list) }
+        val step = (area.height() + bands - 1) / bands; val w = area.width(); val n = (area.height() + step - 1) / step
+        val jobs = (0 until n).map { k ->
+            val h = minOf(step, area.height() - k * step)
+            // الشريط يكبر بس وما يصغر، حتى ما ينحجز من جديد ويا كل حركة إصبع
+            val b = strips[k]?.takeIf { it.width >= w && it.height >= h } ?: Bitmap.createBitmap(maxOf(w, strips[k]?.width ?: 0), maxOf(h, strips[k]?.height ?: 0), Bitmap.Config.ARGB_8888).also { strips[k] = it }
+            pool.submit { val c = Canvas(b); c.clipRect(0, 0, w, h); c.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR); paintPart(c, hands[k], r, q, area.left, area.top + k * step, ghosts, list) }
         }
         jobs.forEach { it.get() }
-        val c = Canvas(into)
-        for (k in 0 until bands) c.drawBitmap(strips[k]!!, 0f, (k * step).toFloat(), null)
         wholeOnly = hands.any { it.usedFx }
+        if (!wholeOnly) { val c = Canvas(into); for (k in 0 until n) { val h = minOf(step, area.height() - k * step); val y = area.top + k * step; c.drawBitmap(strips[k]!!, Rect(0, 0, w, h), Rect(area.left, y, area.right, y + h), copy) } }
         !wholeOnly
-    }.onFailure { android.util.Log.w("Risha", "strips", it) }.getOrDefault(false).also { if (!it) into.eraseColor(0) }
+    }.onFailure { android.util.Log.w("Risha", "strips", it) }.getOrDefault(false)
+
+    /** للفحص: نفس الطلب مرسوم هسه (بالخيط المنادي). */
+    internal fun renderNow(r: Req): Bitmap = render(r, 1f, take(r, 1f))!!.bmp
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     /** يرسم آخر صورة جاهزة بمكانها الصحيح حتى لو العرض تحرك بعدها. اللوحة محوّلة لإحداثيات المشهد. */
@@ -234,7 +285,9 @@ class SceneRenderer(private val st: WorkState) {
         return true
     }
 
-    companion object { const val HEAVY = 14_000 }
+    companion object { const val HEAVY = 14_000
+        /** تنطفي بالفحص والقياس بس. */
+        @Volatile internal var partial = true }
 }
 
 /** إطار مضغوط بدون فقدان: كل سطر يا نفس الي فوگه، يا مقاطع لون واحد، يا بكسلات مثل ما هي. رسم الكارتون ينضغط هواي وينفتح بسرعة. */

@@ -403,8 +403,10 @@ mod scene {
         for f in ["a.obj", "a.stl", "a.glb"] {
             let data = s.export(f);
             let n = s.objects.len();
+            let shown = s.objects.iter().filter(|o| o.visible).count();
             s.import(f, &data).unwrap();
-            assert_eq!(s.objects.len(), n + 1);
+            // كل مجسم يرجع لوحده، إلا STL (صيغته ما تعرف القطع)
+            assert!(if f == "a.stl" { s.objects.len() == n + 1 } else { s.objects.len() > n && s.objects.len() <= n + shown });
         }
         assert!(s.import("a.fbx", b"x").is_err());
         let file = s.save();

@@ -1122,6 +1122,7 @@ pub fn unbase64(s: &str) -> Result<Vec<u8>, String> {
 
 /// إعدادات الرسم لطبقة وحدة بإطار واحد.
 #[derive(Default)]
+#[derive(Clone)]
 pub struct Draw {
     pub on: bool,
     pub m: More,

@@ -35,6 +35,49 @@ class SmoothTest : LabKit() {
         println("LAB إطار: محرك ${eng / n / 1000} رسم أول ${cold / n / 1000} رسم محفوظ ${warm / n / 1000} (مايكرو ثانية، $n إطار)")
     }
 
+    /** شكد يفرق الرسم القديم عن نفسه إذا انقص من مكان ثاني (تقريب النظام، مو غلط منا). */
+    @Test fun clipNoise() {
+        for (f in files(12)) { val p = open(f); val s = p.summary; val k = minOf(1600f / s.width, 900f / s.height); val l = p.drawList(0f)
+            fun go(cut: Int): Bitmap { val b = Bitmap.createBitmap(1640, 920, Bitmap.Config.ARGB_8888); var x = 0
+                while (x < 1640) { val c = Canvas(b); c.clipRect(x, 0, minOf(1640, x + cut), 920); c.translate(20f, 10f); c.scale(k, k); Renderer().draw(c, l, p::bitmap); x += cut }; return b }
+            val a = go(1640); val b = go(333); var n = 0; for (y in 0 until 920) for (x in 0 until 1640) if (a.getPixel(x, y) != b.getPixel(x, y)) n++
+            println("LAB ضجيج القص ${f.name}: أكبر ${differ(a, b)} عدد $n"); p.close() }
+    }
+
+    /** أكبر فرق لون مثل ما يبين على ورقة بيضاء، وعدد البكسلات الي تفرق أكثر من 8. */
+    private fun differ(a: Bitmap, b: Bitmap): Pair<Int, Int> { fun flat(q: Bitmap): IntArray { val w = Bitmap.createBitmap(q.width, q.height, Bitmap.Config.ARGB_8888); Canvas(w).apply { drawColor(-1); drawBitmap(q, 0f, 0f, null) }; return IntArray(q.width * q.height).also { w.getPixels(it, 0, q.width, 0, 0, q.width, q.height) } }
+        val x = flat(a); val y = flat(b); var m = 0; var n = 0
+        for (i in x.indices) if (x[i] != y[i]) { var d = 0; for (s in intArrayOf(0, 8, 16)) d = maxOf(d, kotlin.math.abs(((x[i] ushr s) and 255) - ((y[i] ushr s) and 255))); m = maxOf(m, d); if (d > 8) n++ }
+        return m to n }
+
+    /** الرسم الجزئي لازم يطلع مثل الرسم الكامل، وكم أسرع. */
+    @Test fun partialPaintMatchesFull() {
+        var tf = 0L; var tp = 0L; var n = 0; var bad = ""; var playF = 0L; var playP = 0L; var dragF = 0L; var dragP = 0L
+        val extra = System.getenv("HEAVY_DIR")?.let { d -> File(d).listFiles()!!.filter { it.extension == "risha" }.sorted() } ?: emptyList()
+        for (f in files(12) + extra) {
+            val p = open(f); val s = p.summary; val k = minOf(1600f / s.width, 900f / s.height)
+            val v = View(scale = k, ox = 20f, oy = 10f)
+            val part = SceneRenderer(WorkState(p)); val full = SceneRenderer(WorkState(p)); var ff = 0L; var pp = 0L; var m = 0; var z = 0; var cnt = 0; var eng = 0L; var fl = 0
+            // التشغيل: إطار ورا إطار، وبعدها سحب عظم
+            val bone = s.bones.let { it.getOrNull(it.size * 2 / 3)?.id }
+            for (i in 0 until 12) {
+                val fr = if (i < 6) (s.frames / 3 + i) % s.frames else 0
+                if (i >= 6 && bone != null) runCatching { p.call("pose", org.json.JSONObject().put("frame", 0).put("bone", bone).put("x", 300 + i * 4).put("y", 200).put("mode", "rotate").put("setup", false)) }
+                val r = SceneRenderer.Req(i.toLong(), fr, v, 1640, 920, emptyList(), listOf(0f, 0f, 0f), false)
+                var t = System.nanoTime(); val dl = p.drawList(fr.toFloat()); if (i > 0) { eng += System.nanoTime() - t; fl = dl.size }
+                SceneRenderer.partial = true; t = System.nanoTime(); val a = part.renderNow(r); val d1 = System.nanoTime() - t
+                SceneRenderer.partial = false; t = System.nanoTime(); val b = full.renderNow(r); val d2 = System.nanoTime() - t
+                if (i != 0 && i != 6) { pp += d1; ff += d2; z++ }
+                val (w, c) = differ(a, b); m = maxOf(m, w); cnt = maxOf(cnt, c); if (i in 1..5) { playF += d2; playP += d1 } else if (i > 6) { dragF += d2; dragP += d1 }
+            }
+            SceneRenderer.partial = true
+            tf += ff; tp += pp; n += z; if (cnt > 1800) bad += " ${f.name}:$m"
+            println("LAB جزئي ${f.name.take(30)}: كامل ${ff / z / 1000} جزئي ${pp / z / 1000} مايكرو (منها المحرك ${eng / 11 / 1000}، $fl رقم)، أكبر فرق لون $m بعدد $cnt بكسل"); part.close(); full.close(); p.close()
+        }
+        println("LAB جزئي تشغيل ${playF * 10 / playP / 10.0}× سحب ${dragF * 10 / dragP / 10.0}×"); println("LAB جزئي المجموع: كامل ${tf / n / 1000} جزئي ${tp / n / 1000} مايكرو")
+        assertEquals("فرق لون بالرسم الجزئي", "", bad)
+    }
+
     @Test fun loopComesFromMemory() {
         val p = open(files(14)[6]); val st = WorkState(p); val a = (0 until p.summary.frames).map { st.cachedDrawList(it) }; val b = (0 until p.summary.frames).map { st.cachedDrawList(it) }
         a.indices.forEach { assertSame("إطار $it انحسب من جديد", a[it], b[it]) }

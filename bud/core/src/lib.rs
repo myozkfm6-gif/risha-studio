@@ -16,6 +16,9 @@ pub mod sim;
 pub mod studio;
 pub mod templates;
 pub mod formats;
+mod fbx;
+mod readers;
+mod usd;
 pub mod cinema;
 pub mod curve;
 pub mod paint;
@@ -34,3 +37,5 @@ pub mod remesh;
 pub mod scene;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod reader_tests;

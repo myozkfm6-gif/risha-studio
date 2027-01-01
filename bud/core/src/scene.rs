@@ -844,49 +844,65 @@ impl Scene {
             self.update_pose();
             return Ok(());
         }
-        if lower.ends_with(".fbx") || lower.ends_with(".usda") || lower.ends_with(".usd") {
-            let parts = if lower.ends_with(".fbx") { crate::formats::from_fbx(data)? } else { crate::formats::from_usda(&String::from_utf8_lossy(data))? };
-            let rig = if lower.ends_with(".fbx") { crate::formats::fbx_rig(data) } else { None };
-            let (first, place) = (self.objects.len(), import_frame(&parts));
-            self.import_parts(parts)?;
-            if let Some((bones, weights)) = rig {
-                self.attach_rig(first, place, bones, weights);
-            }
-            return Ok(());
-        }
         if lower.ends_with(".bvh") {
             return self.import_bvh(file, data);
         }
-        let mut mesh = if lower.ends_with(".obj") {
-            io::from_obj(&String::from_utf8_lossy(data))?
-        } else if lower.ends_with(".stl") {
-            io::from_stl(data)?
-        } else if lower.ends_with(".glb") {
-            io::from_glb(data)?
-        } else {
-            return Err("الصيغ المدعومة: BUD و BLEND و OBJ و STL و GLB".into());
-        };
-        // نوسطه ونخليه بحجم المشهد
-        let (lo, hi) = mesh.bounds();
-        let c = mul(add(lo, hi), 0.5);
-        let size = (0..3).map(|i| hi[i] - lo[i]).fold(1e-6, f32::max);
-        for p in &mut mesh.pos {
-            *p = mul(sub(*p, c), 2.0 / size);
+        // أرشيف بيه ملف بلندر أو مشروع: ينفتح من جوّه
+        if data.starts_with(b"PK\x03\x04") && (lower.ends_with(".zip") || !lower.contains('.')) {
+            let mut files = crate::readers::unzip(data)?;
+            if let Some(at) = files.iter().position(|f| ["blend", "bud", "budt"].contains(&crate::readers::ext(&f.0).as_str())).filter(|_| crate::readers::best(&files).is_none_or(|b| crate::readers::ext(&files[b].0) == "blend")) {
+                let (name, body) = files.swap_remove(at);
+                return self.import(&name, &body);
+            }
         }
-        mesh.rebuild();
-        self.add("مستورد", mesh);
-        Ok(())
+        if data.starts_with(b"BLENDER") || data.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
+            return self.import_blend(data);
+        }
+        let pack = crate::readers::read(file, data, &Vec::new())?;
+        self.import_pack(pack)
     }
 
-    /// مجسمات ملف خارجي: نوسطها سوية ونخليها بحجم المشهد
-    fn import_parts(&mut self, parts: Vec<Mesh>) -> Result<(), String> {
-        let (c, k) = import_frame(&parts);
-        for mut m in parts.into_iter().take(200) {
+    /// محتوى ملف خارجي بأي صيغة: نوسطه ونخليه بحجم المشهد، كل قطعة باسمها وخاماتها، وعظامه وياه
+    fn import_pack(&mut self, pack: crate::readers::Pack) -> Result<(), String> {
+        let with_image = pack.pieces.iter().filter(|p| p.mat.iter().any(|&m| pack.mats.get(m as usize).is_some_and(|m| m.image.is_some()))).count();
+        let most = match with_image { 0..=3 => 2048, 4..=10 => 1024, 11..=40 => 512, _ => 256 };
+        // أكثر من 200 قطعة: الباقي يندمج بآخر وحدة حتى ما يضيع شي
+        let mut parts = Vec::new();
+        for p in &pack.pieces {
+            if let Some((m, g)) = crate::readers::build(p, &pack.mats, &pack.images, most, true) {
+                parts.push((p.name.trim().chars().take(60).collect::<String>(), m, g));
+            }
+        }
+        if parts.is_empty() {
+            return Err("الملف ما بيه أوجه صالحة".into());
+        }
+        if parts.len() > 400 {
+            return Err(format!("الملف بيه {} قطعة منفصلة. ادمجها ببرنامجها الأصلي وجرب مرة ثانية", parts.len()));
+        }
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for (_, m, _) in &parts {
+            let (a, b) = m.bounds();
+            for i in 0..3 {
+                lo[i] = lo[i].min(a[i]);
+                hi[i] = hi[i].max(b[i]);
+            }
+        }
+        let c = mul(add(lo, hi), 0.5);
+        let k = 2.0 / (0..3).map(|i| hi[i] - lo[i]).fold(1e-6, f32::max);
+        let first = self.objects.len();
+        let mut weights = Vec::new();
+        for (name, mut m, g) in parts {
             for p in &mut m.pos {
                 *p = mul(sub(*p, c), k);
             }
             m.rebuild();
-            self.add("مستورد", m);
+            let paint = m.paint.clone();
+            self.add(if name.is_empty() { "مستورد" } else { &name }, m);
+            self.object().mesh.paint = paint;
+            weights.push(g);
+        }
+        if !pack.bones.is_empty() {
+            self.attach_rig(first, (c, k), pack.bones, weights);
         }
         Ok(())
     }
@@ -911,7 +927,7 @@ impl Scene {
 
     /// كل مجسمات ملف بلندر: نوسطها وياها ونخليها بحجم المشهد
     fn import_blend(&mut self, data: &[u8]) -> Result<(), String> {
-        let parts = crate::blend::load(data)?;
+        let (parts, bones) = crate::blend::load(data)?;
         let mut lo = [f32::MAX; 3];
         let mut hi = [f32::MIN; 3];
         for p in parts.iter().filter(|p| p.visible).chain(parts.iter().take(1)) {
@@ -923,16 +939,24 @@ impl Scene {
         }
         let c = mul(add(lo, hi), 0.5);
         let k = 2.0 / (0..3).map(|i| hi[i] - lo[i]).fold(1e-6, f32::max);
+        let first = self.objects.len();
+        let mut weights = Vec::new();
         for part in parts {
             let mut m = part.mesh;
             for p in &mut m.pos {
                 *p = mul(sub(*p, c), k);
             }
             m.rebuild();
+            let paint = m.paint.clone();
             self.add(&part.name, m);
+            weights.push(part.groups);
             let o = self.object();
+            o.mesh.paint = paint;
             o.collection = "من بلندر".into();
             o.visible = part.visible;
+        }
+        if !bones.is_empty() {
+            self.attach_rig(first, (c, k), bones, weights);
         }
         Ok(())
     }
@@ -991,19 +1015,6 @@ impl Scene {
         }
         (frames, times)
     }
-}
-
-/// مركز وتكبير المجسمات المستوردة حتى تصير بحجم المشهد
-fn import_frame(parts: &[Mesh]) -> (V3, f32) {
-    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
-    for m in parts {
-        let (a, b) = m.bounds();
-        for i in 0..3 {
-            lo[i] = lo[i].min(a[i]);
-            hi[i] = hi[i].max(b[i]);
-        }
-    }
-    (mul(add(lo, hi), 0.5), 2.0 / (0..3).map(|i| hi[i] - lo[i]).fold(1e-6, f32::max))
 }
 
 /// المجسم الجديد يطلع أصغر وعلى جنب حتى ما يغطي الموجود
