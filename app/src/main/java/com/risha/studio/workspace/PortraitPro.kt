@@ -33,6 +33,7 @@ fun ProLeftColumn(st: WorkState) = ProColumn {
 @Composable
 fun ProRightColumn(st: WorkState, panel: String?, toggle: (String) -> Unit, props: Boolean, onProps: () -> Unit) = ProColumn {
     ProTool(Ic.Panel, "الخصائص", props, true, null) { onProps() }
+    ProTool(Ic.Settings, "أدوات متقدمة", false, true, null) { st.advancedOpen = true }
     ProTool(Ic.Layers, "الطبقات", panel == "layers", true, null) { toggle("layers") }
     ProTool(Ic.Palette, "الألوان", panel == "color", true, null) { toggle("color") }
     ProTool(Ic.Tree, "الهيكل", panel == "skeleton", true, null) { toggle("skeleton") }

@@ -17,7 +17,7 @@ import kotlin.math.sin
 
 enum class Mode(val label: String) { Draw("رسم"), Rig("عظام"), Animate("تحريك") }
 enum class Tool(val label: String) { Brush("فرشاة"), Eraser("ممحاة"), Fill("تعبئة لاسو"), Line("خط"), Rect("مستطيل"), Ellipse("بيضوي"), Select("تحديد"), Picker("قطّارة"),
-    Bucket("تعبئة ذكية"), Text("كتابة"), Smooth("كيّ الخط"), Magnet("مغناطيس"), Thicken("تثخين"), Thin("ترقيق"), Cut("قص الخط"), Smudge("إصبع"), Hook("خطاف"), Pen("قلم المنحنيات") }
+    Bucket("تعبئة ذكية"), Text("كتابة"), Smooth("كيّ الخط"), Magnet("مغناطيس"), Thicken("تثخين"), Thin("ترقيق"), Cut("قص الخط"), Smudge("إصبع"), Hook("خطاف"), Pen("قلم المنحنيات"), HideEdge("إخفاء حافة") }
 enum class BrushKind(val id: String, val label: String) {
     Pen("pen", "قلم"), Ink("ink", "حبر"), Pencil("pencil", "رصاص"), Marker("marker", "ماركر"),
     Chalk("chalk", "طباشير"), Charcoal("charcoal", "فحم"), Watercolor("watercolor", "مائي"), Spray("spray", "بخاخ"), Crayon("crayon", "شمع")
@@ -194,6 +194,12 @@ class WorkState(val project: Project) {
     /** لوحة «أدوات الاستوديو» من مساحة العمل. */
     var studioTools by mutableStateOf(false)
     var cleanToolsOpen by mutableStateOf(false)
+    var advancedOpen by mutableStateOf(false)
+    /** الخط المستقيم ينجذب كل 45 درجة. */
+    var line45 by mutableStateOf(false)
+    /** خطوط فواصل بالخط الزمني كل 2 أو 3 إطارات (0 = بدون). */
+    var guideStep by mutableIntStateOf(0)
+    var movingLayersOnly by mutableStateOf(false)
     /** لوحة حالة العظام بمساحة الرسم الرئيسية. */
     var boneStatus by mutableStateOf(false)
     /** الطاولة الضوئية: باقي الطبقات باهتة والطبقة الي ترسم بيها واضحة. */

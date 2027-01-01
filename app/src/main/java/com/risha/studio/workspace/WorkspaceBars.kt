@@ -106,7 +106,7 @@ fun WideBars(
                 fun act(t: Tool) = Act(toolIcon(t), t.label, st.tool == t) { st.tool = t }
                 val shapes = listOf(Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Text)
                 val color = listOf(Tool.Fill, Tool.Bucket, Tool.Picker)
-                val edit = listOf(Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)
+                val edit = listOf(Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook, Tool.HideEdge)
                 val rest = Tool.entries - (shapes + color + edit + listOf(Tool.Brush, Tool.Eraser, Tool.Select)).toSet()
                 ToolGroup(Ic.Shapes, "أشكال ونص", shapes.map(::act))
                 ToolGroup(Ic.Fill, "تعبئة ولون", color.map(::act) + Act(Ic.Palette, "الألوان", panel == "color") { toggle("color") })
@@ -145,6 +145,7 @@ fun WideBars(
     // ── الشريط 3: العرض ──
     Row(Modifier.fillMaxWidth().height(50.dp).background(Ws.Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         WBtn(Ic.Spark, "ميزات ريشة", panel == "plus", text = true) { toggle("plus") }
+        WBtn(Ic.Settings, "أدوات متقدمة", text = true) { st.playing = false; st.advancedOpen = true }
         WBtn(Ic.Spark, "حركات جاهزة", text = true, selected = true, onClick = onPresets)
         WBtn(Ic.Film, "المخرج", text = true, selected = true, accent = Color(0xFFF08A24)) { st.stage = Stage.Move }
         if (s.bones.isNotEmpty()) WBtn(Ic.Bone, "مصلّح المفاصل", text = true) { st.jointsOpen = true }
@@ -466,7 +467,7 @@ fun AudioPanelContent(st: WorkState) {
 fun toolIcon(t: Tool): Ic = when (t) {
     Tool.Brush -> Ic.Brush; Tool.Eraser -> Ic.Eraser; Tool.Fill -> Ic.Fill; Tool.Line -> Ic.Line; Tool.Rect -> Ic.Rect
     Tool.Ellipse -> Ic.Ellipse; Tool.Select -> Ic.Lasso; Tool.Picker -> Ic.Eyedropper
-    Tool.Bucket -> Ic.Bucket; Tool.Text -> Ic.Shapes; Tool.Smooth -> Ic.Iron; Tool.Magnet -> Ic.Magnet; Tool.Thicken -> Ic.Thick; Tool.Thin -> Ic.Thin; Tool.Cut -> Ic.Scissors; Tool.Smudge -> Ic.Finger; Tool.Hook -> Ic.Hook; Tool.Pen -> Ic.Pen
+    Tool.Bucket -> Ic.Bucket; Tool.Text -> Ic.Shapes; Tool.Smooth -> Ic.Iron; Tool.Magnet -> Ic.Magnet; Tool.Thicken -> Ic.Thick; Tool.Thin -> Ic.Thin; Tool.Cut -> Ic.Scissors; Tool.Smudge -> Ic.Finger; Tool.Hook -> Ic.Hook; Tool.Pen -> Ic.Pen; Tool.HideEdge -> Ic.Eye
 }
 
 val EASINGS = listOf("linear" to "ثابتة", "ease" to "ناعمة", "ease_in" to "تتسارع", "ease_out" to "تتباطأ", "step" to "قفزة بدون حركة",

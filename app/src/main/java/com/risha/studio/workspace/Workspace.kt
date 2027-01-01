@@ -195,7 +195,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                         fun act(t: Tool) = Act(toolIcon(t), t.label, st.tool == t) { st.tool = t }
                         ToolGroup(Ic.Shapes, "أشكال ونص", listOf(Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Text).map(::act), light = true)
                         ToolGroup(Ic.Fill, "تعبئة ولون", listOf(Tool.Fill, Tool.Bucket, Tool.Picker).map(::act), light = true)
-                        ToolGroup(Ic.Nodes, "تعديل الخطوط", listOf(Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook).map(::act), light = true)
+                        ToolGroup(Ic.Nodes, "تعديل الخطوط", listOf(Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook, Tool.HideEdge).map(::act), light = true)
                     }
                     Mode.Rig -> {
                         ToolButton(Ic.Plus, "إضافة عظمة", st.rigTool == RigTool.Add) { st.rigTool = RigTool.Add }
@@ -231,6 +231,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                 BoneButtons(st) { icon, label, on, click -> ToolButton(icon, label, on, onClick = click) }
                 HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Brand.Line)
                 ToolButton(Ic.Spark, "ميزات ريشة", panel == "plus") { panel = if (panel == "plus") null else "plus" }
+                ToolButton(Ic.Settings, "أدوات متقدمة") { st.playing = false; st.advancedOpen = true }
                 ToolButton(Ic.Layers, "الطبقات", panel == "layers") { panel = if (panel == "layers") null else "layers" }
                 ToolButton(Ic.Palette, "الألوان", panel == "color") { panel = if (panel == "color") null else "color" }
                 ToolButton(Ic.Settings, "إعدادات", panel == "settings") { panel = if (panel == "settings") null else "settings" }
@@ -302,7 +303,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
         // ───── خيارات الأداة ─────
         if (!pro) {
             if (st.mode == Mode.Draw && st.tool in setOf(Tool.Brush, Tool.Eraser, Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Fill)) BrushBar(st)
-            if (st.mode == Mode.Draw && st.tool in setOf(Tool.Bucket, Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)) LineToolBar(st)
+            if (st.mode == Mode.Draw && st.tool in setOf(Tool.Bucket, Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook, Tool.HideEdge)) LineToolBar(st)
             if (st.mode == Mode.Rig) RigBar(st)
             if (st.mode == Mode.Animate || (st.mode == Mode.Rig && st.ctlEdit)) ControllerBar(st)
         }
@@ -312,6 +313,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     }
 
     if (st.cleanToolsOpen) CleanToolsDialog(st) { st.cleanToolsOpen = false }
+    if (st.advancedOpen) AdvancedToolsDialog(st) { st.advancedOpen = false }
     if (st.spacingOpen) SpacingDialog(st) { st.spacingOpen = false }
     if (st.perform == "video") com.risha.studio.perform.VideoMotionScreen(st) { st.perform = null }
     st.perform?.takeIf { it != "video" }?.let { how -> androidx.compose.ui.window.Popup(properties = androidx.compose.ui.window.PopupProperties(focusable = true, clippingEnabled = false)) { com.risha.studio.perform.PerformScreen(st, how == "mic", { st.perform = "video" }) { st.perform = null } } }
@@ -376,6 +378,7 @@ private fun ModeBar(st: WorkState) {
 private fun BrushBar(st: WorkState) {
     Column(Modifier.fillMaxWidth().background(panelBg()).padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (st.tool == Tool.Line) FilterChip(st.line45, { st.line45 = !st.line45 }, { Text("كل ٤٥°", fontSize = 12.sp) })
             Text("مسطرة:", fontSize = 12.sp, color = Brand.Muted)
             listOf(0 to "بدون", 1 to "متوازي", 2 to "منظور نقطة", 3 to "منظور نقطتين", 4 to "منحنية").forEach { (m, l) ->
                 FilterChip(st.ruler == m, { st.ruler = m }, { Text(l, fontSize = 12.sp) })
@@ -543,6 +546,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
             MarkerNow(st, markers) { markEdit = true }
             if (compact) Spacer(Modifier.weight(1f))
             ToolButton(Ic.Key, "علامة على هالإطار", remember(markers) { androidx.compose.runtime.derivedStateOf { markers.containsKey(st.frame) } }.value, tint = Brand.RoosterRed) { markEdit = true }
+            ToolButton(Ic.Grid, "فواصل كل ٢ أو ٣", st.guideStep != 0) { st.guideStep = when (st.guideStep) { 0 -> 2; 2 -> 3; else -> 0 }; st.message = if (st.guideStep == 0) "انشالت الفواصل" else "فواصل كل ${st.guideStep} إطارات" }
             if (st.mode == Mode.Draw) {
                 ToolButton(Ic.Plus, "خلية رسم جديدة") { st.newCell(false) }
                 ToolButton(Ic.Copy, "نسخ الخلية") { st.newCell(true) }
@@ -567,9 +571,11 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
                 // كل خلية عنصر واحد مرسوم رسم، والمؤشر ينقرا وقت الرسم بس: حركته ما تبني الواجهة من جديد
                 Box(Modifier.width(26.dp).fillMaxHeight().clip(RoundedCornerShape(6.dp)).drawBehind {
                     val sel = st.frame == i; val w = size.width; val h = size.height
+                    val guide = st.guideStep
                     drawRect(if (sel) Brand.SunnyOrange else if (compact) (if (i in cells) Ws.Btn.copy(alpha = 0.9f) else Ws.Bar2) else if (i in cells) Brand.SoftPeach else Brand.Cream)
                     wave?.getOrNull(i)?.takeIf { it > 0.03f }?.let { a -> val hh = h * a * 0.75f
                         drawRoundRect(Brand.SkyBlue.copy(alpha = 0.55f), Offset(w / 2 - 7.dp.toPx(), (h - hh) / 2), Size(14.dp.toPx(), hh), CornerRadius(2.dp.toPx())) }
+                    if (guide != 0 && i % guide == 0) drawRect(Brand.SunnyOrange, Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) w - 2.dp.toPx() else 0f, 0f), Size(2.dp.toPx(), h))
                     val t = tm.measure("${i + 1}", num); drawText(t, if (sel) Color.White else Brand.Muted, Offset((w - t.size.width) / 2, 0f))
                     if (i in keys) drawRoundRect(if (sel) Color.White else Brand.VividPurple, Offset(w / 2 - 4.dp.toPx(), h - 12.dp.toPx()), Size(8.dp.toPx(), 8.dp.toPx()), CornerRadius(2.dp.toPx()))
                     if (i in cells) drawRect(Brand.RoosterRed, Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) w - 3.dp.toPx() else 0f, h / 4), Size(3.dp.toPx(), h / 2))
@@ -626,7 +632,10 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
             AssistChip({ stopMotion() }, { Text("لقطة كاميرا") }, leadingIcon = { Icon(Ic.Plus, Brand.SunnyOrange, 16.dp) })
         }
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
-            s.layers.withIndex().reversed().forEach { (idx, l) ->
+            FilterChip(st.movingLayersOnly, { st.movingLayersOnly = !st.movingLayersOnly }, { Text("المتحركة بس", fontSize = 11.sp) })
+            val movingBones = s.tracks.filter { it.targetType == "bone" }.map { it.targetId }.toHashSet()
+            val movingLayers = s.tracks.filter { it.targetType == "layer" }.map { it.targetId }.toHashSet()
+            s.layers.withIndex().reversed().filter { (_, l) -> !st.movingLayersOnly || l.cells.size > 1 || l.id in movingLayers || (l.bone != null && l.bone in movingBones) }.forEach { (idx, l) ->
                 val sel = l.id == st.layerId
                 Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp))
                     .background(if (sel) Color(0x22DC3A30) else Brand.Surface).border(1.dp, if (sel) Brand.SunnyOrange else Brand.Line, RoundedCornerShape(14.dp))
@@ -1040,6 +1049,7 @@ fun LineToolBar(st: WorkState) {
                 LabeledSlider("سد الفجوات", st.fillGap, 0f..40f, "${st.fillGap.toInt()} بكسل") { st.fillGap = it }
                 FilterChip(st.fillRefAll, { st.fillRefAll = !st.fillRefAll }, { Text("عبّي حسب خطوط كل الطبقات (التلوين بطبقة لوحده)", fontSize = 12.sp) })
             }
+            Tool.HideEdge -> Text("المس حافة الشكل حتى تنخفي بهالمكان. التعبئة تبقى.", fontSize = 12.sp, color = Brand.Muted)
             Tool.Cut -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterChip(!st.trimMode, { st.trimMode = false }, { Text("قص بنقطة", fontSize = 12.sp) })
                 FilterChip(st.trimMode, { st.trimMode = true }, { Text("امسح الزايد بين التقاطعات", fontSize = 12.sp) })
@@ -1462,7 +1472,7 @@ val BLEND_MODES = listOf(
 private fun ProProps(st: WorkState) = DarkPanel { Column(Modifier.fillMaxSize().background(Pro.Bar).border(width = 1.dp, color = Pro.Line).verticalScroll(rememberScrollState())) {
             Text(when (st.mode) { Mode.Draw -> "خصائص الأداة"; Mode.Rig -> "العظمة"; Mode.Animate -> "التحريك" }, fontWeight = FontWeight.Bold,
                 color = Pro.Text, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Pro.Bar2).padding(horizontal = 10.dp, vertical = 7.dp))
-            if (st.mode == Mode.Draw) { if (st.tool in setOf(Tool.Bucket, Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)) LineToolBar(st) else BrushBar(st) }
+            if (st.mode == Mode.Draw) { if (st.tool in setOf(Tool.Bucket, Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook, Tool.HideEdge)) LineToolBar(st) else BrushBar(st) }
             if (st.mode == Mode.Rig) RigBar(st)
             if (st.mode != Mode.Draw) ControllerBar(st)
             if (st.mode != Mode.Draw) RigHint(st, Modifier.padding(8.dp))

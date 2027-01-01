@@ -113,6 +113,8 @@ class ToolController(private val st: WorkState) : CanvasInput {
                     if (f != null && st.penPts.size >= 3 && kotlin.math.hypot(f.first - dx, f.second - dy) < tol(18f)) { st.penCommit(closed = true, filled = st.penFill); return false }
                     st.penPts.add(dx to dy); action = Action.Pen; st.penPreview()
                 }
+                Tool.HideEdge -> { if (!drawableLayer()) return false; st.run {
+                    st.project.call("hide_edge", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "r" to tol(18f))) }; return false }
                 Tool.Cut -> { if (!drawableLayer()) return false; st.run {
                     st.project.call(if (st.trimMode) "trim_stroke" else "cut_stroke", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to dx, "y" to dy, "tol" to tol(24f))) }; return false }
                 Tool.Hook -> {
@@ -348,7 +350,10 @@ class ToolController(private val st: WorkState) : CanvasInput {
     }
 
     private fun shapePts(ex: Float, ey: Float): List<Pair<Float, Float>> = when (st.tool) {
-        Tool.Line -> listOf(sx to sy, ex to ey)
+        Tool.Line -> listOf(sx to sy, if (st.line45) {
+            val a = kotlin.math.round(kotlin.math.atan2(ey - sy, ex - sx) / (PI.toFloat() / 4)) * (PI.toFloat() / 4)
+            val d = kotlin.math.hypot(ex - sx, ey - sy); (sx + d * kotlin.math.cos(a)) to (sy + d * kotlin.math.sin(a))
+        } else ex to ey)
         Tool.Rect -> listOf(sx to sy, ex to sy, ex to ey, sx to ey)
         else -> {
             val cx = (sx + ex) / 2; val cy = (sy + ey) / 2; val rx = abs(ex - sx) / 2; val ry = abs(ey - sy) / 2
