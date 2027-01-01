@@ -74,6 +74,8 @@ fun WideBars(
             Text("مشروع رقم $number · " + if (saving) "جارٍ الحفظ…" else if (s.dirty) "غير محفوظ" else "محفوظ ✓", color = Ws.Dim, fontSize = 10.sp, maxLines = 1)
         }
         Spacer(Modifier.weight(1f))
+        val orientCtx = androidx.compose.ui.platform.LocalContext.current
+        WBtn(Ic.Turn, com.risha.studio.ui.Orient.label(orientCtx), com.risha.studio.ui.Orient.portrait(orientCtx), text = true, accent = Color(0xFF16B8C8)) { com.risha.studio.ui.Orient.toggle(orientCtx) }
         WBtn(if (st.playing) Ic.Pause else Ic.Play, if (st.playing) "إيقاف" else "تشغيل", selected = true, text = true, accent = Color(0xFF2FA35A)) { st.playing = !st.playing }
         Sep()
         WBtn(Ic.Undo, "تراجع", enabled = s.canUndo) { st.run { st.project.undo() }; st.refreshBox() }
@@ -109,6 +111,7 @@ fun WideBars(
                 ToolGroup(Ic.Shapes, "أشكال ونص", shapes.map(::act))
                 ToolGroup(Ic.Fill, "تعبئة ولون", color.map(::act) + Act(Ic.Palette, "الألوان", panel == "color") { toggle("color") })
                 ToolGroup(Ic.Nodes, "تعديل الخطوط", edit.map(::act))
+                WBtn(Ic.Wand, "تنظيف الرسومات", text = true) { st.playing = false; st.cleanToolsOpen = true }
                 if (rest.isNotEmpty()) ToolGroup(Ic.More, "أدوات ثانية", rest.map(::act))
             }
             Mode.Rig -> {
@@ -602,6 +605,7 @@ fun rememberVoiceRecorder(st: WorkState): Pair<Boolean, () -> Unit> {
 @Composable
 fun BoneButtons(st: WorkState, button: @Composable (Ic, String, Boolean, () -> Unit) -> Unit) {
     button(Ic.Bone, "إظهار العظام", st.showBones) { st.showBones = !st.showBones }
+    button(Ic.Joystick, if (st.boneCircles) "تحكم: دوائر" else "تحكم: عظام", st.boneCircles) { st.boneCircles = !st.boneCircles; st.showBones = true; st.redraw() }
     button(Ic.Rig, "كل العظام", st.showBones && st.allBones) { st.allBones = !(st.showBones && st.allBones); st.showBones = true; st.touch() }
     button(Ic.Palette, "ألوان العظام", st.showBones && st.limbColors) { st.limbColors = !(st.showBones && st.limbColors); st.showBones = true; st.touch() }
     button(Ic.Tree, "حالة العظام", st.boneStatus) { st.boneStatus = !st.boneStatus; if (st.boneStatus) st.showBones = true; st.touch() }

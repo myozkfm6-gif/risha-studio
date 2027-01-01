@@ -57,6 +57,7 @@ pub mod weights;
 pub mod stroke;
 pub mod text;
 pub mod strokeops;
+pub mod studio_tools;
 
 use command::{Command, History};
 use model::*;

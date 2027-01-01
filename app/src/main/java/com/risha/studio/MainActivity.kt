@@ -127,8 +127,8 @@ fun RishaApp() {
     // مساحة العمل تفتح بالعرضي تلقائياً (حسب الإعدادات)، وباقي الشاشات حسب وضع الجهاز
     val act = ctx as? android.app.Activity
     LaunchedEffect(screen) {
-        act?.requestedOrientation = if (screen is Screen.Work && com.risha.studio.info.Prefs.landscape(ctx))
-            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        act?.requestedOrientation = if (screen is Screen.Work) com.risha.studio.ui.Orient.workspace(ctx, com.risha.studio.info.Prefs.landscape(ctx))
+            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
     LaunchedEffect(Incoming.uris, screen) {
         val s = screen

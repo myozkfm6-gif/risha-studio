@@ -189,8 +189,11 @@ class WorkState(val project: Project) {
     // خيارات العرض (الشريط الثالث)
     var showGrid by mutableStateOf(false)
     var showBones by mutableStateOf(true)
+    /** التحكم بالعظام على شكل دوائر بدل شكل العظمة (اختيار المستخدم). */
+    var boneCircles by mutableStateOf(false)
     /** لوحة «أدوات الاستوديو» من مساحة العمل. */
     var studioTools by mutableStateOf(false)
+    var cleanToolsOpen by mutableStateOf(false)
     /** لوحة حالة العظام بمساحة الرسم الرئيسية. */
     var boneStatus by mutableStateOf(false)
     /** الطاولة الضوئية: باقي الطبقات باهتة والطبقة الي ترسم بيها واضحة. */

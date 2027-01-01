@@ -142,17 +142,22 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     }
     else BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth > maxHeight
+    // «أفقي»: وضع طولي مثل برامج التحريك (أشرطة فوق، أدوات يسار، لوحات يمين، خط زمني جوه)
+    val tall = !wide && com.risha.studio.ui.Orient.portrait(ctx)
+    val pro = wide || tall
+    var tallProps by remember { mutableStateOf(false) }
     // بالعرضي: كثافة مضغوطة مثل OpenBone (أشرطة رفيعة وأزرار صغيرة) مهما كان حجم الخط بالجهاز
     val baseDensity = androidx.compose.ui.platform.LocalDensity.current
-    val k = if (wide) (maxHeight.value / 600f).coerceIn(0.6f, 1f) else 1f
+    val k = if (wide) (maxHeight.value / 600f).coerceIn(0.6f, 1f) else if (tall) 0.85f else 1f
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
-        androidx.compose.ui.unit.Density(baseDensity.density * k, if (wide) 1f else baseDensity.fontScale)) {
-    Column(Modifier.fillMaxSize().background(if (wide) Ws.Bg else Brand.Cream).systemBarsPadding()) {
-        if (wide) WideBars(st, saving, number, onBack = { save { onClose() } }, onSave = { save() }, onExport = { exportOpen = true },
+        androidx.compose.ui.unit.Density(baseDensity.density * k, if (pro) 1f else baseDensity.fontScale)) {
+    Column(Modifier.fillMaxSize().background(if (pro) Ws.Bg else Brand.Cream).systemBarsPadding()) {
+        if (pro) WideBars(st, saving, number, onBack = { save { onClose() } }, onSave = { save() }, onExport = { exportOpen = true },
             panel = panel, setPanel = { panel = it }, onInfo = { info = it }, onPresets = { presetOpen = true }, onBuild = { st.autoBuild(false) { replaceAsk = true } })
         // ───── الشريط العلوي ─────
-        if (!wide) Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!pro) Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ToolButton(Ic.Back, "رجوع") { save { onClose() } }
+            ToolButton(Ic.Turn, com.risha.studio.ui.Orient.label(ctx)) { com.risha.studio.ui.Orient.toggle(ctx) }
             com.risha.studio.ui.BlinkingR(30.dp)
             Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                 Text(s.name, fontWeight = FontWeight.ExtraBold, color = Brand.DeepPurple, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -164,10 +169,14 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             ToolButton(Ic.Save, "حفظ") { save() }
             ToolButton(Ic.Download, "تصدير") { exportOpen = true }
         }
-        if (!wide) ModeBar(st)
+        if (!pro) ModeBar(st)
         // ───── اللوحة ─────
+        // بوضع «أفقي» الترتيب يسار ← يمين ثابت: الأدوات يسار واللوحات يمين مثل الصورة
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides
+            if (tall) androidx.compose.ui.unit.LayoutDirection.Ltr else androidx.compose.ui.platform.LocalLayoutDirection.current) {
         Row(Modifier.weight(1f).fillMaxWidth()) {
-        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().background(if (wide) Ws.Stage else if (Brand.dark) Brand.Cream else Color(0xFFEDE3DA)).semantics { contentDescription = com.risha.studio.ui.tr("لوحة الرسم") }.onSizeChanged {
+        if (tall) ProLeftColumn(st)
+        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().background(if (pro) Ws.Stage else if (Brand.dark) Brand.Cream else Color(0xFFEDE3DA)).semantics { contentDescription = com.risha.studio.ui.tr("لوحة الرسم") }.onSizeChanged {
             if (!st.viewInit && it.width > 0) { st.fit(it.width.toFloat(), it.height.toFloat()); st.viewInit = true }
         }) {
             DocCanvas(st, ctl, { st.view = it })
@@ -175,10 +184,11 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             if (st.pieOn && st.mode == Mode.Draw) PieMenu(st)
             lesson?.let { LessonCard(it, st, Modifier.align(if (wide) Alignment.BottomStart else Alignment.BottomEnd).padding(start = if (wide) 0.dp else 58.dp, bottom = if (wide) 0.dp else 4.dp)) }
             // شريط الأدوات الجانبي
-            if (!wide) Column(Modifier.align(Alignment.CenterStart).padding(8.dp).shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
+            if (!pro) Column(Modifier.align(Alignment.CenterStart).padding(8.dp).shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
                 .background(Brand.Surface).padding(4.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 when (st.mode) {
                     Mode.Draw -> {
+                        ToolButton(Ic.Wand, "تنظيف الرسومات") { st.cleanToolsOpen = true }
                         ToolButton(Ic.Brush, "فرشاة", st.tool == Tool.Brush) { st.tool = Tool.Brush }
                         ToolButton(Ic.Eraser, "ممحاة", st.tool == Tool.Eraser) { st.tool = Tool.Eraser }
                         ToolButton(Ic.Lasso, "تحديد", st.tool == Tool.Select) { st.tool = Tool.Select }
@@ -281,30 +291,27 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             }
             // حالة العظام: بالجهة المقابلة حتى تبقى ويا أي لوحة ثانية
             if (st.boneStatus) BoneStatusPanel(st, null, Modifier.align(Alignment.CenterStart).width(240.dp).fillMaxHeight()) { st.boneStatus = false }
-            if (st.mode != Mode.Draw && !wide) RigHint(st, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+            if (tall && tallProps) Box(Modifier.align(Alignment.BottomCenter).heightIn(max = 260.dp).fillMaxWidth()) { ProProps(st) }
+            if (st.mode != Mode.Draw && !pro) RigHint(st, Modifier.align(Alignment.BottomCenter).padding(8.dp))
         }
         // بالعرضي: خيارات الأداة لوحة جانبية ثابتة
-        if (wide && st.sidePanel) DarkPanel { Column(Modifier.width(230.dp).fillMaxHeight().background(Pro.Bar).border(width = 1.dp, color = Pro.Line).verticalScroll(rememberScrollState())) {
-            Text(when (st.mode) { Mode.Draw -> "خصائص الأداة"; Mode.Rig -> "العظمة"; Mode.Animate -> "التحريك" }, fontWeight = FontWeight.Bold,
-                color = Pro.Text, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Pro.Bar2).padding(horizontal = 10.dp, vertical = 7.dp))
-            if (st.mode == Mode.Draw) { if (st.tool in setOf(Tool.Bucket, Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)) LineToolBar(st) else BrushBar(st) }
-            if (st.mode == Mode.Rig) RigBar(st)
-            if (st.mode != Mode.Draw) ControllerBar(st)
-            if (st.mode != Mode.Draw) RigHint(st, Modifier.padding(8.dp))
-        } }
+        if (wide && st.sidePanel) Box(Modifier.width(230.dp).fillMaxHeight()) { ProProps(st) }
+        if (tall) ProRightColumn(st, panel, { panel = if (panel == it) null else it }, tallProps) { tallProps = !tallProps }
+        }
         }
         // ───── خيارات الأداة ─────
-        if (!wide) {
+        if (!pro) {
             if (st.mode == Mode.Draw && st.tool in setOf(Tool.Brush, Tool.Eraser, Tool.Line, Tool.Rect, Tool.Ellipse, Tool.Fill)) BrushBar(st)
             if (st.mode == Mode.Draw && st.tool in setOf(Tool.Bucket, Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)) LineToolBar(st)
             if (st.mode == Mode.Rig) RigBar(st)
             if (st.mode == Mode.Animate || (st.mode == Mode.Rig && st.ctlEdit)) ControllerBar(st)
         }
-        if (wide) DarkPanel { Timeline(st, compact = true) } else Timeline(st)
+        if (pro) DarkPanel { Timeline(st, compact = true) } else Timeline(st)
     }
     }
     }
 
+    if (st.cleanToolsOpen) CleanToolsDialog(st) { st.cleanToolsOpen = false }
     if (st.spacingOpen) SpacingDialog(st) { st.spacingOpen = false }
     if (st.perform == "video") com.risha.studio.perform.VideoMotionScreen(st) { st.perform = null }
     st.perform?.takeIf { it != "video" }?.let { how -> androidx.compose.ui.window.Popup(properties = androidx.compose.ui.window.PopupProperties(focusable = true, clippingEnabled = false)) { com.risha.studio.perform.PerformScreen(st, how == "mic", { st.perform = "video" }) { st.perform = null } } }
@@ -794,6 +801,7 @@ private fun ColorPanel(st: WorkState, onClose: () -> Unit) {
             .clickable { st.color = c; st.rememberColor() })
     PanelBox("استوديو الألوان (${ColorStudio.count} لون)", onClose) {
         Column(Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState())) {
+            LinkedPaletteSection(st)
             Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(Color(st.color)))
             Text("#%06X".format(st.color and 0xFFFFFF), fontSize = 11.sp, color = Brand.Muted)
             LabeledSlider("الصبغة", h, 0f..360f, "${h.toInt()}°") { h = it; apply() }
@@ -1448,3 +1456,14 @@ val BLEND_MODES = listOf(
     "hard_light" to "ضوء قوي", "soft_light" to "ضوء ناعم", "difference" to "فرق", "exclusion" to "استبعاد",
     "hue" to "تدرج اللون", "saturation" to "تشبّع", "color" to "لون", "luminosity" to "إضاءة",
 )
+
+/** خيارات الأداة (خصائص الفرشاة، العظمة، التحريك). */
+@Composable
+private fun ProProps(st: WorkState) = DarkPanel { Column(Modifier.fillMaxSize().background(Pro.Bar).border(width = 1.dp, color = Pro.Line).verticalScroll(rememberScrollState())) {
+            Text(when (st.mode) { Mode.Draw -> "خصائص الأداة"; Mode.Rig -> "العظمة"; Mode.Animate -> "التحريك" }, fontWeight = FontWeight.Bold,
+                color = Pro.Text, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Pro.Bar2).padding(horizontal = 10.dp, vertical = 7.dp))
+            if (st.mode == Mode.Draw) { if (st.tool in setOf(Tool.Bucket, Tool.Pen, Tool.Smooth, Tool.Magnet, Tool.Thicken, Tool.Thin, Tool.Cut, Tool.Smudge, Tool.Hook)) LineToolBar(st) else BrushBar(st) }
+            if (st.mode == Mode.Rig) RigBar(st)
+            if (st.mode != Mode.Draw) ControllerBar(st)
+            if (st.mode != Mode.Draw) RigHint(st, Modifier.padding(8.dp))
+} }

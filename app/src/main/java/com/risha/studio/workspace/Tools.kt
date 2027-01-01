@@ -62,6 +62,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
         st.message = "صار خطأ بالأداة وانلغت الحركة: " + (e.message ?: e.javaClass.simpleName)
         fallback
     }
+    override val wantsHistory get() = action == Action.Stroke || action == Action.Erase || action == Action.Lasso || action == Action.SelectLasso || action == Action.Sculpt || action == Action.Lab
     override fun down(x: Float, y: Float, p: Float, stylus: Boolean): Boolean = safe(false) { downImpl(x, y, p, stylus) }
     override fun move(x: Float, y: Float, p: Float) = safe(Unit) { moveImpl(x, y, p) }
     override fun up() = safe(Unit) { val line = action == Action.Stroke && pts.size >= 6; upImpl(); if (line && st.pathDraw != null) st.finishPathDraw() }

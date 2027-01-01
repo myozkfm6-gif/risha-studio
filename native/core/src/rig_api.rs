@@ -772,6 +772,65 @@ impl Engine {
                 Ok(json!([x0, y0, x1, y1, x2, y2]))
             })(),
             "camera_moves" => Ok(json!(crate::stage::MOVES.iter().map(|s| json!({"id": s.0, "name": s.1})).collect::<Vec<_>>())),
+            "pal_list" => Ok(json!(crate::studio_tools::swatches(&self.doc))),
+            "pal_auto" => self.edit(|d| Ok(crate::studio_tools::auto(d, a.get("limit").and_then(|v| v.as_u64()).unwrap_or(48) as usize))).map(|n| json!({"added": n})),
+            "pal_add" => (|| {
+                let color = u(a, "color")? as u32;
+                let name = a.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                self.edit(|d| Ok(crate::studio_tools::add(d, &name, color))).map(|id| json!({"id": id}))
+            })(),
+            "pal_set" => (|| { let (id, color) = (u(a, "id")? as u32, u(a, "color")? as u32); self.edit(|d| crate::studio_tools::set(d, id, color)).map(|n| json!({"shapes": n})) })(),
+            "pal_rename" => (|| { let id = u(a, "id")? as u32; let name = a.get("name").and_then(|v| v.as_str()).ok_or("الاسم ناقص")?.to_string(); self.edit(|d| crate::studio_tools::rename(d, id, &name)).map(|_| json!({})) })(),
+            "pal_delete" => (|| { let id = u(a, "id")? as u32; self.edit(|d| { crate::studio_tools::remove(d, id); Ok(()) }).map(|_| json!({})) })(),
+            "pal_apply" => (|| {
+                let id = u(a, "id")? as u32;
+                let sel: std::collections::BTreeSet<Id> = ids(a, "ids").ok_or("حدد خطوط أول")?.into_iter().collect();
+                let fill = a.get("target").and_then(|v| v.as_str()) == Some("fill");
+                self.edit(|d| crate::studio_tools::apply(d, id, &sel, fill)).map(|n| json!({"shapes": n}))
+            })(),
+            "drawing_clean" => (|| {
+                let scope = a.get("scope").and_then(|v| v.as_str()).unwrap_or("frame").to_string();
+                let num = |k: &str, d: f32| f(a, k).unwrap_or(d).clamp(0.0, 200.0);
+                let k = crate::studio_tools::Clean { dust: num("dust", 4.0), hair: num("hair", 14.0), gap: num("gap", 8.0) };
+                let layer = a.get("layer").and_then(|v| v.as_u64());
+                let frame = f(a, "frame").unwrap_or(0.0).max(0.0).round() as u32;
+                if scope != "all" && layer.and_then(|l| self.doc.layer(l)).is_none() { return Err("اختار طبقة رسم".into()); }
+                let mut out = crate::studio_tools::Cleaned::default();
+                self.edit(|d| {
+                    let locked = crate::studio_tools::frozen(d);
+                    for l in d.layers.iter_mut().filter(|l| !l.locked && l.kind == LayerKind::Draw && (scope == "all" || Some(l.id) == layer)) {
+                        let now = if scope == "frame" { Document::cell_index_at(l, frame) } else { None };
+                        for (i, c) in l.cells.iter_mut().enumerate() {
+                            if scope == "frame" && Some(i) != now { continue; }
+                            crate::studio_tools::clean_strokes(&mut c.strokes, k, &locked, &mut out);
+                        }
+                    }
+                    Ok(())
+                })?;
+                Ok(serde_json::to_value(&out).unwrap())
+            })(),
+            "scan_clean" => (|| {
+                let src = u(a, "layer")?;
+                let level = f(a, "level").unwrap_or(0.35).clamp(0.0, 1.0);
+                let dark = a.get("dark").and_then(|v| v.as_bool()).unwrap_or(false);
+                let speck = f(a, "speck").unwrap_or(12.0).clamp(0.0, 400.0) as usize;
+                let l = self.doc.layer(src).ok_or("الطبقة غير موجودة")?.clone();
+                let mut img = l.image.clone().ok_or("اختار طبقة صورة (الرسم الممسوح)")?;
+                let rgba = self.assets.get(&img.asset).and_then(|b| crate::import::raster::decode_any(b).ok()).ok_or("ما كدرت أقرا الصورة")?;
+                let out = crate::studio_tools::clean_scan(&rgba, level, dark, speck);
+                let (w, h) = (out.w, out.h);
+                img.asset = self.add_asset(&format!("{} (قلم)", l.name), "image/png", w, h, crate::raster::encode_png(&out));
+                let mut nl = l.clone();
+                nl.id = self.doc.alloc();
+                nl.name = format!("{} (قلم)", l.name);
+                nl.image = Some(img);
+                let mut old = l.clone();
+                old.visible = false;
+                let index = self.doc.layer_index(src).map(|i| i + 1).unwrap_or(self.doc.layers.len());
+                let id = nl.id;
+                self.exec(Command::Batch { cmds: vec![Command::ReplaceLayer { layer: old }, Command::InsertLayer { index, layer: nl }] })?;
+                Ok(json!({"layer": id}))
+            })(),
             "palette" => crate::wardrobe::palette(&self.doc, who(a).as_deref()).map(|v| json!(v)),
             "swap_color" => (|| {
                 let c = |k: &str| a.get(k).and_then(|v| v.as_u64()).map(|v| v as u32 | 0xFF000000).ok_or("اللون ناقص".to_string());

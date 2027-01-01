@@ -160,11 +160,16 @@ class Renderer {
     }
     private fun clearBlend(p: Paint) { if (android.os.Build.VERSION.SDK_INT >= 29) p.blendMode = null else p.xfermode = null }
 
+    /** آخر رسمة بيها مؤثرات طبقة (تحتاج الصورة كاملة، ما تتقسم شرايط). */
+    var usedFx = false
+        private set
+
     /**
      * @param tint لون يستبدل ألوان الخطوط (لطبقات البصل)، 0 بدون.
      * @param alphaMul شفافية إضافية (للبصل).
      */
     fun draw(root: Canvas, list: FloatArray, bitmap: (Long) -> Bitmap?, tint: Int = 0, alphaMul: Float = 1f) {
+        usedFx = false
         if (list.isEmpty()) return
         val n = list[0].toInt()
         var i = 1
@@ -213,6 +218,7 @@ class Renderer {
                     i += 4
                 }
                 4 -> { // مؤثرات الطبقة الحالية
+                    usedFx = true
                     val cnt = list[i + 1].toInt()
                     fx = list.copyOfRange(i + 2, i + 2 + cnt * 7)
                     if (saved >= 0) { canvas.restoreToCount(saved); saved = -1 }

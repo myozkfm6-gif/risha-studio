@@ -23,6 +23,9 @@ pub struct StrokePlus {
     /// نقاط لون داخل التعبئة، تمشي ويا الشكل.
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub dots: Vec<ColorDot>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub halftone: Option<Halftone>,
+    /// معرف اللون المرتبط باللوحة للخط وللتعبئة (0 = بدون).
+    #[serde(default, skip_serializing_if = "none")] pub link_line: u32,
+    #[serde(default, skip_serializing_if = "none")] pub link_fill: u32,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]

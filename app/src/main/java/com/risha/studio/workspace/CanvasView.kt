@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -46,6 +47,8 @@ interface CanvasInput {
     fun move(x: Float, y: Float, p: Float)
     fun up()
     fun cancel()
+    /** الرسم يحتاج كل النقاط التاريخية؛ سحب العظام والمقابض يكفيه آخر مكان (أمر واحد بالإطار بدل كذا أمر). */
+    val wantsHistory: Boolean get() = true
 }
 
 private val rendererTL = ThreadLocal.withInitial { Renderer() }
@@ -82,7 +85,8 @@ fun DocCanvas(
             pts
         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() }
     }
-    Canvas(modifier.fillMaxSize().pointerInput(st.palmReject) {
+    // اللوحة بطبقة محفوظة: إذا ما تغيرت، أي حركة فوگها (الماوس، القوائم) ما تعيد رسم آلاف الخطوط
+    Canvas(modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.pointerInput(st.palmReject) {
         awaitPointerEventScope {
             while (true) {
                 // انتظار أول لمسة
@@ -131,7 +135,7 @@ fun DocCanvas(
                     if (drawing) {
                         val ch = pressed.first()
                         // نقاط تاريخية = خط أنعم على الشاشات السريعة
-                        ch.historical.forEach { h -> input.move(h.position.x, h.position.y, if (stylus) first.pressure else 1f) }
+                        if (input.wantsHistory) ch.historical.forEach { h -> input.move(h.position.x, h.position.y, if (stylus) first.pressure else 1f) }
                         if (ch.positionChanged()) input.move(ch.position.x, ch.position.y, if (stylus) ch.pressure.coerceIn(0.05f, 1f) else 1f)
                         ch.consume()
                     }
@@ -288,7 +292,7 @@ fun DocCanvas(
             // العظام
             if ((st.mode != Mode.Draw || st.lab == Lab.Swing) && st.showBones && !st.clean) {
                 val bones = st.cachedBones(st.frame)
-                BoneOverlay.draw(c, bones, st.selBone, k, st.smartLabels(), fillP, line, labelP, st.eyeBones)
+                BoneOverlay.draw(c, bones, st.selBone, k, st.smartLabels(), fillP, line, labelP, st.eyeBones, st.boneCircles)
             }
             c.restore()
             c.restore()
@@ -314,7 +318,7 @@ object BoneOverlay {
         out[0] = x0; out[1] = y0; out[2] = mx + nx * w; out[3] = my + ny * w; out[4] = x1; out[5] = y1; out[6] = mx - nx * w; out[7] = my - ny * w
     }
 
-    fun draw(c: android.graphics.Canvas, all: FloatArray, sel: Long?, scale: Float, labels: Map<Long, String>, fillP: Paint, line: Paint, labelP: Paint, eyes: Set<Long> = emptySet()) {
+    fun draw(c: android.graphics.Canvas, all: FloatArray, sel: Long?, scale: Float, labels: Map<Long, String>, fillP: Paint, line: Paint, labelP: Paint, eyes: Set<Long> = emptySet(), circles: Boolean = false) {
         // أهداف العيون ترسم بشكل عينين، مو عظمة
         var bones = all
         if (eyes.isNotEmpty() && all.isNotEmpty()) {
@@ -326,6 +330,19 @@ object BoneOverlay {
         }
         val n = if (bones.isEmpty()) 0 else bones[0].toInt()
         if (n == 0) return
+        if (circles) {
+            // دائرة على كل عظمة (بثلثين طولها): تنسحب مثل العظمة نفسها
+            for (k in 0 until n) {
+                val o = 1 + k * 8; val on = bones[o].toLong() == sel
+                val x = bones[o + 1] + (bones[o + 3] - bones[o + 1]) * 0.62f; val y = bones[o + 2] + (bones[o + 4] - bones[o + 2]) * 0.62f
+                val col = (((bones[o + 5].toInt() shl 16) or (bones[o + 6].toInt() and 0xFFFF)) and 0xFFFFFF) or (0xFF shl 24)
+                fillP.color = if (on) 0xFFFFC93C.toInt() else 0xFFFFFFFF.toInt(); fillP.alpha = if (on) 235 else 150
+                c.drawCircle(x, y, 11f / scale, fillP)
+                line.color = col; line.alpha = 255; line.strokeWidth = 2.6f / scale; c.drawCircle(x, y, 11f / scale, line)
+                fillP.color = col; fillP.alpha = 255; c.drawCircle(x, y, 3f / scale, fillP)
+            }
+            return
+        }
         val q = FloatArray(8)
         val lines = FloatArray(n * 16)
         val byColor = LinkedHashMap<Int, ArrayList<Int>>()

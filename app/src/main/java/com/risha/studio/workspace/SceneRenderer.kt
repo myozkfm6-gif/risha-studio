@@ -21,7 +21,7 @@ fun View.matrix(): Matrix = Matrix().apply {
 
 /**
  * يرسم المشهد الثقيل (مئات الطبقات والعظام) بخيط ثاني ويعرض آخر صورة جاهزة، فالشاشة والأزرار تبقى تستجيب مهما ثقل المشهد.
- * وقت التعديل على جهاز بطيء ترتسم أول بنص الدقة وبعدها كاملة؛ والتشغيل دائماً بالدقة الكاملة. المشاهد الخفيفة ترتسم مباشرة مثل قبل.
+ * وقت التعديل ترتسم دائماً بالدقة الكاملة (بدون تغويش)، ومقسومة شرايط على كم نواة حتى تخلص بسرعة. المشاهد الخفيفة ترتسم مباشرة مثل قبل.
  */
 class SceneRenderer(private val st: WorkState) {
     /** قشر البصل: الإطار، اللون، الشفافية، وإزاحة التتبع. */
@@ -47,7 +47,13 @@ class SceneRenderer(private val st: WorkState) {
     @Volatile private var closed = false
     private val renderer = Renderer()
     private val pool = ArrayDeque<Bitmap>()
-    private var fullMs = 0f
+    /** رسّامين الشرايط: كل واحد إله رسّامه (ذاكرة النقوش مالته). */
+    private val bands = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, 4)
+    private val hands = Array(bands) { Renderer() }
+    private val strips = arrayOfNulls<Bitmap>(4)
+    private var helpers: java.util.concurrent.ExecutorService? = null
+    /** المؤثرات (ضبابية، توهج...) تحتاج الصورة كاملة، فمشهدها ينرسم بخيط واحد. */
+    private var wholeOnly = true
     init { com.risha.studio.engine.Mem.watch(this) { it.drop() } }
     /** ضغط ذاكرة: الإطارات الجاهزة تنشال (تنرسم من جديد). الصورة المعروضة تبقى. */
     private fun drop() { synchronized(film) { film.clear(); filmBytes = 0; film.notifyAllSafe() } }
@@ -75,7 +81,7 @@ class SceneRenderer(private val st: WorkState) {
         }
     }
 
-    fun close() { closed = true; synchronized(lock) { next = null; lock.notifyAll() }; synchronized(film) { film.clear(); film.notifyAllSafe() } }
+    fun close() { closed = true; helpers?.shutdown(); synchronized(lock) { next = null; lock.notifyAll() }; synchronized(film) { film.clear(); film.notifyAllSafe() } }
 
     private fun loop() {
         while (!closed) {
@@ -88,16 +94,10 @@ class SceneRenderer(private val st: WorkState) {
             runCatching {
                 if (r.playing) { play(r); return@runCatching }
                 stopFilm()
-                val q = quick(r)
-                if (q < 1f) { show(render(r, q, take(r, q)) ?: return@runCatching); if (synchronized(lock) { next != null }) return@runCatching }
-                val t = System.nanoTime()
                 show(render(r, 1f, take(r, 1f)) ?: return@runCatching)
-                fullMs = (System.nanoTime() - t) / 1e6f
             }.onFailure { android.util.Log.w("Risha", "scene render", it) }
         }
     }
-
-    private fun quick(r: Req) = if (fullMs > 28f && r.w * r.h > 250_000) 0.5f else 1f
 
     private fun Any.notifyAllSafe() { @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") (this as Object).notifyAll() }
     private fun stopFilm() = synchronized(film) { film.clear(); filmBytes = 0; filmReq = null; shown = -1; film.notifyAllSafe() }
@@ -182,22 +182,45 @@ class SceneRenderer(private val st: WorkState) {
 
     private fun render(r: Req, q: Float, into: Bitmap, renderer: Renderer = this.renderer): Shot? {
         if (!st.project.isOpen) return null
-        val b = into
-        val s = st.project.summary
-        val c = Canvas(b)
-        c.scale(q, q); c.concat(r.view.matrix())
-        c.clipRect(0f, 0f, s.width.toFloat(), s.height.toFloat())
-        r.onion.forEach { g ->
-            c.save()
-            if (g.shifted) { c.translate(r.trace[0], r.trace[1]); c.rotate(r.trace[2], s.width / 2f, s.height / 2f) }
-            renderer.draw(c, st.project.drawList(g.frame.toFloat()), st.project::bitmap, g.tint, g.alpha)
-            c.restore()
-        }
+        val ghosts = r.onion.map { g -> g to st.project.drawList(g.frame.toFloat()) }
         val list = st.project.drawList(r.frame.toFloat())
         size = list.size
-        renderer.draw(c, list, st.project::bitmap)
-        return Shot(b, r, q)
+        val main = renderer === this.renderer
+        if (main && !wholeOnly && bands > 1 && into.height >= 400 && split(r, q, into, ghosts, list)) return Shot(into, r, q)
+        paintPart(Canvas(into), renderer, r, q, 0, ghosts, list)
+        if (main) wholeOnly = renderer.usedFx
+        return Shot(into, r, q)
     }
+
+    private fun paintPart(c: Canvas, renderer: Renderer, r: Req, q: Float, top: Int, ghosts: List<Pair<Ghost, FloatArray>>, list: FloatArray) {
+        val s = st.project.summary
+        c.translate(0f, -top.toFloat()); c.scale(q, q); c.concat(r.view.matrix())
+        c.clipRect(0f, 0f, s.width.toFloat(), s.height.toFloat())
+        ghosts.forEach { (g, l) ->
+            c.save()
+            if (g.shifted) { c.translate(r.trace[0], r.trace[1]); c.rotate(r.trace[2], s.width / 2f, s.height / 2f) }
+            renderer.draw(c, l, st.project::bitmap, g.tint, g.alpha)
+            c.restore()
+        }
+        renderer.draw(c, list, st.project::bitmap)
+    }
+
+    /** يقسم الصورة شرايط أفقية وكل شريط ينرسم بنواة. false = صارت مشكلة وترتسم كاملة. */
+    private fun split(r: Req, q: Float, into: Bitmap, ghosts: List<Pair<Ghost, FloatArray>>, list: FloatArray): Boolean = runCatching {
+        val pool = helpers ?: java.util.concurrent.Executors.newFixedThreadPool(bands).also { helpers = it }
+        val step = (into.height + bands - 1) / bands
+        val jobs = (0 until bands).map { k ->
+            val h = minOf(step, into.height - k * step)
+            val b = strips[k]?.takeIf { it.width == into.width && it.height == h }?.also { it.eraseColor(0) }
+                ?: Bitmap.createBitmap(into.width, h, Bitmap.Config.ARGB_8888).also { strips[k] = it }
+            pool.submit { paintPart(Canvas(b), hands[k], r, q, k * step, ghosts, list) }
+        }
+        jobs.forEach { it.get() }
+        val c = Canvas(into)
+        for (k in 0 until bands) c.drawBitmap(strips[k]!!, 0f, (k * step).toFloat(), null)
+        wholeOnly = hands.any { it.usedFx }
+        !wholeOnly
+    }.onFailure { android.util.Log.w("Risha", "strips", it) }.getOrDefault(false).also { if (!it) into.eraseColor(0) }
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     /** يرسم آخر صورة جاهزة بمكانها الصحيح حتى لو العرض تحرك بعدها. اللوحة محوّلة لإحداثيات المشهد. */
