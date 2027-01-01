@@ -133,6 +133,7 @@ fun WideBars(
         Sep()
         WBtn(Ic.Cursor, "ماوس متحرك", com.risha.studio.ui.VirtualMouse.on, text = true) { com.risha.studio.ui.VirtualMouse.toggle() }
         WBtn(Ic.Panel, "أدوات الاستوديو", text = true) { st.playing = false; st.studioTools = true }
+        WBtn(Ic.Plus, "ميزات إضافية", text = true, selected = true, accent = Color(0xFF16A085)) { st.playing = false; st.moreOpen = true }
         WBtn(Ic.Film, "تحريك وإنتاج", text = true, selected = true, accent = Color(0xFF7E57C2)) { st.playing = false; st.production = true }
         if (s.bones.isNotEmpty()) WBtn(Ic.Joystick, "حركة حرة", text = true, selected = true, accent = Color(0xFFE0457B)) { st.freeMotion = true }
         WBtn(Ic.Layers, "الطبقات", panel == "layers", text = true) { toggle("layers") }

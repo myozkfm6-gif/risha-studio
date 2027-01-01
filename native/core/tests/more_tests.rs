@@ -255,3 +255,25 @@ fn gltf_shade_board() {
     let area: f32 = tris.iter().map(|t| { let p = [(0.0f32, 0.0f32), (4.0, 0.0), (4.0, 4.0), (2.0, 1.0), (0.0, 4.0)]; let (a, b, c) = (p[t[0]], p[t[1]], p[t[2]]); ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs() / 2.0 }).sum();
     assert!((area - 10.0).abs() < 1e-4, "{area}");
 }
+
+#[test]
+fn locked_timeline() {
+    let (mut e, _, upper, _) = arm();
+    ok(&mut e, "time_lock", json!({"on": true}));
+    let key = json!({"op": "set_key", "target": {"type": "bone", "id": upper}, "channel": "rot", "frame": 5, "value": 1.0});
+    assert!(e.call("exec", &key).is_err());
+    assert!(e.call("arc_keys", &json!({"bone": upper, "from": 0, "to": 5, "bulge": 1})).is_err() || e.doc.tracks.is_empty());
+    assert!(e.doc.tracks.is_empty());
+    ok(&mut e, "time_lock", json!({"on": false}));
+    ok(&mut e, "exec", key);
+    assert_eq!(e.doc.tracks.len(), 1);
+}
+
+#[test]
+fn drawing_picker() {
+    let (mut e, l) = engine(vec![line(1, &SQ, 4.0, None)]);
+    ok(&mut e, "cell_paste", json!({"layer": l, "from": 0, "frame": 8}));
+    let c = &e.doc.layers[0].cells;
+    assert_eq!((c.len(), c[1].frame, c[1].strokes.len()), (2, 8, 1));
+    assert_ne!(c[0].strokes[0].id, c[1].strokes[0].id);
+}

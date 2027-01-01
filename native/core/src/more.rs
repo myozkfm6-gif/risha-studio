@@ -12,8 +12,6 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct More {
     /// (1) تدرج لون على طول الخط: معرف الخط ← ألوان.
     #[serde(default)] pub line_grad: BTreeMap<Id, Vec<u32>>,
-    /// (5) نقاط التلاشي لمساطر المنظور.
-    #[serde(default)] pub vanishing: Vec<[f32; 2]>,
     /// (7) أشكال فرش مستوردة (مضلعات بمربع ‎-0.5..0.5‎).
     #[serde(default)] pub stamps: Vec<Stamp>,
     /// (15) تعليم المفاتيح: 1 رئيسي، 2 بيني، 3 تفصيلي.
@@ -84,6 +82,8 @@ pub struct Event { pub frame: u32, pub x: f32, pub y: f32, pub size: f32 }
 pub struct State { pub name: String, pub from: u32, pub to: u32, pub looped: bool, #[serde(default)] pub next: Vec<String> }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Light { pub angle: f32, pub strength: f32, pub color: u32, pub rim: f32, pub rim_color: u32 }
+
+pub const LOCKED: &str = "الخط الزمني مقفول (افتح القفل من «ميزات إضافية»)";
 
 pub fn read(doc: &Document) -> More { doc.meta.get("more").and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default() }
 pub fn write(doc: &mut Document, m: &More) {
@@ -824,12 +824,6 @@ impl Engine {
                 })?;
                 Ok(json!({"layer": id}))
             })(),
-            // 5
-            "vanishing_set" => ok(self.more_edit(|_, m| {
-                m.vanishing = serde_json::from_value(a.get("points").cloned().unwrap_or(json!([]))).map_err(|e| e.to_string())?;
-                m.vanishing.truncate(3);
-                Ok(())
-            })),
             // 7
             "brush_import" => done((|| {
                 let b64 = a.get("data").and_then(|v| v.as_str()).ok_or("data مطلوب")?;
@@ -873,6 +867,24 @@ impl Engine {
                     let n = trim_tails(&mut cell.strokes, &which, max);
                     if n == 0 { return Err("ماكو ذيول طالعة بهالطول".into()); }
                     Ok(n)
+                })
+            })()),
+            // 14: يحط رسمة من خلية ثانية بهالإطار (من منتقي الرسمات)
+            "cell_paste" => ok((|| {
+                let (layer, from, frame) = (u(a, "layer")?, f(a, "from")?.max(0.0) as u32, f(a, "frame")?.max(0.0) as u32);
+                self.edit(|d| {
+                    let mut next = d.next_id;
+                    let l = d.layer_mut(layer).ok_or("الطبقة غير موجودة")?;
+                    if l.locked || l.kind != LayerKind::Draw { return Err("اختار طبقة رسم مفتوحة".into()); }
+                    let i = Document::cell_index_at(l, from).ok_or("ماكو رسمة")?;
+                    let mut strokes = l.cells[i].strokes.clone();
+                    for s in strokes.iter_mut() { s.id = next; next += 1; }
+                    match l.cells.iter_mut().find(|c| c.frame == frame) {
+                        Some(c) => c.strokes = strokes,
+                        None => { l.cells.push(Cell { frame, strokes }); l.cells.sort_by_key(|c| c.frame); }
+                    }
+                    d.next_id = next;
+                    Ok(())
                 })
             })()),
             // 15

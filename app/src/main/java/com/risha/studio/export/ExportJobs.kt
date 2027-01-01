@@ -59,6 +59,20 @@ object ExportJobs {
         return true
     }
 
+    /** طابور: كل صيغة تبدي لما تخلص الي قبلها. */
+    fun startQueue(ctx: Context, source: Project, formats: List<Format>, frame: Int) {
+        val app = ctx.applicationContext
+        if (running || formats.isEmpty()) return
+        val bytes = source.saveBytes()
+        fun next(i: Int) {
+            if (i >= formats.size) return
+            val (copy, _) = Project.openBytes(bytes, null)
+            val started = try { start(app, copy, formats[i], frame, 1f, false, null, false) } finally { copy.close() }
+            if (started) kotlin.concurrent.thread(name = "risha-queue") { while (running) Thread.sleep(200); android.os.Handler(android.os.Looper.getMainLooper()).post { next(i + 1) } }
+        }
+        next(0)
+    }
+
     private const val CHANNEL = "export"
     const val ONGOING = 41
     private const val FINISHED = 42

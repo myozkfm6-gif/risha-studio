@@ -32,6 +32,7 @@ fun commandList(st: WorkState, onExport: () -> Unit, onSave: () -> Unit): List<C
     out += Cmd("إعادة", "redo") { st.run { st.project.redo() }; st.refreshBox() }
     out += Cmd("حفظ", "save") { onSave() }
     out += Cmd("تصدير فيديو أو صورة", "export mp4 gif png فيديو") { onExport() }
+    out += Cmd("ميزات إضافية", "تدرج ظل فرشة رسمة قصة ضوء ضباب ملاحظة اختصارات مزج سقوط قوس more") { st.moreOpen = true }
     out += Cmd("قلب العرض (مرآة)", "flip مراية عكس") { st.toggleFlipView() }
     out += Cmd("قلب الطول (فوق ↔ جوه)", "flip vertical قلب افقي راس جوه") { st.toggleFlipViewV() }
     out += Cmd("قلب رسم الطبقة عمودي", "flip layer vertical قلب الطبقة فوق جوه") { st.flipLayer(true) }

@@ -81,6 +81,8 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchGenericMotionEvent(e: android.view.MotionEvent) = com.risha.studio.engine.Pad.motion(e) || super.dispatchGenericMotionEvent(e)
     override fun dispatchKeyEvent(e: android.view.KeyEvent) = com.risha.studio.engine.Pad.key(e) || super.dispatchKeyEvent(e)
+    // الاختصارات بس إذا محد أخذ الزر (حقل الكتابة ياخذه أول)
+    override fun onKeyDown(code: Int, e: android.view.KeyEvent) = com.risha.studio.workspace.Shortcuts.key(e) || super.onKeyDown(code, e)
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)

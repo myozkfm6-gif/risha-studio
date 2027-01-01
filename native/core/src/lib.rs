@@ -136,6 +136,7 @@ impl Engine {
 
     pub fn exec(&mut self, cmd: Command) -> Result<Value, String> {
         let cmd = match self.active_layer { Some(s) => pro::route_keys(&self.doc, s, cmd), None => cmd };
+        if matches!(cmd, Command::SetKey { .. } | Command::RemoveKey { .. } | Command::ReplaceTracks { .. }) && more::read(&self.doc).locked_time { return Err(more::LOCKED.into()); }
         let r = self.history.exec(&mut self.doc, cmd)?;
         self.revision += 1;
         Ok(r)

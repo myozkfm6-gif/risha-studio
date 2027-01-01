@@ -114,12 +114,22 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
             val step = ((PlayClock.now() - t0) / 1e9 * fps).toLong()
             delay((((step + 1) * 1000.0 / fps) - (PlayClock.now() - t0) / 1e6).toLong().coerceAtLeast(1))
             if (!st.playing) break
+            val range = st.playRange
+            if (range != null) {
+                val len = (range[1] - range[0] + 1).coerceAtLeast(1)
+                st.frame = (range[0] + step % len).toInt().coerceIn(0, (project.summary.frames - 1).coerceAtLeast(0))
+                last = st.frame
+                continue
+            }
             val heard = audioPreview.seconds()?.takeIf { it < (project.summary.frames - 0.5f) / fps }
             st.frame = if (heard != null) (heard * fps + 0.05f).toInt() else ((f0 + ((PlayClock.now() - t0) / 1e9 * fps + 0.05).toLong()) % project.summary.frames.coerceAtLeast(1)).toInt()
             if (st.frame < last) runCatching { audioPreview.play(0f) } // رجع للبداية: الصوت يرجع وياه
             last = st.frame
         }
     }
+    LaunchedEffect(st.playing) { if (!st.playing) st.playRange = null }
+    DisposableEffect(st) { com.risha.studio.workspace.Shortcuts.load(ctx); Shortcuts.target = st; onDispose { if (Shortcuts.target === st) Shortcuts.target = null } }
+    LaunchedEffect(project) { st.penGamma = project.summary.meta["pen_gamma"]?.toFloatOrNull()?.coerceIn(0.3f, 3f) ?: 1f }
     LaunchedEffect(st.mode) { if (st.mode != Mode.Draw) st.clearSelection() }
     LaunchedEffect(st.tool) { if (st.tool != Tool.Select) st.clearSelection() }
 
@@ -291,6 +301,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
                 if (st.brushLibrary) BrushLibrary(st) { st.brushLibrary = false }
             }
             // حالة العظام: بالجهة المقابلة حتى تبقى ويا أي لوحة ثانية
+            st.floatRef?.let { FloatingRef(it, Modifier.align(Alignment.TopStart)) { st.floatRef = null } }
             if (st.boneStatus) BoneStatusPanel(st, null, Modifier.align(Alignment.CenterStart).width(240.dp).fillMaxHeight()) { st.boneStatus = false }
             if (tall && tallProps) Box(Modifier.align(Alignment.BottomCenter).heightIn(max = 260.dp).fillMaxWidth()) { ProProps(st) }
             if (st.mode != Mode.Draw && !pro) RigHint(st, Modifier.align(Alignment.BottomCenter).padding(8.dp))
@@ -313,6 +324,7 @@ fun WorkspaceScreen(project: Project, store: ProjectStore, initialMode: Mode = M
     }
 
     if (st.cleanToolsOpen) CleanToolsDialog(st) { st.cleanToolsOpen = false }
+    if (st.moreOpen) MoreFeaturesDialog(st) { st.moreOpen = false }
     if (st.advancedOpen) AdvancedToolsDialog(st) { st.advancedOpen = false }
     if (st.spacingOpen) SpacingDialog(st) { st.spacingOpen = false }
     if (st.perform == "video") com.risha.studio.perform.VideoMotionScreen(st) { st.perform = null }
@@ -903,12 +915,13 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                     val hasRig = s.meta.containsKey("moho_rig")
                     val hasBones = s.bones.isNotEmpty()
                     val moho = fmt == Format.Moho || fmt == Format.MohoRig || fmt == Format.MohoBones || fmt == Format.MohoLua
-                    val foreign = moho || fmt == Format.Adobe || fmt == Format.Blender
+                    val foreign = moho || fmt == Format.Adobe || fmt == Format.Blender || fmt == Format.Gltf
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(!foreign, { if (foreign) fmt = Format.Mp4 }, { Text("ريشة (فيديو وصور ومشروع)", fontSize = 13.sp) }, enabled = progress == null)
                         FilterChip(moho, { if (!moho) fmt = if (hasRig) Format.MohoRig else if (hasBones) Format.MohoBones else Format.Moho }, { Text("موهو", fontSize = 13.sp) }, enabled = progress == null)
                         FilterChip(fmt == Format.Adobe, { fmt = Format.Adobe }, { Text("أدوبي", fontSize = 13.sp) }, enabled = progress == null)
                         FilterChip(fmt == Format.Blender, { fmt = Format.Blender }, { Text("بلندر", fontSize = 13.sp) }, enabled = progress == null)
+                        FilterChip(fmt == Format.Gltf, { fmt = Format.Gltf }, { Text("glTF", fontSize = 13.sp) }, enabled = progress == null)
                     }
                     if (foreign) {
                         // مشروع جاي من موهو: يرجع ملفه الأصلي بعظامه، أو رسم جاهز بدون عظام
@@ -933,6 +946,10 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                             "✔ عصي التحكم والعظام الذكية تصير Smart Bones",
                             "✘ موهو ما بي أوزان ناعمة: إذا العميل حرّك حركة جديدة، المفاصل تنثني أصلب من ريشة",
                             "✘ الصور الملصقة والمؤثرات والتدرج والظل الداخلي والكاميرا ما تنتقل",
+                        ) else if (fmt == Format.Gltf) listOf(
+                            "✔ رسم الإطار الأول بألوانه، مربوط بعظامه",
+                            "✔ حركة العظام على الخط الزمني",
+                            "✘ تبديل الرسومات والصور والمؤثرات والكاميرا ما تنتقل",
                         ) else if (fmt == Format.MohoLua) listOf(
                             "✔ موهو ينشئ العظام والطبقات والأشكال بنفسه من داخله",
                             "✔ حركة العظام مفاتيح، وتأثير العصي محفوظ بيها",
@@ -947,7 +964,7 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                             add("✘ مؤثرات الطبقات ما تنتقل")
                         }
                         lines.forEach { Text(it, fontSize = 12.sp, color = if (it.startsWith("✔")) Color(0xFF2E7D32) else Brand.RoosterRed) }
-                        Text(when (fmt) { Format.MohoLua -> "فك الضغط على الحاسبة واتبع ملف README."; Format.Moho, Format.MohoRig, Format.MohoBones -> "افتحه بموهو من ملف ← فتح."; Format.Adobe -> "فك الضغط: مجلد svg بيه إطار لكل صورة، وملف animation_lottie.json يفتح بـ After Effects (Bodymovin) أو أي مشغل Lottie."; else -> "ببلندر: Scripting ← Open ← اختار الملف ← Run Script." }, fontSize = 11.sp, color = Brand.Muted)
+                        Text(when (fmt) { Format.MohoLua -> "فك الضغط على الحاسبة واتبع ملف README."; Format.Moho, Format.MohoRig, Format.MohoBones -> "افتحه بموهو من ملف ← فتح."; Format.Adobe -> "فك الضغط: مجلد svg بيه إطار لكل صورة، وملف animation_lottie.json يفتح بـ After Effects (Bodymovin) أو أي مشغل Lottie."; Format.Gltf -> "يفتح ببلندر (File ← Import ← glTF) ومحركات الألعاب."; else -> "ببلندر: Scripting ← Open ← اختار الملف ← Run Script." }, fontSize = 11.sp, color = Brand.Muted)
                     } else {
                     Text("وين تنشره؟", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -966,10 +983,10 @@ internal fun ExportDialog(st: WorkState, onDismiss: () -> Unit, start: (Format, 
                     }
                     Text("الصيغة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Brand.DeepPurple)
                     // الفيديو أول شي
-                    val order = listOf(Format.Mp4, Format.Gif, Format.Png, Format.PngSeq, Format.Sprite, Format.Game, Format.Timelapse, Format.Sticker, Format.StickerVideo, Format.WebmClear, Format.Risha)
+                    val order = listOf(Format.Mp4, Format.Gif, Format.Apng, Format.Png, Format.PngSeq, Format.Sprite, Format.Game, Format.Timelapse, Format.Sticker, Format.StickerVideo, Format.WebmClear, Format.Risha)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         order.forEach { f ->
-                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Game -> "حزمة ألعاب"; Format.Sticker -> "ملصق ثابت"; Format.StickerVideo -> "ملصق متحرك"; Format.WebmClear -> "فيديو شفاف WebM"; Format.Sprite -> "ورقة إطارات للألعاب"; Format.Timelapse -> "🎞 فيديو طريقة الرسم"; Format.Risha -> "ملف المشروع"; else -> f.label }
+                            val l = when (f) { Format.Mp4 -> "🎬 فيديو MP4"; Format.Gif -> "GIF متحرك"; Format.Apng -> "APNG متحرك"; Format.Png -> "صورة PNG"; Format.PngSeq -> "تسلسل PNG"; Format.Game -> "حزمة ألعاب"; Format.Sticker -> "ملصق ثابت"; Format.StickerVideo -> "ملصق متحرك"; Format.WebmClear -> "فيديو شفاف WebM"; Format.Sprite -> "ورقة إطارات للألعاب"; Format.Timelapse -> "🎞 فيديو طريقة الرسم"; Format.Risha -> "ملف المشروع"; else -> f.label }
                             FilterChip(fmt == f, { fmt = f }, { Text(l, fontSize = 13.sp) }, enabled = progress == null)
                         }
                     }

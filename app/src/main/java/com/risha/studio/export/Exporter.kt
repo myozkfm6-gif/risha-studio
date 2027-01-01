@@ -25,6 +25,8 @@ enum class Format(val label: String, val ext: String, val mime: String) {
     WebmClear("فيديو بخلفية شفافة (WebM) للمونتاج", "webm", "video/webm"),
     StickerVideo("ملصق تيليجرام متحرك (WebM شفاف، 3 ثواني)", "webm", "video/webm"),
     Risha("ملف مشروع .risha", "risha", "application/octet-stream"),
+    Apng("صورة متحركة APNG (شفافة)", "png", "image/png"),
+    Gltf("نموذج glTF بالعظام والحركة (.glb)", "glb", "model/gltf-binary"),
     // لغات المحركات الثانية (المحرك يكتبها: native/core/src/exchange.rs)
     Moho("ملف موهو .moho (يفتح بـ Moho)", "moho", "application/zip"),
     /** الملف الأصلي الي انستورد من موهو، يرجع بعظامه وحركة ريشة (native/core/src/import/moho_back.rs). */
@@ -175,8 +177,15 @@ object Exporter {
                 lastNote = "انبنى الرسم من ${ids.size} خط"
             }
             Format.Risha -> file.writeBytes(p.saveBytes())
-            Format.Moho, Format.MohoRig, Format.MohoBones, Format.MohoLua, Format.Adobe, Format.Blender -> {
-                val target = when (f) { Format.Moho -> "moho"; Format.MohoRig -> "moho_rig"; Format.MohoBones -> "moho_bones"; Format.MohoLua -> "moho_lua"; Format.Adobe -> "adobe"; else -> "blender" }
+            Format.Apng -> ApngWriter(file, s.frames, s.fps).use { a ->
+                for (i in 0 until s.frames) {
+                    val b = r.renderFrame(p, i.toFloat(), scale, true)
+                    val png = java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+                    a.frame(png); b.recycle(); progress((i + 1f) / s.frames)
+                }
+            }
+            Format.Moho, Format.MohoRig, Format.MohoBones, Format.MohoLua, Format.Adobe, Format.Blender, Format.Gltf -> {
+                val target = when (f) { Format.Moho -> "moho"; Format.MohoRig -> "moho_rig"; Format.MohoBones -> "moho_bones"; Format.MohoLua -> "moho_lua"; Format.Adobe -> "adobe"; Format.Gltf -> "gltf"; else -> "blender" }
                 // التقدّم يجي من المحرك أثناء التصدير
                 val poll = Thread { try { while (!Thread.currentThread().isInterrupted) { progress(com.risha.studio.engine.Native.nExportProgress() * 0.98f); Thread.sleep(150) } } catch (_: InterruptedException) {} }
                 poll.start()
@@ -194,7 +203,7 @@ object Exporter {
     internal fun publish(ctx: Context, file: File, f: Format): Uri? {
         if (Build.VERSION.SDK_INT < 29) return null
         val (coll, dir) = when (f) {
-            Format.Png, Format.Gif, Format.Sprite, Format.Sticker -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_PICTURES
+            Format.Png, Format.Gif, Format.Apng, Format.Sprite, Format.Sticker -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_PICTURES
             Format.Mp4, Format.Timelapse, Format.StickerVideo, Format.WebmClear -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_MOVIES
             else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
         }

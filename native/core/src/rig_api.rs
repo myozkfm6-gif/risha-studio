@@ -47,6 +47,8 @@ impl Engine {
     pub(crate) fn edit<T>(&mut self, op: impl FnOnce(&mut Document) -> Result<T, String>) -> Result<T, String> {
         let mut d = self.doc.clone();
         let r = op(&mut d)?;
+        // الخط الزمني المقفول: أي تعديل على المفاتيح ينرفض
+        if d.tracks != self.doc.tracks && crate::more::read(&self.doc).locked_time { return Err(crate::more::LOCKED.into()); }
         self.commit_doc(d)?;
         Ok(r)
     }

@@ -213,6 +213,18 @@ class WorkState(val project: Project) {
     var eyeBones: Set<Long> = emptySet(); private set
     var shownBones: LongArray = LongArray(0); private set
     var showPaths by mutableStateOf(false)
+    var moreOpen by mutableStateOf(false)
+    var moreTab = 0
+    /** منحني ضغط القلم. */
+    var penGamma by mutableFloatStateOf(1f)
+    var refVideo by mutableStateOf<android.net.Uri?>(null)
+    var refAlpha by mutableFloatStateOf(0.45f)
+    /** معاينة حالة: التشغيل يكرر هالمدى بس. */
+    var playRange by mutableStateOf<IntArray?>(null)
+    var motionArc by mutableStateOf(false)
+    /** 0 بدون، 1 الأثلاث، 2 المنطقة الآمنة، 3 الاثنين. */
+    var guides by mutableStateOf(0)
+    var floatRef by mutableStateOf<android.graphics.Bitmap?>(null)
     var sidePanel by mutableStateOf(true)
     var ctlEdit by mutableStateOf(false)
     var selController by mutableStateOf<Long?>(null)
