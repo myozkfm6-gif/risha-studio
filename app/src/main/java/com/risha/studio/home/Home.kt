@@ -144,6 +144,42 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
             r.onSuccess { com.risha.studio.workspace.Lesson.want(); reload(); onOpen(it) }.onFailure { message = "تعذّر فتح المثال: ${it.message}" }
         }
     }
+    val hidden = com.risha.studio.remote.Remote.content.hidden
+    // إشعار أو بانر طلب قسم
+    val go = com.risha.studio.remote.Remote.goSection
+    LaunchedEffect(go) {
+        if (go == null) return@LaunchedEffect
+        com.risha.studio.remote.Remote.goSection = null
+        if (go == "bud") { if ("bud" !in hidden) ctx.startActivity(android.content.Intent(ctx, com.risha.bud.MainActivity::class.java)) }
+        else sectionIds.indexOf(go).takeIf { it >= 0 && go !in hidden }?.let { tab = it }
+    }
+    if (tab != 0 && sectionIds[tab] in hidden) tab = 0
+    com.risha.studio.remote.ControlDialogs()
+    if (tab == 0 && draft == null && crash == null) com.risha.studio.remote.PopupBanner()
+    fun openPublished(item: com.risha.studio.remote.Item) {
+        val ref = item.file
+        if (ref == null) { com.risha.studio.remote.Remote.run(ctx, com.risha.studio.remote.Action("url", item.url)); return }
+        scope.launch {
+            busy = true
+            val r = withContext(Dispatchers.IO) { runCatching {
+                val f = com.risha.studio.remote.Remote.file(ctx, ref) ?: error("ما نزل الملف، تأكد من النت")
+                if (item.kind == "bud") {
+                    val d = java.io.File(ctx.filesDir, "published").apply { mkdirs() }
+                    f.copyTo(java.io.File(d, item.titleAr.replace('/', ' ').take(60) + ".bud"), overwrite = true)
+                    null
+                } else {
+                    val tmp = java.io.File(ctx.cacheDir, "published").apply { deleteRecursively(); mkdirs() }
+                    val copy = f.copyTo(java.io.File(tmp, "0.bin"))
+                    try { ImportFiles.open(store, listOf(item.name.ifBlank { item.titleAr } to copy), tmp) } finally { tmp.deleteRecursively() }
+                }
+            } }
+            busy = false
+            r.onSuccess { opened ->
+                if (opened == null) { message = "انضاف القالب: تلگاه بـ«بُعد» داخل النسخ المحفوظة"; ctx.startActivity(android.content.Intent(ctx, com.risha.bud.MainActivity::class.java)) }
+                else { reload(); onOpen(opened.first) }
+            }.onFailure { message = it.message ?: "تعذّر فتح الملف" }
+        }
+    }
     Column(Modifier.fillMaxSize().background(Brand.Cream).systemBarsPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             androidx.compose.animation.AnimatedContent(tab, transitionSpec = {
@@ -153,7 +189,7 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
             }, label = "tab") { t ->
                 when (t) {
                     0 -> HomeTab(store, entries, query, { query = it }, onAbout = { about = true }, onBatch = { batchOpen = true }, onSettings = { info = "settings" }, onNew = { showNew = true },
-                        onPreset = { newDialog = it }, onImport = { importer.launch(arrayOf("*/*")) }, onOpen = { openFile(it.file) }, onMenu = { menuFor = it }, goto = { tab = it }, onExample = { openExample(it) })
+                        onPreset = { newDialog = it }, onImport = { importer.launch(arrayOf("*/*")) }, onOpen = { openFile(it.file) }, onMenu = { menuFor = it }, goto = { tab = it }, onExample = { openExample(it) }, onPublished = { openPublished(it) })
                     1 -> { var q by remember { mutableStateOf("") }; var g by remember { mutableStateOf("") }
                         ExampleGridContent(examples, g, { g = it }, q, { q = it }, remember(examples) { examples.map { it.group }.distinct() }, { openExample(it) }, null, ctx) }
                     2 -> com.risha.studio.market.MarketScreen(store)
@@ -283,14 +319,19 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
 
 private val tabs = listOf(Glyph.Home to "الرئيسية", Glyph.Examples to "الأمثلة", Glyph.Store to "الفنانين", Glyph.Video to "الفيديو", Glyph.Learn to "تعلّم")
 
+private val sectionIds = listOf("home", "examples", "store", "video", "learn")
+
 /** الشريط الأسفل: بطاقة عائمة، ومؤشر واحد يتزحلق بين الأقسام. */
 @Composable
 private fun NavBar(tab: Int, go: (Int) -> Unit) = Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
     BoxWithConstraints(Modifier.fillMaxWidth().shadow(14.dp, RoundedCornerShape(28.dp), spotColor = Color(0x557D1FF1)).clip(RoundedCornerShape(28.dp)).background(Brand.Card).padding(horizontal = 6.dp)) {
-        val w = maxWidth / tabs.size
-        val x by androidx.compose.animation.core.animateDpAsState(w * tab, androidx.compose.animation.core.spring(0.72f, 420f), label = "nav")
+        val hidden = com.risha.studio.remote.Remote.content.hidden
+        val shown = tabs.indices.filter { sectionIds[it] !in hidden }
+        val w = maxWidth / shown.size
+        val x by androidx.compose.animation.core.animateDpAsState(w * shown.indexOf(tab).coerceAtLeast(0), androidx.compose.animation.core.spring(0.72f, 420f), label = "nav")
         Box(Modifier.offset(x = x).width(w).padding(horizontal = 6.dp, vertical = 8.dp).height(34.dp).clip(RoundedCornerShape(50)).background(Brand.buttonGradient))
-        Row(Modifier.fillMaxWidth()) { tabs.forEachIndexed { i, (g, l) ->
+        Row(Modifier.fillMaxWidth()) { shown.forEach { i ->
+            val (g, l) = tabs[i]
             val on = i == tab; val c by androidx.compose.animation.animateColorAsState(if (on) Color.White else Brand.Muted, label = "c")
             Column(Modifier.weight(1f).height(66.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = androidx.compose.ui.semantics.Role.Tab) { go(i) }.semantics { selected = on; contentDescription = "قسم $l" }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.padding(top = 14.dp).size(22.dp)) { GlyphIcon(g, c, 22.dp) }
@@ -302,7 +343,7 @@ private fun NavBar(tab: Int, go: (Int) -> Unit) = Box(Modifier.fillMaxWidth().pa
 
 @Composable
 private fun HomeTab(store: ProjectStore, entries: List<ProjectEntry>, query: String, setQuery: (String) -> Unit, onAbout: () -> Unit, onBatch: () -> Unit, onSettings: () -> Unit, onNew: () -> Unit,
-                    onPreset: (Preset) -> Unit, onImport: () -> Unit, onOpen: (ProjectEntry) -> Unit, onMenu: (ProjectEntry) -> Unit, goto: (Int) -> Unit, onExample: (Example) -> Unit) {
+                    onPreset: (Preset) -> Unit, onImport: () -> Unit, onOpen: (ProjectEntry) -> Unit, onMenu: (ProjectEntry) -> Unit, goto: (Int) -> Unit, onExample: (Example) -> Unit, onPublished: (com.risha.studio.remote.Item) -> Unit = {}) {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // رأس بنفسجي: الشعار والأزرار والبحث
@@ -340,7 +381,7 @@ private fun HomeTab(store: ProjectStore, entries: List<ProjectEntry>, query: Str
         }
         Spacer(Modifier.height(16.dp))
         // المحرك الثاني
-        Row(Modifier.fillMaxWidth().press { ctx.startActivity(android.content.Intent(ctx, com.risha.bud.MainActivity::class.java)) }.clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2A1458), Color(0xFF4D2095)))).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if ("bud" !in com.risha.studio.remote.Remote.content.hidden) Row(Modifier.fillMaxWidth().press { ctx.startActivity(android.content.Intent(ctx, com.risha.bud.MainActivity::class.java)) }.clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2A1458), Color(0xFF4D2095)))).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0x26FFFFFF)), contentAlignment = Alignment.Center) { Icon(Ic.Bone, Brand.Yolk, 26.dp) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -348,6 +389,7 @@ private fun HomeTab(store: ProjectStore, entries: List<ProjectEntry>, query: Str
                 Text("محرك ثلاثي الأبعاد: نحت وتلوين وعظام وتحريك وفيزياء", color = Color(0xFFD6B2FA), fontSize = 13.sp)
             }
         }
+        if (query.isBlank()) { com.risha.studio.remote.HomeNews(); com.risha.studio.remote.PublishedRow(onPublished) }
         // نتائج الأمثلة تظهر بالبحث بس؛ الأمثلة كلها بقسمها
         if (query.isNotBlank()) {
             val ex = Examples.items.filter { it.title.contains(query.trim(), true) || it.group.contains(query.trim(), true) }
@@ -441,6 +483,11 @@ private fun AboutDialog(onIntro: () -> Unit, onDismiss: () -> Unit) {
             Text(credits, fontSize = 13.sp, color = Brand.Muted)
             Spacer(Modifier.height(8.dp))
             TextButton(onIntro) { Text("عرض الشاشات التعريفية") }
+            com.risha.studio.remote.LinkRows()
+            val code = remember { com.risha.studio.push.Push.testCode(ctx) }
+            Text("رمز هذا الجهاز: $code", fontSize = 13.sp, color = Brand.Muted, modifier = Modifier.clickable {
+                ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("code", code))
+            }.padding(vertical = 8.dp))
         }
     })
 }

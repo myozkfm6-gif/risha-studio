@@ -52,6 +52,7 @@ object Incoming {
 class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        com.risha.studio.remote.Remote.fromNotification(this, intent)
         Incoming.take(intent)
     }
 
@@ -68,6 +69,8 @@ class MainActivity : ComponentActivity() {
         com.risha.studio.ui.ThemePrefs.load(this)
         com.risha.studio.ui.Lang.load(this)
         com.risha.studio.push.Push.start(this)
+        com.risha.studio.remote.Remote.loadCached(this)
+        if (savedInstanceState == null) com.risha.studio.remote.Remote.fromNotification(this, intent)
         com.risha.studio.ui.Pro.light = getSharedPreferences("risha", 0).getBoolean("ws_light", false)
         setContent { RishaTheme { RishaApp() } }
         com.risha.studio.ui.VirtualMouse.attach(this) { super.dispatchTouchEvent(it) }
@@ -135,6 +138,8 @@ fun RishaApp() {
             runCatching { askPush.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
         }
     }
+
+    LaunchedEffect(Unit) { com.risha.studio.remote.Remote.refresh(ctx) }
 
     // مساحة العمل تفتح بالعرضي تلقائياً (حسب الإعدادات)، وباقي الشاشات حسب وضع الجهاز
     val act = ctx as? android.app.Activity

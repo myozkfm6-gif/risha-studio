@@ -25,16 +25,24 @@ import com.risha.studio.ui.Brand
 fun SplashScreen(progress: Float, error: String?) {
     val p by animateFloatAsState(progress, tween(400), label = "p")
     val shimmer = rememberInfiniteTransition(label = "s").animateFloat(0f, 1f, infiniteRepeatable(tween(1400), RepeatMode.Restart), label = "x")
-    Box(Modifier.fillMaxSize().background(Color(0xFFFAE9D7))) {
-        Image(painterResource(R.drawable.splash_art), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+    Box(Modifier.fillMaxSize().background(Color(0xFFEFE8FC))) {
+        // الصورة بعرض الشاشة حتى ما ينقص الشعار، وحافتها تذوب بالخلفية وين ينزل الشريط
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth > maxHeight
+            Image(painterResource(R.drawable.splash_art), null, if (wide) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentScale = if (wide) ContentScale.Fit else ContentScale.FillWidth, alignment = Alignment.TopCenter)
+            if (!wide) {
+                val end = maxWidth * (1880f / 1152f)
+                Box(Modifier.fillMaxWidth().offset(y = end - 90.dp).height(91.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x00EFE8FC), Color(0xFFEFE8FC)))))
+            }
+        }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 48.dp, vertical = 56.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(Color(0x33DC3A30))) {
+            Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(Color(0x337D1FF1))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(p.coerceIn(0.04f, 1f)).clip(RoundedCornerShape(50)).background(Brand.buttonGradient))
                 Box(Modifier.fillMaxHeight().width(36.dp).offset(x = (shimmer.value * 260).dp).background(Color(0x33FFFFFF)))
             }
             Spacer(Modifier.height(10.dp))
-            Text(error ?: "جارٍ تجهيز المحرك…", color = if (error != null) Brand.RoosterRed else Brand.DeepPurple,
+            Text(error ?: "جارٍ تجهيز المحرك…", color = if (error != null) Brand.RoosterRed else Color(0xFF2A1458),
                 fontWeight = FontWeight.SemiBold, fontSize = 14.sp, textAlign = TextAlign.Center)
         }
     }

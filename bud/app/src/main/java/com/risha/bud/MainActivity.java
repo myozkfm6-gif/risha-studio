@@ -1581,9 +1581,15 @@ public final class MainActivity extends Activity implements Viewport.Listener {
     }
 
     private void showVersions() {
-        File[] all = versions().listFiles((d, n) -> n.endsWith(".bud"));
-        if (all == null || all.length == 0) { toast("ماكو نسخ محفوظة"); return; }
-        Arrays.sort(all, (a, b) -> b.getName().compareTo(a.getName()));
+        File[] own = versions().listFiles((d, n) -> n.endsWith(".bud"));
+        // القوالب المنشورة من ريشة تظهر بأول القائمة
+        File[] pub = new File(getFilesDir(), "published").listFiles((d, n) -> n.endsWith(".bud"));
+        java.util.ArrayList<File> list = new java.util.ArrayList<>();
+        if (own != null) { Arrays.sort(own, (a, b) -> b.getName().compareTo(a.getName())); }
+        if (pub != null) list.addAll(Arrays.asList(pub));
+        if (own != null) list.addAll(Arrays.asList(own));
+        if (list.isEmpty()) { toast("ماكو نسخ محفوظة"); return; }
+        File[] all = list.toArray(new File[0]);
         String[] names = new String[all.length];
         for (int i = 0; i < all.length; i++) names[i] = all[i].getName().replace(".bud", "");
         new AlertDialog.Builder(this).setTitle("النسخ المحفوظة").setItems(names, (d, i) -> open(read(all[i]))).show();

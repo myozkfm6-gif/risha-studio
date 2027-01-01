@@ -59,9 +59,9 @@ import com.risha.studio.ui.Poppins
 data class Feature(val icon: Ic, val title: String, val sub: String, val colors: List<Color>)
 data class Step(val art: Int, val pill: String, val pillIcon: Ic, val line1: String, val line2: String, val latinLogo: Boolean, val body: String, val features: List<Feature>)
 
-private val warm = listOf(Color(0xFFFF9A2E), Color(0xFFF43D4E))
-private val cool = listOf(Color(0xFF7B3FE4), Color(0xFF2EA8E6))
-private val pink = listOf(Color(0xFFFF5F8F), Color(0xFFFF8A1E))
+private val warm = listOf(Color(0xFFE0636C), Color(0xFFC2447A))
+private val cool = listOf(Color(0xFF7D1FF1), Color(0xFF4D2095))
+private val pink = listOf(Color(0xFFA56CF5), Color(0xFF7D1FF1))
 
 /** نصوص الشاشات الخمس كما في تصميم الهوية. */
 val steps = listOf(

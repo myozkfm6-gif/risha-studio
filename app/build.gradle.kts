@@ -25,8 +25,11 @@ android {
         applicationId = "com.risha.studio"
         minSdk = 26
         targetSdk = 36
-        versionCode = 55
-        versionName = "4.4.0"
+        versionCode = 56
+        versionName = "4.5.0"
+        // مفتاح الناشر العام (من تطبيق الأدمن). فارغ = المحتوى المنشور معطل
+        buildConfigField("String", "PUBLISHER_KEY", "\"${file("publisher.pub").takeIf { it.isFile }?.readText()?.trim().orEmpty()}\"")
+        buildConfigField("String", "CONTENT_BASE", "\"https://raw.githubusercontent.com/myozkfm6-gif/risha-content/main/\"")
         ndk { abiFilters += if (device) listOf("x86_64") else listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -89,6 +92,8 @@ dependencies {
         // نفس قاعدة قارئ الوجه: البديل الفاضي بمكانها، فما تنرسل إحصائيات
         exclude(group = "com.google.android.datatransport")
     }
+    // إحصائيات البانر والإشعارات (بدون معرّف الإعلانات)
+    implementation("com.google.firebase:firebase-analytics:23.0.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     if (device) { androidTestImplementation("androidx.test:runner:1.6.2"); androidTestImplementation("androidx.test:core:1.6.1"); androidTestImplementation("androidx.test.ext:junit:1.2.1") }
