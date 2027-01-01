@@ -1,6 +1,5 @@
 MISSING انثر نسخ…
 MISSING تمام
-MISSING منظور الكاميرا
 MISSING 480
 MISSING صيّر صورة PNG
 MISSING save-button
@@ -11,17 +10,6 @@ MISSING mp4
 MISSING أوزان تلقائية لكل المجسمات
 MISSING ارسم وزن
 MISSING احسب المحاكاة من جديد
+MISSING طاولة
 MISSING جدار…
 MISSING طبّق
-MISSING صلب
-MISSING تظليل مسطح
-MISSING تظليل ناعم
-MISSING احسب الاتجاهات
-MISSING + أضف معدل…
-MISSING تقسيم
-MISSING ثبّت المعدلات
-MISSING ذهب
-MISSING خامات
-MISSING نص مجسم…
-MISSING جسّم
-MISSING تحويل الألوان: عادي
