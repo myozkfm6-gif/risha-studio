@@ -7,7 +7,7 @@ ScriptName = "RS_RishaImport"
 RS_RishaImport = {}
 
 function RS_RishaImport:Name() return "Risha Import" end
-function RS_RishaImport:Version() return "2.0" end
+function RS_RishaImport:Version() return "2.1" end
 function RS_RishaImport:Description() return "Import a Risha character (character.rsm)" end
 function RS_RishaImport:Creator() return "Risha Studio" end
 function RS_RishaImport:UILabel() return "Import Risha Character" end
@@ -135,16 +135,31 @@ end
 
 -- منحني واحد من قائمة نقاط؛ يرجع أرقام نقاطه بموهو
 function RS_RishaImport:AddCurve(mesh, data, ids, closed)
-	local points = {}
-	for i, id in ipairs(ids) do
+	-- ريشة تعيد أول نقطة بنهاية المنحني المغلق، وأحياناً نقاط متطابقة ورا بعض: موهو يلغيها
+	-- وقت اللحام فيخرب الإغلاق، فنشيلها قبل البناء
+	local function same(a, b) return math.abs(a.x - b.x) < 0.0001 and math.abs(a.y - b.y) < 0.0001 end
+	local list = {}
+	for _, id in ipairs(ids) do
 		local p = data.points[id + 1]
-		if i == 1 then mesh:AddLonePoint(vec(p.x, p.y), 0) else mesh:AppendPoint(vec(p.x, p.y), 0) end
-		points[i] = { index = mesh:CountPoints() - 1, data = p }
+		if p and not (list[#list] and same(list[#list], p)) then list[#list + 1] = p end
 	end
-	if closed and #ids > 2 then
-		local p = data.points[ids[1] + 1]
-		mesh:AppendPoint(vec(p.x, p.y), 0)
-		mesh:WeldPoints(mesh:CountPoints() - 1, points[1].index, 0)
+	local looped = #list > 3 and same(list[1], list[#list])
+	if looped then list[#list] = nil end
+	if #list < 2 then error("curve has fewer than 2 points") end
+	-- منحني مفتوح بس أوله = آخره: نتركه يرجع لأوله باللحام
+	if looped then closed = true end
+	local first = mesh:CountPoints()
+	local points = {}
+	for i, p in ipairs(list) do
+		if i == 1 then mesh:AddLonePoint(vec(p.x, p.y), 0) else mesh:AppendPoint(vec(p.x, p.y), 0) end
+		points[i] = { index = first + i - 1, data = p }
+	end
+	if closed and #list > 2 then
+		mesh:AppendPoint(vec(list[1].x, list[1].y), 0)
+		mesh:WeldPoints(mesh:CountPoints() - 1, first, 0)
+	end
+	if mesh:CountPoints() ~= first + #list then
+		error("points " .. (mesh:CountPoints() - first) .. " of " .. #list .. " (closed " .. tostring(closed) .. ")")
 	end
 	for _, q in ipairs(points) do
 		local mp = mesh:Point(q.index)
@@ -171,7 +186,7 @@ function RS_RishaImport:BuildMesh(moho, layer, data)
 				for _, q in ipairs(points) do mesh:Point(q.index).fSelected = true end
 				local before = mesh:CountShapes()
 				moho:CreateShape(s.fill, false, 0)
-				if mesh:CountShapes() <= before then error("Moho did not create the shape") end
+				if mesh:CountShapes() <= before then error("Moho did not create the shape (fill " .. tostring(s.fill) .. ", points " .. #points .. ")") end
 				local shape = mesh:Shape(mesh:CountShapes() - 1)
 				shape.fHasFill = s.fill
 				shape.fHasOutline = s.outline
