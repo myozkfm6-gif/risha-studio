@@ -170,6 +170,7 @@ impl Pose {
 pub fn evaluate(doc: &Document, frame: f32) -> Pose {
     let mut pose = evaluate_keys(doc, frame);
     crate::fx::apply(doc, frame, &mut pose);
+    crate::more::pose(doc, frame, &mut pose);
     pose
 }
 

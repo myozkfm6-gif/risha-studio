@@ -59,6 +59,7 @@ pub mod text;
 pub mod strokeops;
 pub mod studio_tools;
 pub mod moho_extras;
+pub mod more;
 
 use command::{Command, History};
 use model::*;
@@ -1473,7 +1474,7 @@ impl Engine {
             }
             _ => match self.rig_call(method, a).or_else(|| self.production_call(method, a)) {
                 Some(r) => r,
-                None => self.plus_call(method, a).or_else(|| self.pro_call(method, a)).unwrap_or_else(|| Err(format!("دالة غير معروفة: {method}"))),
+                None => self.plus_call(method, a).or_else(|| self.more_call(method, a)).or_else(|| self.pro_call(method, a)).unwrap_or_else(|| Err(format!("دالة غير معروفة: {method}"))),
             },
         }
     }
