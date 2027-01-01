@@ -36,7 +36,8 @@ object VirtualMouse {
     fun attach(a: Activity, forward: (MotionEvent) -> Boolean) {
         val l = MouseLayer(a, forward)
         (a.window.decorView as ViewGroup).addView(l, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        (a.window.decorView as ViewGroup).addView(l.cursor, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // لازم يسار فوق بالضبط: بالعربي مكان البداية الافتراضي هو اليمين، والكف يتحرك بالإزاحة من مكان البداية
+        (a.window.decorView as ViewGroup).addView(l.cursor, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.LEFT))
         l.visibility = if (on) View.VISIBLE else View.GONE; l.cursor.visibility = l.visibility
         layer = l; host = a
     }
