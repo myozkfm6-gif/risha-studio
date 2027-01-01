@@ -435,7 +435,7 @@ private fun AboutDialog(onIntro: () -> Unit, onDismiss: () -> Unit) {
     })
 }
 
-private fun fmtDate(t: Long) = SimpleDateFormat("d MMM، HH:mm", Locale("ar")).format(Date(t))
+private fun fmtDate(t: Long) = SimpleDateFormat("d MMM، HH:mm", if (com.risha.studio.ui.Lang.english) Locale.ENGLISH else Locale("ar")).format(Date(t))
 
 fun shareFile(ctx: android.content.Context, f: java.io.File, mime: String) {
     val share = java.io.File(ctx.cacheDir, "share").apply { mkdirs() }

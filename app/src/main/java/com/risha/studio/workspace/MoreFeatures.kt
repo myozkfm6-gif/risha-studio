@@ -78,7 +78,7 @@ private fun Btn(t: String, enabled: Boolean = true, on: () -> Unit) = AssistChip
 private fun Pick(label: String, items: List<Pair<Long, String>>, value: Long, on: (Long) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Btn("$label: ${items.firstOrNull { it.first == value }?.second ?: "اختار"} ▾") { open = true }
+        Btn("${com.risha.studio.ui.tr(label)}: ${com.risha.studio.ui.tr(items.firstOrNull { it.first == value }?.second ?: "اختار")} ▾") { open = true }
         DropdownMenu(open, { open = false }) { items.forEach { (id, n) -> DropdownMenuItem({ Text(n) }, { open = false; on(id) }) } }
     }
 }

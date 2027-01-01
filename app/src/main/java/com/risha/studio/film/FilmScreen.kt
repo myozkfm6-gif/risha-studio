@@ -145,7 +145,7 @@ private fun Stage(st: FilmState, modifier: Modifier) = Box(modifier.padding(hori
             if (go) { // يلزگ بالنص من يقرب منه
                 val c = st.clip; if (c != null) { val j = st.now - c.start; val jf = j.toFloat(); val nx = if (abs(c.x.at(jf)) < 0.012f) 0f else c.x.at(jf); val ny = if (abs(c.y.at(jf)) < 0.012f) 0f else c.y.at(jf); val r = c.rot.at(jf); val q = (r / 90).roundToInt() * 90f; if (nx != c.x.at(jf) || ny != c.y.at(jf) || abs(r - q) < 3) { st.edit { it.copy(x = it.x.set(j, nx), y = it.y.set(j, ny), rot = if (abs(r - q) < 3) it.rot.set(j, q) else it.rot) }; hap.performHapticFeedback(HapticFeedbackType.TextHandleMove) } }
                 st.drop() }
-        } }.semantics { contentDescription = "معاينة الفيلم" }) {
+        } }.semantics { contentDescription = com.risha.studio.ui.tr("معاينة الفيلم") }) {
         val k = min(size.width / f.w, size.height / f.h); val w = f.w * k; val h = f.h * k; val o = Offset((size.width - w) / 2, (size.height - h) / 2)
         st.image?.let { drawImage(it.asImageBitmap(), dstOffset = IntOffset(o.x.roundToInt(), o.y.roundToInt()), dstSize = IntSize(w.roundToInt(), h.roundToInt()), filterQuality = FilterQuality.Medium) } ?: drawRect(Color.Black, o, Size(w, h))
         val c = st.clip; if (c != null && c.visual && !st.playing && st.now >= c.start && st.now <= c.end) { val j = st.head - c.start
@@ -159,7 +159,7 @@ private fun Stage(st: FilmState, modifier: Modifier) = Box(modifier.padding(hori
 private fun Transport(st: FilmState) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(clock(st.now, st.film.fps), color = Txt, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(74.dp)); Spacer(Modifier.weight(1f))
     ToolButton(Ic.FlipStart, "لأول قص", tint = Txt) { st.stop(); st.seek((cuts(st).lastOrNull { it < st.now } ?: 0).toFloat()) }
-    Box(Modifier.size(44.dp).press { st.toggle() }.semantics { contentDescription = "تشغيل وإيقاف" }.clip(feather(16)).background(Brand.SunnyOrange), contentAlignment = Alignment.Center) { Icon(if (st.playing) Ic.Pause else Ic.Play, Color.White, 20.dp) }
+    Box(Modifier.size(44.dp).press { st.toggle() }.semantics { contentDescription = com.risha.studio.ui.tr("تشغيل وإيقاف") }.clip(feather(16)).background(Brand.SunnyOrange), contentAlignment = Alignment.Center) { Icon(if (st.playing) Ic.Pause else Ic.Play, Color.White, 20.dp) }
     ToolButton(Ic.FlipEnd, "للقص الجاي", tint = Txt) { st.stop(); st.seek((cuts(st).firstOrNull { it > st.now } ?: st.film.len).toFloat()) }
     Spacer(Modifier.weight(1f)); Text(clock(st.film.len, st.film.fps), color = Dim, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(74.dp))
 } }
@@ -176,7 +176,7 @@ private fun Timeline(st: FilmState, modifier: Modifier) = CompositionLocalProvid
     LaunchedEffect(st.film) { st.film.clips.forEach { st.look(it) } }
     fun rowAt(y: Float) = ((y - ruler + sy) / (th + gap)).let { if (it < 0) null else rowsNow.getOrNull(it.toInt()) }
     Box(modifier.background(Deck).clipToBounds()) {
-        Canvas(Modifier.fillMaxSize().semantics { contentDescription = "الخط الزمني" }.pointerInput(Unit) { awaitEachGesture {
+        Canvas(Modifier.fillMaxSize().semantics { contentDescription = com.risha.studio.ui.tr("الخط الزمني") }.pointerInput(Unit) { awaitEachGesture {
             val dn = awaitFirstDown(); scope.launch { fling.stop() }; val mid = size.width / 2f
             fun frame(x: Float) = st.head + (x - mid) / ppf
             if (dn.position.x < side && dn.position.y > ruler) { // عمود المسار: عين/صوت
@@ -235,7 +235,7 @@ private fun Timeline(st: FilmState, modifier: Modifier) = CompositionLocalProvid
 }
 
 @Composable
-private fun Tool(ic: Ic, l: String, on: Boolean = false, enabled: Boolean = true, go: () -> Unit) = Column(Modifier.width(62.dp).height(58.dp).press(enabled, go).semantics { contentDescription = l }.graphicsLayer { alpha = if (enabled) 1f else 0.35f }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+private fun Tool(ic: Ic, l: String, on: Boolean = false, enabled: Boolean = true, go: () -> Unit) = Column(Modifier.width(62.dp).height(58.dp).press(enabled, go).semantics { contentDescription = com.risha.studio.ui.tr(l) }.graphicsLayer { alpha = if (enabled) 1f else 0.35f }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
     Icon(ic, if (on) Brand.Yolk else Txt, 21.dp); Text(l, color = if (on) Brand.Yolk else Txt, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp)) }
 
 @Composable

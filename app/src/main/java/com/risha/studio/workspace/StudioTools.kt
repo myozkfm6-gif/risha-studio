@@ -117,7 +117,7 @@ fun BoneStatusPanel(st: WorkState, only: Set<Long>?, modifier: Modifier, onClose
 
 @Composable
 private fun SmallIcon(ic: Ic, label: String, onClick: () -> Unit) =
-    Box(Modifier.size(24.dp).clip(RoundedCornerShape(3.dp)).clickable(onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { Icon(ic, Pro.Text, 15.dp) }
+    Box(Modifier.size(24.dp).clip(RoundedCornerShape(3.dp)).clickable(onClick = onClick).semantics { contentDescription = com.risha.studio.ui.tr(label) }, contentAlignment = Alignment.Center) { Icon(ic, Pro.Text, 15.dp) }
 
 @Composable
 private fun Chip(label: String, modifier: Modifier = Modifier, selected: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) =
@@ -140,7 +140,7 @@ private fun Note(t: String) = Text(t, fontSize = 10.sp, color = Pro.Dim, textAli
 private fun Amount(label: String, value: Float, range: ClosedFloatingPointRange<Float>, text: String = "%.2f".format(value), done: () -> Unit = {}, set: (Float) -> Unit) =
     Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, fontSize = 10.sp, color = Pro.Dim, modifier = Modifier.width(48.dp))
-        Slider(value, set, valueRange = range, onValueChangeFinished = done, modifier = Modifier.weight(1f).semantics { contentDescription = label })
+        Slider(value, set, valueRange = range, onValueChangeFinished = done, modifier = Modifier.weight(1f).semantics { contentDescription = com.risha.studio.ui.tr(label) })
         Text(label, fontSize = 11.sp, color = Pro.Text, textAlign = TextAlign.End, modifier = Modifier.width(96.dp))
     }
 
@@ -149,7 +149,7 @@ private fun Amount(label: String, value: Float, range: ClosedFloatingPointRange<
 private fun Pick(label: String, options: List<Pair<Long, String>>, value: Long?, onPick: (Long) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Chip("$label: ${options.firstOrNull { it.first == value }?.second ?: "اختار"} ▾") { open = true }
+        Chip("${com.risha.studio.ui.tr(label)}: ${com.risha.studio.ui.tr(options.firstOrNull { it.first == value }?.second ?: "اختار")} ▾") { open = true }
         DropdownMenu(open, { open = false }, modifier = Modifier.heightIn(max = 260.dp)) {
             options.forEach { (id, name) -> DropdownMenuItem({ Text(name, fontSize = 12.sp) }, { open = false; onPick(id) }) }
         }

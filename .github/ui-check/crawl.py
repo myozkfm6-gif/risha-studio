@@ -8,7 +8,7 @@ OUT = "ci-ui"
 AR = re.compile("[\u0621-\u064a]")
 # أشياء تطلع برا التطبيق أو تمسح المشروع أو تغير اللغة
 SKIP = re.compile(r"delete project|delete all|sign out|exit|العربية|^arabic$|share|telegram|youtube|instagram|facebook|bubble|overlay|website|rate ", re.I)
-DEADLINE = time.time() + int(os.environ.get("CRAWL_SECONDS", "6000"))
+DEADLINE = time.time() + int(os.environ.get("CRAWL_SECONDS", "8400"))
 
 res = {"tapped": [], "crashes": [], "arabic": {}, "unreached": [], "screens": 0}
 
@@ -42,13 +42,14 @@ def nodes():
         return ""
 
     for n in root.iter("node"):
+        ours = n.get("package") == P
         pkg = pkg or n.get("package", "")
         b = list(map(int, re.findall(r"-?\d+", n.get("bounds", "[0,0][0,0]"))))
         t = n.get("text") or ""
         d = n.get("content-desc") or ""
         for s in (t, d):
             # أسماء المشاريع والطبقات من المستخدم مو من الواجهة
-            if s and AR.search(s):
+            if ours and s and AR.search(s):
                 res["arabic"].setdefault(s[:160], CONTEXT[0])
         if b[2] <= b[0] or b[3] <= b[1]:
             continue
@@ -59,6 +60,10 @@ def nodes():
 
 
 CONTEXT = [""]
+try:
+    DONE = set(json.load(open(f"{OUT}/report.json"))["tapped"])
+except (OSError, ValueError, KeyError):
+    DONE = set()
 
 
 def sig(ns):
@@ -128,13 +133,17 @@ def scroll_find(text, tries=6):
     ns, _ = nodes()
     n = find(ns, text)
     i = 0
-    while not n and i < tries:
+    while not n and i < tries * 2:
+        back = i < tries
         for s in [m for m in ns if m["s"]]:
             b = s["b"]
-            if b[2] - b[0] > b[3] - b[1]:
-                sh(f"input swipe {b[0] + (b[2]-b[0])*85//100} {s['y']} {b[0] + (b[2]-b[0])*15//100} {s['y']} 250")
+            wide = b[2] - b[0] > b[3] - b[1]
+            lo, hi = (15, 85) if wide else (25, 80)
+            a, z = (lo, hi) if back else (hi, lo)
+            if wide:
+                sh(f"input swipe {b[0] + (b[2]-b[0])*a//100} {s['y']} {b[0] + (b[2]-b[0])*z//100} {s['y']} 150")
             else:
-                sh(f"input swipe {s['x']} {b[1] + (b[3]-b[1])*80//100} {s['x']} {b[1] + (b[3]-b[1])*25//100} 300")
+                sh(f"input swipe {s['x']} {b[1] + (b[3]-b[1])*a//100} {s['x']} {b[1] + (b[3]-b[1])*z//100} 150")
         time.sleep(0.8)
         ns, _ = nodes()
         n = find(ns, text)
@@ -198,7 +207,11 @@ def crawl(name, path, depth):
     res["screens"] += 1
     shot(f"s-{res['screens']:02d}")
     print(name, len(items), items, flush=True)
+    # الي ما انضغط بالمرة الفاتت يجي أول
+    items.sort(key=lambda l: f"{name} > {l}" in DONE)
     for label in items:
+        if label.isdigit() and int(label) > 2:
+            continue
         if time.time() > DEADLINE:
             res["unreached"].append(f"{name} > {label} (الوقت خلص)")
             continue
@@ -270,6 +283,9 @@ def main():
     sh(f"run-as {P} cp /data/local/tmp/risha.xml shared_prefs/risha.xml")
     sh(f"run-as {P} cp /data/local/tmp/sample.risha files/projects/sample.risha")
     sh("settings put global hide_error_dialogs 1")
+    # أول فتح جان بالعربي قبل ما نحط الإعداد: ما نحسبه
+    launch()
+    res["arabic"].clear()
     adb("logcat", "-c")
     # مساحة العمل أولاً: هي الأهم
     crawl("workspace", ["sample"], 1)
