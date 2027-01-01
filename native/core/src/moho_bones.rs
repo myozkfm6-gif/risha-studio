@@ -517,11 +517,25 @@ pub fn export_dials(src: &Document, need_bones: bool, use_dials: bool, mut progr
             sw["skeleton"] = t["skeleton"].clone();
             sw["switch_data"] = t["switch_extra"]["switch_data"].clone();
             let source = render::cell_source(doc, layer);
-            let at = |f: u32| -> String { let c = Document::cell_index_at(source, f).map(|i| source.cells[i].frame); own.iter().find(|p| p.cell == c).unwrap_or(&own[0]).name.clone() };
+            // رسمة بإطار تعيد نفس الرسمات (رفرفة جناح، مشي): كل رسمة طبقة وحدة بس، والمفاتيح ترجع لها
+            let mut kids: Vec<Value> = vec![];
+            let mut seen: HashMap<String, String> = HashMap::new();
+            let mut names: Vec<(Option<u32>, String)> = vec![];
+            for p in &own {
+                let name = format!("{} {}", layer.name, kids.len() + 1);
+                let m = mesh(p, &name, uid());
+                // نص الرسمة مخزون بـraws، فنقارنه هو ويا إعدادات الطبقة (بدون الاسم والمعرفات)
+                let mut look = m.clone();
+                if let Some(o) = look.as_object_mut() { o.remove("name"); }
+                look["mesh"] = p.raw.and_then(|i| serde_json::from_str(&raws[i]).ok()).unwrap_or(Value::Null);
+                let same = seen.entry(drawing_key(&look)).or_insert_with(|| { kids.push(m); name.clone() }).clone();
+                names.push((p.cell, same));
+            }
+            let at = |f: u32| -> String { let c = Document::cell_index_at(source, f).map(|i| source.cells[i].frame); names.iter().find(|p| p.0 == c).unwrap_or(&names[0]).1.clone() };
             let mut ch = t["shape_order"].clone();
             steps(&mut ch, json!(at(0)), (0..n).map(|f| json!(at(f))));
             sw["switch_keys"] = ch;
-            sw["layers"] = Value::Array(own.iter().map(|p| mesh(p, &p.name, uid())).collect());
+            sw["layers"] = Value::Array(kids);
             sw
         };
         let mut a = alpha_of(li);
@@ -689,6 +703,18 @@ pub fn export_dials(src: &Document, need_bones: bool, use_dials: bool, mut progr
     Ok(Exported { bytes, ext: "moho", notes, frames: n })
 }
 
+/// بصمة الرسمة بدون المعرفات، حتى نعرف الرسمات المتطابقة.
+fn drawing_key(v: &Value) -> String {
+    fn strip(v: &Value) -> Value {
+        match v {
+            Value::Object(o) => Value::Object(o.iter().filter(|(k, _)| k.as_str() != "uuid").map(|(k, v)| (k.clone(), strip(v))).collect()),
+            Value::Array(a) => Value::Array(a.iter().map(strip).collect()),
+            v => v.clone(),
+        }
+    }
+    strip(v).to_string()
+}
+
 fn group(t: &Value, name: &str, uid: String, mask: i64) -> Value {
     let mut g = t["group_layer"].clone();
     g["name"] = json!(name);
@@ -704,6 +730,28 @@ mod tests {
     use std::collections::HashMap;
 
     /// ذراع بعظمتين وعصا تحكم: يطلع هيكل حقيقي، ويرجع ينفتح بنفس الشكل بكل الإطارات.
+    #[test]
+    fn repeated_cells_become_one_switch_child() {
+        let mut d = Document::new("c", 400, 300, 24, 12);
+        let line = |y: f32| -> Stroke { serde_json::from_value(serde_json::json!({"id": 0, "color": 0xFF000000u32, "width": 4.0, "brush": "pen", "opacity": 1.0, "closed": false, "points": [{"x": 10.0, "y": y, "p": 1.0}, {"x": 200.0, "y": y, "p": 1.0}]})).unwrap() };
+        let layer = d.layers.last().unwrap().id;
+        let mut e = crate::Engine::new(d);
+        for f in 0..12u32 {
+            if f > 0 { e.exec(crate::command::Command::AddCell { layer, frame: f, copy: false }).unwrap(); }
+            e.exec(crate::command::Command::AddStrokes { layer, frame: f, strokes: vec![line(if f % 2 == 0 { 50.0 } else { 90.0 })] }).unwrap();
+        }
+        assert_eq!(e.doc.layers.last().unwrap().cells.len(), 12);
+        let ex = export_dials(&e.doc, false, false, |_| {}).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&ex.bytes)).unwrap();
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name("Project.mohoproj").unwrap(), &mut text).unwrap();
+        let v: Value = serde_json::from_str(&text).unwrap();
+        fn switch(v: &Value) -> Option<&Value> { if v["type"] == "SwitchLayer" { return Some(v); } v["layers"].as_array()?.iter().find_map(switch) }
+        let sw = switch(&v).expect("switch");
+        assert_eq!(sw["layers"].as_array().unwrap().len(), 2, "رسمتين مكررات");
+        assert_eq!(sw["switch_keys"]["val"].as_array().unwrap().len(), 12, "يتبدل كل إطار");
+    }
+
     #[test]
     fn a_rigged_arm_keeps_its_bones_and_motion() {
         let mut d = Document::new("ذراع", 400, 200, 12, 5);
