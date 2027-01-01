@@ -108,13 +108,10 @@ fun MarketScreen(store: ProjectStore, onClose: (() -> Unit)? = null) {
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "head") {
                 Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (onClose != null) ToolButton(Ic.Back, "رجوع", onClick = onClose)
-                        Text("قسم الفنانين", style = MaterialTheme.typography.headlineLarge, color = Brand.DeepPurple, modifier = Modifier.weight(1f))
-                        Box(Modifier.clip(feather(14)).background(Brand.Surface).border(1.dp, Brand.Line, feather(14)).press { sell = true }.padding(horizontal = 14.dp, vertical = 9.dp)) { Text("بيع شخصيتك", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Brand.DeepPurple) }
-                        Spacer(Modifier.width(60.dp))
+                    if (onClose != null) ToolButton(Ic.Back, "رجوع", onClick = onClose)
+                    com.risha.studio.ui.HeroHeader("قسم الفنانين", "شخصيات بعظام جاهزة للتحريك. القسم تجريبي: ماكو دفع حقيقي هسه.", Modifier.padding(top = 60.dp)) {
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White).press { sell = true }.padding(horizontal = 14.dp, vertical = 9.dp)) { Text("بيع شخصيتك", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Brand.Ink) }
                     }
-                    Text("شخصيات بعظام جاهزة للتحريك. القسم تجريبي: ماكو دفع حقيقي هسه.", color = Brand.Muted, fontSize = 13.sp)
                     Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("" to "الكل", "Animal" to "حيوانات", "Person" to "ناس", "Creature" to "مخلوقات").forEach { (k, l) ->
                             val on = kind == k; val c by animateColorAsState(if (on) Brand.DeepPurple else Brand.Surface, label = "k")
@@ -132,7 +129,7 @@ fun MarketScreen(store: ProjectStore, onClose: (() -> Unit)? = null) {
         // السلة: ثابتة فوق كل شي حتى الشخصيات تلگاها وين ما كنت
         Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp).size(52.dp).onGloballyPositioned { basket = it.boundsInRoot() }
             .graphicsLayer { val k = 1f + 0.28f * wobble.floatValue; rotationZ = -13f * wobble.floatValue; scaleX = k; scaleY = 2f - k; transformOrigin = TransformOrigin(0.5f, 1f) }
-            .semantics { contentDescription = "السلة" }.clip(feather(18)).background(Brand.SunnyOrange).clickable { cart = true }, contentAlignment = Alignment.Center) { Icon(Ic.Basket, Color.White, 26.dp) }
+            .semantics { contentDescription = "السلة" }.clip(CircleShape).background(Brand.RoosterRed).clickable { cart = true }, contentAlignment = Alignment.Center) { Icon(Ic.Basket, Color.White, 26.dp) }
         AnimatedVisibility(Market.count > 0, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 6.dp), enter = scaleIn(spring(0.4f, 500f)), exit = scaleOut()) {
             Box(Modifier.defaultMinSize(22.dp, 22.dp).clip(CircleShape).background(Brand.Yolk).border(2.dp, Brand.Cream, CircleShape).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
                 AnimatedContent(Market.count, transitionSpec = { (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) }, label = "n") { Text("$it", color = InkText, fontWeight = FontWeight.Bold, fontSize = 11.sp) }

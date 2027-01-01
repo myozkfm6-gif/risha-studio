@@ -1,5 +1,6 @@
 package com.risha.studio.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.*
@@ -148,12 +149,12 @@ fun ToolButton(icon: Ic, label: String, selected: Boolean = false, enabled: Bool
 
 /** شعار «Roosha» بالتدرّج + «ريشة». */
 @Composable
-fun BrandWordmark(size: Int = 26, withArabic: Boolean = true) {
+fun BrandWordmark(size: Int = 26, withArabic: Boolean = true, color: Color? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Roosha", style = TextStyle(brush = Brand.logoGradient, fontFamily = Display, fontSize = (size * 1.12f).sp))
+        Text("Roosha", style = TextStyle(brush = color?.let { androidx.compose.ui.graphics.SolidColor(it) } ?: Brand.logoGradient, fontFamily = Display, fontSize = (size * 1.12f).sp))
         if (withArabic && !Lang.english) {
             Spacer(Modifier.width(6.dp))
-            Text("ريشة", style = TextStyle(brush = Brand.titleGradient, fontFamily = Display, fontSize = (size * 1.12f).sp))
+            Text("ريشة", style = TextStyle(brush = color?.let { androidx.compose.ui.graphics.SolidColor(Brand.Yolk) } ?: Brand.titleGradient, fontFamily = Display, fontSize = (size * 1.12f).sp))
         }
     }
 }
@@ -250,4 +251,16 @@ fun PegStrip(modifier: Modifier = Modifier, color: Color = Brand.Line) = android
     drawRoundRect(color, androidx.compose.ui.geometry.Offset(0f, h * 0.15f), androidx.compose.ui.geometry.Size(h * 2.6f, h * 0.7f), r)
     drawCircle(color, h / 2, androidx.compose.ui.geometry.Offset(size.width / 2, h / 2))
     drawRoundRect(color, androidx.compose.ui.geometry.Offset(size.width - h * 2.6f, h * 0.15f), androidx.compose.ui.geometry.Size(h * 2.6f, h * 0.7f), r)
+}
+
+/** رأس الأقسام الخارجية: بطاقة بتدرّج بنفسجي، عنوان أبيض وشرح، وتحتها أي أزرار. */
+@Composable
+fun HeroHeader(title: String, subtitle: String, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Brand.heroGradient).padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = androidx.compose.material3.MaterialTheme.typography.headlineLarge, color = Color.White, modifier = Modifier.weight(1f))
+            end()
+        }
+        Text(subtitle, color = Color(0xE6FFFFFF), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+    }
 }

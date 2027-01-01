@@ -1,6 +1,10 @@
 package com.risha.studio.home
 
 import com.risha.studio.ui.AlertDialog
+import com.risha.studio.ui.Glyph
+import com.risha.studio.ui.GlyphIcon
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -277,68 +281,72 @@ fun HomeScreen(store: ProjectStore, onOpen: (Project) -> Unit, onShowIntro: () -
     if (about) AboutDialog(onIntro = { about = false; onShowIntro() }) { about = false }
 }
 
-private val tabs = listOf(Ic.Home to "الرئيسية", Ic.Card3 to "الأمثلة", Ic.Store to "الفنانين", Ic.Film to "الفيديو", Ic.Learn to "تعلّم")
+private val tabs = listOf(Glyph.Home to "الرئيسية", Glyph.Examples to "الأمثلة", Glyph.Store to "الفنانين", Glyph.Video to "الفيديو", Glyph.Learn to "تعلّم")
 
-/** الشريط الأسفل: مؤشر واحد يتزحلق بين الأقسام. */
+/** الشريط الأسفل: بطاقة عائمة، ومؤشر واحد يتزحلق بين الأقسام. */
 @Composable
-private fun NavBar(tab: Int, go: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth().background(Brand.Card).drawBehind { drawLine(Brand.Line, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }.padding(horizontal = 8.dp)) {
-    val w = maxWidth / tabs.size
-    val x by androidx.compose.animation.core.animateDpAsState(w * tab, androidx.compose.animation.core.spring(0.72f, 420f), label = "nav")
-    Box(Modifier.offset(x = x).width(w).padding(horizontal = 8.dp, vertical = 7.dp).height(32.dp).clip(feather(14)).background(Brand.SunnyOrange))
-    Row(Modifier.fillMaxWidth()) { tabs.forEachIndexed { i, (ic, l) ->
-        val on = i == tab; val c by androidx.compose.animation.animateColorAsState(if (on) Color.White else Brand.Muted, label = "c")
-        Column(Modifier.weight(1f).height(62.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = androidx.compose.ui.semantics.Role.Tab) { go(i) }.semantics { selected = on; contentDescription = "قسم $l" }, horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.padding(top = 12.dp).size(22.dp)) { Icon(ic, c, 22.dp) }
-            Text(l, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Brand.DeepPurple else Brand.Muted, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
-        }
-    } }
+private fun NavBar(tab: Int, go: (Int) -> Unit) = Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().shadow(14.dp, RoundedCornerShape(28.dp), spotColor = Color(0x557D1FF1)).clip(RoundedCornerShape(28.dp)).background(Brand.Card).padding(horizontal = 6.dp)) {
+        val w = maxWidth / tabs.size
+        val x by androidx.compose.animation.core.animateDpAsState(w * tab, androidx.compose.animation.core.spring(0.72f, 420f), label = "nav")
+        Box(Modifier.offset(x = x).width(w).padding(horizontal = 6.dp, vertical = 8.dp).height(34.dp).clip(RoundedCornerShape(50)).background(Brand.buttonGradient))
+        Row(Modifier.fillMaxWidth()) { tabs.forEachIndexed { i, (g, l) ->
+            val on = i == tab; val c by androidx.compose.animation.animateColorAsState(if (on) Color.White else Brand.Muted, label = "c")
+            Column(Modifier.weight(1f).height(66.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = androidx.compose.ui.semantics.Role.Tab) { go(i) }.semantics { selected = on; contentDescription = "قسم $l" }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.padding(top = 14.dp).size(22.dp)) { GlyphIcon(g, c, 22.dp) }
+                Text(l, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Brand.VividPurple else Brand.Muted, modifier = Modifier.padding(top = 7.dp), maxLines = 1)
+            }
+        } }
+    }
 }
 
 @Composable
 private fun HomeTab(store: ProjectStore, entries: List<ProjectEntry>, query: String, setQuery: (String) -> Unit, onAbout: () -> Unit, onBatch: () -> Unit, onSettings: () -> Unit, onNew: () -> Unit,
                     onPreset: (Preset) -> Unit, onImport: () -> Unit, onOpen: (ProjectEntry) -> Unit, onMenu: (ProjectEntry) -> Unit, goto: (Int) -> Unit, onExample: (Example) -> Unit) {
     val ctx = LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.brand_icon), "عن ريشة", Modifier.size(42.dp).clip(feather(14)).clickable(onClick = onAbout))
-            Spacer(Modifier.width(10.dp)); BrandWordmark(24); Spacer(Modifier.width(8.dp)); com.risha.studio.ui.BlinkingR(28.dp)
-            Spacer(Modifier.weight(1f))
-            ToolButton(Ic.Export, "تصدير بالدفعات", tint = Brand.DeepPurple, onClick = onBatch)
-            ToolButton(Ic.Settings, "إعدادات", tint = Brand.DeepPurple, onClick = onSettings)
-        }
-        Spacer(Modifier.height(14.dp))
-        // لوح الرسم: كل زر ينشئ مشروع حقيقي أو يفتح الاستيراد
-        Column(Modifier.fillMaxWidth().clip(feather(28)).background(Brand.Ink).padding(18.dp)) {
-            PegStrip(Modifier.align(Alignment.CenterHorizontally), Color(0x55FFFFFF))
-            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("شنو ترسم اليوم؟", style = MaterialTheme.typography.headlineMedium, color = Color.White, modifier = Modifier.weight(1f))
-                Box(Modifier.size(46.dp).press(onClick = onNew).semantics { contentDescription = "مشروع جديد" }.clip(feather(16)).background(Brand.Yolk), contentAlignment = Alignment.Center) { Icon(Ic.Plus, Brand.Ink, 24.dp) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // رأس بنفسجي: الشعار والأزرار والبحث
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)).background(Brand.heroGradient)
+            .drawBehind { drawCircle(Color.White.copy(alpha = 0.08f), size.width * 0.34f, androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.1f)); drawCircle(Color.White.copy(alpha = 0.07f), size.width * 0.24f, androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.85f)) }
+            .padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 18.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.brand_icon), "عن ريشة", Modifier.size(42.dp).clip(feather(14)).clickable(onClick = onAbout))
+                Spacer(Modifier.width(10.dp)); BrandWordmark(24, color = Color.White); Spacer(Modifier.width(8.dp)); com.risha.studio.ui.BlinkingR(28.dp)
+                Spacer(Modifier.weight(1f))
+                ToolButton(Ic.Export, "تصدير بالدفعات", tint = Color.White, onClick = onBatch)
+                ToolButton(Ic.Settings, "إعدادات", tint = Color.White, onClick = onSettings)
             }
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Start(Ic.Brush, "رسم جديد", Modifier.weight(1f)) { onPreset(presets[0]) }
-                Start(Ic.Bone, "شخصية بالعظام", Modifier.weight(1f)) { onPreset(presets[1].copy(title = "شخصية")) }
-                Start(Ic.Frames, "إطار بإطار", Modifier.weight(1f)) { onPreset(presets[2].copy(title = "تحريك", fps = 12, frames = 24)) }
-                Start(Ic.Folder, "استيراد", Modifier.weight(1f)) { onImport() }
+            Row(Modifier.padding(top = 18.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("شنو ترسم اليوم؟", style = MaterialTheme.typography.headlineLarge, color = Color.White, modifier = Modifier.weight(1f))
+                Box(Modifier.size(52.dp).press(onClick = onNew).semantics { contentDescription = "مشروع جديد" }.clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Icon(Ic.Plus, Brand.Ink, 26.dp) }
+            }
+            Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(50)).background(Brand.Surface).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ic.Search, Brand.VividPurple, 20.dp); Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text("ابحث في مشاريعك والأمثلة", color = Brand.Muted, fontSize = 14.sp)
+                    BasicTextField(query, setQuery, singleLine = true, textStyle = TextStyle(fontFamily = Cairo, fontSize = 15.sp, color = Brand.Charcoal), cursorBrush = androidx.compose.ui.graphics.SolidColor(Brand.SunnyOrange), modifier = Modifier.fillMaxWidth())
+                }
+                if (query.isNotEmpty()) Box(Modifier.clickable { setQuery("") }) { Icon(Ic.Close, Brand.Muted, 18.dp) }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Column(Modifier.padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(16.dp))
+        // كل زر ينشئ مشروع حقيقي أو يفتح الاستيراد
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Start(Glyph.Brush, "رسم جديد", Modifier.weight(1f)) { onPreset(presets[0]) }
+            Start(Glyph.Character, "شخصية بالعظام", Modifier.weight(1f)) { onPreset(presets[1].copy(title = "شخصية")) }
+            Start(Glyph.Frames, "إطار بإطار", Modifier.weight(1f)) { onPreset(presets[2].copy(title = "تحريك", fps = 12, frames = 24)) }
+            Start(Glyph.Import, "استيراد", Modifier.weight(1f)) { onImport() }
+        }
+        Spacer(Modifier.height(16.dp))
         // المحرك الثاني
-        Row(Modifier.fillMaxWidth().press { ctx.startActivity(android.content.Intent(ctx, com.risha.bud.MainActivity::class.java)) }.clip(feather(20)).background(Brand.DeepPurple).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Ic.Bone, Brand.Yolk, 28.dp); Spacer(Modifier.width(12.dp))
+        Row(Modifier.fillMaxWidth().press { ctx.startActivity(android.content.Intent(ctx, com.risha.bud.MainActivity::class.java)) }.clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2A1458), Color(0xFF4D2095)))).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0x26FFFFFF)), contentAlignment = Alignment.Center) { Icon(Ic.Bone, Brand.Yolk, 26.dp) }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("بُعد", color = Color.White, style = TextStyle(fontFamily = Display, fontSize = 19.sp))
-                Text("محرك ثلاثي الأبعاد: نحت وتلوين وعظام وتحريك وفيزياء", color = Color.White, fontSize = 13.sp)
+                Text("بُعد", color = Color.White, style = TextStyle(fontFamily = Display, fontSize = 21.sp))
+                Text("محرك ثلاثي الأبعاد: نحت وتلوين وعظام وتحريك وفيزياء", color = Color(0xFFD6B2FA), fontSize = 13.sp)
             }
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth().height(48.dp).clip(feather(16)).background(Brand.Surface).border(1.dp, Brand.Line, feather(16)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Ic.Search, Brand.Muted, 20.dp); Spacer(Modifier.width(8.dp))
-            Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("ابحث في مشاريعك والأمثلة", color = Brand.Muted, fontSize = 14.sp)
-                BasicTextField(query, setQuery, singleLine = true, textStyle = TextStyle(fontFamily = Cairo, fontSize = 15.sp, color = Brand.Charcoal), cursorBrush = androidx.compose.ui.graphics.SolidColor(Brand.SunnyOrange), modifier = Modifier.fillMaxWidth())
-            }
-            if (query.isNotEmpty()) Box(Modifier.clickable { setQuery("") }) { Icon(Ic.Close, Brand.Muted, 18.dp) }
         }
         // نتائج الأمثلة تظهر بالبحث بس؛ الأمثلة كلها بقسمها
         if (query.isNotBlank()) {
@@ -349,13 +357,13 @@ private fun HomeTab(store: ProjectStore, entries: List<ProjectEntry>, query: Str
                     ThumbCard(e.title, e.group, bmp, Modifier.width(140.dp)) { onExample(e) } } } }
         }
         var learn by remember { mutableStateOf(!com.risha.studio.workspace.Lesson.done(ctx)) }
-        if (learn && query.isBlank()) Row(Modifier.fillMaxWidth().padding(top = 14.dp).press { goto(4) }.clip(feather(20)).background(Brand.Yolk).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Ic.Learn, Brand.Ink, 28.dp); Spacer(Modifier.width(12.dp))
+        if (learn && query.isBlank()) Row(Modifier.fillMaxWidth().padding(top = 14.dp).press { goto(4) }.clip(RoundedCornerShape(24.dp)).background(Brand.SoftPeach).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlyphIcon(Glyph.Learn, Brand.VividPurple, 30.dp); Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("شوف الدرس: راس الثعلب", color = Brand.Ink, style = TextStyle(fontFamily = Display, fontSize = 19.sp))
-                Text("من أول خط لحد ما يرمش ويلتفت", color = Brand.Ink, fontSize = 13.sp)
+                Text("شوف الدرس: راس الثعلب", color = Brand.DeepPurple, style = TextStyle(fontFamily = Display, fontSize = 19.sp))
+                Text("من أول خط لحد ما يرمش ويلتفت", color = Brand.Muted, fontSize = 13.sp)
             }
-            Box(Modifier.clip(CircleShape).clickable { com.risha.studio.workspace.Lesson.finish(ctx); learn = false }.semantics { contentDescription = "سكّر" }.padding(10.dp)) { Icon(Ic.Close, Brand.Ink, 18.dp) }
+            Box(Modifier.clip(CircleShape).clickable { com.risha.studio.workspace.Lesson.finish(ctx); learn = false }.semantics { contentDescription = "سكّر" }.padding(10.dp)) { Icon(Ic.Close, Brand.Muted, 18.dp) }
         }
         val list = entries.filter { query.isBlank() || it.name.contains(query, true) }
         SectionTitle("مشاريعي", "${list.size}")
@@ -372,12 +380,14 @@ private fun HomeTab(store: ProjectStore, entries: List<ProjectEntry>, query: Str
             }
         }
         Spacer(Modifier.height(24.dp))
+        }
     }
 }
 
 @Composable
-private fun Start(ic: Ic, l: String, modifier: Modifier, go: () -> Unit) = Column(modifier.press(onClick = go).clip(feather(16)).background(Color(0xFF2A3644)).padding(vertical = 12.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Icon(ic, Brand.Yolk, 24.dp); Spacer(Modifier.height(6.dp)); Text(l, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+private fun Start(g: Glyph, l: String, modifier: Modifier, go: () -> Unit) = Column(modifier.press(onClick = go), horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(Brand.Surface).border(1.dp, Brand.Line, RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) { GlyphIcon(g, Brand.VividPurple, 32.dp) }
+    Spacer(Modifier.height(6.dp)); Text(l, color = Brand.Charcoal, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
 }
 
 @Composable
@@ -386,13 +396,13 @@ private fun SectionTitle(t: String, badge: String) {
         Text(t, style = MaterialTheme.typography.titleLarge, color = Brand.DeepPurple)
         Spacer(Modifier.width(8.dp))
         Text(badge, color = Brand.SunnyOrange, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x22DC3A30)).padding(horizontal = 8.dp))
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(Brand.SunnyOrange.copy(alpha = 0.14f)).padding(horizontal = 8.dp))
     }
 }
 
 @Composable
 private fun ThumbCard(title: String, sub: String, bmp: Bitmap?, modifier: Modifier, onMore: (() -> Unit)? = null, onClick: () -> Unit) {
-    Column(modifier.press(onClick = onClick).clip(feather(18)).background(Brand.Surface).border(1.dp, Brand.Line, feather(18))) {
+    Column(modifier.press(onClick = onClick).clip(RoundedCornerShape(22.dp)).background(Brand.Surface).border(1.dp, Brand.Line, RoundedCornerShape(22.dp))) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.25f).background(Brand.SoftPeach)) {
             if (bmp != null) Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             else Box(Modifier.align(Alignment.Center)) { Icon(Ic.Image, Brand.Muted, 32.dp) }
@@ -464,12 +474,10 @@ fun ExampleGridContent(all: List<Example>, g: String, setG: (String) -> Unit, q:
                        onPick: (Example) -> Unit, onClose: (() -> Unit)?, ctx: android.content.Context) {
     run {
         Column(Modifier.fillMaxSize().background(Brand.Cream).padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("قسم الأمثلة", style = MaterialTheme.typography.headlineLarge, color = Brand.DeepPurple, modifier = Modifier.weight(1f))
-                if (onClose != null) Text("إغلاق", color = Brand.SunnyOrange, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onClose() }.padding(8.dp))
+            com.risha.studio.ui.HeroHeader("قسم الأمثلة", "مجاني كله. كل مثال مشروع حقيقي بطبقاته وحركته؛ يفتح كمشروع عادي تعدّله وتصدّره.") {
+                if (onClose != null) Text("إغلاق", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onClose() }.padding(8.dp))
             }
-            Text("مجاني كله. كل مثال مشروع حقيقي بطبقاته وحركته؛ يفتح كمشروع عادي تعدّله وتصدّره.", color = Brand.Muted, fontSize = 12.sp)
-            OutlinedTextField(q, setQ, Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true, placeholder = { Text("ابحث: القطة، المطر، الصاروخ…") })
+            OutlinedTextField(q, setQ, Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true, shape = RoundedCornerShape(50), placeholder = { Text("ابحث: القطة، المطر، الصاروخ…") })
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 items(listOf("") + groups, key = { "g$it" }) { k ->
                     val on = k == g

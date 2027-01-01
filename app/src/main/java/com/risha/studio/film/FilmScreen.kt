@@ -65,7 +65,7 @@ fun FilmsTab(store: ProjectStore) {
         Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(feather(28)).background(Brand.Ink).padding(18.dp)) {
             Text("فيلم جديد", style = MaterialTheme.typography.headlineMedium, color = Color.White)
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { sizes.forEach { (l, w, h) ->
-                Column(Modifier.weight(1f).press { new(w, h) }.clip(feather(16)).background(Color(0xFF2A3644)).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).press { new(w, h) }.clip(feather(16)).background(Color(0x2EFFFFFF)).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { val k = 38f / max(w, h); Box(Modifier.size((w * k).dp, (h * k).dp).clip(RoundedCornerShape(5.dp)).border(2.dp, Brand.Yolk, RoundedCornerShape(5.dp))) }
                     Text(l, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } } }
         }

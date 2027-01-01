@@ -26,32 +26,34 @@ object Brand {
     /** وضع الألوان الحالي (فاتح أو غامق): يتغير من الإعدادات وكل الشاشات تتلون من جديد. */
     var dark by androidx.compose.runtime.mutableStateOf(false)
 
-    // الهوية: ورق رسم + حبر + ثلاثة ألوان من الديك (العرف، المنقار، الذيل) وأزرق قلم المسودة. ألوان صريحة بدون تدرجات.
-    val SunnyOrange = Color(0xFFDC3A30)
-    val RoosterRed = Color(0xFFD3273E)
-    val Yolk = Color(0xFFFFB52E)
-    val DeepPurple get() = if (dark) Color(0xFFF2F4F5) else Color(0xFF1B2430)
-    val VividPurple get() = if (dark) Color(0xFFE58BA6) else Color(0xFF8E1B4A)
-    val SkyBlue = Color(0xFF2B7FC4)
-    val SoftPeach get() = if (dark) Color(0xFF26303B) else Color(0xFFE2EAE9)
-    val Charcoal get() = if (dark) Color(0xFFE8ECEF) else Color(0xFF222C38)
+    // الهوية: بنفسجي حيوي وليلكي، مع ذهبي للتمييز ومرجاني للحذف. الأسماء القديمة باقية حتى لا يتكسر الكود.
+    val SunnyOrange = Color(0xFF8B40F2)
+    val RoosterRed = Color(0xFFD6545E)
+    val Yolk = Color(0xFFFFC857)
+    val DeepPurple get() = if (dark) Color(0xFFF4EEFF) else Color(0xFF2A1458)
+    val VividPurple get() = if (dark) Color(0xFFC9A9F7) else Color(0xFF7D1FF1)
+    val SkyBlue = Color(0xFF5B6CF0)
+    val SoftPeach get() = if (dark) Color(0xFF32235A) else Color(0xFFEDE3FD)
+    val Charcoal get() = if (dark) Color(0xFFEDE8F7) else Color(0xFF271C45)
 
-    val Cream get() = if (dark) Color(0xFF11161D) else Color(0xFFF1F5F4)
-    val Card get() = if (dark) Color(0xFF1A212A) else Color(0xFFFBFDFC)
+    val Cream get() = if (dark) Color(0xFF130C24) else Color(0xFFF7F3FE)
+    val Card get() = if (dark) Color(0xFF1D1436) else Color(0xFFFFFFFF)
     /** خلفية العناصر البيضاء (أزرار وبطاقات صغيرة). */
-    val Surface get() = if (dark) Color(0xFF212A35) else Color.White
-    val Line get() = if (dark) Color(0x2EFFFFFF) else Color(0x1F1B2430)
-    val Muted get() = if (dark) Color(0xFF9AA7B4) else Color(0xFF5E6B78)
-    /** لوح الحبر: بطاقة غامقة بالوضعين. */
-    val Ink = Color(0xFF1B2430)
+    val Surface get() = if (dark) Color(0xFF261B45) else Color.White
+    val Line get() = if (dark) Color(0x2EFFFFFF) else Color(0x1F4D2095)
+    val Muted get() = if (dark) Color(0xFFAFA1CF) else Color(0xFF6E5F8F)
+    /** لوح غامق بالوضعين. */
+    val Ink = Color(0xFF4D2095)
 
-    val buttonGradient: Brush = androidx.compose.ui.graphics.SolidColor(SunnyOrange)
+    val buttonGradient: Brush = Brush.linearGradient(listOf(Color(0xFF7D1FF1), Color(0xFF9B55F5)))
+    /** تدرّج رأس الشاشات الخارجية: نصه أبيض بالوضعين. */
+    val heroGradient: Brush = Brush.linearGradient(listOf(Color(0xFF5A1EB8), Color(0xFF8B40F2), Color(0xFFA56CF5)))
     val titleGradient: Brush get() = androidx.compose.ui.graphics.SolidColor(SunnyOrange)
     val logoGradient: Brush get() = androidx.compose.ui.graphics.SolidColor(DeepPurple)
     val bgGradient: Brush get() = androidx.compose.ui.graphics.SolidColor(Cream)
 
     /** ألوان الأيقونات في لوحة الهوية (مربعات ملوّنة). */
-    val iconTiles = listOf(SunnyOrange, SkyBlue, VividPurple, Color(0xFF2F8F6B), Yolk, SunnyOrange, SkyBlue, VividPurple)
+    val iconTiles = listOf(SunnyOrange, SkyBlue, VividPurple, Color(0xFFD6545E), Yolk, SunnyOrange, SkyBlue, VividPurple)
 
     /** لوحة ألوان الرسم الافتراضية. */
     val paintPalette = listOf(
