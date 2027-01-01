@@ -25,8 +25,8 @@ android {
         applicationId = "com.risha.studio"
         minSdk = 26
         targetSdk = 36
-        versionCode = 56
-        versionName = "4.5.0"
+        versionCode = 57
+        versionName = "4.6.0"
         // مفتاح الناشر العام (من تطبيق الأدمن). فارغ = المحتوى المنشور معطل
         buildConfigField("String", "PUBLISHER_KEY", "\"${file("publisher.pub").takeIf { it.isFile }?.readText()?.trim().orEmpty()}\"")
         buildConfigField("String", "CONTENT_BASE", "\"https://raw.githubusercontent.com/myozkfm6-gif/risha-content/main/\"")
