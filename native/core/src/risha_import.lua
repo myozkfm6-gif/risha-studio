@@ -1,5 +1,6 @@
 -- Risha -> Moho importer (reads character.rsm exported by Risha / ريشة)
--- Install: copy this file to <Moho Custom Content>/scripts/menu/rs_risha_import.lua
+-- Tool button for the Tools palette. Install once: <Moho Custom Content>/scripts/tool/
+-- (this file + rs_risha_import.png), or use Scripts > Install Script...
 -- Uses only the documented scripting interface (mohoscripting.com).
 
 ScriptName = "RS_RishaImport"
@@ -12,6 +13,7 @@ function RS_RishaImport:Creator() return "Risha Studio" end
 function RS_RishaImport:UILabel() return "Import Risha Character" end
 function RS_RishaImport:IsRelevant(moho) return true end
 function RS_RishaImport:IsEnabled(moho) return true end
+function RS_RishaImport:ColorizeIcon() return false end
 
 local function split(line)
 	local t = {}
