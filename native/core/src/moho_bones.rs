@@ -410,6 +410,7 @@ pub fn export_dials(src: &Document, need_bones: bool, use_dials: bool, mut progr
     // الهيكل: العظام + العظمة الثابتة + عظام العصي
     let world = rig::world(&rigd.moho, &rig::rest_locals(&rigd.moho));
     let mut bones = vec![];
+    let flags = crate::moho_extras::bone_flags(doc);
     for (i, b) in rigd.moho.bones.iter().enumerate() {
         let src_i = rigd.from[i];
         let mut o = t["bone"].clone();
@@ -419,6 +420,10 @@ pub fn export_dials(src: &Document, need_bones: bool, use_dials: bool, mut progr
         o["length"] = json!(r5(b.length / k));
         o["hidden"] = json!(b.hidden);
         o["fixed_angle"] = json!(b.fixed_angle);
+        if let Some(id) = doc.bones.get(src_i).map(|b| b.id) {
+            if flags.shy.contains(&id) { o["shy"] = json!(true); }
+            if flags.no_ik.contains(&id) { o["ignored_by_ik"] = json!(true); }
+        }
         if b.squash > 0.0 { o["scaling_mode"] = json!(2); o["squash_stretch_scaling"] = json!(r5(b.squash)); }
         if let Some(l) = b.limit {
             o["constraints"] = json!(true);

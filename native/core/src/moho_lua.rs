@@ -11,8 +11,8 @@ use std::io::{Read, Write};
 pub const SCRIPT: &str = include_str!("risha_import.lua");
 
 const README: &str = "إضافة استيراد ريشة لموهو (15 وما تحت)\r\n\r\n\
-1. انسخ ملف scripts/menu/risha_import.lua إلى مجلد السكربتات الخاص بموهو (Custom Content Folder): scripts/menu\r\n\
-2. شغّل موهو من جديد. تلگاها بقائمة Scripts باسم: استيراد من ريشة (Risha Import)\r\n\
+1. انسخ ملف scripts/menu/rs_risha_import.lua إلى مجلد السكربتات الخاص بموهو (Custom Content Folder): scripts/menu\r\n\
+2. شغّل موهو من جديد. تلگاها بقائمة Scripts باسم: Import Risha Character\r\n\
 3. افتح مشروع فاضي، شغّل الإضافة، واختار ملف character.rsm\r\n\
 4. احفظ المشروع من موهو بصيغة .moho\r\n";
 
@@ -65,7 +65,8 @@ fn layer(o: &mut String, l: &Value) {
     channel(o, "ALPHA", &l["layer_effects"]["alpha"]);
     if tag == "bone" {
         for b in l["skeleton"]["bones"].as_array().map(|a| a.as_slice()).unwrap_or(&[]) {
-            let _ = writeln!(o, "BONE\t{}\t{}\t{:.6}\t{:.6}\t{}", clean(b["name"].as_str().unwrap_or("")), b["parent"].as_i64().unwrap_or(-1), num(&b["length"]), num(&b["strength"]), b["hidden"].as_bool().unwrap_or(false) as u8);
+            let on = |k: &str| b[k].as_bool().unwrap_or(false) as u8;
+            let _ = writeln!(o, "BONE\t{}\t{}\t{:.6}\t{:.6}\t{}\t{}\t{}", clean(b["name"].as_str().unwrap_or("")), b["parent"].as_i64().unwrap_or(-1), num(&b["length"]), num(&b["strength"]), on("hidden"), on("shy"), on("ignored_by_ik"));
             channel(o, "BP", &b["anim_pos"]);
             channel(o, "BA", &b["anim_angle"]);
             channel(o, "BS", &b["anim_scale"]);
@@ -90,7 +91,7 @@ pub fn export(doc: &Document, progress: impl FnMut(f32)) -> Result<Exported, Str
     for l in v["layers"].as_array().map(|a| a.as_slice()).unwrap_or(&[]) { layer(&mut o, l); }
     let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
     let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    for (name, data) in [("scripts/menu/risha_import.lua", SCRIPT), ("character.rsm", o.as_str()), ("README.txt", README)] {
+    for (name, data) in [("scripts/menu/rs_risha_import.lua", SCRIPT), ("character.rsm", o.as_str()), ("README.txt", README)] {
         z.start_file(name, opt).map_err(|e| e.to_string())?;
         z.write_all(data.as_bytes()).map_err(|e| e.to_string())?;
     }
