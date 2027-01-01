@@ -53,8 +53,8 @@ object ExportJobs {
             running = false; done = result
             app.stopService(Intent(app, ExportService::class.java))
             notify(app, FINISHED, note(app).setOngoing(false).setAutoCancel(true)
-                .setContentTitle(if (result.error == null) "خلص التصدير" else "فشل التصدير")
-                .setContentText(result.error ?: result.file?.name).build())
+                .setContentTitle(com.risha.studio.ui.tr(if (result.error == null) "خلص التصدير" else "فشل التصدير"))
+                .setContentText(result.error?.let { com.risha.studio.ui.tr(it) } ?: result.file?.name).build())
         }
         return true
     }
@@ -87,7 +87,7 @@ object ExportJobs {
     }
 
     fun ongoing(ctx: Context, percent: Int): Notification =
-        note(ctx).setOngoing(true).setOnlyAlertOnce(true).setContentTitle("ريشة دا تصدّر").setContentText("$percent٪").setProgress(100, percent, false).build()
+        note(ctx).setOngoing(true).setOnlyAlertOnce(true).setContentTitle(com.risha.studio.ui.tr("ريشة دا تصدّر")).setContentText("$percent٪").setProgress(100, percent, false).build()
 
     private fun notify(ctx: Context, id: Int, n: Notification) { runCatching { ctx.getSystemService(NotificationManager::class.java).notify(id, n) } }
 }

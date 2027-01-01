@@ -24,10 +24,10 @@ object XSheetPdf {
         for (pg in 0 until pages) {
             val bmp = Bitmap.createBitmap((W * k).toInt(), (H * k).toInt(), Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp); c.drawColor(0xFFFFFFFF.toInt()); c.scale(k, k)
-            c.drawText("${s.name} — ورقة التعريض · ${s.fps} إ/ث · صفحة ${pg + 1}/$pages", 30f, 34f, head)
+            c.drawText("${s.name} — " + com.risha.studio.ui.tr("ورقة التعريض") + " · ${s.fps} fps · ${pg + 1}/$pages", 30f, 34f, head)
             var x = 60f
             layers.forEach { l -> c.drawText(l.name.take(10), x + 3, top - 6, text); x += colW }
-            c.drawText("ملاحظات", x + 3, top - 6, text)
+            c.drawText(com.risha.studio.ui.tr("ملاحظات"), x + 3, top - 6, text)
             val from = pg * perPage; val to = minOf(s.frames, from + perPage)
             for (f in from until to) {
                 val y = top + (f - from) * rowH

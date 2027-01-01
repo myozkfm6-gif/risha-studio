@@ -98,7 +98,7 @@ class FilmRender(private val ctx: Context) : AutoCloseable {
         c.restoreToCount(s)
     }
     private fun fit(cl: Clip, sw: Float, sh: Float, W: Float, H: Float) = if (cl.fill) max(W / sw, H / sh) else min(W / sw, H / sh)
-    private fun lost(c: Canvas, W: Float, H: Float) { c.drawRect(-W * 0.2f, -H * 0.12f, W * 0.2f, H * 0.12f, Paint().apply { color = 0xFF3A2A30.toInt() }); val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = -1; textSize = H * 0.05f; textAlign = Paint.Align.CENTER; typeface = font("plex") }; c.drawText("الملف مو موجود", 0f, p.textSize / 3, p) }
+    private fun lost(c: Canvas, W: Float, H: Float) { c.drawRect(-W * 0.2f, -H * 0.12f, W * 0.2f, H * 0.12f, Paint().apply { color = 0xFF3A2A30.toInt() }); val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = -1; textSize = H * 0.05f; textAlign = Paint.Align.CENTER; typeface = font("plex") }; c.drawText(com.risha.studio.ui.tr("الملف مو موجود"), 0f, p.textSize / 3, p) }
     private fun masked(c: Canvas, cl: Clip, bw: Float, bh: Float, clip: Boolean) {
         val b = RectF(-bw / 2, -bh / 2, bw / 2, bh / 2)
         when (cl.mask) { "circle" -> c.clipPath(Path().apply { addCircle(0f, 0f, min(bw, bh) / 2, Path.Direction.CW) }); "round" -> c.clipPath(Path().apply { val q = min(bw, bh) * 0.12f; addRoundRect(b, q, q, Path.Direction.CW) })

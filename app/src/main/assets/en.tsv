@@ -3024,3 +3024,744 @@ target مطلوب	target required
 احذف وقرّب	Ripple delete
 نزّل الصوت	Volume down
 علّي الصوت	Volume up
+ملف الترجمة فارغ أو غير صالح	Translation file is empty or invalid
+أنيماتيك {0}	Animatic {0}
+عرضي	Landscape
+مطوّلة	Long press
+للنص	Text
+ريشة {0}⏎{1} {2} — أندرويد {3} ({4})⏎	Risha {0}⏎{1} {2} — Android {3} ({4})⏎
+الذاكرة {0}/{1} م.ب⏎⏎	Memory {0}/{1} MB⏎⏎
+الخيط: {0}⏎	Thread: {0}⏎
+التطبيق علّق	App stopped responding
+انهيار بالمحرك	Engine crash
+الذاكرة خلصت	Out of memory
+{0}⏎{1}⏎الذاكرة وقتها {2} م.ب⏎⏎{3}	{0}⏎{1}⏎Memory at the time {2} MB⏎⏎{3}
+الذاكرة ما كفت. جرّب دقة أقل	Not enough memory. Try a lower resolution
+خلص التصدير	Export finished
+فشل التصدير	Export failed
+التصدير	Export
+ريشة دا تصدّر	Risha is exporting
+جهازك ما بيه مرمّز VP9 بهالقياس	Your device has no VP9 encoder for this size
+المرمّز توقف عن الاستجابة	The encoder stopped responding
+المرمّز ما يعطي صورة	The encoder produces no picture
+جهازك ما بيه مرمّز VP9 للفيديو الشفاف. استخدم «صور PNG»	Your device has no VP9 encoder for transparent video. Use “PNG images”
+فيديو شفاف {0}×{1} بدون صوت. برامج المونتاج: CapCut على الحاسبة، Premiere بإضافة WebM، DaVinci وAfter Effects تحتاج تحويل.	Transparent video {0}×{1} without sound. Editors: CapCut on desktop, Premiere with a WebM plugin; DaVinci and After Effects need conversion.
+إطارات أكثر من المعلن	More frames than declared
+PNG غير صالح	Invalid PNG
+اقرأني.txt	README.txt
+صورة متحركة APNG (شفافة)	Animated APNG (transparent)
+نموذج glTF بالعظام والحركة (.glb)	glTF model with bones and motion (.glb)
+ملف موهو .moho بالعظام والحركة وعصي التحكم	Moho .moho file with bones, motion and control dials
+إضافة موهو 15 وما تحت + ملف الشخصية (ZIP)	Moho 15 and older add-on + character file (ZIP)
+العمق	Depth
+تنظيف الرسومات	Clean drawings
+أدوات الاستوديو	Studio tools
+ماوس متحرك	Virtual mouse
+أدوات متقدمة	Advanced tools
+أكو تصدير شغال هسه، استنى يخلص	An export is running, wait for it to finish
+الملف جاهز: {0}	File ready: {0}
+المحدد بس	Selected only
+كل ٤٥°	Every 45°
+فواصل كل ٢ أو ٣	Hold every 2 or 3
+انشالت الفواصل	Holds removed
+فواصل كل {0} إطارات	Hold every {0} frames
+المتحركة بس	Animated only
+دوّر على طبقة	Search for a layer
+بالعظام (الملف الأصلي)	With bones (original file)
+بالعظام (من ريشة)	With bones (from Risha)
+بإضافة Lua	With a Lua add-on
+✔ العظام بنفس أسمائها وتسلسلها، والرسم مربوط بيها	✔ Bones keep their names and hierarchy, artwork stays bound to them
+✔ الحركة على الخط الزمني تصير مفاتيح قابلة للتعديل	✔ Timeline motion becomes editable keys
+✔ عصي التحكم والعظام الذكية تصير Smart Bones	✔ Control dials and smart bones become Smart Bones
+✘ موهو ما بي أوزان ناعمة: إذا العميل حرّك حركة جديدة، المفاصل تنثني أصلب من ريشة	✘ Moho has no soft weights: new motion made by the client bends joints stiffer than in Risha
+✘ الصور الملصقة والمؤثرات والتدرج والظل الداخلي والكاميرا ما تنتقل	✘ Pasted images, effects, gradients, inner shadow and camera are not carried over
+✔ رسم الإطار الأول بألوانه، مربوط بعظامه	✔ First-frame artwork with its colors, bound to its bones
+✔ حركة العظام على الخط الزمني	✔ Bone motion on the timeline
+✘ تبديل الرسومات والصور والمؤثرات والكاميرا ما تنتقل	✘ Drawing swaps, images, effects and camera are not carried over
+✔ موهو ينشئ العظام والطبقات والأشكال بنفسه من داخله	✔ Moho creates the bones, layers and shapes itself
+✔ حركة العظام مفاتيح، وتأثير العصي محفوظ بيها	✔ Bone motion as keys, with the effect of the dials baked in
+✘ لسه ما انفحصت على موهو حقيقي: جربها وكلي شيطلع	✘ Not yet tested on real Moho: try it and tell me what happens
+✘ عصي التحكم ما تنتقل كعصي، ولا سمك الخط المتغير ولا ترتيب الرسم المتحرك	✘ Control dials are not carried over as dials, nor variable line width or animated draw order
+فك الضغط على الحاسبة واتبع ملف README.	Unzip on your computer and follow the README file.
+يفتح ببلندر (File ← Import ← glTF) ومحركات الألعاب.	Opens in Blender (File ← Import ← glTF) and game engines.
+APNG متحرك	Animated APNG
+المس حافة الشكل حتى تنخفي بهالمكان. التعبئة تبقى.	Tap a shape edge to hide it there. The fill stays.
+انضافت إيد على طرف {0}. اربط رسمها بيها	A hand was added at the end of {0}. Bind its artwork to it
+انضافت قدم على طرف {0}. اربط رسمها بيها	A foot was added at the end of {0}. Bind its artwork to it
+ميزات إضافية	More features
+حالة العظام ({0}/{1})	Bone status ({0}/{1})
+إظهار الكل	Show all
+إخفاء الكل	Hide all
+بالمشهد: كل العظام (مو بس عظام التحكم)	In the scene: all bones (not only control bones)
+عين المجموعة {0}	Group eye {0}
+أظهر 	Show 
+أخفي 	Hide 
+اطوِ الأبناء	Collapse children
+الإخفاء يشيل العظمة من العين بس: حركتها وربطها يبقن.	Hiding only removes the bone from view: its motion and binding stay.
+اختار	Select
+الأوزان	Weights
+شبكة الصورة	Image mesh
+المشوهات	Deformers
+القيود والحركة	Constraints & motion
+العصي والتبديل	Dials & switching
+طبقات الحركة	Motion layers
+المنحنيات	Curves
+الحلقات والمزيد	Loops & more
+إغلاق أدوات الاستوديو	Close studio tools
+الطبقة	Layer
+إضافة وزن	Add weight
+تقليل وزن	Reduce weight
+تنعيم	Smooth
+تنعمت الأوزان	Weights smoothed
+تطبيع	Normalize
+تم التطبيع	Normalized
+انعكست الأوزان	Weights mirrored
+قوة الطلاء	Paint strength
+هاي الأدوات لطبقات الصور. استورد صورة أول.	These tools are for image layers. Import an image first.
+طبقة الصورة	Image layer
+سوّي شبكة	Make mesh
+انسوت الشبكة وانربطت بالعظام	Mesh made and bound to the bones
+كثافة متكيفة	Adaptive density
+زادت النقاط عند المفاصل	Points added at the joints
+رتّب النقاط	Arrange points
+اسحب نقطة	Drag point
+ثبّت نقطة	Pin point
+أضف خط عمودي	Add vertical line
+أضف خط أفقي	Add horizontal line
+احذف خط عمودي	Delete vertical line
+احذف خط أفقي	Delete horizontal line
+تسلسل المشوهات	Deformer hierarchy
+قفص الطبقة «الأب» يشوّه الطبقة الابن هم: قفص الراس يحرك العيون والفم وياه.	The parent layer's cage also deforms child layers: a head cage moves the eyes and mouth with it.
+القفص موجود	Cage exists
+سوّي قفص لهالطبقة	Make a cage for this layer
+انسوى القفص: حرّك نقاطه من أدوات المختبر	Cage made: move its points from the Lab tools
+المشوه الأب	Parent deformer
+قوة المشوه	Deformer strength
+تبديل IK و FK	IK / FK switch
+اختار العظمة السفلى (ساعد أو ساق) وسوّي IK. التبديل ينحط بالإطار الحالي بدون قفزة.	Pick the lower bone (forearm or shin) and make IK. The switch is keyed on the current frame without a jump.
+سوّي IK	Make IK
+انسوت سلسلة IK	IK chain made
+IK من الإطار {0}	IK from frame {0}
+FK من الإطار {0}	FK from frame {0}
+احذف هدف القطب	Delete pole target
+هدف قطب	Pole target
+هدف الـ IK والقطب عظمتين زرقاوين: اسحبهن بالمشهد.	The IK target and pole are two blue bones: drag them in the scene.
+تثبيت العظام (مسمار)	Pin bones
+طرف العظمة يبقى بمكانه من الإطار الحالي مهما تحرك الجسم.	The bone tip stays put from the current frame however the body moves.
+ثبّت العظمة المختارة	Pin selected bone
+تثبتت	Pinned
+انفك	Unpin
+المثبتة: 	Pinned: 
+تثبيت القدم تلقائياً	Auto foot lock
+ثبّت القدمين على كل الخط الزمني	Lock both feet across the whole timeline
+تثبيت القدم: {0}	Foot locks: {0}
+متابعة متأخرة (ذيل، شعر، قماش)	Follow-through (tail, hair, cloth)
+اختار أول عظمة بالسلسلة: كل عظمة بعدها تتبعها بتأخير.	Pick the first bone of the chain: every bone after it follows with a delay.
+سوّي متابعة متأخرة	Make follow-through
+انسوت المتابعة	Follow-through made
+التأخير (إطار)	Delay (frames)
+تأخير القيود الموجودة	Delay of existing constraints
+نسخ مكان	Copy location
+ينظر إلى	Look at
+نوابض جاهزة لسلسلة	Ready springs for a chain
+قماش	Cloth
+انضافت نوابض {0}	Springs added {0}
+شيل النوابض	Remove springs
+اهتزاز الكاميرا (من الإطار الحالي)	Camera shake (from current frame)
+كاميرا بالإيد	Handheld camera
+زلزال	Earthquake
+شيل الاهتزاز	Remove shake
+عصا تتحكم بخاصية	Dial controlling a property
+طبقة	Layer
+عظمة	Bone
+مكان س	Position X
+مكان ص	Position Y
+طول	Length
+إزاحة س	Offset X
+إزاحة ص	Offset Y
+ترتيب	Order
+رقم الرسمة	Drawing number
+أقل قيمة	Minimum value
+أعلى قيمة	Maximum value
+سوّي العصا	Make dial
+تحكم	Control
+انسوت العصا وتطلع بالمشهد	Dial made, it shows in the scene
+عصا متعددة النقاط	Multi-point dial
+اضبط الوضعية بالإطار الحالي، اختار مكان المقبض، وسجّل. العصا تمزج بين النقاط.	Set the pose on the current frame, choose the handle position, and record. The dial blends between points.
+العصا	Dial
+جوه	Inside
+الوسط	Middle
+سجّل: {0}	Record: {0}
+تسجلت نقطة {0}	Point recorded {0}
+نقطة {0}: ({1} , {2})	Point {0}: ({1} , {2})
+تبديل الرسومات بعصا أو بزاوية عظمة	Switch drawings with a dial or a bone angle
+ماكو طبقات تبديل بالمشروع.	No switch layers in the project.
+بعصا	By dial
+بزاوية	By angle
+دوّر العظمة للزاوية الي تريدها، واضغط اسم الرسمة حتى تنربط بيها.	Rotate the bone to the angle you want, then tap the drawing name to link it.
+انربطت {0} بهالزاوية	{0} linked to this angle
+طبقات وشرائط الحركة (NLA)	Motion layers & strips (NLA)
+فعّل «سجّل بيها» وحرّك العظام: التعديل ينحفظ بالطبقة فوق الحركة الأساسية، وتكدر تطفيها أو تخففها.	Turn on “Record into it” and move the bones: the edit is saved in a layer above the base motion, and you can mute or soften it.
+طبقة حركة جديدة	New motion layer
+انضافت وتفعّلت	Added and activated
+انقل مفاتيح العظمة المختارة لطبقة	Move selected bone keys to a layer
+انتقلت	Moved
+انقل كل المفاتيح لطبقة	Move all keys to a layer
+وقّف التسجيل بالطبقة	Stop recording into layer
+التسجيل رجع للأساس	Recording is back on the base
+مطفي	Off
+شغال	On
+سجّل بيها	Record into it
+فوق	Above
+{0} (مسار {1})	{0} (track {1})
+دخول تدريجي	Ease in blend
+خروج تدريجي	Ease out blend
+خطي	Linear
+يبدي بهدوء	Ease in
+ينتهي بهدوء	Ease out
+قفزة	Hold
+س	X
+ص	Y
+رسمة	Drawing
+ماكو مفاتيح بالمشروع بعد. حرّك عظمة بإطارين أول.	No keys in the project yet. Move a bone on two frames first.
+المسار	Path
+اضغط على مفتاح حتى تختاره، واسحبه حتى تغيّر وقته وقيمته.	Tap a key to select it, drag it to change its time and value.
+احذف المفتاح	Delete key
+حلقة حركة (Loop)	Motion loop
+آخر المدى يصير مثل أوله، وبعده الحركة تتكرر.	The end of the range matches its start, and the motion repeats after it.
+سوّي حلقة	Make loop
+انسوت الحلقة	Loop made
+حلقة للعظمة المختارة	Loop for selected bone
+افحص الوصلة	Check the seam
+فرق الوصلة: دوران {0}°، مكان {1} بكسل	Seam difference: rotation {0}°, position {1} px
+مط أو تقصير المدى	Stretch or shrink range
+أسرع ×٢	Faster ×2
+أسرع شوية	A bit faster
+أبطأ شوية	A bit slower
+أبطأ ×٢	Slower ×2
+أدخل 6 إطارات فارغة عند «من»	Insert 6 empty frames at “From”
+رقعة المفاصل	Joint patches
+رقع كل مفاصل الطبقة الحالية	Patch all joints of the current layer
+انضافت {0} رقعة	{0} patches added
+رجفة الخط الذكية	Smart line wiggle
+دائمة ناعمة	Always, gentle
+بس وقت الحركة	Only while moving
+انضافت للطبقة الحالية	Added to the current layer
+العظام الذكية: قوة التأثير	Smart bones: strength
+ماكو عظام ذكية بالمشروع.	No smart bones in the project.
+العظام البديلة (بدون قفزة)	Alternate bones (no jump)
+ماكو مجموعات عظام بديلة. تنسوى من المختبر.	No alternate bone sets. Create them from the Lab.
+الألوان المرتبطة	Linked colors
+غيّر اللون بالمنزلقات فوق، وبعدها اضغط «بدّل» على اللون: يتغير بكل الإطارات.	Change the color with the sliders above, then tap “Replace” on the color: it changes in all frames.
+أضف اللون الحالي	Add current color
+انضاف {0} لون من المشروع	{0} colors added from the project
+سجّل ألوان المشروع	Record project colors
+تغير اللون بـ{0} شكل	Color changed in {0} shapes
+بدّل	Replace
+اسم اللون	Color name
+تنظيف الخطوط	Line cleanup
+الغبار والنقاط	Dust and specks
+الشعيرات والذيول الزايدة	Extra hairs and tails
+سد الفتحات	Close gaps
+هذا الرسم	This drawing
+كل إطارات الطبقة	All frames of the layer
+انشال {0} غبار و{1} شعيرة، انقص {2} ذيل، وانسدت {3} فتحة. «تراجع» يرجعها.	Removed {0} specks and {1} hairs, trimmed {2} tails, closed {3} gaps. “Undo” restores them.
+نظّف	Clean
+منظف الرسم الممسوح (ورق)	Scanned drawing cleaner (paper)
+استيراد صورة الورقة	Import paper photo
+بعد الاستيراد اختار طبقة الصورة من «الطبقات».	After importing, pick the image layer from “Layers”.
+قوة التنظيف (قليل = يبقي الرصاص الخفيف)	Cleaning strength (low = keeps light pencil)
+غمّق الخطوط	Darken lines
+انعملت طبقة «قلم» شفافة، والأصلية انخفت.	A transparent “Pen” layer was made, and the original hidden.
+شيل بياض الورق	Remove paper white
+الطبقة: {0}	Layer: {0}
+تأخير حركة الطبقة (إطار)	Layer motion delay (frames)
+طبّق التأخير	Apply delay
+ثابتة ضد الكاميرا	Fixed against camera
+اربطها بالعظمة المختارة وأبنائها بس	Bind only to the selected bone and its children
+انربط {0} نقطة بـ{1} عظمة	{0} points bound to {1} bones
+حوّل الصورة لكرتون	Cartoonify image
+صارت كرتون («تراجع» يرجعها)	Cartoonified (“Undo” reverts)
+لقطات الظهور (بدلات، ليل ونهار)	Appearance snapshots (outfits, day and night)
+احفظ الظاهر هسه	Save what is visible now
+انحفظت اللقطة	Snapshot saved
+ظهرت «{0}»	Showing “{0}”
+انشالت	Removed
+اختار عظمة	Pick a bone
+خجولة (ما تبين)	Shy (hidden)
+الـIK ما يحركها	IK does not move it
+دورات المحرك على طول المشهد	Motor cycles over the scene
+خليها تدور (محرك)	Make it spin (motor)
+انكتبت مفاتيح الدوران	Spin keys written
+قوة حركة الصوت	Audio motion strength
+الصوت يهزها	Audio shakes it
+ضيف صوت للمشروع أول	Add audio to the project first
+ما كدرت أقرا الصوت	Could not read the audio
+انكتب {0} مفتاح من الصوت	Wrote {0} keys from audio
+التكرار يتقدم (نسبي)	Cycle advances (relative)
+كل دورة تكمل من وين خلصت	Each cycle continues from where the last ended
+التكرار بمكانه	Cycle in place
+رجع التكرار العادي	Back to normal cycle
+الخطوط المحددة: {0}	Selected lines: {0}
+عدد النسخ على المسار	Copies along the path
+وصّلها بخط واحد	Join into one line
+انوصل {0} خط	{0} lines joined
+كرر الشكل على المسار	Repeat shape along path
+انعمل {0} شكل	{0} shapes made
+خطوط سكتش	Sketch lines
+انضاف {0} خط	{0} lines added
+بسّط النقاط	Simplify points
+انشالت {0} نقطة	{0} points removed
+حدد من أداة «تحديد»، وبعدها افتح هاي القائمة.	Select with the “Select” tool, then open this menu.
+انقفلت القدم الواقفة ({0} وقفة). الزحلقة من {1} إلى {2} بكسل	Planted foot locked ({0} stances). Sliding from {1} to {2} px
+السواعد والراس صارت تتأخر شوية ورا الجسم ({0} عظمة). «تراجع» يشيلها	Forearms and head now lag a little behind the body ({0} bones). “Undo” removes it
+ماكو ساعد أو راس أضيفله ثقل	No forearm or head to add weight to
+يصطدم بالجسم وما يدخل بيه	Collides with the body and does not go into it
+ما گدرت أفتح الفيديو	Could not open the video
+الإطار الجاي	Next frame
+الإطار السابق	Previous frame
+الفرشاة	Brush
+الممحاة	Eraser
+التحديد	Selection
+اضغط زر…	Press a key…
+رجّع الافتراضية	Restore defaults
+إخفاء حافة	Hide edge
+المكتبة	Library
+تصفير	Reset
+إظهار	Show
+إطارات	Frames
+إنتاج	Production
+تنظيم	Organize
+حدد خطوط بأداة «تحديد» حتى تشتغل الأدوات الي تحتاج تحديد.	Select lines with the “Select” tool to use tools that need a selection.
+تدرج اللون على طول الخط	Color gradient along the line
+من لوني للأبيض	From my color to white
+شيل التدرج	Remove gradient
+طبقات الخط والظل	Line and shade layers
+افصل الخط عن اللون	Separate line from color
+صار الخط بطبقة فوق اللون	The line is now on a layer above the color
+طبقة ظل مقصوصة	Clipped shadow layer
+ارسم الظل: ما يطلع برا الطبقة	Draw the shadow: it stays inside the layer
+طبقة لمعة مقصوصة	Clipped highlight layer
+ارسم اللمعة: ما تطلع برا الطبقة	Draw the highlight: it stays inside the layer
+حافة ناعمة وظل داخلي للشكل المحدد	Soft edge and inner shadow for the selected shape
+حافة ناعمة	Soft edge
+ظل داخلي بلوني	Inner shadow in my color
+شيل	Remove
+طول الذيل الي ينقص	Tail length to trim
+قص الأطراف الطالعة	Trim overshooting ends
+انقصت {0} خط	{0} lines trimmed
+الخطوط المتقاطعة لشكل ملوّن	Crossing lines into a filled shape
+صار شكل مسدود	Closed shape made
+فرش فوتوشوب (ABR)	Photoshop brushes (ABR)
+تنطبع شكل الفرشة على طول الخط المحدد.	The brush tip is stamped along the selected line.
+ملف الفرش أكبر من ٢٠ ميگا	Brush file is larger than 20 MB
+انستوردت {0} فرشة	{0} brushes imported
+استورد ملف ABR	Import ABR file
+نفخ الخدين	Cheek puff
+طلعة اللسان	Tongue out
+كمشة الخشم	Nose scrunch
+تضييق العين	Eye squint
+توسيع العين	Eye widen
+الفم يمين ويسار	Mouth left and right
+الحنك يمين ويسار	Jaw left and right
+اربط الوجه بالعصي	Link face to dials
+ماكو عصي تحكم بالمشروع. سوّي عصا أول.	No control dials in the project. Make a dial first.
+وقت التسجيل العصا المربوطة تتحرك ويا وجهك وتنكتب مفاتيح.	While recording, the linked dial moves with your face and keys are written.
+الفم بس	Mouth only
+الإيدين بس	Hands only
+الرجلين بس	Legs only
+هوا {0} {1}	Air {0} {1}
+نهاية المحاكاة لازم بعد بدايتها	Simulation end must be after its start
+المحاكاة أطول من 3000 إطار	Simulation is longer than 3000 frames
+جسم بلا شكل واضح: ارسم بالطبقة شكل مغلق	A body without a clear shape: draw a closed shape on the layer
+ما اخترت أي طبقة	No layer selected
+المحاكاة ما استقرت: قلل السرعة أو الجاذبية	The simulation did not settle: reduce speed or gravity
+طبقة بنفس المعرّف موجودة	A layer with the same id exists
+ملف الصوت غير موجود بالمشروع	The audio file is not in the project
+طبقة القناع غير موجودة	Mask layer not found
+هذي نسخة رمز: ارسم على الطبقة الأصل وتتغير كل النسخ (أو فكّ النسخة)	This is a symbol instance: draw on the source layer and all instances change (or break the instance)
+خط بنقاط غير صالحة	Line with invalid points
+لا يمكن الرسم على طبقة صورة	Cannot draw on an image layer
+طبقات الصور ليس لها خلايا رسم	Image layers have no drawing cells
+توجد خلية بهذا الإطار	There is already a cell on this frame
+معرّف مستخدم	Id already used
+قيم عظمة غير صالحة	Invalid bone values
+هذا الربط يصنع حلقة بالهيكل	This link would create a loop in the skeleton
+قيمة مفتاح غير صالحة	Invalid key value
+سلسلة IK غير صالحة	Invalid IK chain
+كاميرا غير صالحة	Invalid camera
+لا توجد عظام للربط	No bones to bind to
+مكان الشخصية	Character position
+anim.مشهد	anim.scene
+الرأس	Head
+الجسم	Body
+الذراع اليسرى	Left arm
+الذراع اليمنى	Right arm
+الرجل اليسرى	Left leg
+الرجل اليمنى	Right leg
+الرجل الأمامية اليسرى	Front left leg
+الرجل الأمامية اليمنى	Front right leg
+الرجل الخلفية اليسرى	Back left leg
+الرجل الخلفية اليمنى	Back right leg
+الذيل	Tail
+الجناح الأيسر	Left wing
+الجناح الأيمن	Right wing
+الأذنين	Ears
+الشعر	Hair
+شفة	Lip
+ركبة	Knee
+اصبع القدم	Toe
+كعب	Heel
+ايد	Hand
+إيد	Hand
+كتف	Shoulder
+كوع	Elbow
+رسغ	Wrist
+خصر	Waist
+الوجه والعيون	Face and eyes
+جفن	Eyelid
+خد	Cheek
+لسان	Tongue
+الراس والرقبة	Head and neck
+الإيدين	Hands
+الرجلين	Legs
+الشعر والذيل والملابس	Hair, tail and clothes
+عباية	Cloak
+تنورة	Skirt
+العمود	Spine
+ملف ريشة للبرامج الي تقرا لغة أدوبي:⏎- مجلد svg: كل إطار صورة فكتور SVG مرقّمة. Illustrator يفتحها، وAnimate يستوردها (File > Import to Stage).⏎- animation_lottie.json: الحركة كاملة بصيغة Lottie (Bodymovin)، تفتح بـAfter Effects عبر إضافة Bodymovin/LottieFiles وبأي مشغل لوتي.⏎⏎	Risha file for programs that read Adobe formats:⏎- svg folder: every frame as a numbered SVG vector image. Illustrator opens it, Animate imports it (File > Import to Stage).⏎- animation_lottie.json: the whole motion as Lottie (Bodymovin), opens in After Effects with the Bodymovin/LottieFiles plugin and in any Lottie player.⏎⏎
+رجعنا فوگ	We are back up
+تدرج	Gradient
+شكل	Shape
+مسار	Path
+{0} إطار {1}	{0} frame {1}
+رمش	Lash
+حواجب	Brows
+حچي	Talk
+شفا	Lips
+مسكر	Closed
+مغلق	Closed
+محور الشخصية ضايع	Character pivot is missing
+المدى قصير: لازم إطارين بالأقل	Range is short: at least two frames are needed
+ما لگيت رجل بفخذ وساق بهالشخصية	No leg with a thigh and shin in this character
+ما لگيت قدم واقفة بهالمدى	No planted foot in this range
+خشم	Nose
+سن	Tooth
+رموش	Lashes
+قزحية	Iris
+هدف النظر	Look target
+هدف النظر {0}	Look target {0}
+نظرة	Gaze
+نظرة {0}	Gaze {0}
+ماكو رسم متجه بالإطار الأول حتى يتصدر	No vector artwork on the first frame to export
+الرسم	Drawing
+الأصل	Original
+انتقل رسم الإطار الأول وحركة العظام. تبديل الرسومات والمؤثرات والكاميرا ما تنتقل.	First-frame artwork and bone motion were carried over. Drawing swaps, effects and camera are not.
+طبقات الصور ما انتقلت.	Image layers were not carried over.
+مسكرة	Closed
+إبهام	Thumb
+تأشير	Pointing
+يأشر	Points
+سبابة	Index
+نصر	Victory
+سلام	Peace
+أربعة	Four
+اربعة	Four
+مفتوحة	Open
+راحة	Relaxed
+وسطى	Middle finger
+بنصر	Ring finger
+خنصر	Little finger
+سطر {0}: {1}	Line {0}: {1}
+كنا ننتظر {0}	Expected {0}
+كنا ننتظر كلمة	Expected a word
+كنا ننتظر نص بين علامتين	Expected quoted text
+[ بداية قناة	[ channel start
+قناة حركة غير معروفة	Unknown motion channel
+[ بداية الرسم	[ drawing start
+] نهاية الرسم	] drawing end
+[ بداية العظام	[ skeleton start
+] نهاية العظام	] skeleton end
+{ بداية طبقة	{ layer start
+FBX (شخصية ثلاثية الأبعاد)	FBX (3D character)
+ بلون المادة	 with material color
+ بألوانها الأصلية	 with original colors
+بدون حركة بالملف (حرّكها بالعظام)	No motion in the file (animate it with bones)
+خط متدرج اللون تحول للونه المتوسط	A gradient line became its average color
+{0}·داخل	{0}·inner
+إعادة توقيت	Retime
+قناع: {0}	Mask: {0}
+Maya (شخصية ثلاثية الأبعاد)	Maya (3D character)
+من Blender صدّر: File ▸ Export ▸ FBX (شخصية بعظامها، فعّل Embed Textures) أو SVG (Grease Pencil) أو Lottie، وافتحه هنا.	From Blender export: File ▸ Export ▸ FBX (character with bones, enable Embed Textures), SVG (Grease Pencil) or Lottie, and open it here.
+ملف Moho هذا تالف أو ناقص (ما بيه بداية ملف موهو ولا Anime Studio). افتحه بموهو واحفظه من جديد، وبعدها يفتح هنا بعظامه وطبقاته.	This Moho file is damaged or incomplete (no Moho or Anime Studio header). Open it in Moho, save it again, then it opens here with bones and layers.
+من OpenToonz صدّر المستوى كـSVG (Level ▸ Export Level) أو الإطارات PNG/GIF وافتحها هنا.	From OpenToonz export the level as SVG (Level ▸ Export Level) or frames as PNG/GIF and open them here.
+من Toon Boom صدّر SVG أو PNG sequence أو GIF وافتحه هنا.	From Toon Boom export SVG, a PNG sequence or GIF and open it here.
+Flash CS4 أو أقدم	Flash CS4 or older
+افتحه بـAdobe Animate واحفظه من جديد (‎.fla‎ الحديث)، وبعدها يفتح هنا برموزه وحركته.	Open it in Adobe Animate and save it again (modern .fla), then it opens here with symbols and motion.
+ملف ‎.xfl‎ هذا مجرد مؤشر للمجلد. اضغط مجلد المشروع كله (ويا DOMDocument.xml ومجلد LIBRARY) بملف zip وافتحه هنا، أو افتح ملف ‎.fla‎.	This .xfl file is only a pointer to its folder. Zip the whole project folder (with DOMDocument.xml and LIBRARY) and open it here, or open the .fla.
+Maya (ثنائي ‎.mb‎)	Maya (binary .mb)
+من مايا احفظه Maya ASCII ‎(.ma)‎ أو صدّره FBX (فعّل Embed Media)، وافتحه هنا بعظامه وألوانه.	From Maya save as Maya ASCII (.ma) or export FBX (enable Embed Media), then open it here with bones and colors.
+من After Effects صدّر Lottie (JSON) عبر Bodymovin وافتحه هنا.	From After Effects export Lottie (JSON) with Bodymovin and open it here.
+من Krita احفظ بصيغة OpenRaster ‎.ora‎ وافتحه هنا (الطبقات تبقى طبقات).	From Krita save as OpenRaster (.ora) and open it here (layers stay layers).
+من Clip Studio صدّر PSD (File ▸ Export ▸ .psd) وافتحه هنا، الطبقات تبقى طبقات.	From Clip Studio export PSD (File ▸ Export ▸ .psd) and open it here; layers stay layers.
+ملف FBX نصي (ASCII). صدّره FBX ثنائي (Binary) من بلندر أو Maya وافتحه هنا، يطلع بعظامه وألوانه.	This FBX is text (ASCII). Export binary FBX from Blender or Maya and open it here with bones and colors.
+Spine (ثنائي)	Spine (binary)
+من Spine صدّر بصيغة JSON ويا الأطلس، حطهم بملف zip وافتحه هنا.	From Spine export JSON with the atlas, put them in a zip and open it here.
+DragonBones (ثنائي)	DragonBones (binary)
+من DragonBones صدّر JSON ويا ‎_tex.json‎ و‎_tex.png‎ بملف zip وافتحه هنا.	From DragonBones export JSON with _tex.json and _tex.png in a zip and open it here.
+ملفات الفيديو مو مشروع رسم. صدّرها GIF أو حوّلها لإطارات PNG وافتحها هنا.	Video files are not a drawing project. Export a GIF or PNG frames and open those here.
+من الحزمة	From the package
+سلوكيات الدمية (تتبع الكاميرا، الرمش، مزامنة الفم التلقائية، الدبابيس) خاصة ببرنامج أدوبي وما تنقرا. استخدم «فهم الشخصية» بريشة حتى تنبني عظامها من أسماء الطبقات	Puppet behaviors (camera tracking, blinking, auto lip sync, pins) belong to the Adobe program and cannot be read. Use “Understand character” in Risha to build bones from layer names
+هدف {0}	Target {0}
+{0} (قناع)	{0} (mask)
+فيزياء الأجسام الصلبة بموهو (طبقات تطيح وتتصادم) ما انستوردت	Moho rigid-body physics (falling, colliding layers) was not imported
+هذا المشروع مو جاي من ملف موهو (أو انستورد بنسخة قديمة من ريشة): استعمل تصدير موهو العادي، أو افتح ملف موهو من جديد	This project did not come from a Moho file (or was imported by an old Risha): use normal Moho export, or open the Moho file again
+ملف RAR مقفول بكلمة سر. فكه بالموبايل وافتح الملف الي بداخله	The RAR file is password protected. Unpack it and open the file inside
+ملف RAR تالف أو تنزيله ناقص. نزّله من جديد	The RAR file is damaged or incompletely downloaded. Download it again
+ملف RAR مقسوم وناقص منه أجزاء. حدد كل الأجزاء سوية وافتحها مرة وحدة	The RAR is split and parts are missing. Select all parts together and open them at once
+ملف ZIP مقفول بكلمة سر. فكه وافتح الملف الي بداخله	The ZIP file is password protected. Unpack it and open the file inside
+ما تعرفنا على الملف	File not recognized
+داخل الحزمة ملف {0}. {1}	The package contains a {0} file. {1}
+فارغة	Empty
+صور مرجعية	Reference images
+تسلسل صور	Image sequence
+لوحة صور	Image board
+حركة	Motion
+نقشة (pattern) تحولت إلى رمادي	A pattern became gray
+صورة نقطية داخل SVG ما انستوردت (الرسم المتجهي بس)	Bitmap inside SVG was not imported (vector art only)
+النصوص داخل SVG ما انستوردت (حوّلها لمسارات قبل التصدير)	Text inside SVG was not imported (convert to paths before export)
+مجموعة {0}	Group {0}
+طبقة معكوسة (invert) انرسمت عادية	An inverted layer was drawn normally
+عظام سينفيغ (Skeleton) ما انستوردت كعظام؛ انستورد الرسم بحركته المحسوبة	Synfig skeleton was not imported as bones; the artwork was imported with its computed motion
+صورة خارجية مرتبطة بملف سينفيغ ما انستوردت	An external image linked to the Synfig file was not imported
+النص بسينفيغ ما انستورد	Synfig text was not imported
+تدرج بأكثر من 8 ألوان (أخذنا عينات منها)	Gradient with more than 8 colors (sampled)
+تعبئة بصورة (صارت رمادي)	Image fill (became gray)
+خطوط منقطة/خشنة (صارت خط عادي)	Dashed or rough lines (became plain lines)
+ظل داخلي/مقطوع — صار ظل عادي	Inner or knockout shadow — became a plain shadow
+توهج داخلي — صار توهج خارجي	Inner glow — became outer glow
+فلتر الحواف المجسمة (Bevel)	Bevel filter
+تلوين نسخ الرموز (Tint) — بقى اللون الأصلي	Symbol instance tint — original color kept
+صور نقطية داخل المشهد	Bitmaps inside the scene
+Motion tween الحديث	Modern motion tween
+{0}·ميلان	{0}·skew
+ربع	Quarter
+التفاف	Twist
+ما تحركت أي عظمة	No bone moved
+العظام المطلوبة تحركت	The required bones moved
+بدا من حافة اللوحة	Started at the canvas edge
+ما بدا من الحافة	Did not start at the edge
+ووصل للحافة الثانية	and reached the other edge
+وما وصل للحافة الثانية	and did not reach the other edge
+بقت داخل اللوحة	Stayed inside the canvas
+الشخصية ظاهرة بكل العينات	Character visible in all samples
+ماكو تشوه (أطوال العظام محفوظة)	No distortion (bone lengths kept)
+ماكو عظام رجلين حتى نفحص القدم	No leg bones to check the foot
+ترتيب الطبقات محفوظ	Layer order kept
+ترتيب الطبقات يتغير بمفاتيح مقصودة	Layer order changes with intentional keys
+ترتيب الطبقات تخربط	Layer order got messed up
+journal: محجوز لسجل الاستعادة.⏎	journal: reserved for the recovery log.⏎
+رقعة مفصل	Joint patch
+أسلوب غير معروف	Unknown style
+ماكو حركة بهالمدة حتى يتطبق عليها الأسلوب	No motion in this range to apply the style to
+شكل إيد غير معروف	Unknown hand shape
+طرف	End
+هالشخصية ما بيها عظام أصابع. أضف «قالب الإيد» على الساعد أول	This character has no finger bones. Add a “Hand template” on the forearm first
+وضعية غير معروفة	Unknown pose
+الشخصية ما بيها رجلين بعظام	The character has no legs with bones
+كرسي	Chair
+ما لگيت ذراعين بعظمتين	No two-bone arms found
+ما لگيت طبقات للجذع أو الراس حتى أمنع الدخول بيها	No torso or head layers to block against
+ماكو حركة حوالين هالإطار حتى تندمج	No motion around this frame to blend with
+الشخصية ما بيها عظمة راس	The character has no head bone
+ساكت	Silent
+م ب	MB
+باقي	Remaining
+فم جاهز {0}	Ready mouth {0}
+فم جاهز	Ready mouth
+عين جاهزة مفتوحة	Ready open eye
+عين جاهزة مغمضة	Ready closed eye
+رمش العين	Eye blink
+open مفتوحة	open
+blink مغمضة	blink closed
+ثوب	Robe
+شال	Shawl
+ضفيرة	Braid
+عرف	Mane
+{0} (منظّف)	{0} (cleaned)
+وضعية	Pose
+{0} — نسخة {1}	{0} — copy {1}
+طرف {0}	End of {0}
+إبهام القدم	Big toe
+النوع لازم hand أو foot	Type must be hand or foot
+قوالب موهو	Moho templates
+المشروع ما بي عظام. اختر «رسم جاهز بدون عظام».	The project has no bones. Choose “Finished art without bones”.
+هاي الشخصية معمولة من صور (PNG) مو رسم بالمحرك، وصورها ما تنتقل لموهو بالعظام.	This character is made of images (PNG), not engine drawings, and its images cannot move to Moho with bones.
+ماكو رسم فكتور ينتقل.	No vector artwork to transfer.
+انتقلت {0} عظمة بأسمائها وتسلسلها، والرسم مربوط بيها، وحركتها مفاتيح قابلة للتعديل.	Transferred {0} bones with names and hierarchy, artwork bound, motion as editable keys.
+موهو ما بي أوزان ناعمة مثل ريشة: كل نقطة مربوطة بعظمة وحدة، ونعومة المفاصل محفوظة بمفاتيح على النقاط بحركتك الحالية.	Moho has no soft weights like Risha: each point is bound to one bone, and joint softness is kept with point keys for your current motion.
+عصي التحكم صارت {0} عظمة تحكم (Smart Bone).	Control dials became {0} control bones (Smart Bones).
+العظام الذكية انتقلت: {0} (دوّر العظمة بموهو وتشتغل).	Smart bones transferred: {0} (rotate the bone in Moho and it works).
+الصور الملصقة (مو فكتور) ما انتقلت.	Pasted images (not vector) were not transferred.
+مؤثرات الطبقات (ضبابية، توهج...) ما انتقلت.	Layer effects (blur, glow...) were not transferred.
+التدرج اللوني صار لون واحد.	Gradients became one color.
+التظليل الداخلي ما انتقل.	Inner shading was not transferred.
+حركة الكاميرا ما انتقلت.	Camera motion was not transferred.
+اللقطة مو موجودة	Shot not found
+قناة ما تنفع	Invalid channel
+حدد خطوط مفتوحة	Select open lines
+العظام الذكية	Smart bones
+افتح الملف المضغوط على الحاسبة: ثبّت الإضافة بموهو، ثم استورد character.rsm (التعليمات بملف README).	Unzip on your computer: install the add-on in Moho, then import character.rsm (see README).
+عصي التحكم ما تنتقل كعصي: نتيجتها محفوظة بالمفاتيح. ترتيب الرسم المتحرك ما ينتقل.	Control dials do not move as dials: their result is baked into keys. Animated draw order is not transferred.
+الخط الزمني مقفول (افتح القفل من «ميزات إضافية»)	Timeline is locked (unlock from “More features”)
+ماكو رسمة بهالإطار	No drawing on this frame
+حدد خطين على الأقل متقاطعين	Select at least two crossing lines
+الخطين لازم يتقاطعون مرتين	The two lines must cross twice
+ما لگيت التقاطعين	Could not find both intersections
+الخطوط ما تسوي حلقة وحدة	The lines do not form a single loop
+الخطوط ما تسوي حلقة مسدودة	The lines do not form a closed loop
+ما لگيت عظام يمين ويسار بأسمائها	No left and right bones found by name
+اختار عظمة المفصل (الساعد أو الساق)	Pick the joint bone (forearm or shin)
+العظمة ما إلها أب	The bone has no parent
+ماكو نقاط قريبة من المفصل بهالطبقة	No points near the joint on this layer
+لازم إطارين على الأقل بين البداية والنهاية	At least two frames are needed between start and end
+العظمة ما تتحرك بين هالإطارين	The bone does not move between these frames
+اختار عصا العين	Pick the eye dial
+اختار طبقة	Pick a layer
+ملف فاضي	Empty file
+ملف قصير	File too short
+إصدار ABR {0} غير مدعوم (المدعوم 6 وفوگ)	ABR version {0} not supported (6 and later are)
+ملف مقطوع	Truncated file
+ماكو عينات فرش بالملف	No brush samples in the file
+فرشة {0}	Brush {0}
+ما گدرت أقرا أي فرشة من الملف	Could not read any brush from the file
+حدد خط أولاً	Select a line first
+للطبقات المرسومة بس	Drawing layers only
+الطبقة ما بيها خطوط	The layer has no lines
+data مطلوب	data is required
+الفرشة مو موجودة	Brush not found
+ماكو ذيول طالعة بهالطول	No overshooting ends of this length
+اختار طبقة رسم مفتوحة	Pick an unlocked drawing layer
+ماكو رسمة	No drawing
+ماكو مفاتيح زايدة	No extra keys
+اختار عظمتين مختلفتين	Pick two different bones
+ما يصير هالأب	That parent is not allowed
+اختار طبقتين	Pick two layers
+الرسمة فارغة	The drawing is empty
+الشكل مو موجود	Shape not found
+مدى الإطارات غلط	Wrong frame range
+اسم ومدى صحيح	A valid name and range
+حدد شكل أولاً	Select a shape first
+بيانات غير صالحة	Invalid data
+هالشخصية ما بيها فم يتحرك (قرص أو طبقة تبديل)	This character has no moving mouth (dial or switch layer)
+هالشخصية ما بيها وجه أو راس يتحرك	This character has no face or head that moves
+نقطة غير صالحة بملف OBJ	Invalid point in the OBJ file
+المجسم ثقيل على الجوال (أكثر من {0} وجه). قلل أوجهه ببلندر وجرب مرة ثانية	The model is too heavy for a phone (over {0} faces). Reduce faces in Blender and try again
+ملف OBJ ما بيه أوجه	The OBJ file has no faces
+ماكو رسم بهالإطار	No artwork on this frame
+النمط غير موجود	Style not found
+نمط {0}	Style {0}
+المس داخل شكل ملوّن	Tap inside a colored shape
+ماكو تعبئات تتظلل	No fills to shade
+اختار طبقة ثانية للرقعة	Pick a second layer for the patch
+المنحني يحتاج من نقطتين لـ32	A curve needs 2 to 32 points
+ارسم خط حول الجزء	Draw a line around the part
+خطوط واجد: خليها أقل من 13 خط	Too many lines: keep under 13
+ماكو منحني على الطبقة	No curve on the layer
+ماكو شبكة على الطبقة	No mesh on the layer
+عدد النقاط ما يطابق	Point count does not match
+الطبقات فارغة: ارسم شي أول	The layers are empty: draw something first
+لفة مجسمة	3D turn
+ماكو تدوير مجسم على الطبقات	No 3D rotation on the layers
+اختار طبقة ثانية بالنص	Pick a second layer for the middle
+ملف OBJ ناقص	Incomplete OBJ file
+مجسم	3D model
+الطبقة مو مجسم	The layer is not a 3D model
+المجموعة تحتاج خيارين على الأقل	A set needs at least two options
+خيار بلا عظام	An option without bones
+عظام بديلة	Alternate bones
+المجموعة غير موجودة	Set not found
+الخيار غير موجود	Option not found
+ميزة غير معروفة	Unknown feature
+إعداد غير صحيح: {0}	Wrong setting: {0}
+أكثر من 60 جسم: قللهم حتى يبقى سريع	More than 60 bodies: reduce them to stay fast
+درج	Stairs
+أكثر	More
+أقل	Less
+الصورة بدون شبكة: سوّي «شبكة تشويه للصورة» أول	The image has no mesh: make an “Image warp mesh” first
+الصورة بدون شبكة	Image has no mesh
+الشبكة مو مربوطة بعظام	The mesh is not bound to bones
+ما لگيت مفاصل داخل هالشبكة	No joints found inside this mesh
+السلسلة غير موجودة	Chain not found
+السلسلة فاضية	Chain is empty
+هدف القطب للسلسلة المكونة من عظمتين (فخذ وساق، عضد وساعد)	A pole target is for two-bone chains (thigh and shin, upper arm and forearm)
+عظمة ناقصة	Missing bone
+قطب {0}	Pole {0}
+ماكو مفاتيح لهالعظام	No keys for these bones
+المدى قصير	Range too short
+ماكو مفاتيح حتى نسوي حلقة	No keys to make a loop
+ما يصير نحذف بعد	Nothing more can be deleted
+أكو خط هنا، أو الشبكة وصلت الحد	There is already a line here, or the mesh reached its limit
+الطبقة الأب لازم بيها قفص تشويه	The parent layer needs a deform cage
+هذا يسوي حلقة	This makes a loop
+ماكو قفص تشويه بهالطبقة	No deform cage on this layer
+اختار العظمة السفلى (ساعد أو ساق) حتى تنربط ويا أبوها	Pick the lower bone (forearm or shin) so it links with its parent
+القيد غير موجود	Constraint not found
+العظمة ما إلها أبناء تتبعها	The bone has no children to follow it
+الخاصية غير معروفة	Unknown property
+اختار طبقة أو عظمة	Pick a layer or bone
+العصا غير موجودة	Dial not found
+النقطة غير موجودة	Point not found
+طبقة التبديل غير موجودة	Switch layer not found
+اختار مصدر صحيح	Pick a valid source
+فعّل التبديل بالزاوية أول	Enable angle switching first
+طبقة حركة	Motion layer
+ماكو مسار	No path
+مفاتيح غير صالحة: {0}	Invalid keys: {0}
+قيمة غير صالحة	Invalid value
+ما لگيت مفاصل بدون رقعة بهالطبقة	No joints without a patch on this layer
+هاي مو عظمة ذكية	This is not a smart bone
+ماكو مجموعات عظام بديلة	No alternate bone sets
+خيار غير موجود	Option not found
+الشخصية غير موجودة	Character not found
+اكتب اسم	Type a name
+الشخصية ما بيها رسم	The character has no artwork
+الطبقة مو صورة	The layer is not an image
+ماكو إطارات	No frames
+ماكو توقيت	No timing
+إطارات الفيديو غير صالحة	Invalid video frames
+الرقبة	Neck
+اقتراح مبني على نسب الجسم داخل صندوق الرسم. اسحب المفاصل لتصحيحها قبل الربط.	Suggestion based on body proportions inside the drawing box. Drag joints to correct them before binding.
+شكل الرسم لا يشبه جسماً واقفاً؛ الاقتراح ضعيف ويحتاج تصحيحاً يدوياً.	The drawing does not look like a standing body; the suggestion is weak and needs manual correction.
+ماكو حافة بهالمكان	No edge here
+حدد المسار (خط طويل) ومعاه الشكل الي يتكرر	Select the path (a long line) together with the shape to repeat
+المسار لازم خط مفتوح	The path must be an open line
+حدد خطوط أول	Select lines first
+الالتفاف	Twist
+رسمة مقصوصة	Clipped drawing
+المشروع مو من الرسم الحي	The project is not from Live Draw
+نوع جزء ما نعرفه	Unknown part type
+الصوت طويل كلش	The sound is too long
+فعّل التكرار أول	Enable cycling first
+اختار طبقة صورة	Pick an image layer
+الصورة كبيرة: صغرها لأقل من 4 ميگابكسل	The image is large: shrink it under 4 megapixels
+الاسم ناقص	Name is missing
+طقم {0}	Set {0}
+صوت الخطوات	Footstep sound
+الأسلوب ناقص	Style is missing
+الشكل ناقص	Shape is missing
+الوضعية ناقصة	Pose is missing
+حدد عظمة الساعد أو الساق أول	Pick the forearm or shin bone first
+هوا	Air
+مفتوح	Open
+حلگ	Mouth
+مسكة {0}	Grip {0}
+الحمل بالإيدين يحتاج ذراعين بعظمتين	Carrying with both hands needs two-bone arms
+عظمة الصدر مسطحة	The chest bone is flat
+هاي الطبقة مربوطة بعظام غيرها، فكها أول	This layer is bound to other bones, unbind it first
+اللون مو موجود باللوحة	Color not in the palette
+رسمة الأمام {0}	Front drawing {0}
+رسمة الجنب {0}	Side drawing {0}
+رسمة الخلف {0}	Back drawing {0}
+لفّة يمين	Turn right
+لفّة يسار	Turn left

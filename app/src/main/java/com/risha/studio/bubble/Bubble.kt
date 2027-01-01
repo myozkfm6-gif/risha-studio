@@ -81,7 +81,7 @@ class BubbleService : Service() {
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("bubble", "فقاعة ريشة", NotificationManager.IMPORTANCE_MIN))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         val n: Notification = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "bubble") else @Suppress("DEPRECATION") Notification.Builder(this))
-            .setSmallIcon(R.drawable.ic_stat_r).setContentTitle("ريشة شغالة").setContentText("الفقاعة ظاهرة. اضغطها مطولاً حتى توقفها.")
+            .setSmallIcon(R.drawable.ic_stat_r).setContentTitle(com.risha.studio.ui.tr("ريشة شغالة")).setContentText(com.risha.studio.ui.tr("الفقاعة ظاهرة. اضغطها مطولاً حتى توقفها."))
             .setContentIntent(open).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(7, n)
     }
