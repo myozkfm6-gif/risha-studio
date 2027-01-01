@@ -628,7 +628,7 @@ impl Engine {
             }
             "outline_stroke" => self.outline_stroke(a),
             "bucket_fill" => self.bucket_fill(a),
-            "erase" => self.erase(u(a, "layer")?, f(a, "frame")?, f(a, "x")?, f(a, "y")?, f(a, "r")?),
+            "erase" => { let only: Option<Vec<Id>> = a.get("only").and_then(|v| serde_json::from_value(v.clone()).ok()); self.erase(u(a, "layer")?, f(a, "frame")?, f(a, "x")?, f(a, "y")?, f(a, "r")?, only.filter(|v| !v.is_empty())) }
             "pose" => self.pose(a),
             "free_pose" => {
                 let part = a.get("part").and_then(|v| v.as_str()).ok_or("الجزء ناقص")?;
@@ -1478,7 +1478,7 @@ impl Engine {
         }
     }
 
-    fn erase(&mut self, layer: Id, frame: f32, x: f32, y: f32, r: f32) -> Result<Value, String> {
+    fn erase(&mut self, layer: Id, frame: f32, x: f32, y: f32, r: f32, only: Option<Vec<Id>>) -> Result<Value, String> {
         let fi = frame.max(0.0) as u32;
         let ctx = render::frame_ctx(&self.doc, frame);
         let l = self.doc.layer(layer).ok_or("الطبقة غير موجودة")?;
@@ -1489,7 +1489,7 @@ impl Engine {
         let cell_frame = l.cells[ci].frame;
         let mut remove = vec![];
         let mut add = vec![];
-        for s in &l.cells[ci].strokes {
+        for s in l.cells[ci].strokes.iter().filter(|s| only.as_ref().map_or(true, |o| o.contains(&s.id))) {
             // نختبر على الإحداثيات المعروضة
             let posed = render::posed_points(&self.doc, &ctx, l, s);
             let probe = Stroke { points: posed.iter().map(|(x, y, p)| Pt { x: *x, y: *y, p: *p }).collect(), ..s.clone() };

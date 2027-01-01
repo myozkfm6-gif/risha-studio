@@ -73,3 +73,37 @@ fn layer_flags_comps_motor_cycle() {
     let v = e.call("bone_view", &json!({"frame": 0})).unwrap();
     assert!(v["control"].as_array().unwrap().iter().all(|i| i.as_u64() != Some(bone)));
 }
+
+#[test]
+fn erase_only_relative_camera_toon_noik() {
+    let mut e = doc();
+    let layer = e.doc.layers.last().unwrap().id;
+    let a = stroke(&mut e, false, None, &(0..=20).map(|i| (i as f32 * 5.0, 50.0)).collect::<Vec<_>>());
+    stroke(&mut e, false, None, &(0..=20).map(|i| (i as f32 * 5.0, 52.0)).collect::<Vec<_>>());
+    e.call("erase", &json!({"layer": layer, "frame": 0, "x": 50, "y": 51, "r": 10, "only": [a]})).unwrap();
+    assert_eq!(cell(&e).len(), 3, "انقص المحدد بس لنصين");
+
+    // الكاميرا
+    let before = e.draw_list(0.0, None);
+    e.doc.camera = serde_json::from_value(json!({"x": 250.0, "y": 200.0, "zoom": 2.0, "rot": 0.0})).unwrap();
+    assert_ne!(e.draw_list(0.0, None), before, "الكاميرا تأثر");
+    e.call("layer_flag_set", &json!({"layer": layer, "no_camera": true})).unwrap();
+    assert_eq!(e.draw_list(0.0, None), before, "الطبقة ثابتة");
+
+    // تكرار نسبي
+    let mut d = Document::new("c", 400, 300, 24, 48);
+    d.bones.push(serde_json::from_value(json!({"id": 900, "name": "b", "parent": null, "x": 10.0, "y": 10.0, "rot": 0.0, "sx": 1.0, "sy": 1.0, "length": 50.0})).unwrap());
+    d.tracks.push(serde_json::from_value(json!({"target": {"kind": "bone", "id": 900}, "channel": "x", "keys": [{"frame": 0.0, "value": 10.0, "interp": "linear"}, {"frame": 10.0, "value": 30.0, "interp": "linear"}]})).unwrap_or_else(|_| Track { target: Target::Bone(900), channel: Channel::X, keys: vec![Key { frame: 0.0, value: 10.0, interp: Interp::Linear }, Key { frame: 10.0, value: 30.0, interp: Interp::Linear }] }));
+    d.cycles.push(Target::Bone(900));
+    let x = |d: &Document, f: f32| risha_core::anim::evaluate(d, f).locals[0].x;
+    let plain = x(&d, 25.0);
+    risha_core::moho_extras::set_relative(&mut d, Target::Bone(900), true);
+    assert!((x(&d, 25.0) - plain - 40.0).abs() < 0.01, "دورتين × 20: {} {}", x(&d, 25.0), plain);
+
+    // كرتون
+    let img = risha_core::raster::Rgba { w: 16, h: 16, px: (0..256).flat_map(|i| { let v = if i % 16 < 8 { 40 + (i % 3) as u8 } else { 200 + (i % 3) as u8 }; [v, v, v, 255] }).collect() };
+    let t = risha_core::moho_extras::toon(&img, 4, 0.8);
+    assert_eq!(t.px.len(), img.px.len());
+    assert!(t.px[8 * 16 * 4 + 7 * 4] < 60, "خط على الحافة");
+    assert_eq!(t.px[3 * 4], t.px[2 * 4], "المساحة المسطحة تتوحد");
+}

@@ -378,6 +378,7 @@ private fun ModeBar(st: WorkState) {
 private fun BrushBar(st: WorkState) {
     Column(Modifier.fillMaxWidth().background(panelBg()).padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (st.tool == Tool.Eraser && st.selIds.isNotEmpty()) FilterChip(st.eraseSelected, { st.eraseSelected = !st.eraseSelected }, { Text("المحدد بس", fontSize = 12.sp) })
             if (st.tool == Tool.Line) FilterChip(st.line45, { st.line45 = !st.line45 }, { Text("كل ٤٥°", fontSize = 12.sp) })
             Text("مسطرة:", fontSize = 12.sp, color = Brand.Muted)
             listOf(0 to "بدون", 1 to "متوازي", 2 to "منظور نقطة", 3 to "منظور نقطتين", 4 to "منحنية").forEach { (m, l) ->

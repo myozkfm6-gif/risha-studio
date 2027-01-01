@@ -287,7 +287,7 @@ class ToolController(private val st: WorkState) : CanvasInput {
     private fun commit() { if (txn) { st.run { st.project.commit() }; txn = false } }
 
     private fun erase(x: Float, y: Float) = st.run {
-        st.project.call("erase", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to x, "y" to y, "r" to st.size * 1.5f))
+        st.project.call("erase", obj("layer" to st.layerId, "frame" to st.frame.toFloat(), "x" to x, "y" to y, "r" to st.size * 1.5f).apply { if (st.eraseSelected && st.selIds.isNotEmpty()) put("only", JSONArray(st.selIds)) })
     }
 
     /** الكيّ يشتغل على مكان الإصبع الحالي، والمغناطيس يسحب من المكان السابق بمقدار الحركة. */

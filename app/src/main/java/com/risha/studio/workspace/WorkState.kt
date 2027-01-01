@@ -197,6 +197,8 @@ class WorkState(val project: Project) {
     var advancedOpen by mutableStateOf(false)
     /** الخط المستقيم ينجذب كل 45 درجة. */
     var line45 by mutableStateOf(false)
+    /** الممحاة تمسح الخطوط المحددة بس. */
+    var eraseSelected by mutableStateOf(false)
     /** خطوط فواصل بالخط الزمني كل 2 أو 3 إطارات (0 = بدون). */
     var guideStep by mutableIntStateOf(0)
     var movingLayersOnly by mutableStateOf(false)
