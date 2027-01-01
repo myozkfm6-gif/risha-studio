@@ -85,6 +85,21 @@ fun DocCanvas(
             pts
         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() }
     }
+    // قوس طرف العظمة المختارة
+    val arc by androidx.compose.runtime.produceState<FloatArray?>(null, st.tick, st.selBone, st.motionArc) {
+        val bone = st.selBone
+        value = if (!st.motionArc || bone == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching {
+            val a = st.project.query("motion_arc", org.json.JSONObject().put("bone", bone)) as org.json.JSONArray
+            FloatArray(a.length() * 2).also { o -> for (i in 0 until a.length()) { o[i * 2] = a.getJSONArray(i).getDouble(0).toFloat(); o[i * 2 + 1] = a.getJSONArray(i).getDouble(1).toFloat() } }
+        }.getOrNull() }
+    }
+    // فيديو المرجع: صورته عند وقت الإطار الحالي، تنفك بخيط ثاني
+    val rctx = androidx.compose.ui.platform.LocalContext.current
+    val reader = androidx.compose.runtime.remember(st.refVideo) { st.refVideo?.let { u -> runCatching { com.risha.studio.film.VideoReader(rctx, u.toString()) }.onFailure { st.message = "ما گدرت أفتح الفيديو" }.getOrNull() } }
+    androidx.compose.runtime.DisposableEffect(reader) { onDispose { reader?.close() } }
+    val refShot by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, reader, st.frame) {
+        value = reader?.let { r -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { r.at(st.frame / st.project.summary.fps.coerceAtLeast(1).toFloat(), 960)?.copy(android.graphics.Bitmap.Config.ARGB_8888, false) }.getOrNull() } }
+    }
     // اللوحة بطبقة محفوظة: إذا ما تغيرت، أي حركة فوگها (الماوس، القوائم) ما تعيد رسم آلاف الخطوط
     Canvas(modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.pointerInput(st.palmReject) {
         awaitPointerEventScope {
@@ -188,6 +203,29 @@ fun DocCanvas(
                     .onFailure { android.util.Log.w("Risha", "draw failed", it) }
             }
             if (grayLayer >= 0) c.restoreToCount(grayLayer)
+            // المرجع فوق الرسم بشفافية حتى تتبعه (للعرض بس، ما يدخل بالتصدير)
+            if (!st.clean) refShot?.let { b ->
+                val f = minOf(s.width / b.width.toFloat(), s.height / b.height.toFloat())
+                val w = b.width * f; val h = b.height * f
+                fillP.color = -1; fillP.alpha = (st.refAlpha * 255).toInt()
+                c.drawBitmap(b, null, android.graphics.RectF((s.width - w) / 2, (s.height - h) / 2, (s.width + w) / 2, (s.height + h) / 2), fillP)
+                fillP.alpha = 255
+            }
+            if (st.guides != 0 && !st.clean) {
+                val w = s.width.toFloat(); val h = s.height.toFloat()
+                line.strokeWidth = 1.4f / st.view.scale
+                if (st.guides and 1 != 0) {
+                    line.color = 0xFF16B8C8.toInt(); line.alpha = 180
+                    for (i in 1..2) { c.drawLine(w * i / 3, 0f, w * i / 3, h, line); c.drawLine(0f, h * i / 3, w, h * i / 3, line) }
+                }
+                if (st.guides and 2 != 0) {
+                    // الأكشن 5٪ من كل جهة، والنصوص 10٪
+                    line.color = 0xFFFF9F1C.toInt(); line.alpha = 200
+                    c.drawRect(w * 0.05f, h * 0.05f, w * 0.95f, h * 0.95f, line)
+                    line.color = 0xFFF43D4E.toInt(); line.alpha = 200
+                    c.drawRect(w * 0.1f, h * 0.1f, w * 0.9f, h * 0.9f, line)
+                }
+            }
             if (st.showGrid && !st.clean) {
                 line.color = 0x405B124F; line.alpha = 70; line.strokeWidth = 1f / st.view.scale
                 var gx = 0f; while (gx <= s.width) { c.drawLine(gx, 0f, gx, s.height.toFloat(), line); gx += 50f }
@@ -227,6 +265,16 @@ fun DocCanvas(
             c.save(); c.clipRect(0f, 0f, s.width.toFloat(), s.height.toFloat())
             val camM = st.camera(st.frame); val k = st.view.scale * st.cameraZoom
             c.concat(camM)
+            arc?.let { pts ->
+                if (pts.size >= 4) {
+                    line.color = 0xFF16A085.toInt(); line.alpha = 230; line.strokeWidth = 2f / k
+                    val ap = android.graphics.Path(); ap.moveTo(pts[0], pts[1])
+                    for (i in 1 until pts.size / 2) ap.lineTo(pts[i * 2], pts[i * 2 + 1])
+                    c.drawPath(ap, line)
+                    fillP.color = 0xFF16A085.toInt(); fillP.alpha = 255
+                    for (i in 0 until pts.size / 2) c.drawCircle(pts[i * 2], pts[i * 2 + 1], (if (i == st.frame) 7f else 2.5f) / k, fillP)
+                }
+            }
             path?.let { pts ->
                 if (pts.size >= 4) {
                     line.color = 0xFF2EA8E6.toInt(); line.alpha = 220; line.strokeWidth = 2f / k

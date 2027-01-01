@@ -241,12 +241,24 @@ private fun Tool(ic: Ic, l: String, on: Boolean = false, enabled: Boolean = true
 @Composable
 private fun Tools(st: FilmState, panel: String?, open: (String) -> Unit, onScene: () -> Unit, onImage: () -> Unit, onVideo: () -> Unit, onSound: () -> Unit) {
     val c = st.clip
+    val ctx = LocalContext.current
+    val srtIn = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
+        if (u != null) runCatching {
+            val text = ctx.contentResolver.openInputStream(u)!!.use { s -> s.readBytes().also { require(it.size <= 4_000_000) { "ملف الترجمة كبير" } } }.toString(Charsets.UTF_8)
+            val lines = Srt.parse(text)
+            st.change(Srt.addTo(st.film, lines)); st.note = "انضافت ${lines.size} جملة ترجمة"
+        }.onFailure { st.note = it.message ?: "ما انقرا ملف الترجمة" }
+    }
+    val srtOut = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")) { u: Uri? ->
+        if (u != null) runCatching { ctx.contentResolver.openOutputStream(u)!!.use { it.write(Srt.write(Srt.of(st.film)).toByteArray()) }; st.note = "انحفظ ملف الترجمة" }.onFailure { st.note = "ما انحفظ: ${it.message}" }
+    }
     AnimatedContent(c != null, transitionSpec = { (fadeIn() + slideInVertically { it / 3 }) togetherWith fadeOut() }, label = "tools", modifier = Modifier.fillMaxWidth().background(Night)) { some ->
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
             if (!some || c == null) {
                 Tool(Ic.Character, "شخصية", go = onScene); Tool(Ic.Video, "فيديو", go = onVideo); Tool(Ic.Image, "صورة", go = onImage); Tool(Ic.Music, "صوت", go = onSound)
                 Tool(Ic.Pen, "نص") { st.addTitle("اكتب هنا") }; Tool(Ic.Fill, "لون") { st.addColor(0xFF1B2430.toInt()) }
                 Tool(Ic.Speak, "ترجمة") { st.addTitle("نص تحت", TitleStyle("plex", 0.05f, box = 0x99000000.toInt(), anim = "fade", shadow = false), 0.40f) }
+                Tool(Ic.Download, "استيراد SRT") { srtIn.launch(arrayOf("*/*")) }; Tool(Ic.Export, "تصدير SRT", enabled = Srt.of(st.film).isNotEmpty()) { srtOut.launch("${st.film.name}.srt") }
                 Tool(Ic.Layers, "مسار صورة") { st.change(st.film.addTrack(false)) }; Tool(Ic.Track, "مسار صوت") { st.change(st.film.addTrack(true)) }
             } else {
                 val j = st.now - c.start; val inside = j in 1 until c.len

@@ -437,6 +437,8 @@ private fun ColumnScope.ProductionTab(st: WorkState, more: JSONObject, onClose: 
         Btn("احفظ من الإطار الحالي", name.isNotBlank()) { st.act("state_set", obj("name" to name.trim(), "from" to st.frame, "to" to maxOf(to.toInt(), st.frame), "looped" to loop, "next" to JSONArray(next.split('،', ',').map { it.trim() }.filter { it.isNotEmpty() }))) }
         Btn("وقّف المعاينة", st.playRange != null) { st.playRange = null; st.playing = false }
     }
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    if (states.length() > 0) Chips { Btn("انسخ آلة الحالات JSON (للمبرمج)") { clip.setText(androidx.compose.ui.text.AnnotatedString(JSONObject().put("fps", s.fps).put("states", states).toString(2))); st.message = "انتسخت" } }
     repeat(states.length()) { i ->
         val o = states.getJSONObject(i); val n = o.optString("name")
         Row(verticalAlignment = Alignment.CenterVertically) {

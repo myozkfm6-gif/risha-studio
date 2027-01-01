@@ -23,7 +23,9 @@ class Tracker(ctx: Context, private val wantBody: Boolean, private val wantFace:
         private val USED = setOf("eyeBlinkLeft", "eyeBlinkRight", "jawOpen", "mouthClose", "mouthLowerDownLeft", "mouthLowerDownRight", "mouthSmileLeft", "mouthSmileRight",
             "mouthFrownLeft", "mouthFrownRight", "mouthShrugLower", "mouthStretchLeft", "mouthStretchRight", "mouthPucker", "mouthFunnel", "browInnerUp", "browOuterUpLeft",
             "browOuterUpRight", "browDownLeft", "browDownRight", "eyeLookOutLeft", "eyeLookOutRight", "eyeLookInLeft", "eyeLookInRight", "eyeLookUpLeft", "eyeLookUpRight",
-            "eyeLookDownLeft", "eyeLookDownRight")
+            "eyeLookDownLeft", "eyeLookDownRight",
+            // للربط بالعصي
+            "cheekPuff", "tongueOut", "noseSneerLeft", "noseSneerRight", "mouthLeft", "mouthRight", "jawLeft", "jawRight", "eyeSquintLeft", "eyeSquintRight", "eyeWideLeft", "eyeWideRight")
         /**
          * كل شخص يبقى ويا شخصيته حتى لو تقاربوا أو واحد غاب شوية: [xs] مكان الوجوه بالصورة (0..1)، [last] آخر مكان لكل واحد.
          * أول مرة: الي يسار الشاشة (المراية، يعني x الأكبر) هو الأول. يرجع لكل واحد رقم وجهه أو -1.

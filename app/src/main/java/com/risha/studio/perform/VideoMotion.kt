@@ -91,15 +91,15 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
             val out = withContext(Dispatchers.Default) {
                 runCatching {
                     // الشخصية إلها ذراع أو أصابع؟ نقرا الكف هم: فيديو بيه إيد بس يحرك الذراع
-                    val hands = take != Take.Face && runCatching {
+                    val hands = take.pose && runCatching {
                         val r = st.project.query("perform_start", obj("frame" to from, "body" to true).apply { who?.let { put("who", it) } }) as JSONObject
                         r.getJSONArray("parts").toString().let { "fingers" in it || "arms" in it }
                     }.getOrDefault(false).also { runCatching { st.project.query("perform_stop", JSONObject()) } }
-                    val need = listOfNotNull(Model.Hand.takeIf { hands }, Model.Face.takeIf { take != Take.Body }, Model.Pose.takeIf { take != Take.Face }).filter { !it.ready(ctx) }
+                    val need = listOfNotNull(Model.Hand.takeIf { hands }, Model.Face.takeIf { take.face }, Model.Pose.takeIf { take.pose }).filter { !it.ready(ctx) }
                     need.forEach { m -> stage = "أنزل ${m.label} (مرة وحدة)…"; m.download(ctx) { progress = it } }
                     stage = "أقرا الحركة من الفيديو…"
                     val samples = JSONArray(); var seen = 0; var alone = 0; var n = 0; val step = 1f / 15f
-                    Tracker(ctx, take != Take.Face, take != Take.Body, everyFrame = true, wantHands = hands).use { tr -> VideoFrames(ctx, u).use { v ->
+                    Tracker(ctx, take.pose, take.face, everyFrame = true, wantHands = hands).use { tr -> VideoFrames(ctx, u).use { v ->
                         var t = a
                         while (t <= b && isActive) {
                             val img = v.at(t)
@@ -114,9 +114,9 @@ fun VideoMotionScreen(st: WorkState, onClose: () -> Unit) {
                         }
                     } }
                     if (!isActive) return@runCatching null
-                    if (seen < 4) error(if (hands || take == Take.Face) "ما لگيت وجه ولا جسم ولا إيد واضحة بهالجزء من الفيديو. جرب جزء ثاني أو إضاءة أقوى" else "ما لگيت وجه ولا جسم واضح، وهالشخصية ما بيها ذراع حتى تتبع الإيد")
+                    if (seen < 4) error(if (hands || !take.pose) "ما لگيت وجه ولا جسم ولا إيد واضحة بهالجزء من الفيديو. جرب جزء ثاني أو إضاءة أقوى" else "ما لگيت وجه ولا جسم واضح، وهالشخصية ما بيها ذراع حتى تتبع الإيد")
                     stage = "أكتب الحركة على الشخصية…"
-                    val args = obj("from" to from, "body" to (take != Take.Face), "gain" to gain).put("samples", samples)
+                    val args = obj("from" to from, "body" to take.pose, "gain" to gain).put("samples", samples)
                     who?.let { args.put("who", it) }; take.only?.let { args.put("only", JSONArray(it)) }
                     // صوت الفيديو لنفس الجزء؛ فيديو بدون صوت (أو صيغة غريبة) ما يوگف الحركة
                     val audio = if (sound) runCatching { com.risha.studio.export.AudioMix.decodePart(ctx, u, a, b) }.getOrNull()?.takeIf { it.any { x -> x > 200 || x < -200 } } else null

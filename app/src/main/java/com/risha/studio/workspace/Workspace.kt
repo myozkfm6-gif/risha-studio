@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onSizeChanged
@@ -529,6 +530,7 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
     var timing by remember { mutableStateOf(false) }
     var markEdit by remember { mutableStateOf(false) }
     val markers = remember(st.tick, s) { runCatching { (st.project.call("markers", org.json.JSONObject(), touch = false) as org.json.JSONObject).let { o -> o.keys().asSequence().associate { it.toInt() to o.getString(it) } } }.getOrDefault(emptyMap()) }
+    val tags = remember(st.tick, s) { runCatching { (st.project.call("more_get", org.json.JSONObject(), touch = false) as org.json.JSONObject).optJSONObject("key_tags")?.let { o -> o.keys().asSequence().associate { it.toInt() to o.getInt(it) } } }.getOrNull() ?: emptyMap() }
     val keys = remember(st.tick, st.selBone) { st.selBone?.let { s.keyFramesOf(it) } ?: s.keyFrames }
     val cells = remember(st.tick, st.layerId) { st.layer?.cells?.map { it.frame }?.toSet() ?: emptySet() }
     // موجة الصوت على الإطارات: أعلى قيمة لكل المقاطع الشغّالة بكل إطار
@@ -590,7 +592,9 @@ private fun Timeline(st: WorkState, compact: Boolean = false) {
                         drawRoundRect(Brand.SkyBlue.copy(alpha = 0.55f), Offset(w / 2 - 7.dp.toPx(), (h - hh) / 2), Size(14.dp.toPx(), hh), CornerRadius(2.dp.toPx())) }
                     if (guide != 0 && i % guide == 0) drawRect(Brand.SunnyOrange, Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) w - 2.dp.toPx() else 0f, 0f), Size(2.dp.toPx(), h))
                     val t = tm.measure("${i + 1}", num); drawText(t, if (sel) Color.White else Brand.Muted, Offset((w - t.size.width) / 2, 0f))
-                    if (i in keys) drawRoundRect(if (sel) Color.White else Brand.VividPurple, Offset(w / 2 - 4.dp.toPx(), h - 12.dp.toPx()), Size(8.dp.toPx(), 8.dp.toPx()), CornerRadius(2.dp.toPx()))
+                    val tag = tags[i]
+                    if (tag != null) drawCircle(when (tag) { 1 -> Brand.RoosterRed; 2 -> Brand.SkyBlue; else -> Color(0xFF2FA35A) }, 5.dp.toPx(), Offset(w / 2, h - 8.dp.toPx()))
+                    else if (i in keys) drawRoundRect(if (sel) Color.White else Brand.VividPurple, Offset(w / 2 - 4.dp.toPx(), h - 12.dp.toPx()), Size(8.dp.toPx(), 8.dp.toPx()), CornerRadius(2.dp.toPx()))
                     if (i in cells) drawRect(Brand.RoosterRed, Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) w - 3.dp.toPx() else 0f, h / 4), Size(3.dp.toPx(), h / 2))
                     if (i in markers) { val f = tm.measure("⚑", num); drawText(f, Brand.RoosterRed, Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 0f else w - f.size.width, 0f)) }
                 }.semantics { text = androidx.compose.ui.text.AnnotatedString("${i + 1}"); selected = st.frame == i }.clickable { st.playing = false; st.frame = i })
@@ -646,9 +650,16 @@ private fun LayersPanel(st: WorkState, onClose: () -> Unit) {
         }
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
             FilterChip(st.movingLayersOnly, { st.movingLayersOnly = !st.movingLayersOnly }, { Text("المتحركة بس", fontSize = 11.sp) })
+            var find by remember { mutableStateOf("") }
+            if (s.layers.size > 5) OutlinedTextField(find, { find = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("دوّر على طبقة", fontSize = 12.sp) })
+            val extra = remember(st.tick, s) { runCatching { st.project.call("more_get", org.json.JSONObject(), touch = false) as org.json.JSONObject }.getOrNull() }
             val movingBones = s.tracks.filter { it.targetType == "bone" }.map { it.targetId }.toHashSet()
             val movingLayers = s.tracks.filter { it.targetType == "layer" }.map { it.targetId }.toHashSet()
-            s.layers.withIndex().reversed().filter { (_, l) -> !st.movingLayersOnly || l.cells.size > 1 || l.id in movingLayers || (l.bone != null && l.bone in movingBones) }.forEach { (idx, l) ->
+            s.layers.withIndex().reversed().filter { (_, l) -> !st.movingLayersOnly || l.cells.size > 1 || l.id in movingLayers || (l.bone != null && l.bone in movingBones) }.filter { (_, l) -> find.isBlank() || l.name.contains(find.trim(), ignoreCase = true) }.forEach { (idx, l) ->
+                val tint = extra?.optJSONObject("colors")?.optLong(l.id.toString(), 0L) ?: 0L
+                val note = extra?.optJSONObject("notes")?.optString(l.id.toString()).orEmpty()
+                if (tint != 0L) Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(tint.toInt())))
+                if (note.isNotEmpty()) Text("📝 $note", fontSize = 11.sp, color = Brand.Muted, maxLines = 2)
                 val sel = l.id == st.layerId
                 Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp))
                     .background(if (sel) Color(0x22DC3A30) else Brand.Surface).border(1.dp, if (sel) Brand.SunnyOrange else Brand.Line, RoundedCornerShape(14.dp))
@@ -1218,6 +1229,8 @@ fun PoseLibraryContent(st: WorkState) {
         LabeledSlider("قوة التطبيق", mix, 0.1f..1f, "${(mix * 100).toInt()}٪") { mix = it }
         poses.forEachIndexed { i, o ->
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val thumb = remember(tick, i, st.project.summary.layers) { poseThumb(st, i) }
+                if (thumb != null) androidx.compose.foundation.Image(thumb.asImageBitmap(), o.optString("name"), Modifier.width(64.dp).padding(end = 6.dp))
                 Text(o.optString("name"), Modifier.weight(1f))
                 TextButton({ st.run { st.project.call("apply_pose", org.json.JSONObject().put("index", i).put("frame", st.frame).put("blend", mix.toDouble())) } }) { Text("طبّق هنا") }
                 ToolButton(Ic.Trash, "حذف", tint = Brand.RoosterRed) { st.run { st.project.call("delete_library_item", org.json.JSONObject().put("kind", "pose").put("index", i)); tick++ } }

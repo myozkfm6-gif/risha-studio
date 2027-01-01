@@ -59,8 +59,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** شنو ينسجل بهالمرة؛ الباقي يبقى مثل ما هو على الخط الزمني. */
-enum class Take(val label: String, val only: List<String>?) {
-    All("سجّل كلشي", null), Face("الوجه بس", listOf("eyes", "gaze", "mouth", "brows", "head")), Body("الجسم بس", listOf("arms", "fingers", "legs", "body"))
+enum class Take(val label: String, val only: List<String>?, val face: Boolean = true, val pose: Boolean = true) {
+    All("سجّل كلشي", null), Face("الوجه بس", listOf("eyes", "gaze", "mouth", "brows", "head"), pose = false), Body("الجسم بس", listOf("arms", "fingers", "legs", "body"), face = false),
+    // دبلجة فوق التسجيل: جزء واحد كل مرة والباقي ما ينلمس
+    Mouth("الفم بس", listOf("mouth"), pose = false), Arms("الإيدين بس", listOf("arms", "fingers"), face = false), Legs("الرجلين بس", listOf("legs"), face = false)
 }
 
 /** لقطة من الكاميرا جاهزة للعرض: معكوسة مثل المراية، ونقاط وجهك وجسمك فوگها. */
@@ -229,6 +231,11 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
     // دقيقتين حد التسجيل الواحد حتى الذاكرة تبقى خفيفة
     LaunchedEffect(secs > 120f) { if (secs > 120f) stopRecording(true) }
 
+    var linking by remember { mutableStateOf(false) }
+    val switches = remember(session) { runCatching { triggerList(st.project) }.getOrDefault(emptyList()) }
+    LaunchedEffect(session, linking) { if (!linking) session?.links = faceLinks(st.project) }
+    if (linking) FaceLinksDialog(st) { linking = false }
+
     val s = session
     val legs = shot?.body?.let { b -> b.size >= 87 && intArrayOf(23, 24, 27, 28).all { b[it * 3 + 2] > 0.5f } } == true
     val pair = s != null && s.people > 1
@@ -248,7 +255,7 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
         !faceSeen && shot?.hands?.isNotEmpty() == true -> "أشوف إيدك بس: ذراع الشخصية تتبعها. بيّن وجهك إذا تريده يتحرك هم"
         !faceSeen -> "ما أشوف وجهك: قرب شوية وخلي الضوة گدامك"
         !s.calibrated -> "باوع گدامك وأنت مرتاح، أعاير على وجهك…"
-        body && !legs && take != Take.Face -> "الوجه والإيدين تمام. ابتعد حتى تبين رجليك إذا تريد مشي ونط"
+        body && !legs && take.pose -> "الوجه والإيدين تمام. ابتعد حتى تبين رجليك إذا تريد مشي ونط"
         else -> "تمام، حرك ${if (body) "جسمك كله" else "وجهك"}. من تجهز دوس تسجيل"
     }
 
@@ -279,14 +286,17 @@ fun PerformScreen(st: WorkState, voiceOnly: Boolean, onVideo: () -> Unit = {}, o
                 FilterChip(duo, { if (!rec) duo = !duo }, { Text("إحنا اثنين", fontSize = 11.sp) })
                 if (duo && (cast?.size ?: 0) > 2) cast?.filter { it.first != who }?.forEach { (k, v) -> FilterChip(who2 == k, { if (!rec) picked2 = k }, { Text("الثاني: $v", fontSize = 11.sp) }) }
             }
+            // أزرار تبديل وقت التسجيل: اضغط فيتبدل الرسم من هاللحظة
+            if (rec) switches.forEach { sw -> sw.options.forEachIndexed { i, n -> AssistChip({ s?.trigger(sw.id, i); st.message = "${sw.name}: $n" }, { Text("${sw.name}: $n", fontSize = 11.sp) }) } }
             PerformSession.Zoom.entries.forEach { z -> FilterChip(s?.zoom == z, { s?.zoom = z; s?.kick() }, { Text(z.label, fontSize = 11.sp) }) }
             if (!voiceOnly) {
                 FilterChip(body, { if (!rec) { body = !body } }, { Text("جسمي كله", fontSize = 11.sp) })
                 if (body && limbs) FilterChip(fingers, { if (!rec) fingers = !fingers }, { Text("أصابعي", fontSize = 11.sp) })
                 GAINS.forEach { (v, t) -> FilterChip(gain == v, { if (!rec) gain = v }, { Text(t, fontSize = 11.sp) }) }
                 FilterChip(alone, { if (!rec) alone = !alone }, { Text("وحدي (عد 10)", fontSize = 11.sp) })
-                Take.entries.forEach { t -> if (t == Take.All || body || t == Take.Face) FilterChip(take == t, { if (!rec) take = t }, { Text(t.label, fontSize = 11.sp) }) }
+                Take.entries.forEach { t -> if (t == Take.All || body || !t.pose) FilterChip(take == t, { if (!rec) take = t }, { Text(t.label, fontSize = 11.sp) }) }
                 FilterChip(sound, { if (!rec) sound = !sound }, { Text("سجّل صوتي ويا", fontSize = 11.sp) })
+                AssistChip({ linking = true }, { Text("اربط الوجه بالعصي", fontSize = 11.sp) }, enabled = !rec)
                 AssistChip(onVideo, { Text("من فيديو", fontSize = 11.sp) }, enabled = !rec)
                 AssistChip({ s?.calibrate() }, { Text("عاير من جديد", fontSize = 11.sp) }, enabled = s != null && !rec)
                 AssistChip({ front = !front }, { Text("اقلب الكاميرا", fontSize = 11.sp) }, enabled = !rec)

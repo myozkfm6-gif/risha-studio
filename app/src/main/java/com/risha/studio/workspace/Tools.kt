@@ -62,9 +62,11 @@ class ToolController(private val st: WorkState) : CanvasInput {
         st.message = "صار خطأ بالأداة وانلغت الحركة: " + (e.message ?: e.javaClass.simpleName)
         fallback
     }
+    /** منحني ضغط القلم (الإصبع ضغطه 1 فما يتأثر). */
+    private fun curve(p: Float) = if (st.penGamma == 1f) p else Math.pow(p.coerceIn(0f, 1f).toDouble(), st.penGamma.toDouble()).toFloat().coerceAtLeast(0.05f)
     override val wantsHistory get() = action == Action.Stroke || action == Action.Erase || action == Action.Lasso || action == Action.SelectLasso || action == Action.Sculpt || action == Action.Lab
-    override fun down(x: Float, y: Float, p: Float, stylus: Boolean): Boolean = safe(false) { downImpl(x, y, p, stylus) }
-    override fun move(x: Float, y: Float, p: Float) = safe(Unit) { moveImpl(x, y, p) }
+    override fun down(x: Float, y: Float, p: Float, stylus: Boolean): Boolean = safe(false) { downImpl(x, y, curve(p), stylus) }
+    override fun move(x: Float, y: Float, p: Float) = safe(Unit) { moveImpl(x, y, curve(p)) }
     override fun up() = safe(Unit) { val line = action == Action.Stroke && pts.size >= 6; upImpl(); if (line && st.pathDraw != null) st.finishPathDraw() }
 
     private fun downImpl(x: Float, y: Float, p: Float, stylus: Boolean): Boolean {

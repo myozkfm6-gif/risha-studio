@@ -184,6 +184,7 @@ fun FxPanel(st: WorkState, onClose: () -> Unit) {
                         FxSlider("الارتداد", 1f - f.optDouble("damping", 0.22).toFloat(), 0f..1f) { v -> st.patchFx(i) { it.put("damping", 1f - v) } }
                         FxSlider("الجاذبية", f.optDouble("gravity", 0.0).toFloat(), 0f..3f) { v -> st.patchFx(i) { it.put("gravity", v) } }
                         FxSlider("الريح", f.optDouble("wind", 0.0).toFloat(), 0f..3f) { v -> st.patchFx(i) { it.put("wind", v) } }
+                        FilterChip(f.optBoolean("collide"), { st.patchFx(i) { it.put("collide", !f.optBoolean("collide")) } }, { Text("يصطدم بالجسم وما يدخل بيه", fontSize = 12.sp) })
                     }
                     if (type == "particles") {
                         FxSlider("الكثافة", f.optDouble("rate", 0.0).toFloat(), 0f..200f) { v -> st.patchFx(i) { it.put("rate", v) } }

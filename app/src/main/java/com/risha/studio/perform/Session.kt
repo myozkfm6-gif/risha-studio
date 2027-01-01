@@ -130,14 +130,36 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
         raw.put("frame", shownFrame)
         raw.put("gain", gain.toDouble()).put("glide", glide).put("slot", slot)
         val r = runCatching { project.query("perform_frame", raw) as? JSONObject }.getOrNull()
-        if (rec) synchronized(samples) { if (recording) samples[slot].add(Sample(t, text!!)) }
+        if (rec) { synchronized(samples) { if (recording) samples[slot].add(Sample(t, text!!)) }; if (slot == 0) follow(raw) }
         return r
     }
 
     fun size(width: Int, height: Int) { if (width != w || height != h) { w = width; h = height; kick() } }
     fun kick() = synchronized(lock) { dirty = true; lock.notifyAll() }
 
-    fun record() { synchronized(samples) { samples.forEach { it.clear() } }; t0 = now(); recording = true }
+    /** ربط إشارات الوجه بالعصي. */
+    @Volatile var links: Map<String, Long> = emptyMap()
+    /** مفاتيح إضافية تنكتب بعد الأداء: أزرار التبديل وعصي الوجه. */
+    private val cues = ArrayList<Pair<String, JSONObject>>()
+    private val last = HashMap<String, Float>()
+    private fun frameNow() = min(from + ((now() - t0) * project.summary.fps).toInt(), project.summary.frames - 1).coerceAtLeast(0)
+    fun trigger(id: Long, option: Int) = synchronized(cues) { if (recording) cues.add("switch_set" to obj("id" to id, "option" to option, "frame" to frameNow())) }
+    private fun follow(raw: JSONObject) {
+        val map = links
+        val shapes = raw.optJSONObject("shapes") ?: return
+        if (map.isEmpty()) return
+        val f = frameNow()
+        synchronized(cues) {
+            for (sig in FaceSignal.entries) {
+                val id = map[sig.key] ?: continue
+                val v = sig.read(shapes)
+                if (kotlin.math.abs(v - (last[sig.key] ?: 0f)) < 0.08f && last.containsKey(sig.key)) continue
+                last[sig.key] = v
+                cues.add("controller_release" to obj("id" to id, "x" to (if (sig.side) v else 0f), "y" to (if (sig.side) 0f else -v), "key" to true, "frame" to f))
+            }
+        }
+    }
+    fun record() { synchronized(samples) { samples.forEach { it.clear() } }; synchronized(cues) { cues.clear(); last.clear() }; t0 = now(); recording = true }
     val recorded get() = if (recording) now() - t0 else 0f
 
     /** يوقف ويكتب المفاتيح (ويا الصوت إذا موجود) كخطوة تراجع وحدة. */
@@ -160,6 +182,7 @@ class PerformSession(val project: Project, val from: Int, private val who: Strin
                 val one = project.callText("perform_write", join(a, lists[slot])) as JSONObject
                 r = if (r.length() == 0) one else r.put("keys", r.optInt("keys") + one.optInt("keys")).put("to", max(r.optInt("to"), one.optInt("to")))
             }
+            synchronized(cues) { ArrayList(cues).also { cues.clear() } }.forEach { (m, a) -> project.call(m, a) }
             if (audio != null) AudioMix.add(project, "تسجيل الأداء", "audio/wav", audio, from.toFloat())
             project.commit(); r
         } catch (e: Exception) { runCatching { project.rollback() }; throw e }
