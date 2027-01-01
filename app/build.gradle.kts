@@ -6,6 +6,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// الإشعارات: الملف مو بالمستودع (عام). بدونه التطبيق ينبني عادي والإشعارات بس تتعطل
+if (file("google-services.json").isFile) apply(plugin = "com.google.gms.google-services")
+
 val store = providers.gradleProperty("risha.store").orNull == "true"
 // فحص المحاكي (device-check.yml): معمارية x86_64 بس، والاختبار على نسخة release الحقيقية
 val device = providers.gradleProperty("risha.device").orNull == "true"
@@ -81,6 +84,8 @@ dependencies {
     }
     implementation("androidx.camera:camera-camera2:1.5.1")
     implementation("androidx.camera:camera-lifecycle:1.5.1")
+    // إشعارات ريشة (بدون تحليلات)
+    implementation("com.google.firebase:firebase-messaging:25.0.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     if (device) { androidTestImplementation("androidx.test:runner:1.6.2"); androidTestImplementation("androidx.test:core:1.6.1"); androidTestImplementation("androidx.test.ext:junit:1.2.1") }

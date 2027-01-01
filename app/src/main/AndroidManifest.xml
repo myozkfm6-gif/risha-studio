@@ -72,6 +72,16 @@
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <service
+            android:name=".push.PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="news" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_r" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/launcher_bg" />
+        <service
             android:name=".export.ExportService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />

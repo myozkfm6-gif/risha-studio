@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
         deleteSharedPreferences("risha_agents")
         com.risha.studio.ui.ThemePrefs.load(this)
         com.risha.studio.ui.Lang.load(this)
+        com.risha.studio.push.Push.start(this)
         com.risha.studio.ui.Pro.light = getSharedPreferences("risha", 0).getBoolean("ws_light", false)
         setContent { RishaTheme { RishaApp() } }
         com.risha.studio.ui.VirtualMouse.attach(this) { super.dispatchTouchEvent(it) }
@@ -123,6 +124,15 @@ fun RishaApp() {
             screen = if (prefs.getBoolean("onboarded", false)) Screen.Home else Screen.Onboarding
         } catch (t: Throwable) {
             loadError = "تعذّر تشغيل محرك ريشة: ${t.message}"
+        }
+    }
+
+    // إذن الإشعارات (أندرويد ١٣ وفوق): نسأل مرة وحدة من يوصل المستخدم للرئيسية
+    val askPush = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(screen is Screen.Home) {
+        if (screen is Screen.Home && com.risha.studio.push.Push.shouldAsk(ctx)) {
+            prefs.edit().putBoolean("push_asked", true).apply()
+            runCatching { askPush.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
         }
     }
 

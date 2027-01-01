@@ -12,3 +12,4 @@ app/private-assets/
 app/market-assets/
 .kotlin/
 bud/private-assets/
+app/google-services.json
