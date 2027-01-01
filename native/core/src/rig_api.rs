@@ -51,6 +51,72 @@ impl Engine {
         Ok(r)
     }
 
+    /// أدوات تشتغل على خلية الرسم الحالية لطبقة.
+    fn line_tool(&mut self, method: &str, a: &Value) -> Result<Value, String> {
+        use crate::moho_extras as x;
+        let layer = u(a, "layer")?;
+        let frame = f(a, "frame")?.max(0.0);
+        let sel: std::collections::BTreeSet<Id> = ids(a, "ids").unwrap_or_default().into_iter().collect();
+        let l = self.doc.layer(layer).ok_or("الطبقة غير موجودة")?;
+        if l.locked || l.kind != LayerKind::Draw { return Err("اختار طبقة رسم مفتوحة".into()); }
+        let ci = Document::cell_index_at(l, frame as u32).ok_or("ماكو رسم بهالإطار")?;
+        // أماكن النقاط مثل ما تبين على الشاشة (لأداة إخفاء الحافة)
+        let ctx = crate::render::frame_ctx(&self.doc, frame);
+        let posed: std::collections::HashMap<Id, Vec<(f32, f32)>> = l.cells[ci].strokes.iter()
+            .map(|s| (s.id, crate::render::posed_points(&self.doc, &ctx, l, s).iter().map(|p| (p.0, p.1)).collect())).collect();
+        let method = method.to_string();
+        self.edit(|d| {
+            let mut next = d.next_id;
+            let li = d.layer_index(layer).ok_or("الطبقة غير موجودة")?;
+            let v = &mut d.layers[li].cells[ci].strokes;
+            let mut alloc = || { let id = next; next += 1; id };
+            let picked = |v: &[Stroke]| -> Vec<Stroke> { v.iter().filter(|s| sel.contains(&s.id)).cloned().collect() };
+            let n = match method.as_str() {
+                "hide_edge" => {
+                    let (x0, y0, r) = (f(a, "x")?, f(a, "y")?, f(a, "r")?.clamp(1.0, 500.0));
+                    let n = x::hide_edge(v, &mut alloc, |s, i| posed.get(&s.id).and_then(|p| p.get(i)).is_some_and(|p| (p.0 - x0).hypot(p.1 - y0) <= r));
+                    if n == 0 { return Err("ماكو حافة بهالمكان".into()); }
+                    n
+                }
+                "join_strokes" => x::join(v, &sel, f(a, "weld").unwrap_or(6.0))?,
+                "along_path" => {
+                    // الأطول المحدد هو المسار، والباقي هو الزخرفة
+                    let mut all = picked(v);
+                    if all.len() < 2 { return Err("حدد المسار (خط طويل) ومعاه الشكل الي يتكرر".into()); }
+                    let long = |s: &Stroke| s.points.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum::<f32>();
+                    let k = (0..all.len()).filter(|&i| !all[i].closed).max_by(|&i, &j| long(&all[i]).total_cmp(&long(&all[j]))).ok_or("المسار لازم خط مفتوح")?;
+                    let path = all.remove(k);
+                    let count = a.get("count").and_then(|v| v.as_u64()).unwrap_or(8).clamp(1, 200) as usize;
+                    let made = x::along(&all, &path.points, count, f(a, "taper").unwrap_or(1.0).clamp(0.05, 4.0));
+                    let n = made.len();
+                    v.retain(|s| !sel.contains(&s.id));
+                    for mut s in made { s.id = alloc(); v.push(s); }
+                    n
+                }
+                "sketch_lines" => {
+                    let from = picked(v);
+                    if from.is_empty() { return Err("حدد خطوط أول".into()); }
+                    let mut n = 0;
+                    for s in from {
+                        for mut c in x::sketch(&s, a.get("copies").and_then(|v| v.as_u64()).unwrap_or(2) as usize, f(a, "jitter").unwrap_or(3.0).clamp(0.2, 30.0)) { c.id = alloc(); v.push(c); n += 1; }
+                    }
+                    n
+                }
+                _ => {
+                    let eps = f(a, "amount").unwrap_or(1.5).clamp(0.2, 20.0);
+                    let mut n = 0;
+                    for s in v.iter_mut().filter(|s| (sel.is_empty() || sel.contains(&s.id)) && s.joints.is_none() && s.skin.is_none() && s.points.len() > 3) {
+                        let q = crate::stroke::simplify(&s.points, eps);
+                        if q.len() < s.points.len() { n += s.points.len() - q.len(); s.points = q; }
+                    }
+                    n
+                }
+            };
+            d.next_id = next;
+            Ok(n)
+        }).map(|n| json!({"count": n}))
+    }
+
     pub(crate) fn rig_call(&mut self, method: &str, a: &Value) -> Option<Result<Value, String>> {
         Some(match method {
             "analyze_character" => {
@@ -772,6 +838,60 @@ impl Engine {
                 Ok(json!([x0, y0, x1, y1, x2, y2]))
             })(),
             "camera_moves" => Ok(json!(crate::stage::MOVES.iter().map(|s| json!({"id": s.0, "name": s.1})).collect::<Vec<_>>())),
+            "motor" => (|| { let bone = u(a, "bone")?; let turns = f(a, "turns").unwrap_or(1.0).clamp(-200.0, 200.0); self.edit(|d| crate::moho_extras::motor(d, bone, turns)).map(|_| json!({})) })(),
+            "sound_drive" => (|| {
+                let bone = u(a, "bone")?;
+                let channel: Channel = serde_json::from_value(a.get("channel").cloned().unwrap_or(json!("rot"))).map_err(|e| e.to_string())?;
+                let amps: Vec<f32> = serde_json::from_value(a.get("amps").cloned().ok_or("amps مطلوب")?).map_err(|e| e.to_string())?;
+                if amps.len() > 100_000 { return Err("الصوت طويل كلش".into()); }
+                let start = f(a, "start").unwrap_or(0.0).max(0.0);
+                let amount = f(a, "amount").unwrap_or(0.3).clamp(-1000.0, 1000.0);
+                self.edit(|d| crate::moho_extras::drive(d, bone, channel, &amps, start, amount)).map(|n| json!({"keys": n}))
+            })(),
+            "cycle_relative" => (|| {
+                let on = a.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
+                let targets = self.doc.cycles.clone();
+                if on && targets.is_empty() { return Err("فعّل التكرار أول".into()); }
+                self.edit(|d| { for t in targets { crate::moho_extras::set_relative(d, t, on); } Ok(()) }).map(|_| json!({}))
+            })(),
+            "layer_flags" => Ok(json!(crate::moho_extras::layer_flags(&self.doc).get(&a.get("layer").and_then(|v| v.as_u64()).unwrap_or(0)).copied().unwrap_or_default())),
+            "layer_flag_set" => (|| {
+                let layer = u(a, "layer")?;
+                let mut fl = crate::moho_extras::layer_flags(&self.doc).get(&layer).copied().unwrap_or_default();
+                if let Some(v) = a.get("offset").and_then(|v| v.as_f64()) { fl.offset = (v as f32).clamp(-600.0, 600.0).round(); }
+                if let Some(v) = a.get("no_camera").and_then(|v| v.as_bool()) { fl.no_camera = v; }
+                self.edit(|d| { crate::moho_extras::set_layer_flag(d, layer, fl); Ok(()) }).map(|_| json!({}))
+            })(),
+            "comp_list" => Ok(json!(crate::moho_extras::comps(&self.doc).iter().map(|c| c.name.clone()).collect::<Vec<_>>())),
+            "comp_save" => { let name = a.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(); self.edit(|d| { crate::moho_extras::comp_save(d, &name); Ok(()) }).map(|_| json!({})) }
+            "comp_apply" => (|| { let i = u(a, "index")? as usize; self.edit(|d| crate::moho_extras::comp_apply(d, i)).map(|_| json!({})) })(),
+            "comp_delete" => (|| { let i = u(a, "index")? as usize; self.edit(|d| { crate::moho_extras::comp_delete(d, i); Ok(()) }).map(|_| json!({})) })(),
+            "bone_flags" => Ok(json!(crate::moho_extras::bone_flags(&self.doc))),
+            "bone_flag_set" => (|| {
+                let bone = u(a, "bone")?;
+                let mut fl = crate::moho_extras::bone_flags(&self.doc);
+                for (key, set) in [("shy", &mut fl.shy), ("no_ik", &mut fl.no_ik)] {
+                    if let Some(on) = a.get(key).and_then(|v| v.as_bool()) { if on { set.insert(bone); } else { set.remove(&bone); } }
+                }
+                self.edit(|d| { crate::moho_extras::set_bone_flags(d, &fl); Ok(()) }).map(|_| json!({}))
+            })(),
+            "hide_edge" | "join_strokes" | "along_path" | "sketch_lines" | "simplify_lines" => self.line_tool(method, a),
+            "toon_image" => (|| {
+                let src = u(a, "layer")?;
+                let levels = a.get("levels").and_then(|v| v.as_u64()).unwrap_or(6) as u32;
+                let edge = f(a, "edge").unwrap_or(0.5);
+                let l = self.doc.layer(src).ok_or("الطبقة غير موجودة")?.clone();
+                let mut img = l.image.clone().ok_or("اختار طبقة صورة")?;
+                let rgba = self.assets.get(&img.asset).and_then(|b| crate::import::raster::decode_any(b).ok()).ok_or("ما كدرت أقرا الصورة")?;
+                if rgba.w as u64 * rgba.h as u64 > 4_000_000 { return Err("الصورة كبيرة: صغرها لأقل من 4 ميگابكسل".into()); }
+                let out = crate::moho_extras::toon(&rgba, levels, edge);
+                let (w, h) = (out.w, out.h);
+                img.asset = self.add_asset(&format!("{} (كرتون)", l.name), "image/png", w, h, crate::raster::encode_png(&out));
+                let mut nl = l.clone();
+                nl.image = Some(img);
+                self.exec(Command::ReplaceLayer { layer: nl })?;
+                Ok(json!({"layer": src}))
+            })(),
             "pal_list" => Ok(json!(crate::studio_tools::swatches(&self.doc))),
             "pal_auto" => self.edit(|d| Ok(crate::studio_tools::auto(d, a.get("limit").and_then(|v| v.as_u64()).unwrap_or(48) as usize))).map(|n| json!({"added": n})),
             "pal_add" => (|| {

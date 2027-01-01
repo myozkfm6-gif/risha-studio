@@ -742,6 +742,10 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
         by.sort_by(|a, b| a.1.fcmp(&b.1));
         for (&(k, _), (li, _)) in near.iter().zip(by) { order[k] = li; }
     }
+    let flags = if doc.meta.contains_key("layer_flags") && frame >= 0.0 { crate::moho_extras::layer_flags(doc) } else { Default::default() };
+    // وضع العظام لكل تأخير مختلف ينحسب مرة وحدة
+    let mut late: std::collections::HashMap<u32, FrameCtx> = Default::default();
+    for f in flags.values() { let o = f.offset.round() as i32; if o != 0 { late.entry(o as u32).or_insert_with(|| frame_ctx(doc, (frame - o as f32).max(0.0))); } }
     let mut backs: Vec<&GroupBack> = if only_layer.is_none() { doc.backs.iter().filter(|b| cast.map_or(true, |c| b.layers.iter().any(|l| c.contains(l)))).collect() } else { vec![] };
     for li in order {
         let layer = &doc.layers[li];
@@ -758,7 +762,12 @@ fn draw_some(doc: &Document, frame: f32, only_layer: Option<Id>, cast: Option<&s
         if !layer.visible || only_layer.map_or(false, |o| o != layer.id) || cast.map_or(false, |c| !c.contains(&layer.id)) || crate::fx::passed(doc, cam_z, crate::fx::depth_of(doc, layer.id), layer.z3d) {
             continue;
         }
-        let view = crate::fx::view_matrix_3d(doc, cam, cam_z, crate::fx::depth_of(doc, layer.id), layer.z3d);
+        let flag = flags.get(&layer.id).copied().unwrap_or_default();
+        let shift = flag.offset.round() as i32;
+        let (full, full_frame, full_fi) = (&ctx, frame, fi);
+        let ctx = late.get(&(shift as u32)).unwrap_or(full);
+        let (frame, fi) = if shift != 0 { let f = (full_frame - shift as f32).max(0.0); (f, f as u32) } else { (full_frame, full_fi) };
+        let view = if flag.no_camera { None } else { crate::fx::view_matrix_3d(doc, cam, cam_z, crate::fx::depth_of(doc, layer.id), layer.z3d) };
         let lop = ctx.pose.layer_opacity[li];
         let blend = blend_code(layer.blend);
         if lop <= 0.0 {

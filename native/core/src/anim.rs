@@ -65,6 +65,18 @@ pub fn cycle_frame(doc: &Document, t: &Track, frame: f32) -> f32 {
     a + (frame - a).rem_euclid(len)
 }
 
+/// مقدار تقدم المسار النسبي: (آخر قيمة − أول قيمة) × عدد الدورات الكاملة الي خلصت. للمكان فقط يتراكم.
+fn cycle_gain(doc: &Document, t: &Track, frame: f32) -> f32 {
+    if !matches!(t.channel, Channel::X | Channel::Y) || !doc.cycles.contains(&t.target) { return 0.0; }
+    let (mut a, mut b) = (f32::MAX, f32::MIN);
+    for tr in doc.tracks.iter().filter(|x| x.target == t.target) {
+        if let (Some(f), Some(l)) = (tr.keys.first(), tr.keys.last()) { a = a.min(f.frame); b = b.max(l.frame); }
+    }
+    if b - a < 1.0 || frame <= b { return 0.0; }
+    let (Some(first), Some(last)) = (t.keys.first(), t.keys.last()) else { return 0.0 };
+    (last.value - first.value) * ((frame - a) / (b - a)).floor()
+}
+
 pub fn sample(keys: &[Key], frame: f32, angular: bool) -> Option<f32> {
     let first = keys.first()?;
     if frame <= first.frame {
@@ -164,6 +176,7 @@ pub fn evaluate(doc: &Document, frame: f32) -> Pose {
 /// وضع الإطار من المفاتيح ووحدات التحكم فقط (بدون الفيزياء).
 pub fn evaluate_keys(doc: &Document, frame0: f32) -> Pose {
     let mut pose = Pose::rest(doc);
+    let relative = if doc.meta.contains_key("cycle_relative") { crate::moho_extras::relative_cycles(doc) } else { vec![] };
     for t in &doc.tracks {
         let frame = cycle_frame(doc, t, frame0);
         match t.target {
@@ -171,6 +184,7 @@ pub fn evaluate_keys(doc: &Document, frame0: f32) -> Pose {
                 let Some(bi) = doc.bone_index(id) else { continue };
                 let angular = t.channel == Channel::Rot;
                 let Some(v) = sample(&t.keys, frame, angular) else { continue };
+                let v = v + if relative.contains(&t.target) { cycle_gain(doc, t, frame0) } else { 0.0 };
                 let l = &mut pose.locals[bi];
                 match t.channel {
                     Channel::X => l.x = v,

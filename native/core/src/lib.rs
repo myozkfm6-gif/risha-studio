@@ -58,6 +58,7 @@ pub mod stroke;
 pub mod text;
 pub mod strokeops;
 pub mod studio_tools;
+pub mod moho_extras;
 
 use command::{Command, History};
 use model::*;
@@ -635,7 +636,14 @@ impl Engine {
                 self.exec(Command::Batch { cmds })
             }
             "auto_rig" => self.auto_rig(a),
-            "bone_view" => Ok(serde_json::to_value(bone_view::view(&self.doc, f(a, "frame")?)).unwrap_or_default()),
+            "bone_view" => {
+                let mut v = serde_json::to_value(bone_view::view(&self.doc, f(a, "frame")?)).unwrap_or_default();
+                let shy = moho_extras::bone_flags(&self.doc).shy;
+                if !shy.is_empty() {
+                    for k in ["control", "live"] { if let Some(list) = v.get_mut(k).and_then(|x| x.as_array_mut()) { list.retain(|id| !id.as_u64().is_some_and(|i| shy.contains(&i))); } }
+                }
+                Ok(v)
+            }
             "pick_bone" => {
                 let ctx = render::frame_ctx(&self.doc, f(a, "frame")?);
                 // [only]: ما تنلمس عظمة مخفية عن المستخدم
@@ -1815,6 +1823,8 @@ impl Engine {
                     },
                 };
                 let bend = self.doc.ik_chains.iter().find(|c| c.bones.last() == Some(&bone)).map_or(0.0, |c| c.bend);
+                let skip = moho_extras::bone_flags(&self.doc).no_ik;
+                let chain: Vec<usize> = chain.into_iter().filter(|&i| i == bi || !skip.contains(&self.doc.bones[i].id)).collect();
                 if chain.len() == 2 {
                     reached = rig::solve_two_bone(&self.doc, &mut locals, chain[0], chain[1], tx, ty, bend);
                 } else {
