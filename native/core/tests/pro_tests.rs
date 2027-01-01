@@ -238,7 +238,7 @@ fn moho_lua_package_has_bones_points_and_shapes() {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(ex.bytes)).unwrap();
     let mut data = String::new();
     z.by_name("character.rsm").unwrap().read_to_string(&mut data).unwrap();
-    assert!(z.by_name("scripts/menu/risha_import.lua").is_ok());
+    assert!(z.by_name("scripts/tool/rs_risha_import.lua").is_ok());
     if let Ok(p) = std::env::var("RSM_OUT") { std::fs::write(p, &data).unwrap(); }
     assert!(data.starts_with("RISHAMOHO\t1\nDOC\t400\t200\t12\t5\n"));
     assert!(data.contains("BONE\tذراع\t-1\t0.8"), "{data}");

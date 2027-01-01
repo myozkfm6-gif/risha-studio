@@ -22,8 +22,8 @@ android {
         applicationId = "com.risha.studio"
         minSdk = 26
         targetSdk = 36
-        versionCode = 54
-        versionName = "4.3.0"
+        versionCode = 55
+        versionName = "4.4.0"
         ndk { abiFilters += if (device) listOf("x86_64") else listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
