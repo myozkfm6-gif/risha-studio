@@ -197,8 +197,6 @@ fn skin(parts: &[Part], res: usize) -> Mesh {
     m
 }
 
-const SKIN: V3 = [0.93, 0.70, 0.54];
-const HAIR: V3 = [0.16, 0.10, 0.08];
 const WHITE: V3 = [0.95, 0.95, 0.93];
 const BLACK: V3 = [0.08, 0.08, 0.09];
 const RED: V3 = [0.80, 0.16, 0.14];
@@ -234,107 +232,6 @@ fn tree_at(x: f32, z: f32, s: f32, leaf: V3) -> [Obj; 2] {
         })
         .collect();
     [("جذع", skin(&trunk, 44)), ("ورق", skin(&crown, 64))]
-}
-
-fn person(girl: bool) -> Vec<Obj> {
-    let shirt = if girl { PINK } else { BLUE };
-    let pants = if girl { PINK } else { [0.22, 0.24, 0.32] };
-    let mut body = vec![
-        cap([0.0, 0.86, 0.0], [0.0, 1.18, 0.0], 0.17, 0.19, shirt, 0.0),
-        cap([0.0, 1.2, 0.0], [0.0, 1.38, 0.0], 0.07, 0.065, SKIN, 0.03),
-    ];
-    for x in [-1.0f32, 1.0] {
-        body.push(cap([0.17 * x, 1.17, 0.0], [0.3 * x, 0.94, 0.0], 0.075, 0.055, shirt, 0.06));
-        body.push(cap([0.3 * x, 0.94, 0.0], [0.37 * x, 0.72, 0.03], 0.05, 0.04, SKIN, 0.025));
-        // كف وأصابع
-        body.push(ball([0.385 * x, 0.665, 0.035], [0.042, 0.058, 0.026], SKIN, 0.025));
-        for f in 0..4 {
-            let dx = (f as f32 - 1.5) * 0.019;
-            body.push(cap([0.385 * x + dx, 0.63, 0.035], [0.395 * x + dx * 1.25, 0.575, 0.04], 0.0105, 0.009, SKIN, 0.008));
-        }
-        body.push(cap([0.355 * x, 0.69, 0.045], [0.325 * x, 0.64, 0.07], 0.015, 0.011, SKIN, 0.012));
-    }
-    let mut legs = Vec::new();
-    for x in [-1.0f32, 1.0] {
-        let leg = if girl { SKIN } else { pants };
-        legs.push(cap([0.09 * x, 0.86, 0.0], [0.11 * x, 0.46, 0.0], 0.095, 0.065, pants, 0.05));
-        legs.push(cap([0.11 * x, 0.46, 0.0], [0.12 * x, 0.11, 0.0], 0.06, 0.045, leg, 0.035));
-        legs.push(ball([0.125 * x, 0.06, 0.06], [0.075, 0.06, 0.135], if girl { RED } else { DARK }, 0.015));
-    }
-    if !girl {
-        legs.push(cap([-0.07, 0.86, 0.0], [0.07, 0.86, 0.0], 0.135, 0.135, pants, 0.06));
-    }
-    if girl {
-        legs.push(cap([0.0, 0.94, 0.0], [0.0, 0.62, 0.0], 0.16, 0.28, PINK, 0.08));
-    }
-    let mut head = vec![
-        ball([0.0, 1.58, 0.0], [0.23, 0.25, 0.22], SKIN, 0.0),
-        ball([0.0, 1.50, 0.05], [0.18, 0.15, 0.17], SKIN, 0.09),
-        ball([0.0, 1.55, 0.225], [0.032, 0.036, 0.04], [0.90, 0.62, 0.47], 0.025),
-    ];
-    for x in [-1.0f32, 1.0] {
-        head.push(ball([0.232 * x, 1.56, 0.0], [0.035, 0.065, 0.045], SKIN, 0.02));
-    }
-    let mut hair = vec![
-        ball([0.0, 1.70, -0.03], [0.25, 0.17, 0.235], HAIR, 0.0),
-        ball([0.0, 1.61, -0.10], [0.235, 0.22, 0.17], HAIR, 0.08),
-        ball([0.08, 1.755, 0.12], [0.15, 0.075, 0.11], HAIR, 0.06),
-    ];
-    if girl {
-        for x in [-1.0f32, 1.0] {
-            hair.push(cap([0.2 * x, 1.66, -0.08], [0.26 * x, 1.28, -0.09], 0.085, 0.055, HAIR, 0.07));
-        }
-    }
-    let mut face = Vec::new();
-    for x in [-1.0f32, 1.0] {
-        face.push(ball([0.085 * x, 1.60, 0.197], [0.05, 0.043, 0.03], WHITE, 0.0));
-        face.push(ball([0.085 * x, 1.598, 0.222], [0.024, 0.027, 0.013], [0.24, 0.14, 0.08], 0.0));
-        face.push(ball([0.085 * x, 1.598, 0.233], [0.011, 0.012, 0.007], BLACK, 0.0));
-        face.push(cap([0.045 * x, 1.665, 0.213], [0.135 * x, 1.668, 0.19], 0.011, 0.007, HAIR, 0.0));
-    }
-    face.push(cap([-0.05, 1.468, 0.206], [0.0, 1.452, 0.216], 0.01, 0.012, [0.68, 0.27, 0.25], 0.0));
-    face.push(cap([0.0, 1.452, 0.216], [0.05, 1.468, 0.206], 0.012, 0.01, [0.68, 0.27, 0.25], 0.008));
-    vec![("الجسم", skin(&body, 130)), ("الرجلين", skin(&legs, 100)), ("الراس", skin(&head, 96)), ("الشعر", skin(&hair, 80)), ("ملامح الوجه", skin(&face, 140))]
-}
-
-fn animal(bear: bool) -> Vec<Obj> {
-    let fur = if bear { [0.55, 0.34, 0.18] } else { ORANGE };
-    let belly = if bear { [0.86, 0.68, 0.48] } else { [0.97, 0.90, 0.80] };
-    let mut body = vec![
-        ball([0.0, 0.42, 0.0], [0.28, 0.34, 0.26], fur, 0.0),
-        ball([0.0, 0.40, 0.13], [0.19, 0.25, 0.16], belly, 0.06),
-    ];
-    for x in [-1.0f32, 1.0] {
-        body.push(cap([0.2 * x, 0.56, 0.05], [0.31 * x, 0.30, 0.17], 0.09, 0.07, fur, 0.07));
-        body.push(cap([0.15 * x, 0.22, 0.04], [0.19 * x, 0.08, 0.22], 0.12, 0.085, fur, 0.07));
-        body.push(ball([0.19 * x, 0.07, 0.28], [0.06, 0.05, 0.035], belly, 0.02));
-    }
-    if !bear {
-        body.push(cap([0.0, 0.2, -0.22], [0.34, 0.24, -0.4], 0.07, 0.065, fur, 0.07));
-        body.push(cap([0.34, 0.24, -0.4], [0.42, 0.62, -0.38], 0.065, 0.05, fur, 0.04));
-    }
-    let mut head = vec![ball([0.0, 0.92, 0.04], [0.28, 0.24, 0.24], fur, 0.0), ball([0.0, 0.85, 0.22], [0.14, 0.1, 0.11], belly, 0.04)];
-    for x in [-1.0f32, 1.0] {
-        if bear {
-            head.push(ball([0.21 * x, 1.12, 0.02], [0.095, 0.095, 0.055], fur, 0.035));
-            head.push(ball([0.21 * x, 1.12, 0.065], [0.052, 0.052, 0.022], belly, 0.015));
-        } else {
-            head.push(cap([0.15 * x, 1.07, 0.03], [0.23 * x, 1.29, 0.02], 0.095, 0.012, fur, 0.04));
-            head.push(cap([0.16 * x, 1.09, 0.075], [0.22 * x, 1.23, 0.05], 0.045, 0.006, PINK, 0.012));
-        }
-    }
-    let mut face = vec![ball([0.0, 0.885, 0.335], [0.042, 0.03, 0.025], if bear { BLACK } else { PINK }, 0.0)];
-    for x in [-1.0f32, 1.0] {
-        face.push(ball([0.1 * x, 0.965, 0.255], [0.04, 0.048, 0.028], BLACK, 0.0));
-        face.push(ball([0.112 * x, 0.982, 0.28], [0.011, 0.011, 0.008], WHITE, 0.0));
-        face.push(cap([0.0, 0.855, 0.335], [0.045 * x, 0.82, 0.318], 0.007, 0.006, BLACK, 0.0));
-        if !bear {
-            for (y, dy) in [(0.875, 0.03), (0.845, -0.02)] {
-                face.push(cap([0.07 * x, y, 0.32], [0.27 * x, y + dy, 0.25], 0.0045, 0.003, DARK, 0.0));
-            }
-        }
-    }
-    vec![("الجسم", skin(&body, 110)), ("الراس", skin(&head, 100)), ("ملامح الوجه", skin(&face, 130))]
 }
 
 fn wheels(spots: &[(f32, f32)], r: f32) -> Vec<Part> {
@@ -601,10 +498,9 @@ fn rocket() -> Vec<Obj> {
     vec![("بدن الصاروخ", skin(&body, 100)), ("الزعانف", skin(&fins, 100)), ("الشباك", skin(&glass, 70)), ("النار", skin(&fire, 70))]
 }
 
-pub const TEMPLATES: [&str; 12] = ["بيت", "سيارة", "طيارة", "أشجار", "حديقة", "غرفة نوم", "صالة", "ولد", "بنت", "قطة", "دب", "قارب"];
-pub const EXTRA: [&str; 1] = ["صاروخ"];
+pub const TEMPLATES: [&str; 9] = ["بيت", "سيارة", "طيارة", "أشجار", "حديقة", "غرفة نوم", "صالة", "قارب", "صاروخ"];
 
-pub fn count() -> usize { TEMPLATES.len() + EXTRA.len() }
+pub fn count() -> usize { TEMPLATES.len() }
 
 pub fn build(kind: usize) -> Vec<Obj> {
     match kind {
@@ -615,12 +511,8 @@ pub fn build(kind: usize) -> Vec<Obj> {
         4 => garden(),
         5 => bedroom(),
         6 => living(),
-        7 => person(false),
-        8 => person(true),
-        9 => animal(false),
-        10 => animal(true),
-        11 => boat(),
-        12 => rocket(),
+        7 => boat(),
+        8 => rocket(),
         _ => Vec::new(),
     }
 }

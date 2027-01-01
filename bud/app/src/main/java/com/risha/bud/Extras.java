@@ -182,7 +182,7 @@ final class Extras {
         numberCell(a, g, "حلقة", "gen_torus", new String[]{"عدد الأضلاع"}, 48);
         a.title("قوالب جاهزة ملونة بأضوائها");
         GridLayout tp = a.grid(3);
-        String[] ready = {"بيت", "سيارة", "طيارة", "أشجار", "حديقة", "غرفة نوم", "صالة", "ولد", "بنت", "قطة", "دب", "قارب", "صاروخ"};
+        String[] ready = {"بيت", "سيارة", "طيارة", "أشجار", "حديقة", "غرفة نوم", "صالة", "قارب", "صاروخ"};
         for (int i = 0; i < ready.length; i++) a.commandCell(tp, ready[i], "template", i);
         a.title("العمارة");
         GridLayout b = a.grid(2);

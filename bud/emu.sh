@@ -130,7 +130,7 @@ tap "اكتب سكربت…"; tap "شغّل"; sleep 3; shot 37-scene
 tap "خزّن المجسم"; adb shell input text "a"; tap "خزّن"; sleep 2; tap "استدعي…"; tap "a"; tap "ضيف للمشهد"; sleep 3; alive library; shot 38-library
 # ───── القوالب الجاهزة ─────
 i=0
-for t in "بيت" "سيارة" "طيارة" "أشجار" "حديقة" "غرفة نوم" "صالة" "ولد" "بنت" "قطة" "دب" "قارب" "صاروخ"; do
+for t in "بيت" "سيارة" "طيارة" "أشجار" "حديقة" "غرفة نوم" "صالة" "قارب" "صاروخ"; do
   tap "مشروع جديد"; tap "إي"; sleep 3
   tap "بناء"; tap "$t"; sleep 5; alive "template-$t"; shot 50-template-$i
   i=$((i+1))
