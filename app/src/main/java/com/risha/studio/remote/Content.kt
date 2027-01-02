@@ -29,15 +29,21 @@ object Signed {
     const val MAX = 512 * 1024
     private val safePath = Regex("^(img|files)/[A-Za-z0-9_-]{1,80}\\.[A-Za-z0-9]{1,8}$")
 
-    /** يرجع JSON إذا التوقيع صحيح، وإلا null. */
+    /** يرجع JSON إذا التوقيع صحيح بأي مفتاح من مفاتيح الناشر (سطر لكل مفتاح)، وإلا null. */
     fun verify(file: ByteArray, publicKey: String): ByteArray? = runCatching {
         val nl = file.indexOf('\n'.code.toByte())
         if (publicKey.isBlank() || nl <= 0 || file.size > MAX) return null
         val body = file.copyOfRange(nl + 1, file.size)
-        val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(publicKey.trim())))
-        val s = Signature.getInstance("SHA256withECDSA")
-        s.initVerify(key); s.update(body)
-        body.takeIf { s.verify(Base64.getDecoder().decode(String(file, 0, nl, Charsets.US_ASCII).trim())) }
+        val sig = Base64.getDecoder().decode(String(file, 0, nl, Charsets.US_ASCII).trim())
+        val keys = publicKey.split('\n', ',', ' ').map { it.trim() }.filter { it.isNotEmpty() }
+        for (k in keys) {
+            val ok = runCatching {
+                val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(k)))
+                val s = Signature.getInstance("SHA256withECDSA"); s.initVerify(key); s.update(body); s.verify(sig)
+            }.getOrDefault(false)
+            if (ok) return body
+        }
+        null
     }.getOrNull()
 
     private fun JSONObject.ref(k: String): FileRef? = optJSONObject(k)?.let { FileRef(it.optString("path"), it.optString("sha")) }?.takeIf { safePath.matches(it.path) && it.sha.length == 64 }
